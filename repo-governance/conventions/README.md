@@ -38,6 +38,8 @@ convention says how this repository does something where more than one way would
 - [Plans](plans.md) — the canonical plan system: lifecycle, the six documents, delivery, validation, evidence, and
   archival.
 - [Plans convention modules](plans/README.md) — the ten modules that entrypoint indexes, in reading order.
+- [Production data access](production-data-access.md) — agents never connect to a production data store; they hand a
+  human the query to run.
 - [Public repository data safety](public-repository-data-safety.md) — what may never be committed here.
 - [Pull request body](pull-request-body.md) — what the body carries, and that it never goes stale.
 - [Pull request boundaries](pull-request-boundaries.md) — one branch, one pull request, one delivery unit.
