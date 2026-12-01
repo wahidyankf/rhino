@@ -41,10 +41,9 @@ Use clear, simple, natural English that non-native speakers understand, includin
 - Keep `README.md`, `docs/`, and `CHANGELOG.md`
   [true to the binary](repo-governance/workflows/quality/docs-propagation.md) under
   [Diátaxis](repo-governance/conventions/documentation-architecture.md). Follow
-  [code clarity](repo-governance/development/code-clarity.md),
-  [Markdown](repo-governance/conventions/markdown-line-length.md),
-  [links](repo-governance/conventions/markdown-links.md), and
-  [directory maps](repo-governance/conventions/directory-maps.md).
+  [code clarity](repo-governance/development/code-clarity.md).
+- Never connect to [production data](repo-governance/conventions/production-data-access.md), even to read; hand a human
+  the query.
 - Dispatch every change to code or declarative configuration to the fitting `swe-*` agent, except a harness without
   subagents or a tool repin with no `swe-releaser`, per [SWE Delegation](repo-governance/conventions/swe-delegation.md).
 - Cap [delegated agents](repo-governance/development/delegated-agent-concurrency.md) at three. Track
