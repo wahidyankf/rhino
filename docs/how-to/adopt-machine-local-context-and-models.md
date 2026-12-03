@@ -157,7 +157,9 @@ environment:
     allowed: [".env.example"]
 ```
 
-`harness adapters validate` also reports a tracked adapter or local file in CI.
+`env validate` judges only the paths that the index adds or changes against `HEAD`. A pull-request checkout stages
+nothing, so this command alone does not refuse a path that is already committed there. `harness adapters validate` also
+reports a tracked adapter or local file in CI.
 
 ## 5. Untrack the adapters
 

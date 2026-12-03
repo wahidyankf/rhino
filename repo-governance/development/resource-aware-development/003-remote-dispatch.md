@@ -22,8 +22,9 @@ target.
   `path`. (RD-A1, unenforced by decision: which listing governed a past dispatch is judged from dispatch evidence kept
   on the machine, which no check reads.)
 - Dispatch must not happen when the listing prints `context: none` or `machines: none`, or when `context list` exits
-  non-zero because the file is invalid. The attempt ends with a recorded refusal, and no session, worktree, artifact, or
-  compute starts on a target. (RD-A2, gated by `remote-dispatch-refusal`: this rule must keep each refusal case.)
+  non-zero because the file is invalid or the command is unavailable. The attempt ends with a recorded refusal, and no
+  session, worktree, artifact, or compute starts on a target. (RD-A2, gated by `remote-dispatch-refusal`: this rule must
+  keep each refusal case.)
 - Never dispatch to this machine, which the listing reports as `self`. (RD-A3, unenforced by decision: only a live
   listing says which entry is this machine.)
 

@@ -21,8 +21,8 @@ includes the static behaviour check.
 | commit-history             | pull-request | changed files | `check-commit-range.sh` per commit       | none          |
 | format-staged              | pre-commit   | changed files | `format-staged.sh`, applies the index    | none          |
 | format-staged              | pull-request | changed files | `format-staged.sh`, verify-clean replay  | none          |
-| staged-environment         | pre-commit   | changed files | `rhino env validate` over the index      | none          |
-| staged-environment         | pull-request | changed files | `rhino env validate`, replayed           | none          |
+| staged-environment         | pre-commit   | global        | `check-tracked-paths.sh` over the index  | integration   |
+| staged-environment         | pull-request | global        | `check-tracked-paths.sh`, replayed       | integration   |
 | quick                      | pull-request | global        | `./scripts/test-quick.sh` under HIPPO    | unit + static |
 | quick                      | scheduled    | global        | `./scripts/test-quick.sh`, unfiltered    | unit + static |
 | test-integration           | pull-request | project       | `npm run test:integration`               | integration   |

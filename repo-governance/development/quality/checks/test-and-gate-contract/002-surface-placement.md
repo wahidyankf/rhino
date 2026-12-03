@@ -16,7 +16,7 @@ this contract each surface holds one kind of work, with one addition at `pre-com
 
 | Surface            | Holds                                                   | Never holds                       |
 | ------------------ | ------------------------------------------------------- | --------------------------------- |
-| `pre-commit`       | staged-file formatters that rewrite and restage         | a test, scan, or other check      |
+| `pre-commit`       | staged-file formatters; a declared staged-path guard    | any other check, test, or scan    |
 | `commit-msg`       | the commit-message format lint                          | anything about file contents      |
 | `pre-push`         | the deterministic leak scanner over the pushed range    | tests, lint, document checks      |
 | `pull-request`     | everything else except `test:e2e`, hook checks replayed | a step whose failure is discarded |
@@ -39,9 +39,14 @@ An entry outside its surface's list fails, naming the entry and the surface: rul
 [Registry and Dispatch](001-registry-and-dispatch.md), or a runner-native check in a repository without a registry.
 
 **Staged-path guard exception.** `pre-commit` may also hold one guard that reads only the names in the Git index and
-refuses a forbidden path, here `rhino env validate`. A forced add of a secret or a machine-local file must be refused
-before it enters history, because a check that runs later finds it already committed. The allowed list names the entry,
-and the pull-request gate replays it. No other check, test, or scan gains this exception.
+refuses a forbidden path, here [`check-tracked-paths.sh`](../../../../../scripts/check-tracked-paths.sh). A forced add
+of a secret or a machine-local file must be refused before it enters history, because a check that runs later finds it
+already committed. The allowed list names the entry, and the pull-request gate replays it. No other check, test, or scan
+gains this exception.
+
+The guard judges every path in the Git index, not only the staged change. A pull-request checkout stages nothing, so a
+replay that reads only the change can never fail there. `rhino env validate` reads only staged changes, so the script
+shows it the whole index instead.
 
 ## C8 The Pull-Request Gate Is a Superset and Runs in Parallel
 

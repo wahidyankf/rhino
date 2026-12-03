@@ -6,8 +6,8 @@ only the first is how a gate ends up reporting findings against a copy of the re
 ## Ignored
 
 Keep build output (`target/`, `dist/`), coverage output, `node_modules/`, and `local-tmp/` scratch out of history. Real
-environment files, `.env` and `.env.*`, are ignored too: they hold local secrets, and only a `.env.example` template is
-committable.
+environment files, named `.env*`, and `secrets` and `credentials` folders are ignored too, in any letter case: they hold
+local secrets, and only a `.env.example` template, at the root or beside a consumer, is committable.
 
 Machine-local customization stays out as well: every `*.local.yml` file, whose `*.local.example.yml` example is tracked,
 and the generated [agent adapters](coding-harness-contract/001-native-profiles.md#machine-local-agent-adapters) with

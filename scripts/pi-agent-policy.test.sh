@@ -21,6 +21,7 @@ cp "$repo"/scripts/agent-policy-hook.sh "$repo"/scripts/agent-policy-router.sh \
 	"$repo"/scripts/agent-secret-guard.mjs "$work/scripts/"
 cp "$repo/.agents/agent-policy.json" "$work/.agents/"
 cp "$repo/.claude/hooks/require-hippo-boundary.sh" "$work/.claude/hooks/"
+cp "$repo/.gitignore" "$work/real.gitignore"
 cp "$repo/hippo" "$repo/hippo.lock" "$work/"
 printf 'synthetic\n' >"$work/docs/note.md"
 printf '{"type":"module"}\n' >"$work/.pi/package.json"
@@ -33,7 +34,7 @@ cp "$extension" "$work/.pi/extensions/"
 
 node --input-type=module - "$work" <<'JS'
 import { spawnSync } from "node:child_process";
-import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 const root = process.argv[2];
@@ -62,8 +63,7 @@ await expect("block", "grep", { pattern: "x", path: ".env" });
 async function globs(want, list) {
   for (const glob of list) await expect(want, "grep", { pattern: "x", glob });
 }
-// ripgrep lets a glob override ignore rules, and no check here predicts what an including glob reaches, so grep runs
-// only without one. A glob that starts with ! only excludes.
+// grep runs only without an including glob. A glob that starts with ! only excludes.
 await expect("allow", "grep", { pattern: "x" });
 await globs("allow", ["", "!secrets/**", "!.env*", "!* ", "!**/[]l]", "!{[}],*}", "!\\"]);
 await globs("block", [
@@ -134,33 +134,65 @@ await expect("block", "read", { path: "docs/note.md" }, "unreadable decision");
 rmSync(endpoint);
 await expect("block", "read", { path: "docs/note.md" }, "missing endpoint");
 
-// A negated glob never lists a stand-in that ignore rules hide; this is why such a glob runs.
-function negationProbe() {
-  const tree = join(root, "tree");
-  const guarded = [".env", "secrets/token", "docs/deep/.env.test"];
-  for (const path of [...guarded, "docs/note.md"]) {
-    mkdirSync(dirname(join(tree, path)), { recursive: true });
-    writeFileSync(join(tree, path), "synthetic\n");
+// Precondition of the extension: Git ignores every path the policy protects, in any letter case, except the templates it
+// allows. The stand-ins come from the repository's own policy patterns and are judged by its own .gitignore.
+const policy = JSON.parse(readFileSync(join(root, ".agents/agent-policy.json"), "utf8"));
+function standIns(glob) {
+  const names = [];
+  for (const [prefix, bare] of [["", glob.replace(/^\*\*\//, "")], ["apps/web/", glob.replace(/^\*\*\//, "")]]) {
+    const tails = bare.endsWith("/**") ? ["", "/token", "/deep/key"] : [""];
+    const stems = bare.includes("*") && !bare.endsWith("/**") ? ["", "rc", ".production"] : [""];
+    for (const tail of tails)
+      for (const stem of stems) names.push(prefix + bare.replace(/\/\*\*$/, "").replace(/\*$/, stem) + tail);
   }
-  writeFileSync(join(tree, ".gitignore"), ".env*\n**/secrets/*\n");
-  spawnSync("git", ["init", "-q", tree]);
-  const exposed = (glob) => {
-    const args = ["--no-config", "--files", "--null", "--hidden", ...(glob ? ["--glob", glob] : [])];
-    const listed = spawnSync("rg", args, { cwd: tree, encoding: "utf8" }).stdout.split("\0");
-    return guarded.filter((path) => listed.includes(path));
-  };
-  if (exposed().length || exposed("*").length !== guarded.length) {
-    console.error("FAIL: the probe tree does not hide its stand-ins until an including glob asks for them");
+  return names;
+}
+const hidden = policy.protected_paths.flatMap(standIns);
+const templates = policy.allowed_paths.flatMap(standIns);
+const upper = hidden.map((path) => path.toUpperCase());
+// tree makes a repository with the real .gitignore and a synthetic file at each path.
+function tree(name, paths) {
+  const top = join(root, name);
+  for (const path of [...paths, "docs/note.md"]) {
+    mkdirSync(dirname(join(top, path)), { recursive: true });
+    writeFileSync(join(top, path), "synthetic\n");
+  }
+  copyFileSync(join(root, "real.gitignore"), join(top, ".gitignore"));
+  spawnSync("git", ["init", "-q", top]);
+  return top;
+}
+function ignored(top, path) {
+  const args = ["-c", "core.excludesFile=/dev/null", "-c", "core.ignoreCase=false", "check-ignore", "--no-index", "-q"];
+  return spawnSync("git", [...args, "--", path], { cwd: top }).status;
+}
+const rules = tree("rules", []);
+for (const path of [...hidden, ...upper])
+  if (ignored(rules, path) !== 0) {
+    console.error(`FAIL: .gitignore does not ignore the protected path ${path}`);
     failures += 1;
   }
-  for (const glob of ["!x", "!secrets/**", "!.env*", "!*", "!!*", "!* ", "!**/[]l]", "!{[}],*}", "!\\"]) {
-    if (!exposed(glob).length) continue;
-    console.error(`FAIL: ripgrep exposes a stand-in under the negated glob ${JSON.stringify(glob)}`);
+for (const path of [...templates, "docs/note.md"])
+  if (ignored(rules, path) !== 1) {
+    console.error(`FAIL: .gitignore ignores ${path}`);
     failures += 1;
+  }
+
+// grep without a glob, or with a negated one, lists no protected stand-in.
+function searchProbe() {
+  const files = ["secrets/token", "apps/web/credentials/key", ".env", "apps/web/.env.production", "apps/api/Secrets/key"];
+  const top = tree("search", [...files, "apps/web/.env.example"]);
+  for (const glob of ["", "!x", "!secrets/**", "!.env*", "!*", "!!*", "!* ", "!**/[]l]", "!{[}],*}", "!\\"]) {
+    const args = ["--no-config", "--no-ignore-global", "--files", "--null", "--hidden", ...(glob ? ["--glob", glob] : [])];
+    const listed = spawnSync("rg", args, { cwd: top, encoding: "utf8" }).stdout.split("\0");
+    const found = files.filter((path) => listed.includes(path));
+    if (found.length || (!glob && !listed.includes("docs/note.md"))) {
+      console.error(`FAIL: a search with the glob ${JSON.stringify(glob)} listed ${JSON.stringify(found)}`);
+      failures += 1;
+    }
   }
 }
-if (spawnSync("rg", ["--version"]).error) console.log("SKIP: rg is not installed; the ripgrep negation probe did not run");
-else negationProbe();
+if (spawnSync("rg", ["--version"]).error) console.log("SKIP: rg is not installed; the search probe did not run");
+else searchProbe();
 if (failures) process.exit(1);
 console.log("pi policy extension: all cases pass");
 JS

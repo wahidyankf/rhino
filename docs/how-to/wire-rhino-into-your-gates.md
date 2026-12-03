@@ -35,7 +35,8 @@ Each caller starts one surface and nothing else. The declaration decides what th
 (`pre-commit`, `commit-msg`, and `pre-push`) hold only the entries that their allowed list names, and rule W07 refuses
 any other entry. Keep the hooks thin for that reason: a hook that runs a test or a scan slows every commit or push.
 
-- `pre-commit` holds staged-file formatting, which rewrites and restages the files.
+- `pre-commit` holds staged-file formatting, which rewrites and restages the files. An allowed list can also name a
+  staged-path guard there.
 - `commit-msg` holds the commit-message format lint.
 - `pre-push` holds the leak scan over the pushed range.
 - `pull-request` holds every other check. A workflow step calls it on each pull request, so the checks run in parallel

@@ -81,8 +81,12 @@ are not model tool calls and are not checked.
 
 Before it asks the endpoint, the extension itself refuses two kinds of call:
 
-- A `grep` call whose `glob` includes files. ripgrep lets such a glob override ignore rules, so `grep` runs only when
-  `glob` is absent, empty, or starts with `!`, which only excludes. Narrow a search with `path` instead. The test probes
-  `!` globs with the installed `rg`, and says when it skips that probe because `rg` is absent.
+- A `grep` call with an including glob. `grep` runs only when `glob` is absent, empty, or starts with `!`, which only
+  excludes. Narrow a search with `path` instead.
 - A call to a Pi built-in tool that carries an argument the tool does not declare, so the policy judges the same call
   that Pi runs. Tools that other extensions add are not checked this way.
+
+The precondition of this extension is that Git ignores every path the policy protects, in any letter case, except the
+templates the policy allows, and that no nested ignore file re-includes one. The test judges the repository's own policy
+patterns against its own `.gitignore`, and runs a search with the installed `rg`, or says that it skipped the search
+because `rg` is absent. Protection by ignore rules applies only inside a Git checkout.
