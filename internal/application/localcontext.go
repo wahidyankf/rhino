@@ -119,33 +119,19 @@ func contextList(document *config.Document, tree Tree, example bool, format Form
 	if example {
 		name = trackedExample
 	}
-	reader, readable := tree.(LocalFileReader)
+	data, readable, err := readDeclaredLocalFile(tree, name, !example)
 	identity, identified := tree.(MachineIdentity)
 	if !readable || !identified {
 		return RefuseWith(format, domain.RepositoryUnusable,
 			"context list refused: this tree has no machine-local file boundary")
-	}
-	data, err := reader.ReadLocalFile(name)
-	if errors.Is(err, ErrLocalFileMissing) {
-		if primary, linked := tree.(PrimaryLocalFileReader); linked && !example {
-			data, err = primary.ReadPrimaryLocalFile(name)
-		}
 	}
 	switch {
 	case errors.Is(err, ErrLocalFileMissing) && example:
 		return RefuseWith(format, domain.FileUnreadable, name+": the tracked example is absent")
 	case errors.Is(err, ErrLocalFileMissing):
 		return contextNone(format)
-	case errors.Is(err, ErrLocalFileNotOwned):
-		return RefuseWith(format, domain.FileUnreadable, name+": in the primary checkout is not owned by the current user")
-	case errors.Is(err, ErrLocalFileWritable):
-		return RefuseWith(format, domain.FileUnreadable, name+": in the primary checkout is group- or other-writable; run chmod go-w on it")
-	case errors.Is(err, ErrLocalFileTooLarge):
-		return RefuseWith(format, domain.FileUnreadable, name+": is larger than the 64 KiB limit")
-	case errors.Is(err, ErrLocalFileUnsafe):
-		return RefuseWith(format, domain.FileUnreadable, name+": must be a regular file, not a link or a special file")
 	case err != nil:
-		return RefuseWith(format, domain.FileUnreadable, name+": cannot be read")
+		return RefuseWith(format, domain.FileUnreadable, name+": "+localFileReason(err))
 	}
 	local, err := config.DecodeLocalContext(name, data)
 	if err != nil {

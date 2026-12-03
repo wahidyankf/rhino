@@ -70,6 +70,10 @@ func corpusBindings() []binding {
 		{`^the explicit range selects no regular files$`, explicitRangeSelectsNone},
 		{`^the explicit range changes "([^"]+)" to "([^"]+)"$`, explicitRangeChanges},
 
+		{`^the file "([^"]+)" is deleted$`, repositoryFileDeleted},
+		{`^I note the identity of the file "([^"]+)"$`, noteFileIdentity},
+		{`^the repository is committed and freshly cloned$`, committedAndFreshlyCloned},
+
 		// Declared children and commands.
 		{`^the declared mutation runs against its isolated snapshot$`, declaredMutationRunsInSnapshot},
 		{`^the declared mutation rewrites "([^"]+)" to "([^"]+)" in its (isolated snapshot|verify-clean replay)$`, declaredMutationRewrites},
@@ -95,6 +99,7 @@ func corpusBindings() []binding {
 		{`^the last adapter generation makes no repository change$`, lastGenerationMakesNoChange},
 		{`^the two runs are byte-identical$`, lastTwoRunsIdentical},
 		{`^the file "([^"]+)" still contains "([^"]+)"$`, fileStillContains},
+		{`^the file "([^"]+)" was not rewritten$`, fileWasNotRewritten},
 		{`^the generated adapter at "([^"]+)" contains "([^"]+)"$`, generatedAdapterContains},
 		{`^the generated adapter at "([^"]+)" does not contain "([^"]+)"$`, generatedAdapterDoesNotContain},
 		{`^the generated adapter at "([^"]+)" is exactly:$`, generatedAdapterIsExactly},

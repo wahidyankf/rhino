@@ -19,6 +19,38 @@ the commits behind any release, see its
   `context: none` and exits `0`. An invalid file exits `2` and names the file, the entry, and the field, never a value.
   The listing is text, or JSON with `schemaVersion` `1`. In a linked worktree with no local file of its own, the primary checkout's file is read, under owner and permission checks.
 - The grouped configuration accepts the `context` group, with `file` and `example`, in `rhino/repo-config/v2`.
+- `harness.machine-local`, with `file` and `example`, makes every agent-adapter family machine-local. `harness adapters generate`
+  applies the local override file, which binds models per tier or per agent and can move an agent to another declared
+  tier. A refusal names the key, never a value.
+- `harness adapters generate --local` writes only the machine-local families, for use in Git hooks. It exits `2` and
+  writes nothing when Git tracks a file it would write or remove, in any letter case, or when it cannot ask Git.
+- With `harness.machine-local`: `tier-fields` may omit `effort` or name `effort-suffix`; an agent adapter may list
+  `effort-values`; a profile may declare grants, denials, or constraints `unsupported`, and the agents that need one are
+  not rendered for it and are named on stderr.
+- With `harness.machine-local`, `harness adapters validate` reports `tracked-adapter`, `tracked-local-file`, `missing-example`,
+  and `invalid-example`, and needs a Git repository.
+
+### Changed
+
+- With `harness.machine-local` declared, `validate` compares committed adapters only, `generate` writes only what changed and
+  removes only the adapters a family's `catalog.json` records, names every other file in a family folder, leaves
+  unrendered agents out of dispatch lists, and a model or effort that YAML could misread is written double-quoted.
+  `generate` also exits `2` and writes nothing, rather than overwrite a differing file at an adapter path that no earlier
+  generation recorded. A repository that does not declare `harness.machine-local` is read and written as in v0.19.0.
+
+### Migration
+
+To adopt `harness.machine-local`, follow
+[the how-to](docs/how-to/adopt-machine-local-context-and-models.md):
+
+1. Declare `harness.machine-local` and commit the tracked example.
+2. Ignore the local files and every agent-adapter family in `.gitignore`, and add them to
+   `environment.staged.forbidden`.
+3. Untrack the adapters with `git rm --cached`, including the files of one-file-per-agent families, in the same commit.
+4. Run `rhino harness adapters generate` on each machine, and `generate --local` from hooks.
+
+Older releases refuse `harness.machine-local` as an unknown key, so move every pinned consumer of the configuration to this
+release before declaring it.
 
 ### Fixed
 

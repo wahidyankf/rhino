@@ -263,13 +263,24 @@ stdout carries the same `<path>: <kind>` strings.
 - `non-text-adapter` — An adapter path holds bytes that are not text.
 - `unreadable-adapter` — An adapter path cannot be read; the line ends with the reason after a `: `.
 - `stale-marker` — A file `harness.marker-surfaces` declares claims `Rhino generated` output, and no adapter family or
-  exact path covers it.
+  exact path covers it. The scan never opens a declared machine-local file.
 
-`harness adapters generate` writes exactly the files that clear every kind but `stale-marker`. Generation owns no file a
-marker surface names, so it still writes its adapters, then refuses with `rhino.harness.refused` and exits `2`. The
-refusal names each stale marker: under text output it is one `rhino:` line on standard error, and under `--output json`
-it is the error document, with the markers in its message. Validation reports the same markers as findings and exits
-`1`. Remove the marker, or the region it labels, by hand.
+These four apply only when [`harness.machine-local`](v0-4-configuration.md#machine-local-adapters) is declared:
+
+- `tracked-adapter` — Git tracks a file of a machine-local agent-adapter family.
+- `tracked-local-file` — Git tracks the file `harness.machine-local.file` or `context.file` names.
+- `missing-example` — The tracked example `harness.machine-local.example` or `context.example` names is absent.
+- `invalid-example` — That example cannot be used; the line ends with the reason after a `: `, which names keys and no
+  value.
+
+With `harness.machine-local`, validation reports the other kinds for committed families only. Untrack a file, rather
+than regenerate it, to clear the two tracked kinds.
+
+`harness adapters generate` writes exactly the files that clear every kind but `stale-marker` and the four above.
+Generation owns no file a marker surface names, so it still writes its adapters, then refuses with
+`rhino.harness.refused` and exits `2`. The refusal names each stale marker: under text output it is one `rhino:` line on
+standard error, and under `--output json` it is the error document, with the markers in its message. Validation reports
+the same markers as findings and exits `1`. Remove the marker, or the region it labels, by hand.
 
 ## Environment
 

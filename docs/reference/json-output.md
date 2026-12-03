@@ -141,6 +141,7 @@ carries the verdict.
 - `harness adapters validate` and `generate`
   - `command`: `harness-adapters`
   - Other fields: `status` `clean` with `message`, or `findings` with `findings` (`<path>: <kind>` strings)
+  - With `harness.machine-local`, `[harness-adapters] note:` lines go to stderr beside the document, as warnings do
 - `env validate`
   - `command`: `environment-validate`
   - Other fields: `exitCode`, and `inspected` when clean or `findings` (objects with `rule`, `path`, `key`) when not

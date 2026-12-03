@@ -53,6 +53,15 @@ func (DiskAdapterStore) Replace(root string, transaction application.AdapterTran
 	if err != nil {
 		return err
 	}
+	removals, err := adapterRemovals(roots, desired, transaction.Removals)
+	if err != nil {
+		return err
+	}
+	for _, path := range removals {
+		if err := ensureNoAdapterLinks(root, path); err != nil {
+			return err
+		}
+	}
 	for _, managed := range roots {
 		if err := ensureNoAdapterLinks(root, managed); err != nil {
 			return err
@@ -68,7 +77,7 @@ func (DiskAdapterStore) Replace(root string, transaction application.AdapterTran
 	if err := hostFiles.Mkdir(stage, 0o755); err != nil {
 		return fmt.Errorf("cannot create adapter transaction: %s", err.Error())
 	}
-	return finishStage(replaceAdapterEntries(root, stage, roots, exactPaths, desired), stage)
+	return finishStage(replaceAdapterEntries(root, stage, roots, exactPaths, removals, desired), stage)
 }
 
 type managedAdapterKind int
@@ -85,7 +94,7 @@ type movedAdapter struct {
 	kind      managedAdapterKind
 }
 
-func replaceAdapterEntries(root, stage string, roots, exactPaths []string, desired map[string]string) (err error) {
+func replaceAdapterEntries(root, stage string, roots, exactPaths, removals []string, desired map[string]string) (err error) {
 	staged := filepath.Join(stage, "desired")
 	if err := hostFiles.Mkdir(staged, 0o755); err != nil {
 		return fmt.Errorf("cannot stage adapter bytes: %s", err.Error())
@@ -154,6 +163,27 @@ func replaceAdapterEntries(root, stage string, roots, exactPaths []string, desir
 		}
 		moved[len(moved)-1].installed = true
 	}
+	// Removals go first. On a case-insensitive disk a removed name and a written one can be the same file.
+	var emptied []string
+	for index, path := range removals {
+		target := filepath.Join(root, filepath.FromSlash(path))
+		metadata, err := hostFiles.Lstat(target)
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("cannot inspect stale exact adapter `%s`: %s", path, err.Error())
+		}
+		if !metadata.Mode().IsRegular() {
+			return fmt.Errorf("stale exact adapter `%s` is not a regular non-link file", path)
+		}
+		backup := filepath.Join(backups, fmt.Sprintf("removed-%d", index))
+		if err := hostFiles.Rename(target, backup); err != nil {
+			return fmt.Errorf("cannot remove stale exact adapter `%s`: %s", path, err.Error())
+		}
+		moved = append(moved, movedAdapter{target: target, backup: backup, kind: managedFile})
+		emptied = append(emptied, filepath.Dir(target))
+	}
 	for index, path := range exactPaths {
 		target := filepath.Join(root, filepath.FromSlash(path))
 		stagedFile := filepath.Join(staged, filepath.FromSlash(path))
@@ -182,7 +212,34 @@ func replaceAdapterEntries(root, stage string, roots, exactPaths []string, desir
 		}
 		moved[len(moved)-1].installed = true
 	}
+	// Nothing can fail from here, so a directory the removal emptied can go. One that still holds a file stays,
+	// because removing it fails.
+	for _, directory := range emptied {
+		_ = hostFiles.Remove(directory)
+	}
 	return nil
+}
+
+// adapterRemovals checks the stale exact adapters to remove: each is a normal repository path that no family
+// replaces and nothing in this transaction writes.
+func adapterRemovals(roots []string, desired map[string]string, removals []string) ([]string, error) {
+	normalized := make([]string, 0, len(removals))
+	for _, path := range removals {
+		clean, ok := normalAdapterPath(path)
+		if !ok {
+			return nil, fmt.Errorf("invalid stale adapter path `%s`", path)
+		}
+		if _, written := desired[clean]; written {
+			return nil, fmt.Errorf("stale adapter path `%s` is also generated", clean)
+		}
+		for _, root := range roots {
+			if underAdapterRoot(clean, root) {
+				return nil, fmt.Errorf("stale adapter path `%s` is inside a replaced family", clean)
+			}
+		}
+		normalized = append(normalized, clean)
+	}
+	return normalized, nil
 }
 
 // restoreAdapterEntries undoes the moves in reverse order and reports every step

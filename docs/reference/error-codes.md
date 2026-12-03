@@ -30,7 +30,8 @@ Every code is `rhino.<area>.<reason>`. RHINO emits no code outside this list.
 - `rhino.repository.unusable` — The selected root is missing or is not a directory, or cannot answer what the command
   needs from it, such as a Git index or commit range.
 - `rhino.config.unusable` — `repo-config.yml` is missing, unreadable, malformed, or inconsistent, such as a declared
-  path or pattern that is absolute or climbs out of the root.
+  path or pattern that is absolute or climbs out of the root. A declared machine-local file that holds an invalid value
+  reports it too.
 - `rhino.config.undeclared` — The configuration omits the group or policy the command needs.
 - `rhino.path.escapes-root` — A `--file` or `--directory` selection is absolute, climbs out of the selected root, or
   passes through a symbolic link; a `--dir` or `--entry` is absolute or climbs out; a declared surface glob reaches a

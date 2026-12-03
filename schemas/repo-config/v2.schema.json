@@ -10,6 +10,15 @@
           },
           "type": "array"
         },
+        "effort-values": {
+          "description": "The efforts a machine-local override may name for this profile. Needs the harness `machine-local` group and an effort\nfield or an effort suffix. Quote a value such as \"off\" so that YAML reads it as text.",
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": ["array", "null"]
+        },
         "agents": {
           "description": "The canonical agents this profile renders. When omitted, every\ncanonical agent renders.",
           "items": {
@@ -1040,6 +1049,33 @@
     },
     "Harness": {
       "additionalProperties": false,
+      "else": {
+        "properties": {
+          "profiles": {
+            "items": {
+              "not": {
+                "required": ["unsupported"]
+              },
+              "properties": {
+                "agent-adapter": {
+                  "$ref": "#/$defs/SharedAdapter"
+                },
+                "skill-adapter": {
+                  "$ref": "#/$defs/SharedAdapter"
+                }
+              }
+            }
+          }
+        }
+      },
+      "if": {
+        "properties": {
+          "machine-local": {
+            "type": "object"
+          }
+        },
+        "required": ["machine-local"]
+      },
       "description": "Canonical requirements and the adapter profiles that must preserve them.\n\nThe canonical bodies themselves are deliberately not duplicated here: they\nremain the repository's root instruction and `.agents` trees. This group\nstates only the portable meaning each profile must be able to carry.",
       "properties": {
         "agents-root": {
@@ -1055,6 +1091,39 @@
               "type": "null"
             }
           ]
+        },
+        "machine-local": {
+          "anyOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "example": {
+                  "description": "Plain root file name of the tracked example, for example repo-config.local.example.yml.",
+                  "minLength": 1,
+                  "not": {
+                    "enum": [".", "..", "repo-config.yml"]
+                  },
+                  "pattern": "^[^/\\\\]+$",
+                  "type": "string"
+                },
+                "file": {
+                  "description": "Plain root file name of the machine-local override, for example repo-config.local.yml.",
+                  "minLength": 1,
+                  "not": {
+                    "enum": [".", "..", "repo-config.yml"]
+                  },
+                  "pattern": "^[^/\\\\]+$",
+                  "type": "string"
+                }
+              },
+              "required": ["file", "example"],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Makes every agent adapter family machine-local: generated on each machine, ignored by Git, and\nbound to models by the named override file."
         },
         "marker-surfaces": {
           "description": "Globs naming files outside every adapter family that adapter\nvalidation inspects for a `Rhino generated` marker. Generation never\nwrites such a file, so a marker there claims an ownership nothing\nholds, and is reported as `stale-marker`.",
@@ -1634,6 +1703,38 @@
           "$ref": "#/$defs/Requirements",
           "default": {}
         },
+        "unsupported": {
+          "anyOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "constraints": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "denials": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "grants": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Requirements this profile cannot represent. An agent that needs one is not rendered for the profile,\nand generation and validation say so. Needs the harness `machine-local` group."
+        },
         "tiers": {
           "additionalProperties": {
             "$ref": "#/$defs/Tier"
@@ -2015,16 +2116,49 @@
     },
     "TierFields": {
       "additionalProperties": false,
+      "description": "The native fields a tier's model and effort are written to. Without the harness `machine-local` group, `effort` is\nrequired. With it, a profile may name no effort field, or join the effort to the model value with\n`effort-suffix`, never both.",
+      "not": {
+        "required": ["effort", "effort-suffix"]
+      },
       "properties": {
         "effort": {
+          "type": "string"
+        },
+        "effort-suffix": {
+          "description": "The text placed between the model and the effort when both are written to the model field.",
+          "minLength": 1,
           "type": "string"
         },
         "model": {
           "type": "string"
         }
       },
-      "required": ["model", "effort"],
+      "required": ["model"],
       "type": "object"
+    },
+    "SharedAdapter": {
+      "description": "The extra limits on an adapter when the repository declares no harness `machine-local` group.",
+      "if": {
+        "type": "object"
+      },
+      "then": {
+        "not": {
+          "required": ["effort-values"]
+        },
+        "properties": {
+          "tier-fields": {
+            "if": {
+              "type": "object"
+            },
+            "then": {
+              "not": {
+                "required": ["effort-suffix"]
+              },
+              "required": ["effort"]
+            }
+          }
+        }
+      }
     },
     "Toolchain": {
       "additionalProperties": false,

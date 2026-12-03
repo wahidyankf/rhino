@@ -556,6 +556,111 @@ Read .agents/agents/reviewer.md completely.
 The same list projected by a `toml` adapter as `lists: { preload: skills }` renders
 `preload = ["zeta-check", "alpha-check"]`.
 
+### Machine-local adapters
+
+`harness.machine-local` makes every profile's agent-adapter family machine-local, with its `catalog.json` and
+`provenance.json`. Each machine generates those files, and Git ignores them. Instruction adapters and skill adapters
+stay committed. [The how-to](../how-to/adopt-machine-local-context-and-models.md) shows an adoption.
+
+```yaml
+harness:
+  machine-local:
+    file: repo-config.local.yml
+    example: repo-config.local.example.yml
+```
+
+Both values are plain file names at the repository root, they differ, and neither is `repo-config.yml`.
+`repo-config validate` checks this. Without `harness.machine-local`, every key in this section is refused as unknown,
+and generation and validation behave as before. With it, `tier` is not allowed as a profile `id`.
+
+**Adapter keys.**
+
+- `tier-fields` may name only `model`. A local effort for such a profile is then refused. A tier pins a model and an
+  effort together or neither, so such a profile cannot pin a committed model.
+- `tier-fields.effort-suffix`, in place of `effort`, writes the model, the suffix, and the effort into the model field,
+  such as `model:high`. A binding without an effort writes the model alone.
+- `effort-values` lists the efforts a local file may name for the profile. Quote `"off"`, which YAML otherwise reads as
+  a boolean. It does not constrain committed tiers.
+- A profile's `unsupported` lists `grants`, `denials`, or `constraints` it cannot represent. It satisfies a matching
+  requirement without claiming support. An agent that needs one is not rendered for the profile, and its catalog does
+  not list it. `generate` and `validate` print one `[harness-adapters] note:` line on stderr for each such agent. An
+  item cannot be both supported and unsupported.
+
+**The local file** holds at most 64 KiB, one YAML document, and only these keys:
+
+```yaml
+agent_tiers:
+  fast:
+    pi: { model: example-provider/example-model, effort: "off" }
+agents:
+  researcher:
+    tier: fast
+    pi: { model: example-provider/other-model }
+```
+
+`agent_tiers` binds a tier for a profile. `agents` moves one agent to another tier with `tier`, binds it for a profile,
+or both. A binding has a required `model` and an optional `effort`, each text on one line. The
+[schema](../../schemas/repo-config/repo-config.local.schema.json) describes the shape.
+
+For each agent and profile, the first of these wins:
+
+1. `agents.<agent>.<profile>`
+2. `agent_tiers.<tier>.<profile>`
+3. the profile's committed `tiers.<tier>`
+4. nothing
+
+`<tier>` is `agents.<agent>.tier` when set, and the agent's own tier otherwise. A binding replaces the committed model
+and effort together: one without an `effort` writes none. A profile's `absent` list does not apply to a locally bound
+field. A tier the repository declares is one that a profile's `tiers` maps or a canonical agent names. A moved agent
+whose new tier a profile does not map renders no model for that profile.
+
+In a repository with `harness.machine-local`, a model or effort in a front-matter adapter is written plain only when it
+starts with a letter, holds only letters, digits, `.`, `_`, `/`, and `-`, and is not `null`, `true`, `false`, `yes`,
+`no`, `on`, `off`, `y`, or `n`. Otherwise it is a double-quoted scalar, so `#` and `:` stay part of the value. TOML
+adapters are unchanged.
+
+**Reading the file.** Only `harness adapters generate` reads it, with the same file rules and the same linked-worktree
+fallback as [machine-local context](#machine-local-context). A missing file means the committed values. An unknown key,
+tier, profile, or agent, an empty model, or an effort the profile cannot take exits `2` with `rhino.config.unusable`
+before any write. The message names the key and never a value. A file that cannot be read safely exits `2` with
+`rhino.file.unreadable`.
+
+**Generation.** `generate` writes only the files and committed families whose bytes change. A machine-local family,
+which is an agent-adapter family, is written file by file and never replaced as a folder. A committed skill family is
+still replaced as a whole folder when one of its files changes.
+
+- It overwrites an existing machine-local file only when the previous `catalog.json` records it: a listed agent's
+  adapter, or a `catalog.json` or `provenance.json` that RHINO wrote. When another file differs from the planned bytes,
+  the run exits `2` with `rhino.harness.refused`, writes nothing, and names it, with or without `--local`.
+- These paths, tracked names, and declared local files are compared without letter case, on every disk. A record also
+  matches a folder spelled in another case, never a file name spelled in another case.
+
+- It removes a machine-local adapter only when the family's previous `catalog.json` lists the agent and this run does
+  not render it.
+- Every other file in a family folder stays, and each run names it in one `[harness-adapters] note:` line. A family that
+  writes one file per agent inside the canonical tree, such as `.agents/agents/{name}/AGENT.md`, names none.
+- When the catalog is lost or unreadable, the `path` pattern changes, or the profile is removed, the earlier adapters
+  stay, and you remove them yourself. One that then differs from the planned bytes stops the run.
+- An agent that a profile does not render is left out of the profile's dispatch lists, and a note names it. A list that
+  loses every name counts as no dispatch: `no-dispatches` translations apply, and an `allow-map` field that no
+  translation wrote denies every agent.
+- It starts no `model-resolve` command for a tier the local file overrides, and records no local model in
+  `provenance.json`.
+
+`--local` writes only machine-local families. Before writing, it asks Git which files are tracked. When Git tracks a
+file that the run would write or remove, it exits `2` with `rhino.harness.refused`, writes nothing, and names the files
+and `git rm --cached`. A run with something to write that cannot ask Git, as outside a Git repository, exits `2` with
+`rhino.repository.unusable`. Without `harness.machine-local`, `--local` exits `2` with `rhino.config.undeclared`.
+
+The `marker-surfaces` scan never opens the file that `harness.machine-local.file` or `context.file` names.
+
+**Validation.** `validate` reads no local file and no machine-local `provenance.json`, and starts no model command. It
+compares the committed families only, so it reports no missing or stale machine-local adapter. It checks that
+`harness.machine-local.example` is valid for this repository, and that `context.example` is a valid context file when
+`context` is declared. It asks Git which files are tracked, so it exits `2` outside a Git repository. The
+[findings](findings.md#harness-adapters) are `missing-example`, `invalid-example`, `tracked-adapter`, and
+`tracked-local-file`.
+
 ## Environment files and toolchains
 
 `environment.examples` declares public example-source and local-target path pairs. `environment.contracts` names public
