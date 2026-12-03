@@ -118,8 +118,9 @@ func TestProductSourcesImportNoNetworkUnsafeOrCgo(t *testing.T) {
 	}
 }
 
-// TestSyscallIsConfinedToSignalAndPipeHandling pins the one product file that
-// may import syscall: the CLI adapter, for signal numbers and EPIPE. Any other
+// TestSyscallIsConfinedToSignalAndPipeHandling pins the product files that may
+// import syscall: the CLI adapter, for signal numbers and EPIPE, and the runtime
+// local-file reader, for an open that refuses a link and never blocks. Any other
 // file importing it could make a raw socket call, so it must be reviewed here.
 func TestSyscallIsConfinedToSignalAndPipeHandling(t *testing.T) {
 	var importers []string
@@ -128,7 +129,7 @@ func TestSyscallIsConfinedToSignalAndPipeHandling(t *testing.T) {
 			importers = append(importers, filepath.ToSlash(path))
 		}
 	}
-	want := []string{"../../internal/adapters/cli/app.go"}
+	want := []string{"../../internal/adapters/cli/app.go", "../../internal/adapters/runtime/localfile.go"}
 	if strings.Join(importers, ",") != strings.Join(want, ",") {
 		t.Errorf("product files importing syscall = %v, want %v", importers, want)
 	}
@@ -150,5 +151,24 @@ func TestProcessSpawningStaysInTheRuntimeAdapter(t *testing.T) {
 		if !strings.Contains(path, "/"+runtimeAdapter+"/") {
 			t.Errorf("%s imports os/exec outside the runtime adapter", path)
 		}
+	}
+}
+
+// TestPrimaryLocalFileIsReadOnlyByContextList pins the one product caller of the primary-checkout read. Only the
+// context list may read a declared local file from a linked worktree's primary checkout.
+func TestPrimaryLocalFileIsReadOnlyByContextList(t *testing.T) {
+	var callers []string
+	for _, path := range productSources(t) {
+		text, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(text), ".ReadPrimaryLocalFile(") {
+			callers = append(callers, filepath.ToSlash(path))
+		}
+	}
+	want := []string{"../../internal/application/localcontext.go"}
+	if strings.Join(callers, ",") != strings.Join(want, ",") {
+		t.Errorf("product files calling ReadPrimaryLocalFile = %v, want %v", callers, want)
 	}
 }

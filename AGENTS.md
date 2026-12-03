@@ -13,7 +13,7 @@ Use clear, simple, natural English that non-native speakers understand, includin
 - Exit codes, `version --json`, commands, flags, and configuration keys are
   [a public contract](repo-governance/development/public-contract.md); moving is major-version work (minor while 0.x).
 - Tree validators are read-only, network-free, path-contained, and start no process except read-only Git queries; the
-  vision names their boundaries.
+  vision names boundaries, exceptions.
 
 ## Specifications
 

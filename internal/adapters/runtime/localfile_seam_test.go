@@ -1,0 +1,254 @@
+package runtime
+
+import (
+	"errors"
+	"io"
+	"io/fs"
+	"os"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/wahidyankf/rhino/internal/application"
+)
+
+// fakeInfo is the metadata a fake handle reports.
+type fakeInfo struct {
+	mode  fs.FileMode
+	size  int64
+	owner uint32
+}
+
+func (f fakeInfo) Name() string       { return "fake" }
+func (f fakeInfo) Size() int64        { return f.size }
+func (f fakeInfo) Mode() fs.FileMode  { return f.mode }
+func (f fakeInfo) ModTime() time.Time { return time.Time{} }
+func (f fakeInfo) IsDir() bool        { return f.mode.IsDir() }
+func (f fakeInfo) Sys() any           { return &syscall.Stat_t{Uid: f.owner} }
+
+// fakeHandle is an opened file that answers from fixed values.
+type fakeHandle struct {
+	info    fs.FileInfo
+	statErr error
+	body    io.Reader
+}
+
+func (h fakeHandle) Stat() (fs.FileInfo, error) { return h.info, h.statErr }
+func (h fakeHandle) Read(p []byte) (int, error) { return h.body.Read(p) }
+func (h fakeHandle) Close() error               { return nil }
+
+// fakeOpener answers an open with a fixed handle or error.
+type fakeOpener struct {
+	handle localHandle
+	err    error
+}
+
+func (o fakeOpener) OpenLocal(string) (localHandle, error) {
+	if o.err != nil {
+		return nil, o.err
+	}
+	return o.handle, nil
+}
+
+// failingReader fails every read.
+type failingReader struct{}
+
+func (failingReader) Read([]byte) (int, error) { return 0, errors.New("read failed") }
+
+func regular(body string) fakeHandle {
+	return fakeHandle{info: fakeInfo{mode: 0o644, size: int64(len(body))}, body: strings.NewReader(body)}
+}
+
+func withOpener(t *testing.T, opener localOpener) {
+	t.Helper()
+	saved := hostLocalFiles
+	hostLocalFiles = opener
+	t.Cleanup(func() { hostLocalFiles = saved })
+}
+
+func TestReadLocalFileClassifiesEveryOpenAndStatAnswer(t *testing.T) {
+	tree := &DiskTree{Dir: "/repo"}
+	cases := []struct {
+		name    string
+		opener  localOpener
+		want    error
+		content string
+	}{
+		{"missing file is absent", fakeOpener{err: fs.ErrNotExist}, application.ErrLocalFileMissing, ""},
+		{"link at the path is unsafe", fakeOpener{err: syscall.ELOOP}, application.ErrLocalFileUnsafe, ""},
+		{"other open failure is unreadable", fakeOpener{err: syscall.EACCES}, application.ErrLocalFileUnreadable, ""},
+		{"stat failure is unreadable", fakeOpener{handle: fakeHandle{statErr: errors.New("stat")}}, application.ErrLocalFileUnreadable, ""},
+		{"directory is unsafe", fakeOpener{handle: fakeHandle{info: fakeInfo{mode: fs.ModeDir | 0o755}}}, application.ErrLocalFileUnsafe, ""},
+		{"special file is unsafe", fakeOpener{handle: fakeHandle{info: fakeInfo{mode: fs.ModeNamedPipe | 0o600}}}, application.ErrLocalFileUnsafe, ""},
+		{"stated size over the limit is too large", fakeOpener{handle: fakeHandle{info: fakeInfo{mode: 0o644, size: application.LocalFileLimit + 1}}}, application.ErrLocalFileTooLarge, ""},
+		{"read failure is unreadable", fakeOpener{handle: fakeHandle{info: fakeInfo{mode: 0o644}, body: failingReader{}}}, application.ErrLocalFileUnreadable, ""},
+		{"bytes past the limit are too large", fakeOpener{handle: fakeHandle{info: fakeInfo{mode: 0o644}, body: strings.NewReader(strings.Repeat("a", application.LocalFileLimit+1))}}, application.ErrLocalFileTooLarge, ""},
+		{"regular file reads its bytes", fakeOpener{handle: regular("contexts: []\n")}, nil, "contexts: []\n"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			withOpener(t, tc.opener)
+			data, err := tree.ReadLocalFile("agent-context.local.yml")
+			if (tc.want == nil && err != nil) || (tc.want != nil && !errors.Is(err, tc.want)) {
+				t.Fatalf("ReadLocalFile error = %v, want %v", err, tc.want)
+			}
+			if string(data) != tc.content {
+				t.Fatalf("ReadLocalFile data = %q, want %q", data, tc.content)
+			}
+		})
+	}
+}
+
+func TestMachineHostnameReportsTheHostnameOrItsError(t *testing.T) {
+	tree := &DiskTree{Dir: "/repo"}
+	saved := hostMachineName
+	t.Cleanup(func() { hostMachineName = saved })
+	hostMachineName = func() (string, error) { return "example-desktop", nil }
+	if got, err := tree.MachineHostname(); err != nil || got != "example-desktop" {
+		t.Fatalf("MachineHostname = %q, %v; want example-desktop", got, err)
+	}
+	hostMachineName = func() (string, error) { return "", errors.New("no hostname") }
+	if _, err := tree.MachineHostname(); err == nil {
+		t.Fatal("MachineHostname hid its error")
+	}
+}
+
+// mapOpener answers each path from a fixed table, and reports every other path as absent.
+type mapOpener map[string]fakeHandle
+
+func (m mapOpener) OpenLocal(name string) (localHandle, error) {
+	handle, ok := m[name]
+	if !ok {
+		return nil, &fs.PathError{Op: "open", Path: name, Err: fs.ErrNotExist}
+	}
+	return handle, nil
+}
+
+// linkedTree returns a tree whose worktree .git file names a primary checkout, with the given primary files.
+func linkedTree(primary map[string]fakeHandle) mapOpener {
+	files := mapOpener{
+		"/work/.git":                           regular("gitdir: /primary/.git/worktrees/wt\n"),
+		"/primary/.git/worktrees/wt/commondir": regular("../..\n"),
+		"/primary/.git/worktrees/wt/gitdir":    regular("/work/.git\n"),
+	}
+	for name, handle := range primary {
+		files[name] = handle
+	}
+	return files
+}
+
+func owned() uint32 { return uint32(os.Geteuid()) }
+
+func TestReadPrimaryLocalFileFollowsOnlyALinkedWorktreeWithAConfig(t *testing.T) {
+	tree := &DiskTree{Dir: "/work"}
+	cases := []struct {
+		name    string
+		files   mapOpener
+		want    error
+		content string
+	}{
+		{
+			name: "primary read succeeds for an owned, private file",
+			files: linkedTree(map[string]fakeHandle{
+				"/primary/repo-config.yml":         regular("schema: x\n"),
+				"/primary/agent-context.local.yml": {info: fakeInfo{mode: 0o600, owner: owned()}, body: strings.NewReader("contexts: []\n")},
+			}),
+			content: "contexts: []\n",
+		},
+		{
+			name:  "a worktree that is not linked reads nothing",
+			files: mapOpener{"/work/.git": {info: fakeInfo{mode: fs.ModeDir | 0o755}}},
+			want:  application.ErrLocalFileMissing,
+		},
+		{
+			name:  "a worktree with no .git file reads nothing",
+			files: mapOpener{},
+			want:  application.ErrLocalFileMissing,
+		},
+		{
+			name:  "a .git file that names no gitdir reads nothing",
+			files: mapOpener{"/work/.git": regular("not a gitdir line\n")},
+			want:  application.ErrLocalFileMissing,
+		},
+		{
+			name:  "a primary without commondir reads nothing",
+			files: mapOpener{"/work/.git": regular("gitdir: /primary/.git/worktrees/wt\n")},
+			want:  application.ErrLocalFileMissing,
+		},
+		{
+			name: "a primary without repo-config reads nothing",
+			files: linkedTree(map[string]fakeHandle{
+				"/primary/agent-context.local.yml": {info: fakeInfo{mode: 0o600, owner: owned()}, body: strings.NewReader("contexts: []\n")},
+			}),
+			want: application.ErrLocalFileMissing,
+		},
+		{
+			name: "a primary file another user owns is refused",
+			files: linkedTree(map[string]fakeHandle{
+				"/primary/repo-config.yml":         regular("schema: x\n"),
+				"/primary/agent-context.local.yml": {info: fakeInfo{mode: 0o600, owner: owned() + 1}, body: strings.NewReader("contexts: []\n")},
+			}),
+			want: application.ErrLocalFileNotOwned,
+		},
+		{
+			name: "a group-writable primary file is refused",
+			files: linkedTree(map[string]fakeHandle{
+				"/primary/repo-config.yml":         regular("schema: x\n"),
+				"/primary/agent-context.local.yml": {info: fakeInfo{mode: 0o664, owner: owned()}, body: strings.NewReader("contexts: []\n")},
+			}),
+			want: application.ErrLocalFileWritable,
+		},
+		{
+			name: "an other-writable primary file is refused",
+			files: linkedTree(map[string]fakeHandle{
+				"/primary/repo-config.yml":         regular("schema: x\n"),
+				"/primary/agent-context.local.yml": {info: fakeInfo{mode: 0o602, owner: owned()}, body: strings.NewReader("contexts: []\n")},
+			}),
+			want: application.ErrLocalFileWritable,
+		},
+		{
+			name: "a primary file that is missing is absent",
+			files: linkedTree(map[string]fakeHandle{
+				"/primary/repo-config.yml": regular("schema: x\n"),
+			}),
+			want: application.ErrLocalFileMissing,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			withOpener(t, tc.files)
+			data, err := tree.ReadPrimaryLocalFile("agent-context.local.yml")
+			if (tc.want == nil && err != nil) || (tc.want != nil && !errors.Is(err, tc.want)) {
+				t.Fatalf("ReadPrimaryLocalFile error = %v, want %v", err, tc.want)
+			}
+			if string(data) != tc.content {
+				t.Fatalf("ReadPrimaryLocalFile data = %q, want %q", data, tc.content)
+			}
+		})
+	}
+}
+
+func TestReadPrimaryLocalFileChecksRepoConfigForPresenceNotSize(t *testing.T) {
+	large := strings.Repeat("#", int(application.LocalFileLimit)+1)
+	withOpener(t, linkedTree(map[string]fakeHandle{
+		"/primary/repo-config.yml":         regular(large),
+		"/primary/agent-context.local.yml": {info: fakeInfo{mode: 0o600, owner: owned()}, body: strings.NewReader("contexts: []\n")},
+	}))
+	got, err := (&DiskTree{Dir: "/work"}).ReadPrimaryLocalFile("agent-context.local.yml")
+	if err != nil || string(got) != "contexts: []\n" {
+		t.Fatalf("primary read beside a large repo-config = %q, %v; want the file", got, err)
+	}
+}
+
+func TestReadPrimaryLocalFileRefusesAWorktreeThatIsNotLinkedBack(t *testing.T) {
+	files := linkedTree(map[string]fakeHandle{
+		"/primary/repo-config.yml":         regular("schema: x\n"),
+		"/primary/agent-context.local.yml": {info: fakeInfo{mode: 0o600, owner: owned()}, body: strings.NewReader("contexts: []\n")},
+	})
+	files["/primary/.git/worktrees/wt/gitdir"] = regular("/elsewhere/.git\n")
+	withOpener(t, files)
+	if _, err := (&DiskTree{Dir: "/work"}).ReadPrimaryLocalFile("agent-context.local.yml"); !errors.Is(err, application.ErrLocalFileMissing) {
+		t.Fatalf("back-link to another worktree: err = %v, want absent", err)
+	}
+}

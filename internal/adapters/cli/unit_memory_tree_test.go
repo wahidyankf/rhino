@@ -650,3 +650,61 @@ func memLeavesRoot(p string) bool {
 	}
 	return false
 }
+
+// ReadLocalFile reads one machine-local file at the repository root the way the disk seam does: a link at the
+// path is refused as unsafe, a missing file is absent, and a file over the limit is refused before it is read.
+func (t *memTree) ReadLocalFile(name string) ([]byte, error) {
+	entry, ok := t.files.lstat(path.Join(t.dir, name))
+	if !ok {
+		return nil, application.ErrLocalFileMissing
+	}
+	if entry.kind != memFile {
+		return nil, application.ErrLocalFileUnsafe
+	}
+	if entry.unreadable {
+		return nil, application.ErrLocalFileUnreadable
+	}
+	if len(entry.content) > application.LocalFileLimit {
+		return nil, application.ErrLocalFileTooLarge
+	}
+	return []byte(entry.content), nil
+}
+
+// MachineHostname reports the fixed hostname of the in-memory machine.
+func (t *memTree) MachineHostname() (string, error) { return unitLocalMachine, nil }
+
+// ReadPrimaryLocalFile reads the machine-local file from the primary checkout a linked worktree names, under the same
+// rules the disk seam applies: a primary file must be a regular file that no one but its owner can write.
+func (t *memTree) ReadPrimaryLocalFile(name string) ([]byte, error) {
+	git, ok := t.files.lstat(path.Join(t.dir, ".git"))
+	if !ok || git.kind != memFile {
+		return nil, application.ErrLocalFileMissing
+	}
+	primary, ok := application.LinkedPrimaryRoot(t.dir, git.content, func(file string) (string, bool) {
+		entry, ok := t.files.lstat(file)
+		if !ok || entry.kind != memFile {
+			return "", false
+		}
+		return entry.content, true
+	})
+	if !ok {
+		return nil, application.ErrLocalFileMissing
+	}
+	if _, ok := t.files.lstat(path.Join(primary, "repo-config.yml")); !ok {
+		return nil, application.ErrLocalFileMissing
+	}
+	entry, ok := t.files.lstat(path.Join(primary, name))
+	switch {
+	case !ok:
+		return nil, application.ErrLocalFileMissing
+	case entry.kind != memFile:
+		return nil, application.ErrLocalFileUnsafe
+	case entry.unreadable:
+		return nil, application.ErrLocalFileUnreadable
+	case entry.perm.Perm()&0o022 != 0:
+		return nil, application.ErrLocalFileWritable
+	case len(entry.content) > application.LocalFileLimit:
+		return nil, application.ErrLocalFileTooLarge
+	}
+	return []byte(entry.content), nil
+}

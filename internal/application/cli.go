@@ -35,6 +35,7 @@ const (
 	AcceptOverwrite
 	AcceptRules
 	AcceptGateEntry
+	AcceptExample
 )
 
 // Leaf is one command path plus its output category and flags.
@@ -59,6 +60,7 @@ var Leaves = []Leaf{
 	{Path: []string{"governance", "quality-gates", "validate"}, Category: "quality-gates", Accepts: []Accepts{}, Summary: "Check the declared quality-gate layout, headings, verdicts, and cycle ceiling."},
 	{Path: []string{"governance", "word-budget", "validate"}, Category: "word-budget", Accepts: []Accepts{}, Summary: "Check every declared surface against its declared word budget."},
 	{Path: []string{"governance", "directory-map", "validate"}, Category: "directory-map", Accepts: []Accepts{AcceptDirectory}, Summary: "Check that every mapped tree's READMEs list their siblings."},
+	{Path: []string{"context", "list"}, Category: "context-list", Accepts: []Accepts{AcceptExample}, Summary: "List the machine-local agent context that applies to this machine, from the declared local file."},
 	{Path: []string{"harness", "adapters", "validate"}, Category: "harness-adapters-validate", Accepts: []Accepts{}, Summary: "Validate canonical harness adapters without writing them."},
 	{Path: []string{"harness", "adapters", "generate"}, Category: "harness-adapters-generate", Accepts: []Accepts{}, Summary: "Generate canonical harness adapters in one declared transaction."},
 	{Path: []string{"env", "backup"}, Category: "environment-backup", Accepts: []Accepts{AcceptBackupDirectory}, Summary: "Copy declared environment targets into an explicit backup destination."},
@@ -100,6 +102,7 @@ type Invocation struct {
 	Entries          []string
 	Overwrite        bool
 	Rules            *string
+	Example          bool
 }
 
 // Help is a usage answer.
@@ -135,7 +138,7 @@ func Parse(args []string) (Parsed, *Refusal) {
 	var root, format, directory, backupDir, surface, messageFile, base, head *string
 	var files, entries []string
 	var rules *string
-	var pushStdin, apply, force, overwrite, jsonFlag bool
+	var pushStdin, apply, force, overwrite, jsonFlag, example bool
 
 	set := func(name string, held **string, rest []string, i *int, seen Format) *Refusal {
 		*i++
@@ -199,6 +202,8 @@ func Parse(args []string) (Parsed, *Refusal) {
 			}
 		case "--overwrite":
 			overwrite = true
+		case "--example":
+			example = true
 		case "--entry":
 			var held *string
 			if refusal := set("--entry", &held, args, &i, seen); refusal != nil {
@@ -295,6 +300,7 @@ func Parse(args []string) (Parsed, *Refusal) {
 		{len(entries) > 0 && !accepted[AcceptGateEntry], AcceptEntry, "--entry"},
 		{overwrite, AcceptOverwrite, "--overwrite"},
 		{rules != nil, AcceptRules, "--rules"},
+		{example, AcceptExample, "--example"},
 	}
 	for _, check := range checks {
 		if check.given && !accepted[check.flag] {
@@ -361,7 +367,7 @@ func Parse(args []string) (Parsed, *Refusal) {
 		Directory: directory, BackupDirectory: backupDir, Surface: surface,
 		MessageFile: messageFile, PushUpdatesStdin: pushStdin,
 		Base: base, Head: head, Apply: apply, Force: force,
-		Entries: entries, Overwrite: overwrite, Rules: rules,
+		Entries: entries, Overwrite: overwrite, Rules: rules, Example: example,
 	}}, nil
 }
 
@@ -420,7 +426,7 @@ func HelpFor(segments []string) (string, bool) {
 			union[flag] = true
 		}
 	}
-	order := []Accepts{AcceptFile, AcceptDirectory, AcceptBackupDirectory, AcceptApply, AcceptForce, AcceptSurface, AcceptMessageFile, AcceptPushUpdatesStdin, AcceptRange, AcceptJSON, AcceptEntry, AcceptGateEntry, AcceptOverwrite}
+	order := []Accepts{AcceptFile, AcceptDirectory, AcceptBackupDirectory, AcceptApply, AcceptForce, AcceptSurface, AcceptMessageFile, AcceptPushUpdatesStdin, AcceptRange, AcceptJSON, AcceptEntry, AcceptGateEntry, AcceptOverwrite, AcceptExample}
 	texts := map[Accepts]string{
 		AcceptFile:             "  --file <path>          Inspect these paths instead of the declared surface.\n                         Repeatable; `-` reads standard input.\n",
 		AcceptDirectory:        "  --directory <path>     Inspect this directory instead of the declared trees.\n",
@@ -434,6 +440,7 @@ func HelpFor(segments []string) (string, bool) {
 		AcceptMessageFile:      "  --message-file <path>  Exact commit-msg hook path, read only for that surface.\n",
 		AcceptPushUpdatesStdin: "  --push-updates-stdin   Read Git pre-push update records from standard input.\n",
 		AcceptRange:            "  --base <sha> --head <sha>\n                         Explicit immutable pull-request range.\n",
+		AcceptExample:          "  --example              Read the tracked example, context.example, instead of the local file.\n                         A missing example is refused.\n",
 		AcceptJSON:             "  --json                 Shorthand for --output json.\n",
 	}
 	for _, flag := range order {

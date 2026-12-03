@@ -678,6 +678,71 @@ optional positive `timeout-seconds`, and platform-specific provision executable/
 only. `toolchain provision` plans platform vectors by default, requires `--apply` to run them, and stops at the first
 failure without reporting tool output.
 
+## Machine-local context
+
+`context` names two files at the repository root, and no others. `context.file` is this machine's own agent context. It
+is never committed. `context.example` is the tracked example that shows its shape.
+
+```yaml
+context:
+  file: agent-context.local.yml
+  example: agent-context.local.example.yml
+```
+
+Each value is a plain file name: no folder part, and not `.` or `..`. The two names differ. An absent or null group is
+undeclared, and `context list` then exits `2`. The local file holds at most 64 KiB, and holds only these keys:
+
+| Key             | Holds                                                                                     |
+| --------------- | ----------------------------------------------------------------------------------------- |
+| `projects_root` | Optional `~` or `~/` path, on one line. Printed only.                                     |
+| `contexts`      | Entries: `name`, `when_to_use`, `path`, `access`, and optional `notes`, `hosts`.          |
+| `machines`      | Entries: `name`, `when_to_use`, `ssh`, `path`, and optional `notes`, `hosts`, `hostname`. |
+
+- Every required field is present, is text, and is not empty. Every text field is one line, with no control character
+  and no line or paragraph separator.
+- `name` values are unique within their list and hold letters, digits, `.`, `_`, and `-`.
+- `ssh` is an alias: it holds the same characters, does not start with `-`, and is not a numeric address form, such as
+  `192.0.2.`, `0x7f.0.0.1`, or `2130706433`.
+- `path` and `projects_root` are `~` or `~/` followed by segments. No segment is empty, `.`, or `..`.
+- `hosts` lists machine short names. A short name is the operating-system hostname with its domain removed, compared
+  without case. An entry without `hosts` applies on every machine. An empty `hosts` list is refused; omit the key
+  instead.
+- `machines[].hostname` names a machine. The machine that matches this one is reported as `self`, and it is never a
+  dispatch target. Two machines cannot share a hostname.
+
+The file holds one YAML document. An unknown key is refused by its position, and its text is never printed.
+
+No environment variable overrides the hostname, and nothing derives `projects_root` from another value.
+
+**Linked worktrees.** When the repository is a linked worktree and has no local file of its own, `context list` reads
+the file from the primary checkout. A worktree counts as linked only when git's links agree: the `.git` file names
+`<primary>/.git/worktrees/<name>`, that directory's `commondir` names the primary's `.git`, and its back-link names this
+worktree's `.git`. Each link may be absolute or relative, as `git worktree add --relative-paths` writes it. The reads
+are plain file reads with no git process. The primary is used only when it holds `repo-config.yml`, which is checked by
+type alone, so its size does not matter. Its file must be owned by the user running RHINO and must not be writable by
+its group or others; otherwise the command exits `2` and says to run `chmod go-w` on the file. The worktree's own file
+always wins. `--example` never reads the primary. A layout that fails these checks has no fallback: a bare repository in
+a directory not named `.git`, a separate git directory not named `.git`, a submodule, or links that do not agree.
+`context list` then reports `context: none`. A bare repository cloned into a directory named `.git` passes the link
+checks, so the directory holding that `.git` counts as the primary: its file is read when that directory holds
+`repo-config.yml`, under the same owner and permission rules.
+
+`context list` prints the listing as text or as JSON (see [JSON output](json-output.md#other-command-documents)):
+
+```text
+projects_root: ~/example-projects
+self: example-desk
+contexts:
+- example-vault [read_only]
+  when_to_use: When a task needs the example notes.
+  path: ~/vaults/example-vault
+machines: none
+reminder: an entry with access read_only is for reading; never write to its path.
+```
+
+A missing local file prints `context: none` and exits `0`. An invalid file exits `2`. Its message names the file, the
+entry number, and the field, and never a value or an absolute path.
+
 ## Lifecycle gates
 
 The closed surfaces are `pre-commit`, `commit-msg`, `pre-push`, `pull-request`, `main`, `scheduled`, and `manual`; `ci`

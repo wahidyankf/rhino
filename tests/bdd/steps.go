@@ -42,6 +42,14 @@ func corpusBindings() []binding {
 		// Preparing the repository.
 		{`^the configuration file is this text:$`, configurationFileText},
 		{`^the repository contains:$`, repositoryContains},
+		{`^the repository is a linked worktree of a primary checkout$`, linkedWorktree},
+		{`^the repository is a linked worktree of a primary checkout with relative links$`, linkedWorktreeWithRelativeLinks},
+		{`^the repository is a linked worktree of an unrelated repository that holds a context$`, linkedWorktreeOfUnrelatedRepository},
+		{`^the primary checkout holds the file "([^"]+)" of (\d+) bytes$`, primaryCheckoutHoldsSized},
+		{`^the primary checkout holds the file "([^"]+)" with this text:$`, primaryCheckoutHolds},
+		{`^the primary checkout file "([^"]+)" is group-writable$`, primaryCheckoutFileGroupWritable},
+		{`^the repository holds the file "([^"]+)" with this text:$`, repositoryHoldsFile},
+		{`^the repository contains a file "([^"]+)" of (\d+) bytes$`, repositoryContainsSizedFile},
 		{`^the directory outside the repository contains:$`, outsideDirectoryContains},
 		{`^file "([^"]+)" contains this Markdown:$`, fileContainsText},
 		{`^the repository contains an executable "([^"]+)"$`, repositoryContainsExecutable},
@@ -78,6 +86,8 @@ func corpusBindings() []binding {
 		{`^the exit code is (\d+)$`, exitCodeIs},
 		{`^stdout contains "(.*)"$`, stdoutContains},
 		{`^stderr contains "(.*)"$`, stderrContains},
+		{`^stdout does not contain "(.*)"$`, stdoutDoesNotContain},
+		{`^stderr does not contain "(.*)"$`, stderrDoesNotContain},
 		{`^stdout JSON property "([^"]+)" is (-?\d+)$`, stdoutJSONPropertyIs},
 		{`^the first stdout JSON violation kind is "([^"]+)"$`, firstViolationKindIs},
 		{`^the repository is unchanged by the inspection$`, repositoryUnchangedByInspection},
@@ -879,4 +889,186 @@ func modelCommandWasNotStarted(ctx context.Context, name string) error {
 		return err
 	}
 	return nil
+}
+
+// localMachineName is this machine's short hostname, the form {machine} stands for in a local-file fixture.
+func localMachineName() string {
+	host, err := os.Hostname()
+	if err != nil {
+		return "example-desktop"
+	}
+	if cut := strings.Index(host, "."); cut >= 0 {
+		host = host[:cut]
+	}
+	return strings.ToLower(host)
+}
+
+// repositoryHoldsFile writes a repository file with the docstring text. {machine} stands for this machine.
+func repositoryHoldsFile(ctx context.Context, rel string, doc *godog.DocString) error {
+	w, err := stepWorld(ctx)
+	if err != nil {
+		return err
+	}
+	return w.writeRepoFile(rel, strings.ReplaceAll(doc.Content, "{machine}", localMachineName()))
+}
+
+// repositoryContainsSizedFile writes a repository file of exactly size bytes.
+func repositoryContainsSizedFile(ctx context.Context, rel string, size int) error {
+	w, err := stepWorld(ctx)
+	if err != nil {
+		return err
+	}
+	return w.writeRepoFile(rel, strings.Repeat("#", size))
+}
+
+func stdoutDoesNotContain(ctx context.Context, unexpected string) error {
+	w, err := stepWorld(ctx)
+	if err != nil {
+		return err
+	}
+	run, err := w.lastRun()
+	if err != nil {
+		return err
+	}
+	if strings.Contains(run.stdout, unexpected) {
+		return fmt.Errorf("stdout contains %q (exit %d):\n%s", unexpected, run.exitCode, run.stdout)
+	}
+	return nil
+}
+
+func stderrDoesNotContain(ctx context.Context, unexpected string) error {
+	w, err := stepWorld(ctx)
+	if err != nil {
+		return err
+	}
+	run, err := w.lastRun()
+	if err != nil {
+		return err
+	}
+	if strings.Contains(run.stderr, unexpected) {
+		return fmt.Errorf("stderr contains %q (exit %d):\n%s", unexpected, run.exitCode, run.stderr)
+	}
+	return nil
+}
+
+// primaryCheckoutRoot is the primary checkout of the linked worktree a scenario names. It sits outside the repository.
+func primaryCheckoutRoot(w *world) string {
+	return filepath.Join(w.outside, "primary-checkout")
+}
+
+// linkedWorktree makes the repository a linked worktree of the primary checkout outside it, laid out as git lays it out.
+func linkedWorktree(ctx context.Context) error {
+	w, err := stepWorld(ctx)
+	if err != nil {
+		return err
+	}
+	return writeLinkedWorktree(w, "../..\n")
+}
+
+// linkedWorktreeOfUnrelatedRepository makes the worktree's commondir name a repository that is not its primary. That
+// repository holds a context file, which RHINO must not read.
+func linkedWorktreeOfUnrelatedRepository(ctx context.Context) error {
+	w, err := stepWorld(ctx)
+	if err != nil {
+		return err
+	}
+	stranger := filepath.Join(w.outside, "stranger")
+	if err := os.MkdirAll(filepath.Join(stranger, ".git"), 0o755); err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(stranger, "repo-config.yml"), []byte("schema: rhino/repo-config/v2\n"), 0o644); err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(stranger, "agent-context.local.yml"), []byte(strangerContext), 0o644); err != nil {
+		return err
+	}
+	return writeLinkedWorktree(w, filepath.Join(stranger, ".git")+"\n")
+}
+
+// strangerContext is a context file held by the unrelated repository.
+const strangerContext = "contexts:\n  - name: example-stranger\n    when_to_use: When a task needs the stranger.\n    path: ~/vaults/example-stranger\n    access: read_only\n"
+
+// linkedWorktreeWithRelativeLinks lays the linked worktree out as git does with --relative-paths: the .git file and
+// the back-link are both relative.
+func linkedWorktreeWithRelativeLinks(ctx context.Context) error {
+	w, err := stepWorld(ctx)
+	if err != nil {
+		return err
+	}
+	if err := writeLinkedWorktree(w, "../..\n"); err != nil {
+		return err
+	}
+	gitdir, err := filepath.EvalSymlinks(filepath.Join(primaryCheckoutRoot(w), ".git", "worktrees", "wt"))
+	if err != nil {
+		return err
+	}
+	repo, err := filepath.EvalSymlinks(w.repo)
+	if err != nil {
+		return err
+	}
+	back, err := filepath.Rel(gitdir, filepath.Join(repo, ".git"))
+	if err != nil {
+		return err
+	}
+	forward, err := filepath.Rel(repo, gitdir)
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(gitdir, "gitdir"), []byte(back+"\n"), 0o644); err != nil {
+		return err
+	}
+	return w.writeRepoFile(".git", "gitdir: "+forward+"\n")
+}
+
+// writeLinkedWorktree writes the git directory of a linked worktree under the primary checkout. Its commondir is
+// commonDir, its back-link names this repository's own .git file, and the repository's .git file names it.
+func writeLinkedWorktree(w *world, commonDir string) error {
+	gitdir := filepath.Join(primaryCheckoutRoot(w), ".git", "worktrees", "wt")
+	if err := os.MkdirAll(gitdir, 0o755); err != nil {
+		return err
+	}
+	repo, err := filepath.EvalSymlinks(w.repo)
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(gitdir, "commondir"), []byte(commonDir), 0o644); err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(gitdir, "gitdir"), []byte(filepath.Join(repo, ".git")+"\n"), 0o644); err != nil {
+		return err
+	}
+	return w.writeRepoFile(".git", "gitdir: "+gitdir+"\n")
+}
+
+// primaryCheckoutHoldsSized writes a file of size bytes at the root of the primary checkout.
+func primaryCheckoutHoldsSized(ctx context.Context, rel string, size int) error {
+	w, err := stepWorld(ctx)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(primaryCheckoutRoot(w), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(primaryCheckoutRoot(w), rel), []byte(strings.Repeat("#", size)), 0o644)
+}
+
+// primaryCheckoutHolds writes a file at the root of the primary checkout.
+func primaryCheckoutHolds(ctx context.Context, rel string, doc *godog.DocString) error {
+	w, err := stepWorld(ctx)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(primaryCheckoutRoot(w), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(primaryCheckoutRoot(w), rel), []byte(doc.Content), 0o644)
+}
+
+// primaryCheckoutFileGroupWritable makes a primary checkout file group-writable.
+func primaryCheckoutFileGroupWritable(ctx context.Context, rel string) error {
+	w, err := stepWorld(ctx)
+	if err != nil {
+		return err
+	}
+	return os.Chmod(filepath.Join(primaryCheckoutRoot(w), rel), 0o664)
 }

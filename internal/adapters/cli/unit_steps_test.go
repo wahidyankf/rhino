@@ -60,6 +60,14 @@ func unitBindings() []unitBinding {
 		// Preparing the repository.
 		{`^the configuration file is this text:$`, unitConfigurationText},
 		{`^the repository contains:$`, unitRepositoryContains},
+		{`^the repository is a linked worktree of a primary checkout$`, unitLinkedWorktree},
+		{`^the repository is a linked worktree of a primary checkout with relative links$`, unitLinkedWorktreeWithRelativeLinks},
+		{`^the repository is a linked worktree of an unrelated repository that holds a context$`, unitLinkedWorktreeOfUnrelatedRepository},
+		{`^the primary checkout holds the file "([^"]+)" of (\d+) bytes$`, unitPrimaryHoldsSized},
+		{`^the primary checkout holds the file "([^"]+)" with this text:$`, unitPrimaryHolds},
+		{`^the primary checkout file "([^"]+)" is group-writable$`, unitPrimaryGroupWritable},
+		{`^the repository holds the file "([^"]+)" with this text:$`, unitRepositoryHoldsFile},
+		{`^the repository contains a file "([^"]+)" of (\d+) bytes$`, unitRepositoryContainsSizedFile},
 		{`^the directory outside the repository contains:$`, unitOutsideContains},
 		{`^file "([^"]+)" contains this Markdown:$`, unitFileContains},
 		{`^the repository contains an executable "([^"]+)"$`, unitRepositoryExecutable},
@@ -96,6 +104,8 @@ func unitBindings() []unitBinding {
 		{`^the exit code is (\d+)$`, unitExitCodeIs},
 		{`^stdout contains "(.*)"$`, unitStdoutContains},
 		{`^stderr contains "(.*)"$`, unitStderrContains},
+		{`^stdout does not contain "(.*)"$`, unitStdoutDoesNotContain},
+		{`^stderr does not contain "(.*)"$`, unitStderrDoesNotContain},
 		{`^stdout JSON property "([^"]+)" is (-?\d+)$`, unitStdoutPropertyIs},
 		{`^the first stdout JSON violation kind is "([^"]+)"$`, unitFirstViolationKindIs},
 		{`^the repository is unchanged by the inspection$`, unitUnchangedByInspection},
@@ -799,5 +809,138 @@ func unitModelWasNotStarted(ctx context.Context, name string) error {
 	if w.modelStarted[name] {
 		return fmt.Errorf("model command %q was started", name)
 	}
+	return nil
+}
+
+// unitLocalMachine is the hostname the unit tree reports; {machine} in a local-file fixture stands for it.
+const unitLocalMachine = "example-desktop"
+
+func unitRepositoryHoldsFile(ctx context.Context, rel string, doc *godog.DocString) error {
+	w, err := unitWorldFrom(ctx)
+	if err != nil {
+		return err
+	}
+	return w.writeRepoFile(rel, strings.ReplaceAll(doc.Content, "{machine}", unitLocalMachine))
+}
+
+func unitRepositoryContainsSizedFile(ctx context.Context, rel string, size int) error {
+	w, err := unitWorldFrom(ctx)
+	if err != nil {
+		return err
+	}
+	return w.writeRepoFile(rel, strings.Repeat("#", size))
+}
+
+func unitStdoutDoesNotContain(ctx context.Context, unexpected string) error {
+	w, err := unitWorldFrom(ctx)
+	if err != nil {
+		return err
+	}
+	run, err := w.lastRun()
+	if err != nil {
+		return err
+	}
+	if strings.Contains(run.stdout, unexpected) {
+		return fmt.Errorf("stdout contains %q (exit %d):\n%s", unexpected, run.exitCode, run.stdout)
+	}
+	return nil
+}
+
+func unitStderrDoesNotContain(ctx context.Context, unexpected string) error {
+	w, err := unitWorldFrom(ctx)
+	if err != nil {
+		return err
+	}
+	run, err := w.lastRun()
+	if err != nil {
+		return err
+	}
+	if strings.Contains(run.stderr, unexpected) {
+		return fmt.Errorf("stderr contains %q (exit %d):\n%s", unexpected, run.exitCode, run.stderr)
+	}
+	return nil
+}
+
+// unitPrimaryRoot is the primary checkout of the linked worktree a unit scenario names.
+const unitPrimaryRoot = "/primary-checkout"
+
+func unitLinkedWorktree(ctx context.Context) error {
+	w, err := unitWorldFrom(ctx)
+	if err != nil {
+		return err
+	}
+	return writeUnitLinkedWorktree(w, "../..\n")
+}
+
+// unitLinkedWorktreeOfUnrelatedRepository is the unit form of linkedWorktreeOfUnrelatedRepository.
+func unitLinkedWorktreeOfUnrelatedRepository(ctx context.Context) error {
+	w, err := unitWorldFrom(ctx)
+	if err != nil {
+		return err
+	}
+	w.files.mkdirAll("/stranger/.git")
+	w.files.writeFile("/stranger/repo-config.yml", "schema: rhino/repo-config/v2\n", 0o644)
+	w.files.writeFile("/stranger/agent-context.local.yml", unitStrangerContext, 0o644)
+	return writeUnitLinkedWorktree(w, "/stranger/.git\n")
+}
+
+// unitStrangerContext is the context file the unrelated repository holds.
+const unitStrangerContext = "contexts:\n  - name: example-stranger\n    when_to_use: When a task needs the stranger.\n    path: ~/vaults/example-stranger\n    access: read_only\n"
+
+// unitLinkedWorktreeWithRelativeLinks is the unit form of linkedWorktreeWithRelativeLinks.
+func unitLinkedWorktreeWithRelativeLinks(ctx context.Context) error {
+	w, err := unitWorldFrom(ctx)
+	if err != nil {
+		return err
+	}
+	if err := writeUnitLinkedWorktree(w, "../..\n"); err != nil {
+		return err
+	}
+	gitdir := unitPrimaryRoot + "/.git/worktrees/wt"
+	w.files.writeFile(gitdir+"/gitdir", "../../../.."+unitRepo+"/.git\n", 0o644)
+	return w.writeRepoFile(".git", "gitdir: ../.."+gitdir+"\n")
+}
+
+// writeUnitLinkedWorktree writes the git directory of a linked worktree under the unit primary checkout, with the
+// given commondir and a back-link to the unit repository's own .git file.
+func writeUnitLinkedWorktree(w *unitWorld, commonDir string) error {
+	gitdir := unitPrimaryRoot + "/.git/worktrees/wt"
+	w.files.mkdirAll(gitdir)
+	w.files.writeFile(gitdir+"/commondir", commonDir, 0o644)
+	w.files.writeFile(gitdir+"/gitdir", unitRepo+"/.git\n", 0o644)
+	return w.writeRepoFile(".git", "gitdir: "+gitdir+"\n")
+}
+
+// unitPrimaryHoldsSized is the unit form of primaryCheckoutHoldsSized.
+func unitPrimaryHoldsSized(ctx context.Context, rel string, size int) error {
+	w, err := unitWorldFrom(ctx)
+	if err != nil {
+		return err
+	}
+	w.files.mkdirAll(unitPrimaryRoot)
+	w.files.writeFile(unitPrimaryRoot+"/"+rel, strings.Repeat("#", size), 0o644)
+	return nil
+}
+
+func unitPrimaryHolds(ctx context.Context, rel string, doc *godog.DocString) error {
+	w, err := unitWorldFrom(ctx)
+	if err != nil {
+		return err
+	}
+	w.files.mkdirAll(unitPrimaryRoot)
+	w.files.writeFile(unitPrimaryRoot+"/"+rel, doc.Content, 0o644)
+	return nil
+}
+
+func unitPrimaryGroupWritable(ctx context.Context, rel string) error {
+	w, err := unitWorldFrom(ctx)
+	if err != nil {
+		return err
+	}
+	entry, ok := w.files.lstat(unitPrimaryRoot + "/" + rel)
+	if !ok {
+		return fmt.Errorf("the primary checkout holds no %s", rel)
+	}
+	w.files.writeFile(unitPrimaryRoot+"/"+rel, entry.content, 0o664)
 	return nil
 }

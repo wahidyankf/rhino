@@ -109,6 +109,7 @@ func Parse(text string) (*Document, error) {
 	known := map[string]bool{
 		"schema": true, "repository": true, "scan": true, "harness": true,
 		"policies": true, "environment": true, "toolchains": true, "gates": true, "extensions": true,
+		"context": true,
 	}
 	var unknown []string
 	for key := range raw {

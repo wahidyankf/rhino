@@ -73,7 +73,7 @@ document carries one of them. The package has no behaviour beyond naming and cla
 
 ### internal/application
 
-The use cases and the ports they need. `cli.go` holds the closed command table: 33 leaves, each with its path, category,
+The use cases and the ports they need. `cli.go` holds the closed command table: 34 leaves, each with its path, category,
 accepted flags, and summary. `Parse` in `cli.go` checks an invocation against that table; `execute.go` dispatches it and
 renders a result. Validator cores (`naming.go`, `heading.go`, `frontmatter.go`, `metadata.go`, `link.go`, and the
 others, and `wiring.go` with `behaviourcoverage.go` and `gherkin.go` for the wiring and behaviour rules) are pure over a
@@ -109,6 +109,7 @@ Every operating-system interaction lives in this package:
 | File             | Port implemented                | Responsibility                                      |
 | ---------------- | ------------------------------- | --------------------------------------------------- |
 | `disk.go`        | `Tree`                          | Read-only walk; never follows a link to read a file |
+| `localfile.go`   | `LocalFileReader`               | Local file and hostname: no link, 64 KiB limit      |
 | `launcher.go`    | `Launcher`                      | Gate children: argv, environment, working directory |
 | `mutation.go`    | `MutationRunner`                | Index snapshot and pull-request replay checkouts    |
 | `toolchain.go`   | `ToolchainRunner`               | Bounded output, timeouts, and no shell              |
@@ -121,17 +122,19 @@ Every operating-system interaction lives in this package:
 
 The application package declares each boundary as an interface. A validator never reaches past its port.
 
-| Port               | Declared in      | Production adapter             | Used by                                 |
-| ------------------ | ---------------- | ------------------------------ | --------------------------------------- |
-| `Tree`             | `execute.go`     | `runtime.DiskTree`             | every read-only validator               |
-| `Launcher`         | `execute.go`     | `runtime.OSLauncher`           | `gate run`                              |
-| `MutationRunner`   | `mutation.go`    | `runtime.DiskMutationRunner`   | `gate run` on mutation gates            |
-| `ToolchainRunner`  | `toolchain.go`   | `runtime.DiskToolchainRunner`  | `toolchain validate`, applied provision |
-| `EnvironmentStore` | `environment.go` | `runtime.DiskEnvironmentStore` | `environment init`, `backup`, `restore` |
-| `AdapterStore`     | `harness.go`     | `runtime.DiskAdapterStore`     | `harness adapters generate`             |
-| `ModelResolver`    | `harness.go`     | `runtime.DiskModelResolver`    | adapter generation with model commands  |
-| `SecretVault`      | `vault_ports.go` | `runtime.BitwardenVault`       | `env pull`, `env push`, `env diff`      |
-| `VaultFileStore`   | `vault_ports.go` | `runtime.DiskVaultFileStore`   | `env pull`                              |
+| Port               | Declared in       | Production adapter             | Used by                                 |
+| ------------------ | ----------------- | ------------------------------ | --------------------------------------- |
+| `Tree`             | `execute.go`      | `runtime.DiskTree`             | every read-only validator               |
+| `LocalFileReader`  | `localcontext.go` | `runtime.DiskTree`             | `context list`                          |
+| `MachineIdentity`  | `localcontext.go` | `runtime.DiskTree`             | `context list`                          |
+| `Launcher`         | `execute.go`      | `runtime.OSLauncher`           | `gate run`                              |
+| `MutationRunner`   | `mutation.go`     | `runtime.DiskMutationRunner`   | `gate run` on mutation gates            |
+| `ToolchainRunner`  | `toolchain.go`    | `runtime.DiskToolchainRunner`  | `toolchain validate`, applied provision |
+| `EnvironmentStore` | `environment.go`  | `runtime.DiskEnvironmentStore` | `environment init`, `backup`, `restore` |
+| `AdapterStore`     | `harness.go`      | `runtime.DiskAdapterStore`     | `harness adapters generate`             |
+| `ModelResolver`    | `harness.go`      | `runtime.DiskModelResolver`    | adapter generation with model commands  |
+| `SecretVault`      | `vault_ports.go`  | `runtime.BitwardenVault`       | `env pull`, `env push`, `env diff`      |
+| `VaultFileStore`   | `vault_ports.go`  | `runtime.DiskVaultFileStore`   | `env pull`                              |
 
 `Tree` is link-aware. `Files` lists regular files and never a link. `Links` lists every link with where its target lies:
 inside the root, outside it, or nowhere. `PassesThroughLink` reports whether any component of a path is a link, and
@@ -141,6 +144,13 @@ The disk tree also answers two read-only Git name queries: `TrackedFiles` (`git 
 (`git ls-files --others --ignored --exclude-standard`). The environment vault rules call them only when
 `environment.vault` is declared. They return names, never file contents, and a tree without a Git name boundary refuses
 the check.
+
+`context list` is the one command that reads a file the tracked tree does not hold. `LocalFileReader` reads the declared
+machine-local file at the repository root through a link-refusing open, a regular-file check, and a 64 KiB limit.
+`MachineIdentity` reports the operating-system hostname, which no environment variable overrides. A tree without these
+ports refuses the command, and only `context list` calls them. In a linked worktree, `ReadPrimaryLocalFile` reads the
+primary checkout's file only when `application.LinkedPrimaryRoot` recognises the layout, which requires the base name
+`.git`, a `worktrees` parent, the `commondir`, and the back-link.
 
 The vault commands hold two ports of their own. `SecretVault` is implemented by `internal/adapters/runtime/bitwarden.go`
 over the Bitwarden CLI, and `VaultFileStore` by `internal/adapters/runtime/vault_files.go` with atomic writes.
