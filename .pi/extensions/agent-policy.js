@@ -1,19 +1,14 @@
 // Pi's binding to the repository policy endpoint, which refuses protected paths and compute without a HIPPO boundary.
 // Every model tool call is checked; a call the endpoint cannot answer for is refused.
 import { spawn } from "node:child_process";
+import { readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const endpoint = fileURLToPath(
   new URL("../../scripts/agent-policy-hook.sh", import.meta.url),
 );
-// Names a search glob must not reach: ripgrep lets a glob override ignore rules.
-const protectedNames = [
-  ".env",
-  ...["local", "production"].map((suffix) => `.env.${suffix}`),
-];
-
 // opened rewrites a path as Pi's tools do before they open it, so the endpoint judges the same file.
 function opened(path) {
   const plain = path.replace(/\p{Zs}/gu, " ").replace(/^@/, "");
@@ -21,6 +16,36 @@ function opened(path) {
     return join(homedir(), plain.slice(2));
   return plain.startsWith("file://") ? fileURLToPath(plain) : plain;
 }
+
+// The names .agents/agent-policy.json protects; the extension's test fails when the two differ.
+const protectedDirectories = ["secrets", "credentials"];
+const isProtectedDirectory = (name) =>
+  protectedDirectories.includes(name.toLowerCase());
+const isEnvironmentFile = (name) =>
+  /^\.env/i.test(name) && name.toLowerCase() !== ".env.example";
+// Conventional environment file names, to judge a segment that starts with a wildcard.
+const environmentNames = [
+  ".env",
+  ...[
+    "local",
+    "development",
+    "dev",
+    "test",
+    "testing",
+    "staging",
+    "stage",
+    "production",
+    "prod",
+    "ci",
+    "docker",
+    "secret",
+    "vault",
+    "backup",
+    "bak",
+    "override",
+  ].map((suffix) => `.env.${suffix}`),
+];
+const entryLimit = 100000;
 
 function braceAlternatives(glob) {
   const braces = glob.match(/\{([^{}]*)\}/);
@@ -32,22 +57,94 @@ function braceAlternatives(glob) {
     .flatMap((option) => braceAlternatives(before + option + after));
 }
 
-function reachesProtectedName(glob) {
-  if (glob.startsWith("!")) return false;
-  return braceAlternatives(glob).some((alternative) => {
-    const source = alternative
-      .split("/")
-      .pop()
-      .replace(/[.+^$()|{}\\]/g, "\\$&")
-      .replace(/\*/g, ".*")
-      .replace(/\?/g, ".");
-    try {
-      const matcher = new RegExp(`^${source}$`, "i");
-      return protectedNames.some((name) => matcher.test(name));
-    } catch {
-      return true;
+// A character class counts as any one character, which can only widen what a glob matches.
+function expression(glob) {
+  const source = glob.replace(
+    /\*\*\/|\/\*\*$|\*\*|\*|\?|\[[^\]]*\]|[.+^$(){}|[\]\\]/g,
+    (token) => {
+      if (token === "**/") return "(?:.*/)?";
+      if (token === "/**") return "/.*";
+      if (token === "**") return ".*";
+      if (token === "*") return "[^/]*";
+      if (token === "?" || token.length > 1) return "[^/]";
+      return `\\${token}`;
+    },
+  );
+  return new RegExp(`^${source}$`, "i");
+}
+
+const couldName = (segment, names) =>
+  names.some((name) => expression(segment).test(name));
+const couldNameEnvironmentFile = (segment) =>
+  segment.toLowerCase() !== ".env.example" &&
+  (isEnvironmentFile(segment.split(/[*?[]/)[0]) ||
+    couldName(segment, environmentNames));
+
+// refusedByName: whether the glob's own text could name a protected file or directory. A last segment of ** under a
+// named directory names only that directory; what it holds is judged on disk.
+function refusedByName(glob) {
+  const segments = glob.split("/").filter((part) => part && part !== ".");
+  const last = segments.pop();
+  if (!last || glob.includes("\\")) return true;
+  const directories = segments.filter((part) => part !== "**");
+  if (directories.some((part) => couldName(part, protectedDirectories)))
+    return true;
+  if (last === "**") return directories.length === 0;
+  return (
+    couldNameEnvironmentFile(last) || couldName(last, protectedDirectories)
+  );
+}
+
+// reachesProtectedFile: whether the glob matches a protected file that exists under the searched directory. ripgrep
+// follows no symbolic link, and neither does this walk.
+function reachesProtectedFile(globs, cwd, base) {
+  if (!statSync(base, { throwIfNoEntry: false })?.isDirectory()) return false;
+  const matchers = globs.map((glob) => ({
+    byName: !glob.includes("/"),
+    pattern: expression(glob.replace(/^\//, "")),
+  }));
+  const pending = [base];
+  let entries = 0;
+  while (pending.length) {
+    const directory = pending.pop();
+    for (const entry of readdirSync(directory, { withFileTypes: true })) {
+      if (++entries > entryLimit) return true;
+      const path = join(directory, entry.name);
+      if (entry.isDirectory()) {
+        if (entry.name !== ".git") pending.push(path);
+        continue;
+      }
+      const seen = relative(cwd, path);
+      if (
+        !isEnvironmentFile(entry.name) &&
+        !seen.split("/").slice(0, -1).some(isProtectedDirectory)
+      )
+        continue;
+      const candidates = [seen, relative(base, path)];
+      const matched = matchers.some(({ byName, pattern }) =>
+        byName
+          ? pattern.test(entry.name)
+          : candidates.some((candidate) => pattern.test(candidate)),
+      );
+      if (matched) return true;
     }
-  });
+  }
+  return false;
+}
+
+// refusedGlob: ripgrep lets a glob override ignore rules, so a search glob must not reach a protected file. A glob
+// that starts with ! only excludes. A search that cannot be judged is refused.
+function refusedGlob(glob, cwd, path = ".") {
+  if (glob.startsWith("!")) return false;
+  const globs = braceAlternatives(glob);
+  try {
+    return (
+      globs.some(refusedByName) ||
+      reachesProtectedFile(globs, cwd, resolve(cwd, path))
+    );
+  } catch {
+    return true;
+  }
 }
 
 // ask resolves with why the endpoint refuses the call, or "" when it may run.
@@ -86,12 +183,13 @@ export default function (pi) {
     if (
       event.toolName === "grep" &&
       typeof input.glob === "string" &&
-      reachesProtectedName(input.glob)
+      refusedGlob(input.glob, ctx.cwd, input.path)
     ) {
       return {
         block: true,
         reason:
-          "Repository secret policy refuses a search glob that reaches environment files.",
+          "Repository secret policy refuses a search glob that could reach environment or secret files. " +
+          "Name a directory or an ordinary file type, or drop the glob.",
       };
     }
     const tool = event.toolName === "powershell" ? "bash" : event.toolName;

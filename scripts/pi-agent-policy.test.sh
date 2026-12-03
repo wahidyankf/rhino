@@ -15,7 +15,7 @@ work=$(CDPATH='' cd -- "$work" && pwd -P)
 trap 'rm -rf -- "$work"' EXIT HUP INT TERM
 
 git init -q "$work"
-mkdir -p "$work/scripts" "$work/.agents" "$work/.claude/hooks" "$work/.pi/extensions" "$work/docs"
+mkdir -p "$work/scripts" "$work/.agents" "$work/.claude/hooks" "$work/.pi/extensions" "$work/docs" "$work/src"
 cp "$repo"/scripts/agent-policy-hook.sh "$repo"/scripts/agent-policy-router.sh \
 	"$repo"/scripts/agent-policy-router.mjs "$repo"/scripts/agent-policy-endpoint.mjs \
 	"$repo"/scripts/agent-secret-guard.mjs "$work/scripts/"
@@ -32,7 +32,7 @@ extension="$repo/.pi/extensions/agent-policy.js"
 cp "$extension" "$work/.pi/extensions/"
 
 node --input-type=module - "$work" <<'JS'
-import { writeFileSync, rmSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 const root = process.argv[2];
 const { default: register } = await import(join(root, ".pi/extensions/agent-policy.js"));
@@ -57,12 +57,52 @@ await expect("block", "read", { path: join(root, "secrets/token") });
 await expect("block", "write", { path: ".env.production", content: "x" });
 await expect("block", "edit", { path: "credentials/key", edits: [] });
 await expect("block", "grep", { pattern: "x", path: ".env" });
-await expect("block", "grep", { pattern: "x", glob: ".env*" });
-await expect("block", "grep", { pattern: "x", glob: "*" });
-await expect("block", "grep", { pattern: "x", glob: "{*.md,.env.production}" });
-await expect("block", "grep", { pattern: "x", glob: "*.local" });
-await expect("allow", "grep", { pattern: "x", glob: "**/*.md" });
+async function globs(want, list) {
+  for (const glob of list) await expect(want, "grep", { pattern: "x", glob });
+}
+// ripgrep lets a glob override ignore rules, so a glob that could name a protected file or directory is refused,
+// whether or not such a file exists yet.
+await globs("block", [
+  ".env*", ".env", ".env.test", ".env.te*", ".env.production", "**/.env.staging", ".e*", ".*", "[.]env*", "?env",
+  "*", "**", "**/**", "**/*", "*.*", "*env*", "*.staging", "*.local", "*.test", "{*.md,.env.production}",
+  "secrets/*.txt", "secrets/**", "**/secrets/*.md", "**/credentials/**", "secrets", "credentials", "sec*",
+  "s*/*.txt", "*/notes.md", "{docs,secrets}/**", "docs/*", "docs/secrets/**", "\\.env", "",
+]);
+await globs("allow", [
+  ".env.example", "**/*.md", "*.md", "*.go", "*.{ts,tsx}", "docs/**", "src/**", "{docs,src}/**", "src/**/*.go",
+  ".github/**", "docs/*.md", "*_test.go", ".editorconfig", "env*", "!secrets/**", "!.env*",
+]);
 await expect("allow", "grep", { pattern: "x" });
+
+// A name that no rule can foresee is judged against the files that exist.
+function present(path) {
+  mkdirSync(join(root, path, ".."), { recursive: true });
+  writeFileSync(join(root, path), "synthetic\n");
+  return () => rmSync(join(root, path));
+}
+let remove = present("docs/deep/.env.test");
+await globs("block", ["docs/**", "{src,docs}/**", "docs/**/*test"]);
+await globs("allow", ["src/**", "docs/*.md", "**/*.md"]);
+await expect("block", "grep", { pattern: "x", path: "docs", glob: "deep/**" });
+await expect("allow", "grep", { pattern: "x", path: "src", glob: "**/*.md" });
+remove();
+await globs("allow", ["docs/**"]);
+remove = present("app/.env.custom");
+await globs("block", ["*.custom", "app/**", "**/*custom"]);
+remove();
+remove = present("docs/secrets/notes.md");
+await globs("block", ["**/*.md", "*.md", "docs/**"]);
+await globs("allow", ["*.go", "src/**"]);
+remove();
+await globs("allow", ["**/*.md", "*.custom"]);
+
+// The extension mirrors the protected names of the repository policy; a change there must reach it.
+const policy = JSON.parse(readFileSync(join(root, ".agents/agent-policy.json"), "utf8"));
+const mirrored = ["**/.env*", "**/secrets/**", "**/credentials/**"];
+if (JSON.stringify(policy.protected_paths) !== JSON.stringify(mirrored)) {
+  console.error("FAIL: the protected paths changed; update the Pi extension's glob guard and this test");
+  failures += 1;
+}
 await expect("allow", "ls", { path: "docs" });
 await expect("allow", "bash", { command: "git status" });
 await expect("block", "bash", { command: "cat .env" });

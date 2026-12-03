@@ -15,8 +15,8 @@ and after canonical agents change:
 ./hippo run --class ephemeral --resource-tier standard --disk-path . -- go run ./cmd/rhino harness adapters generate
 ```
 
-A first pull past the commit that untracked the adapters deletes them from that clone, so generate after it.
-[Adapter generation hooks](002-adapter-generation-hooks.md) states when generation runs unasked. Gated:
+The first pull past the commit that untracked the adapters deletes them from that clone; without hooks, generate after
+it. [Adapter generation hooks](002-adapter-generation-hooks.md) states when generation runs unasked. Gated:
 `harness-adapters` reports a tracked adapter or local file, and `staged-environment` refuses one in the index.
 
 ## Codex
@@ -65,14 +65,19 @@ contents and active taste learning. Generator ownership is only `.commandcode/ag
 
 ## Pi
 
-Pi reads `AGENTS.md` and `.agents/skills/` natively, and loads `.pi/extensions/` only in a project the user trusts. Pi
-ships no native subagent tool; the `.pi/agents/<name>.md` adapters serve a subagent extension that the user installs and
-tells to read project agents, so this repository claims no native discovery for them. Pi has no native web tool, so the
-profile declares the `network` grant unsupported: an agent that needs it is not rendered for Pi, and each run says so.
-The adapter schema carries no tool restriction, so the canonical boundary reaches Pi through the routed definition only.
-The committed profile pins no model; a local binding writes `model:effort`.
+Pi reads `AGENTS.md` and `.agents/skills/` natively, and loads `.pi/extensions/` only in a project the user trusts. It
+loads project extensions only from the `.pi/` of the directory it starts in, never from a parent, so a Pi session
+started in a subdirectory has no policy guard and no adapter generation: start Pi at the checkout root. Pi ships no
+native subagent tool; the `.pi/agents/<name>.md` adapters serve a subagent extension that the user installs and tells to
+read project agents, so this repository claims no native discovery for them. Pi has no native web tool, so the profile
+declares the `network` grant unsupported: an agent that needs it is not rendered for Pi, and each run says so. The
+adapter schema carries no tool restriction, so the canonical boundary reaches Pi through the routed definition only. The
+committed profile pins no model; a local binding writes `model:effort`.
 
 [`agent-policy.js`](../../../.pi/extensions/agent-policy.js) checks every model tool call against the repository policy
 endpoint, which refuses protected paths and unguarded compute, and refuses the call when the endpoint cannot answer.
 Gated: `harness-adapters` runs [its test](../../../scripts/pi-agent-policy.test.sh). Commands the user types with `!`
 are not model tool calls and are not checked.
+
+ripgrep lets a `grep` glob override ignore rules, so the same extension refuses a glob that could name an environment or
+secret file or directory, or that matches one on disk. `docs/**` runs only while nothing under `docs/` is protected.
