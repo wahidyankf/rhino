@@ -19,18 +19,18 @@ supported harness.
 | `mode`       | enum    | `lax`, `normal`, `strict`, `all`         | `normal` |
 | `max-cycles` | integer | 1, 2, or 3                               | 3        |
 
-The frozen subject records the revision and, per harness, the committed files that bind it: adapters, harness
-configuration, and any reference record kept of that harness's conventions. Any other `max-cycles` value, or a missing
-subject, refuses to start.
+The frozen subject records the revision and, per harness, the committed files that bind it: skill adapters, harness
+configuration including the profile that generates its machine-local agent adapters, and any reference record kept of
+that harness's conventions. Any other `max-cycles` value, or a missing subject, refuses to start.
 
 ## Deterministic Boundary
 
 The checker reports none of these properties. The entry and exit checks run their owners instead.
 
-| Property                                   | Owned by                 | This repository runs              |
-| ------------------------------------------ | ------------------------ | --------------------------------- |
-| Adapters match their canonical definitions | the adapter validator    | `rhino harness adapters validate` |
-| Markdown formatting                        | the formatter and linter | `prettier`, `markdownlint-cli2`   |
+| Property                               | Owned by                 | This repository runs              |
+| -------------------------------------- | ------------------------ | --------------------------------- |
+| Committed adapters match their sources | the adapter validator    | `rhino harness adapters validate` |
+| Markdown formatting                    | the formatter and linter | `prettier`, `markdownlint-cli2`   |
 
 A red adapter validator is a red entry check, repaired at its cause before cycle 1, never a finding.
 

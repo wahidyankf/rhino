@@ -124,6 +124,10 @@ the corpus wins.
 
 ## Testing and releases
 
+Working on RHINO itself, `npm ci` installs the Git hooks and generates your machine-local agent adapters, and a pull or
+branch change refreshes them. A `git pull --rebase` over your own commits refreshes before it replays them, so run
+`bash scripts/generate-local-adapters.sh` afterwards if they change an agent.
+
 Every change must pass the pull-request gate. It replays the local hooks and runs the quick gate,
 `./scripts/test-quick.sh`, which holds the unit tests and the static behaviour check. It also runs the integration
 target, `./scripts/test-integration.sh`, which runs the tagged integration suites, including the behaviour corpus in

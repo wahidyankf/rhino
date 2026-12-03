@@ -24,8 +24,9 @@ Confirm the intended sources and adapters before interpreting the gate:
 
 - root `AGENTS.md` and the exact root `CLAUDE.md` import;
 - every `.agents/skills/<name>/` bundle and its adapter on each harness that has a native skill surface; and
-- every `agents/<name>.md` file under the configured `harness.agents-root` and its native adapter or declared
-  main-session role under the contract.
+- every `agents/<name>.md` file under the configured `harness.agents-root` and its native adapter or declared exception
+  under the contract. Agent adapters are machine-local: the gate does not compare them, so generate them first when the
+  verification reads them.
 
 Do not infer parity from matching names or counts. Content digests and routes are authoritative; native permissions,
 denials, and constraints are authoritative wherever the documented adapter format declares them.

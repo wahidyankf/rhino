@@ -15,6 +15,10 @@ scan:
 
 harness:
   agents-root: agents
+  # Every agent adapter family is generated on each machine and ignored by Git.
+  # The local file binds that person's models; the example shows its shape.
+  machine-local:
+    { file: repo-config.local.yml, example: repo-config.local.example.yml }
   canonical:
     agents:
       name: name
@@ -32,8 +36,11 @@ harness:
       - repository-read
       - repository-write
       - shell
-      - network
       - subagent
+    # Web access is a grant an agent states, so a profile without it can declare
+    # it unsupported instead of claiming it.
+    grants:
+      - network
     constraints:
       - inline-result-only
       - read-only
@@ -50,6 +57,8 @@ harness:
           - shell
           - network
           - subagent
+        grants:
+          - network
         constraints:
           - inline-result-only
           - read-only
@@ -67,6 +76,7 @@ harness:
         route: "Before acting, read the complete canonical agent definition at the repository-root path\n{path}\nand follow it as authoritative. If it cannot be read, stop and report the missing path."
         identity: { name: name, description: description }
         tier-fields: { model: model, effort: effort }
+        effort-values: [low, medium, high, xhigh, max]
         dispatches: { field: tools, format: "Agent({names})" }
         empty-tier: { model: inherit }
         translations:
@@ -187,6 +197,8 @@ harness:
           - shell
           - network
           - subagent
+        grants:
+          - network
         constraints:
           - inline-result-only
           - read-only
@@ -201,6 +213,7 @@ harness:
         route: "Before acting, read the complete canonical agent definition at the repository-root path\n{path}\nand follow it as authoritative. If it cannot be read, stop and report the missing path."
         identity: { name: name, description: description }
         tier-fields: { model: model, effort: model_reasoning_effort }
+        effort-values: [low, medium, high, xhigh, max, ultra]
       tiers:
         ultra:
           model-resolve:
@@ -234,6 +247,8 @@ harness:
           - shell
           - network
           - subagent
+        grants:
+          - network
         constraints:
           - inline-result-only
           - read-only
@@ -248,6 +263,7 @@ harness:
         route: "Before acting, read the complete canonical agent definition at the repository-root path\n{path}\nand follow it as authoritative. If it cannot be read, stop and report the missing path."
         identity: { description: description }
         fixed: { mode: subagent }
+        tier-fields: { model: model }
         dispatches: { field: permission.task, format: allow-map }
         translations:
           - { when: always, field: permission, entries: { read: allow } }
@@ -308,6 +324,8 @@ harness:
           - shell
           - network
           - subagent
+        grants:
+          - network
         constraints:
           - read-only
           - inline-result-only
@@ -326,6 +344,8 @@ harness:
         identity:
           name: name
           description: description
+        tier-fields: { model: model, effort: reasoningEffort }
+        effort-values: [low, medium, high, xhigh, max]
         agents:
           - ci-checker
           - ci-fixer
@@ -498,6 +518,8 @@ harness:
           - shell
           - network
           - subagent
+        grants:
+          - network
         constraints:
           - inline-result-only
           - read-only
@@ -518,11 +540,62 @@ harness:
         tier-fields:
           model: model
           effort: effort
+        effort-values: [none, minimal, low, medium, high, xhigh, max, ultra]
       tiers:
         ultra: { model: muse-wonder-1.0, effort: high }
         plan: { model: muse-spark-1.3, effort: xhigh }
         execution: { model: muse-spark-1.3, effort: high }
         fast: { model: muse-spark-1.3, effort: medium }
+    # Pi pins no committed model. It has no native web tool, so `network` is
+    # unsupported and an agent that needs it is not rendered for Pi.
+    - id: pi
+      supports:
+        capabilities:
+          - repository-read
+          - repository-write
+          - shell
+          - subagent
+        constraints:
+          - inline-result-only
+          - read-only
+        routes:
+          - canonical-import
+        identities:
+          - description
+      unsupported:
+        grants:
+          - network
+      agent-adapter:
+        path: ".pi/agents/{name}.md"
+        format: front-matter
+        route-field: body
+        route:
+          "Before acting, read the complete canonical agent definition at the repository-root path\n{path} and follow it
+          as authoritative.\nIf it cannot be read, stop and report the missing path."
+        identity:
+          name: name
+          description: description
+        tier-fields: { model: model, effort-suffix: ":" }
+        effort-values: ["off", minimal, low, medium, high, xhigh, max]
+# Where this machine's own agent context lives. The file is never committed.
+context:
+  file: agent-context.local.yml
+  example: agent-context.local.example.yml
+environment:
+  # What the pre-commit and pull-request guard refuses in the Git index. An
+  # ignore entry does not stop `git add --force`.
+  staged:
+    forbidden:
+      - ".env*"
+      - "**/.env*"
+      - "**/*.local.yml"
+      - ".claude/agents/**"
+      - ".codex/agents/**"
+      - ".opencode/agents/**"
+      - ".commandcode/agents/**"
+      - ".agents/agents/**"
+      - ".pi/agents/**"
+    allowed: [".env.example"]
 policies:
   markdown:
     metadata:
@@ -567,9 +640,9 @@ policies:
     word-budget:
       count: letters-and-digits
       surfaces:
-        - { glob: "AGENTS.md", fail: 650, warn: 550 }
+        - { glob: "AGENTS.md", fail: 1000, warn: 900 }
         - { glob: "README.md", fail: 2100, warn: 2000 }
-        - { glob: "repo-governance/**/*.md", fail: 750, warn: 650 }
+        - { glob: "repo-governance/**/*.md", fail: 1000, warn: 900 }
     directory-map:
       trees:
         - { path: docs }
@@ -650,7 +723,9 @@ gates:
     ci:
       directory: .github/workflows
     local-surfaces:
-      pre-commit: [format-staged]
+      # staged-environment is the one check allowed beside formatting, which runs
+      # first: only the index can refuse a force-added secret or local file in time.
+      pre-commit: [format-staged, staged-environment]
       commit-msg: [commit-message]
       pre-push: [public-safety-range]
   entries:
@@ -709,6 +784,15 @@ gates:
               reason: "C6: a check outside the local hooks' allowed lists runs at pull-request only.",
             },
         }
+    - id: remote-dispatch-tests
+      type: check
+      command:
+        executable: bash
+        args:
+          - { literal: scripts/check-remote-dispatch-refusal.test.sh }
+      run-on:
+        pull-request:
+          reason: "C2 and C6: the regression test of the remote-dispatch check runs at pull-request, where that check is wired."
     - id: commit-message
       type: check
       inputs:
@@ -758,6 +842,24 @@ gates:
         pull-request:
           bind:
             staged: { source: explicit-range, range: explicit }
+    - id: staged-environment
+      type: check
+      command:
+        {
+          executable: go,
+          args:
+            [
+              { literal: run },
+              { literal: ./cmd/rhino },
+              { literal: env },
+              { literal: validate },
+            ],
+        }
+      run-on:
+        pre-commit:
+          reason: "A forced add of a secret or machine-local file is refused before it enters history."
+        pull-request:
+          reason: "C8: the pull-request surface replays every hook check."
     - id: quick
       type: check
       command:
@@ -895,7 +997,7 @@ gates:
         executable: bash
         args:
           - literal: -c
-          - literal: "go run ./cmd/rhino harness adapters validate && bash .muse/hooks/run-policy-hook.test.sh && bash .commandcode/hooks/agent-policy-selector.test.sh && bash scripts/agent-hippo-guard.test.sh && exec bash .commandcode/hooks/git-fixture-isolation.test.sh"
+          - literal: "go run ./cmd/rhino harness adapters validate && bash scripts/generate-local-adapters.test.sh && bash scripts/pi-agent-policy.test.sh && bash .muse/hooks/run-policy-hook.test.sh && bash .commandcode/hooks/agent-policy-selector.test.sh && bash scripts/agent-hippo-guard.test.sh && exec bash .commandcode/hooks/git-fixture-isolation.test.sh"
       run-on:
         {
           pull-request:

@@ -90,12 +90,12 @@
     {
       "id": "skill/worktree-to-pr",
       "path": ".agents/skills/worktree-to-pr/SKILL.md",
-      "digest": "3422f775bd5be6f7f2b707e5035c1320147b0f1813d9946cf9f2fa13a1eaf556"
+      "digest": "3132f0759565e78671d3c412ed63e9faca934e5ae191d4de17b5cc3daaa9fd5b"
     },
     {
       "id": "instruction",
       "path": "AGENTS.md",
-      "digest": "2e0279794bc79aca697e4eec909e37ed51d6028b9fa9da5c0989cb3fb6a2b446"
+      "digest": "6e9d045ebcbef5edf4fce3efe75367b98a576b20bb0ab8f0cf799eb018d39a3d"
     },
     {
       "id": "agent/ci-checker",
@@ -120,7 +120,7 @@
     {
       "id": "agent/harness-checker",
       "path": "agents/harness-checker.md",
-      "digest": "f0425788822978525f73d7d2556b34ac604203ce3aa4dd3f75d8ea60404a62d1"
+      "digest": "ff1f029b9b9f0b1855173d1512bb90bc96756245c82fa4165cf0f7698805a383"
     },
     {
       "id": "agent/harness-fixer",

@@ -76,7 +76,9 @@ Use clear, simple, natural English that non-native speakers understand, includin
 
 ## Harnesses
 
-- Claude Code, Codex, OpenCode, Command Code, and Muse share rules under
+- Before looking for another repository or machine, read this machine's
+  [agent context](repo-governance/conventions/agent-context.md). Never commit a `*.local.yml` file or an agent adapter.
+- Claude Code, Codex, OpenCode, Command Code, Muse, and Pi share rules under
   [the contract](repo-governance/conventions/coding-harness-contract.md);
   [change](repo-governance/workflows/quality/harness-propagation.md) and
   [verify](repo-governance/workflows/quality/harness-parity-verification.md) it through its workflows.

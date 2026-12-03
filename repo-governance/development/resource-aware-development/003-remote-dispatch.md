@@ -1,7 +1,7 @@
 ---
 description: >-
-  States when a contributor may dispatch compute to another machine, the lifecycle each dispatch follows, and the
-  confidentiality rules that already bind it.
+  States when a contributor may dispatch compute to another machine, where targets come from, the lifecycle each
+  dispatch follows, and the confidentiality rules that bind it.
 when_to_use: >-
   Use when dispatching compute to another controlled machine, or when reviewing whether a dispatch was admitted.
 ---
@@ -9,19 +9,23 @@ when_to_use: >-
 # Remote Dispatch
 
 Adopted by explicit copy from the shared catalog at `origin/main` commit `48f2085`, adapted to this repository's homes.
-A contributor dispatches remote compute only through a local binding found at `REMOTE_DISPATCH_HOME`. The binding stays
-with the contributor: this module names the variable only, never a value. A remote payload carries its single HIPPO
-boundary on the target host, never locally. Read the [resource rule](../resource-aware-development.md) first: for a
-dispatched node, that one outer boundary sits on the target.
+Its binding differs: the catalog's environment variable naming a ruleset is replaced by this machine's
+[agent context](../../conventions/agent-context.md), so that targets have one validated, uncommitted source. A remote
+payload carries its single HIPPO boundary on the target host, never locally. Read the
+[resource rule](../resource-aware-development.md) first: for a dispatched node, that one outer boundary sits on the
+target.
 
 ## Binding
 
-- When `REMOTE_DISPATCH_HOME` is set and readable, the remote-dispatch rules found there govern the dispatch, and
-  targets come from that ruleset only, never guessed. (RD-A1, unenforced by decision: which ruleset governed a past
-  dispatch is judged from dispatch evidence kept on the machine, which no catalog check reads.)
-- When `REMOTE_DISPATCH_HOME` is unset or unreadable, dispatch must not happen: the attempt ends with a recorded
-  refusal, and no session, worktree, artifact, or compute starts on a target. (RD-A2, gated by
-  `remote-dispatch-refusal`: a fixture with no readable binding must meet the documented refusal.)
+- Targets come only from the `machines` that `context list` prints on this machine. Never guess a host or an alias, and
+  never read the local file directly. Choose by `when_to_use`, connect with the entry's `ssh` alias, and work under its
+  `path`. (RD-A1, unenforced by decision: which listing governed a past dispatch is judged from dispatch evidence kept
+  on the machine, which no check reads.)
+- Dispatch must not happen when the listing prints `context: none` or `machines: none`, or when `context list` exits
+  non-zero because the file is invalid. The attempt ends with a recorded refusal, and no session, worktree, artifact, or
+  compute starts on a target. (RD-A2, gated by `remote-dispatch-refusal`: this rule must keep each refusal case.)
+- Never dispatch to this machine, which the listing reports as `self`. (RD-A3, unenforced by decision: only a live
+  listing says which entry is this machine.)
 
 ## Lifecycle
 
@@ -54,9 +58,9 @@ dispatched node, that one outer boundary sits on the target.
 
 ## Confidentiality
 
-[Public Repository Data Safety](../../conventions/public-repository-data-safety.md) already binds every committed or
-published artifact touching this rule, and this module adds nothing to it. An SSH alias is read by review, never by a
-shape: an alias is an ordinary token no shape tells from code.
+[Public Repository Data Safety](../../conventions/public-repository-data-safety.md) binds every committed or published
+artifact touching this rule: no machine name, alias, hostname, or path from the listing appears in one. An SSH alias is
+read by review, never by a shape: an alias is an ordinary token no shape tells from code.
 
 ## Enforcement
 

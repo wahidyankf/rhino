@@ -10,13 +10,13 @@ when_to_use: >-
 # Surface Placement
 
 A surface is the moment a gate runs, as Surfaces and Mutation (ose-rules `003-surfaces-and-mutation.md`) defines. Under
-this contract each surface holds exactly one kind of work.
+this contract each surface holds one kind of work, with one addition at `pre-commit`: the staged-path guard below.
 
 ## C6 What Each Surface Holds
 
 | Surface            | Holds                                                   | Never holds                       |
 | ------------------ | ------------------------------------------------------- | --------------------------------- |
-| `pre-commit`       | staged-file formatters that rewrite and restage         | any check, test, or scan          |
+| `pre-commit`       | staged-file formatters that rewrite and restage         | a test, scan, or other check      |
 | `commit-msg`       | the commit-message format lint                          | anything about file contents      |
 | `pre-push`         | the deterministic leak scanner over the pushed range    | tests, lint, document checks      |
 | `pull-request`     | everything else except `test:e2e`, hook checks replayed | a step whose failure is discarded |
@@ -37,6 +37,11 @@ declares no list, the default applies:
 
 An entry outside its surface's list fails, naming the entry and the surface: rule W07 of
 [Registry and Dispatch](001-registry-and-dispatch.md), or a runner-native check in a repository without a registry.
+
+**Staged-path guard exception.** `pre-commit` may also hold one guard that reads only the names in the Git index and
+refuses a forbidden path, here `rhino env validate`. A forced add of a secret or a machine-local file must be refused
+before it enters history, because a check that runs later finds it already committed. The allowed list names the entry,
+and the pull-request gate replays it. No other check, test, or scan gains this exception.
 
 ## C8 The Pull-Request Gate Is a Superset and Runs in Parallel
 
@@ -67,10 +72,11 @@ judgement review runs and passes before the push; a repository with no remote re
 ## Why the Hooks Are Thin
 
 Work in the pull-request gate can be dispatched from any machine, spreads evenly across runners, and runs more in
-parallel. Work in a hook runs on one author machine, serially, before anyone can look at the change. Only three kinds of
+parallel. Work in a hook runs on one author machine, serially, before anyone can look at the change. Only four kinds of
 work have to run there:
 
 - work that rewrites files, which a hosted job cannot do;
+- the staged-path guard, because a refused path found after the commit is already in history;
 - the message lint, because a bad message found only at the pull request would force rewriting pushed history; and
 - the leak scan, which must happen before history leaves the machine.
 

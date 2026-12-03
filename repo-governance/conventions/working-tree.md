@@ -5,9 +5,23 @@ only the first is how a gate ends up reporting findings against a copy of the re
 
 ## Ignored
 
-Keep build output (`target/`, `dist/`), coverage output, `node_modules/`, and `local-tmp/` scratch out of history.
-Nothing generated is committed. Real environment files, `.env` and `.env.*`, are ignored too: they hold local secrets,
-and only a `.env.example` template is committable.
+Keep build output (`target/`, `dist/`), coverage output, `node_modules/`, and `local-tmp/` scratch out of history. Real
+environment files, `.env` and `.env.*`, are ignored too: they hold local secrets, and only a `.env.example` template is
+committable.
+
+Machine-local customization stays out as well: every `*.local.yml` file, whose `*.local.example.yml` example is tracked,
+and the generated [agent adapters](coding-harness-contract/001-native-profiles.md#machine-local-agent-adapters) with
+their catalog and provenance.
+
+## Generated Files That Are Tracked
+
+A generated file is committed only when a fresh clone needs it before any generator can run:
+
+- the Claude Code skill adapters under `.claude/skills/`, with their catalog and provenance, which
+  `harness adapters validate` compares with their canonical skills; and
+- dependency lock records that their package tools write, `go.sum` and `package-lock.json`.
+
+No other generated output is committed.
 
 `local-tmp/` is the scratch directory. Audits, reports, and working notes go there. Nothing in it is authoritative, and
 nothing in it is a rule.

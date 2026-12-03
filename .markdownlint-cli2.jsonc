@@ -23,6 +23,13 @@
     "dist/**",
     "local-tmp/**",
     "worktrees/**",
+    // Machine-local agent adapters, generated on each machine
+    ".claude/agents/**",
+    ".opencode/agents/**",
+    ".commandcode/agents/**",
+    ".pi/agents/**",
+    ".agents/agents/**",
+    ".rhino-adapter-transaction-*/**",
     "plans/done/**",
     "specs/fixtures/**",
     "CHANGELOG.md",

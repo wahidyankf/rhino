@@ -1,9 +1,9 @@
 # Coding-Harness Contract
 
-Claude Code, Codex, OpenCode, Command Code, and Muse must reach the same repository-owned rules, skill procedures, and
-custom-agent prompts. Each generated adapter routes to the canonical source. Where a vendor documents a native control
-for a canonical capability or denial, the adapter uses that strongest control; vendor system prompts, built-in tools,
-models, credentials, local memory, plugins, and approval interfaces remain outside this contract.
+Claude Code, Codex, OpenCode, Command Code, Muse, and Pi must reach the same repository-owned rules, skill procedures,
+and custom-agent prompts. Each generated adapter routes to the canonical source. Where a vendor documents a native
+control for a canonical capability or denial, the adapter uses that strongest control; vendor system prompts, built-in
+tools, models, credentials, local memory, plugins, and approval interfaces remain outside this contract.
 
 Matching file names, paths, or counts is not parity. Parity means each harness reaches the same effective canonical
 content, and that every adapter routes to it without adding instructions or weakening a restriction.
@@ -19,14 +19,16 @@ content, and that every adapter routes to it without adding instructions or weak
     bundle.
 - **Agents**
   - Requirement: Every canonical agent is reachable in every harness with the same prompt intent and boundary.
-  - Deterministic proof: One native adapter each, apart from the main-session exception in
-    [Native Profiles](coding-harness-contract/001-native-profiles.md#command-code); exact route, prompt digest, and
-    every documented native control.
+  - Deterministic proof: One native adapter each, apart from the exceptions in Native Profiles for
+    [Command Code](coding-harness-contract/001-native-profiles.md#command-code) and
+    [Pi](coding-harness-contract/001-native-profiles.md#pi); the generator derives each route and documented native
+    control from the canonical source.
 
 An adapter fails parity when it is missing, stale, extra, malformed, routes to the wrong source, copies or extends
 canonical instructions, changes effective content, or weakens a denial that its documented native format can express.
-Adding, renaming, changing, or removing a canonical skill or agent therefore changes every affected adapter in the same
-commit.
+Adding, renaming, changing, or removing a canonical skill therefore changes its committed adapters in the same commit.
+Agent adapters are [machine-local](coding-harness-contract/001-native-profiles.md#machine-local-agent-adapters): a
+canonical agent change commits no adapter, and each machine regenerates them.
 
 ## Canonical Sources
 
@@ -55,12 +57,14 @@ settings file that cannot be parsed in its declared format is reported rather th
 cannot be ruled out has not been ruled out.
 
 `CLAUDE.local.md`, user-global configuration, vendor caches, generated trees, worktrees, credentials, and runtime data
-are local concerns and are never inspected.
+are local concerns and are never inspected. The one machine-local file a harness run reads is the override that
+`harness.machine-local.file` names, which only `harness adapters generate` opens.
 
 ## Native Profiles
 
-[Native Profiles](coding-harness-contract/001-native-profiles.md) holds Codex's native boundary and Command Code's
-discovery, main-session exception, selection, model inheritance, and local-state rules.
+[Native Profiles](coding-harness-contract/001-native-profiles.md) holds the machine-local adapter rules, Codex's native
+boundary, Command Code's discovery, main-session exception, selection, model inheritance, and local-state rules, and
+Pi's discovery and limits.
 
 ## Enforcement
 
@@ -73,15 +77,17 @@ The roster of harnesses, adapter contracts, and capability vocabulary lives in
 
 `harness adapters validate` is read-only, network-free, path-contained, and deterministic. It normalizes only a BOM and
 line endings, sorts ordinally, hashes with SHA-256, and fails on a missing, extra, stale, malformed, divergent, or
-semantically weaker adapter. `harness adapters generate` first validates the complete projection in memory, then
-atomically replaces only declared adapter roots with catalog and provenance in the same transaction. It cannot prove
-that a vendor honoured what it read, so a runtime smoke check stays a separate, human act.
+semantically weaker committed adapter. It reads no local file, so it reports no missing or stale agent adapter; it fails
+when Git tracks one, or tracks a local file, and when a tracked example is invalid. `harness adapters generate` first
+validates the complete projection in memory, then writes the declared adapters with catalog and provenance. It cannot
+prove that a vendor honoured what it read, so a runtime smoke check stays a separate, human act.
 
 ## Repository Policy
 
 Native policy bindings invoke [`scripts/agent-policy-hook.sh`](../../scripts/agent-policy-hook.sh) for this physical
-checkout. Claude Code, OpenCode, and Command Code cross-repository operations use neutral destination routing. OpenCode
-Serena registration is deferred; Claude Code and Command Code retain semantic integration. Codex retains its existing
-guards; new routing and Serena are deferred. Protected-path data lives in
+checkout. Pi's binding is the project extension [`agent-policy.js`](../../.pi/extensions/agent-policy.js), which guards
+this checkout only. Claude Code, OpenCode, and Command Code cross-repository operations use neutral destination routing.
+OpenCode Serena registration is deferred; Claude Code and Command Code retain semantic integration. Codex retains its
+existing guards; new routing and Serena are deferred. Protected-path data lives in
 [`.agents/agent-policy.json`](../../.agents/agent-policy.json); semantic indexing exclusions live in the tracked
 [Serena project config](../../.serena/project.yml). Shared MCP and capture integrations remain user-global.

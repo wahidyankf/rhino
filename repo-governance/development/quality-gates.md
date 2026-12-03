@@ -1,7 +1,7 @@
 # Quality Gates
 
 The gates follow the [Test and Gate Contract](quality/checks/test-and-gate-contract.md). Each local surface holds one
-kind of work (C6), and the pull-request gate holds every other check (C8).
+kind of work, and `pre-commit` one staged-path guard besides (C6). The pull-request gate holds every other check (C8).
 
 ## Public Safety
 
@@ -17,11 +17,14 @@ Each hook calls `rhino gate run` with its surface, and `repo-config.yml` declare
 lists live under `gates.wiring.local-surfaces`, and `rhino gate wiring validate` reports an entry outside them as
 finding W07:
 
-- `pre-commit` runs the staged-file formatter only (`format-staged`);
+- `pre-commit` runs the staged-file formatter (`format-staged`) and then the staged-path guard (`staged-environment`),
+  under the [staged-path guard exception][staged-guard];
 - `commit-msg` runs the commit-message format lint only (`commit-message`);
 - `pre-push` runs the leak scan over the pushed range only (`public-safety-range`).
 
 Every other check runs at the pull-request gate, which replays the hooks.
+
+[staged-guard]: quality/checks/test-and-gate-contract/002-surface-placement.md#c6-what-each-surface-holds
 
 ## The Quick Gate
 

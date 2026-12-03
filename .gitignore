@@ -20,9 +20,24 @@ lcov.info
 /worktrees/*
 !/worktrees/.gitkeep
 
-# Personal native harness state stays local; generated agents remain tracked.
+# Personal native harness state stays local.
 /.commandcode/settings.local.json
 /.commandcode/taste/
+
+# Machine-local customization. The `*.local.yml` files hold one person's models and
+# agent context; only their `*.local.example.yml` examples are tracked. Agent
+# adapters are generated on each machine with `harness adapters generate`; skill
+# adapters and CLAUDE.md stay tracked.
+*.local.yml
+.claude/agents/
+.codex/agents/
+.opencode/agents/
+.commandcode/agents/
+.pi/agents/
+.agents/agents/*/AGENT.md
+.agents/agents/catalog.json
+.agents/agents/provenance.json
+.rhino-adapter-transaction-*
 
 # Track Serena project policy; keep generated and personal state local.
 /.serena/*

@@ -25,7 +25,7 @@ kind of check runs on each surface belongs to Automated Quality Gates (ose-rules
 
 | Surface            | Holds                                                                              |
 | ------------------ | ---------------------------------------------------------------------------------- |
-| `pre-commit`       | staged-file formatting only                                                        |
+| `pre-commit`       | staged-file formatting, plus an allow-listed staged-path guard                     |
 | `commit-msg`       | the commit-message format lint                                                     |
 | `pre-push`         | the deterministic leak scan over the pushed range, plus the leak review for agents |
 | `pull-request`     | one aggregate `quality-gate` check over parallel per-project and per-level jobs    |
@@ -46,8 +46,8 @@ gate.
   runner pin check.
 - [C5](test-and-gate-contract/001-registry-and-dispatch.md) — offline and deterministic; unenforced: judgement;
   network-denied run as evidence.
-- [C6](test-and-gate-contract/002-surface-placement.md) — one kind of work per surface; gated: wiring rules W01–W05 and
-  W07.
+- [C6](test-and-gate-contract/002-surface-placement.md) — one kind of work per surface, plus the staged-path guard;
+  gated: wiring rules W01–W05 and W07.
 - [C7](test-and-gate-contract/003-pull-request-scope.md) — scope by dependence; unenforced: a per-check judgement.
 - [C8](test-and-gate-contract/002-surface-placement.md) — superset, parallel, one aggregate; gated: wiring rules
   W01–W05, composition.

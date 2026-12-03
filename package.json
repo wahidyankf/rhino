@@ -3,7 +3,7 @@
   "private": true,
   "description": "Contributor tooling only. The shipped artifact is the Go binary; nothing here is published.",
   "scripts": {
-    "prepare": "husky",
+    "prepare": "husky && bash scripts/generate-local-adapters.sh",
     "check:hippo-consumer": "./hippo run --class ephemeral --resource-tier light --disk-path . -- ./scripts/check-hippo-consumer.sh",
     "check:complete": "npm run check:hippo-consumer && npm run test:quick",
     "test:quick": "./hippo run --class ephemeral --resource-tier heavy --disk-path . -- ./scripts/test-quick.sh",
