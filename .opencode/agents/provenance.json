@@ -150,7 +150,7 @@
     {
       "id": "agent/plan-leg-executor",
       "path": "agents/plan-leg-executor.md",
-      "digest": "ac48100b93f320e2841d8e99f186c2c87b0d9379d0645312873dcf0684957a0c"
+      "digest": "e847de35bbc14ecb6ffc309e2462cb8df0726236f8147b3c358595725b8e4075"
     },
     {
       "id": "agent/plan-maker",
