@@ -582,13 +582,19 @@ context:
   file: agent-context.local.yml
   example: agent-context.local.example.yml
 environment:
-  # What the pre-commit and pull-request guard refuses in the Git index. An
-  # ignore entry does not stop `git add --force`.
+  # What the pre-commit and pull-request guard refuses anywhere in the Git index. An
+  # ignore entry does not stop `git add --force`. `allowed` takes exact paths
+  # only, so scripts/check-tracked-paths.sh also allows the `.env.example`
+  # template beside each consumer.
   staged:
     forbidden:
       - ".env*"
       - "**/.env*"
       - "**/*.local.yml"
+      - "secrets/**"
+      - "**/secrets/**"
+      - "credentials/**"
+      - "**/credentials/**"
       - ".claude/agents/**"
       - ".codex/agents/**"
       - ".opencode/agents/**"
@@ -845,16 +851,9 @@ gates:
     - id: staged-environment
       type: check
       command:
-        {
-          executable: go,
-          args:
-            [
-              { literal: run },
-              { literal: ./cmd/rhino },
-              { literal: env },
-              { literal: validate },
-            ],
-        }
+        executable: bash
+        args:
+          - { literal: scripts/check-tracked-paths.sh }
       run-on:
         pre-commit:
           reason: "A forced add of a secret or machine-local file is refused before it enters history."
@@ -997,7 +996,7 @@ gates:
         executable: bash
         args:
           - literal: -c
-          - literal: "go run ./cmd/rhino harness adapters validate && bash scripts/generate-local-adapters.test.sh && bash scripts/pi-agent-policy.test.sh && bash .muse/hooks/run-policy-hook.test.sh && bash .commandcode/hooks/agent-policy-selector.test.sh && bash scripts/agent-hippo-guard.test.sh && exec bash .commandcode/hooks/git-fixture-isolation.test.sh"
+          - literal: "go run ./cmd/rhino harness adapters validate && bash scripts/check-tracked-paths.test.sh && bash scripts/generate-local-adapters.test.sh && bash scripts/pi-agent-policy.test.sh && bash .muse/hooks/run-policy-hook.test.sh && bash .commandcode/hooks/agent-policy-selector.test.sh && bash scripts/agent-hippo-guard.test.sh && exec bash .commandcode/hooks/git-fixture-isolation.test.sh"
       run-on:
         {
           pull-request:

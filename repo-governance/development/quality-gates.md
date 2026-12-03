@@ -18,7 +18,8 @@ lists live under `gates.wiring.local-surfaces`, and `rhino gate wiring validate`
 finding W07:
 
 - `pre-commit` runs the staged-file formatter (`format-staged`) and then the staged-path guard (`staged-environment`),
-  under the [staged-path guard exception][staged-guard];
+  under the [staged-path guard exception][staged-guard]. The guard judges every path in the Git index and no file
+  content, and the `harness-adapters` gate runs [its test](../../scripts/check-tracked-paths.test.sh);
 - `commit-msg` runs the commit-message format lint only (`commit-message`);
 - `pre-push` runs the leak scan over the pushed range only (`public-safety-range`).
 
