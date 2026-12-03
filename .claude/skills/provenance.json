@@ -120,7 +120,7 @@
     {
       "id": "agent/harness-checker",
       "path": "agents/harness-checker.md",
-      "digest": "f0425788822978525f73d7d2556b34ac604203ce3aa4dd3f75d8ea60404a62d1"
+      "digest": "ff1f029b9b9f0b1855173d1512bb90bc96756245c82fa4165cf0f7698805a383"
     },
     {
       "id": "agent/harness-fixer",
