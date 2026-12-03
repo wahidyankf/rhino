@@ -201,8 +201,14 @@ func (g *memGit) setRange(p, content string) {
 // trackExecutable commits an executable fixture into the base and the range head.
 // The index holds it only when staged is true.
 func (g *memGit) trackExecutable(p, content string, staged bool) {
+	g.trackFixture(p, content, "100755", staged)
+}
+
+// trackFixture commits a fixture of the given mode into the base and the range
+// head. The index holds it only when staged is true.
+func (g *memGit) trackFixture(p, content, mode string, staged bool) {
 	p = path.Clean(p)
-	g.fixtures[p] = memBlob{content: content, mode: "100755"}
+	g.fixtures[p] = memBlob{content: content, mode: mode}
 	previous := g.base
 	base := map[string]memBlob{}
 	for fixture, blob := range g.fixtures {
@@ -215,8 +221,14 @@ func (g *memGit) trackExecutable(p, content string, staged bool) {
 		g.commitRange()
 	}
 	if staged {
-		g.index[p] = memBlob{content: content, mode: "100755"}
+		g.index[p] = memBlob{content: content, mode: mode}
 	}
+}
+
+// removeIndex drops a path from the index, so HEAD still holds it and the index
+// records a staged deletion.
+func (g *memGit) removeIndex(p string) {
+	delete(g.index, path.Clean(p))
 }
 
 // indexAgainstBase lists the paths whose index entry differs from HEAD, deleted
@@ -514,6 +526,22 @@ func (t *memTree) IgnoredFiles() ([]string, error) {
 		return nil, t.gitRefused("ignored")
 	}
 	return nil, nil
+}
+
+// IndexedPresentFiles lists the changed index paths the index still holds, so a
+// staged deletion is never named.
+func (t *memTree) IndexedPresentFiles() ([]string, error) {
+	changed, err := t.IndexedFiles()
+	if err != nil {
+		return nil, err
+	}
+	var present []string
+	for _, p := range changed {
+		if _, ok := t.git.index[p]; ok {
+			present = append(present, p)
+		}
+	}
+	return present, nil
 }
 
 // IndexedRegularFiles lists the index entries that are new or modified against HEAD.

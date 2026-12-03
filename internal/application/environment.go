@@ -38,9 +38,10 @@ type EnvironmentStore interface {
 }
 
 // indexedTree is the narrow read boundary only the staging guard holds: the
-// Git index snapshot, never the mutable working tree.
+// Git index snapshot without its staged deletions, never the mutable working
+// tree.
 type indexedTree interface {
-	IndexedFiles() ([]string, error)
+	IndexedPresentFiles() ([]string, error)
 }
 
 type environmentExample struct {
@@ -110,7 +111,7 @@ func environmentValidate(document *config.Document, tree Tree, format Format) Ou
 			return RefuseWith(format, domain.RepositoryUnusable,
 				"environment staging guard refused: this tree has no Git index snapshot boundary")
 		}
-		staged, err := indexed.IndexedFiles()
+		staged, err := indexed.IndexedPresentFiles()
 		if err != nil {
 			return RefuseWith(format, domain.RepositoryUnusable,
 				"environment staging guard refused: "+err.Error())

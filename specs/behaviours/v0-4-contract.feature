@@ -3688,6 +3688,61 @@ Feature: Rhino v0.4 contracts
     Then the exit code is 2
     And stderr contains "rhino.repository.unusable"
 
+  Scenario: A staged deletion of a forbidden path is not a staging finding
+    Given the configuration file is this text:
+      """
+      schema: rhino/repo-config/v2
+      environment:
+        staged:
+          forbidden: [".claude/agents/**"]
+          allowed: []
+      """
+    And the Git repository tracks ".claude/agents/reviewer.md" with the content "name: reviewer"
+    And the Git index removes ".claude/agents/reviewer.md"
+    When I invoke the CLI with "env|validate"
+    Then the exit code is 0
+
+  Scenario: A staged addition of a forbidden path is a staging finding
+    Given the configuration file is this text:
+      """
+      schema: rhino/repo-config/v2
+      environment:
+        staged:
+          forbidden: [".claude/agents/**"]
+          allowed: []
+      """
+    And the Git index stages ".claude/agents/reviewer.md" with the content "name: reviewer"
+    When I invoke the CLI with "env|validate"
+    Then the exit code is 1
+    And stderr contains "staged-environment-file"
+
+  Scenario: A root file matches a double-star forbidden pattern
+    Given the configuration file is this text:
+      """
+      schema: rhino/repo-config/v2
+      environment:
+        staged:
+          forbidden: ["**/*.local.yml"]
+          allowed: []
+      """
+    And the Git index stages "agent-context.local.yml" with the content "contexts: []"
+    When I invoke the CLI with "env|validate"
+    Then the exit code is 1
+    And stderr contains "staged-environment-file"
+
+  Scenario: An allowed exact path is not a staging finding
+    Given the configuration file is this text:
+      """
+      schema: rhino/repo-config/v2
+      environment:
+        staged:
+          forbidden: [".claude/agents/**"]
+          allowed: [".claude/agents/README.md"]
+      """
+    And the Git index stages ".claude/agents/README.md" with the content "# Agents"
+    When I invoke the CLI with "env|validate"
+    Then the exit code is 0
+
   Scenario: Internal-link policy reports a target behind a symbolic link as outside the repository
     Given the configuration file is this text:
       """

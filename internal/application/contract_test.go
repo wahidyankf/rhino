@@ -198,6 +198,12 @@ func (m *memoryTree) IndexedFiles() ([]string, error) {
 	return append([]string(nil), m.indexed...), nil
 }
 
+// IndexedPresentFiles reports the staged snapshot. The double models no staged
+// deletion, so every reported path is present in the index.
+func (m *memoryTree) IndexedPresentFiles() ([]string, error) {
+	return m.IndexedFiles()
+}
+
 // IndexedRegularFiles reports the staged regular-file snapshot.
 func (m *memoryTree) IndexedRegularFiles() ([]string, error) {
 	if !m.hasRegularIndex {

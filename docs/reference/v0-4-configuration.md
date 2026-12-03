@@ -661,9 +661,10 @@ The item name of each key is `<prefix>/<app>/<env>/<secret>`. The secret segment
 underscore written as a hyphen, unless the key overrides it. The rules that check the manifest, the names, and the
 Git-derived classification are listed under [Environment](findings.md#environment).
 
-When `environment.staged` is present, `env validate` checks only paths from the Git index. It reports a forbidden staged
-path unless an `allowed` pattern matches. `allowed` accepts exact repository-relative paths only, so it cannot silence a
-directory or class of files; validation never reads staged or unstaged file contents.
+When `environment.staged` is present, `env validate` checks only the paths the Git index adds or changes. A staged
+deletion is never checked, so committing the removal of a tracked file that matches `forbidden` passes. Otherwise it
+reports a forbidden staged path unless an `allowed` pattern matches. `allowed` accepts exact repository-relative paths
+only, so it cannot silence a directory or class of files; validation never reads staged or unstaged file contents.
 
 Each detector path is exact. The curated languages are `rust`, `type-script`, `f-sharp`, `go`, `terraform`, and
 `ansible`. Detected reads must name a contracted key, and each contracted key must be read. A suppression requires one

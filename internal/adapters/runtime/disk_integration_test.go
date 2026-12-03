@@ -246,6 +246,55 @@ func TestDiskTreeIndexedFilesReadsOnlyTheGitIndex(t *testing.T) {
 	}
 }
 
+// runFixtureGit runs one Git command in dir for a fixture, failing the test on error.
+func runFixtureGit(t *testing.T, dir string, args ...string) {
+	t.Helper()
+	full := append([]string{"-C", dir, "-c", "user.name=rhino-test", "-c", "user.email=rhino-test@example.invalid"}, args...)
+	if out, err := exec.Command("git", full...).CombinedOutput(); err != nil {
+		t.Fatalf("git %v: %v: %s", args, err, out)
+	}
+}
+
+// A staged deletion stays in the index listing that gate inputs read, but the
+// present-files listing that the staging guard reads never names it.
+func TestDiskTreeIndexedPresentFilesOmitsStagedDeletions(t *testing.T) {
+	dir := t.TempDir()
+	runFixtureGit(t, dir, "init", "-q")
+	write(t, dir, ".claude/agents/reviewer.md", "name: reviewer\n")
+	write(t, dir, "notes.md", "notes\n")
+	runFixtureGit(t, dir, "add", ".")
+	runFixtureGit(t, dir, "commit", "-q", "-m", "fixture")
+	runFixtureGit(t, dir, "rm", "--cached", "-q", ".claude/agents/reviewer.md")
+	write(t, dir, "agent-context.local.yml", "contexts: []\n")
+	runFixtureGit(t, dir, "add", "agent-context.local.yml")
+	tree := &runtime.DiskTree{Dir: dir}
+
+	all, err := tree.IndexedFiles()
+	if err != nil || len(all) != 2 || all[0] != ".claude/agents/reviewer.md" || all[1] != "agent-context.local.yml" {
+		t.Fatalf("index listing changed: %v %v", all, err)
+	}
+	present, err := tree.IndexedPresentFiles()
+	if err != nil || len(present) != 1 || present[0] != "agent-context.local.yml" {
+		t.Fatalf("present listing names a deletion or misses an addition: %v %v", present, err)
+	}
+}
+
+// A path the ignore rules exclude still reaches the index when it is forced in,
+// so the staging guard sees and reports it.
+func TestDiskTreeIndexedPresentFilesNamesAForcedStagedPath(t *testing.T) {
+	dir := t.TempDir()
+	runFixtureGit(t, dir, "init", "-q")
+	write(t, dir, ".gitignore", "*.local.yml\n")
+	write(t, dir, "agent-context.local.yml", "contexts: []\n")
+	runFixtureGit(t, dir, "add", "-f", "agent-context.local.yml")
+	tree := &runtime.DiskTree{Dir: dir}
+
+	present, err := tree.IndexedPresentFiles()
+	if err != nil || len(present) != 1 || present[0] != "agent-context.local.yml" {
+		t.Fatalf("forced staged path not present: %v %v", present, err)
+	}
+}
+
 func TestDiskTreeSkipsSymlinks(t *testing.T) {
 	dir := t.TempDir()
 	write(t, dir, "real/a.md", "x\n")
