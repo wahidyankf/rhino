@@ -71,3 +71,8 @@ tells to read project agents, so this repository claims no native discovery for 
 profile declares the `network` grant unsupported: an agent that needs it is not rendered for Pi, and each run says so.
 The adapter schema carries no tool restriction, so the canonical boundary reaches Pi through the routed definition only.
 The committed profile pins no model; a local binding writes `model:effort`.
+
+[`agent-policy.js`](../../../.pi/extensions/agent-policy.js) checks every model tool call against the repository policy
+endpoint, which refuses protected paths and unguarded compute, and refuses the call when the endpoint cannot answer.
+Gated: `harness-adapters` runs [its test](../../../scripts/pi-agent-policy.test.sh). Commands the user types with `!`
+are not model tool calls and are not checked.

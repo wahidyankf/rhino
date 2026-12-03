@@ -85,8 +85,9 @@ prove that a vendor honoured what it read, so a runtime smoke check stays a sepa
 ## Repository Policy
 
 Native policy bindings invoke [`scripts/agent-policy-hook.sh`](../../scripts/agent-policy-hook.sh) for this physical
-checkout. Claude Code, OpenCode, and Command Code cross-repository operations use neutral destination routing. OpenCode
-Serena registration is deferred; Claude Code and Command Code retain semantic integration. Codex retains its existing
-guards; new routing and Serena are deferred. Protected-path data lives in
+checkout. Pi's binding is the project extension [`agent-policy.js`](../../.pi/extensions/agent-policy.js), which guards
+this checkout only. Claude Code, OpenCode, and Command Code cross-repository operations use neutral destination routing.
+OpenCode Serena registration is deferred; Claude Code and Command Code retain semantic integration. Codex retains its
+existing guards; new routing and Serena are deferred. Protected-path data lives in
 [`.agents/agent-policy.json`](../../.agents/agent-policy.json); semantic indexing exclusions live in the tracked
 [Serena project config](../../.serena/project.yml). Shared MCP and capture integrations remain user-global.
