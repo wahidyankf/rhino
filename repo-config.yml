@@ -542,8 +542,6 @@ policies:
     internal-link:
       exclude-sources:
         - "plans/done/**"
-        # Verbatim catalog import (ose-rules@003c3a1); its outbound links are catalog-relative.
-        - "agents/plan-leg-executor.md"
     mermaid:
       authoring-rule: rendered
       node-label-graphemes: 32
