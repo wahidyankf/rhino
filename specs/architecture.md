@@ -125,7 +125,7 @@ The application package declares each boundary as an interface. A validator neve
 | Port               | Declared in       | Production adapter             | Used by                                 |
 | ------------------ | ----------------- | ------------------------------ | --------------------------------------- |
 | `Tree`             | `execute.go`      | `runtime.DiskTree`             | every read-only validator               |
-| `LocalFileReader`  | `localcontext.go` | `runtime.DiskTree`             | `context list`                          |
+| `LocalFileReader`  | `localcontext.go` | `runtime.DiskTree`             | `context list`, harness adapters        |
 | `MachineIdentity`  | `localcontext.go` | `runtime.DiskTree`             | `context list`                          |
 | `Launcher`         | `execute.go`      | `runtime.OSLauncher`           | `gate run`                              |
 | `MutationRunner`   | `mutation.go`     | `runtime.DiskMutationRunner`   | `gate run` on mutation gates            |
@@ -145,12 +145,14 @@ The disk tree also answers two read-only Git name queries: `TrackedFiles` (`git 
 `environment.vault` is declared. They return names, never file contents, and a tree without a Git name boundary refuses
 the check.
 
-`context list` is the one command that reads a file the tracked tree does not hold. `LocalFileReader` reads the declared
-machine-local file at the repository root through a link-refusing open, a regular-file check, and a 64 KiB limit.
-`MachineIdentity` reports the operating-system hostname, which no environment variable overrides. A tree without these
-ports refuses the command, and only `context list` calls them. In a linked worktree, `ReadPrimaryLocalFile` reads the
-primary checkout's file only when `application.LinkedPrimaryRoot` recognises the layout, which requires the base name
-`.git`, a `worktrees` parent, the `commondir`, and the back-link.
+`context list` and `harness adapters generate` are the commands that read a file the tracked tree does not hold.
+`LocalFileReader` reads a declared machine-local file at the repository root through a link-refusing open, a
+regular-file check, and a 64 KiB limit. `MachineIdentity` reports the operating-system hostname, which no environment
+variable overrides. A tree without these ports refuses the command. One helper in `localfile.go` of the application
+package calls them. With `harness.machine-local`, `harness adapters validate` uses it for the tracked examples only,
+without the fallback. In a linked worktree, `ReadPrimaryLocalFile` reads the primary checkout's file only when
+`application.LinkedPrimaryRoot` recognises the layout, which requires the base name `.git`, a `worktrees` parent, the
+`commondir`, and the back-link.
 
 The vault commands hold two ports of their own. `SecretVault` is implemented by `internal/adapters/runtime/bitwarden.go`
 over the Bitwarden CLI, and `VaultFileStore` by `internal/adapters/runtime/vault_files.go` with atomic writes.

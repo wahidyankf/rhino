@@ -31,6 +31,10 @@ Tree validators read files, write nothing, and use no network. Their only child 
 such as the staging check of `env validate`. Adapter generation (including a declared `model-resolve` command), declared
 gate execution, environment operations, and toolchain provision use their own explicit boundaries.
 
+In a repository that declares `harness.machine-local`, `harness adapters generate` reads the declared override file the
+way `context list` reads its own file, below. `harness adapters validate` reads only the tracked examples, never a local
+file, and asks Git which files are tracked. See [machine-local adapters](v0-4-configuration.md#machine-local-adapters).
+
 `context list` reads one declared machine-local file at the repository root. It opens the file without following a link,
 refuses a file that is not regular or is over 64 KiB, starts no process, and writes nothing. In a linked worktree with
 no local file, it reads the primary checkout's file only when the worktree's `.git` file, the git directory's
@@ -106,6 +110,10 @@ no local file, it reads the primary checkout's file only when the worktree's `.g
   - Accepted by: `context list`
   - Meaning: List the tracked example file, `context.example`, instead of the local file. The same validation runs over
     it. A missing example is refused.
+- `--local`
+  - Accepted by: `harness adapters generate`
+  - Meaning: Write only the machine-local adapter families, so no tracked file changes. Without `harness.machine-local`
+    the run exits `2`.
 - `--json`
   - Accepted by: `version`
   - Meaning: Shorthand for `--output json`.

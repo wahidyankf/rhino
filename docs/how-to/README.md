@@ -18,6 +18,8 @@ If you are still learning what RHINO does, start with the [tutorials](../tutoria
   report.
 - [How to move declared secrets through the vault](./move-declared-secrets-through-the-vault.md) — pull, push, and diff
   the vault entries a repository declares, from your own unlocked session.
+- [How to adopt machine-local context and models](./adopt-machine-local-context-and-models.md) — keep each person's
+  models and agent context out of Git, and stop tracking generated agent adapters.
 - [How to run work under the HIPPO guard](./run-work-under-the-hippo-guard.md) — run local compute under HIPPO
   admission, read exits 124 and 125, and know the HIPPO v0.13.0 opt-in keys.
 

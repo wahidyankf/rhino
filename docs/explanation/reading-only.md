@@ -72,13 +72,17 @@ policy it never checked. It asks where a link it reaches leads, without reading 
 when the target resolves inside the root. A link that leads out, or loops, refuses the run instead of being skipped. The
 [configuration reference](../reference/v0-4-configuration.md#surface-globs-and-symbolic-links) states the rule.
 
-**One machine-local file is read from outside the tracked tree.** `context list` reads the file named by `context.file`,
-or by `context.example` with `--example`. Both are plain names at the repository root. The file is untracked and never
-committed. It is opened without following a link, and only a regular file of at most 64 KiB is read. In a linked
-worktree with no such file, it reads the primary checkout's file only when git's links name this worktree as the
-primary's own, and that checkout holds `repo-config.yml`, under the owner and permission rules of the
+**Two declared machine-local files may be read from outside the tracked tree.** `context list` reads the file named by
+`context.file`, or by `context.example` with `--example`. Both are plain names at the repository root. The file is
+untracked and never committed. It is opened without following a link, and only a regular file of at most 64 KiB is read.
+In a linked worktree with no such file, it reads the primary checkout's file only when git's links name this worktree as
+the primary's own, and that checkout holds `repo-config.yml`, under the owner and permission rules of the
 [configuration reference](../reference/v0-4-configuration.md#machine-local-context), which also states what counts as a
 primary checkout. `--example` never reads the primary.
+
+`harness adapters generate` reads the file `harness.machine-local.file` names under the same rules and the same
+fallback. `harness adapters validate` reads the tracked examples only, in its own checkout, and never a local file. Both
+uses go through one helper, which the boundary test pins.
 
 ## What this buys you
 
