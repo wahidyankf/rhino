@@ -4,11 +4,15 @@
 lcov.info
 /coverage
 
-# Real environment files hold local secrets that exist nowhere else. Only the
-# template is committable.
-.env
-.env.*
+# Every path .agents/agent-policy.json protects, in any letter case, so that a
+# search which follows ignore rules returns none of them. Environment files and
+# secret and credential folders hold local secrets that exist nowhere else; only
+# the example templates are committable. Never re-include a protected path in a
+# nested ignore file.
+.[Ee][Nn][Vv]*
 !.env.example
+[Ss][Ee][Cc][Rr][Ee][Tt][Ss]
+[Cc][Rr][Ee][Dd][Ee][Nn][Tt][Ii][Aa][Ll][Ss]
 
 # HIPPO's local policy is machine-specific by design: its caps state what one
 # host can spare, so a value that is safe here defers admission elsewhere. Only

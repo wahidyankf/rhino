@@ -247,8 +247,14 @@ else
 	fail 'Pi session-start extension is missing'
 fi
 
+# OpenCode runs the plugin as TypeScript itself. Node loads it unaided only from 22.18 on.
 plugin="$repo/.opencode/plugins/generate-adapters.ts"
-if [[ -f $plugin ]]; then
+if [[ ! -f $plugin ]]; then
+	fail 'OpenCode session-start plugin is missing'
+elif ! node -e 'process.exit(process.features.typescript ? 0 : 1)'; then
+	printf 'SKIP: node %s cannot load TypeScript (22.18 or later can); the OpenCode plugin case did not run\n' \
+		"$(node --version)"
+else
 	cp "$plugin" "$bound/.opencode/plugins/"
 	printf '{"type":"module"}\n' >"$bound/.opencode/package.json"
 	: >"$STUB_LOG"
@@ -283,8 +289,6 @@ await until(2);
 if (JSON.stringify(filter) !== JSON.stringify({ types: ["session.created"] })) throw new Error("wrong event filter");
 ' "$bound/.opencode/plugins/generate-adapters.ts") >"$work/opencode.log" 2>&1 ||
 		fail "OpenCode load and session creation do not generate: $(grep -m1 Error "$work/opencode.log")"
-else
-	fail 'OpenCode session-start plugin is missing'
 fi
 
 if ((failures > 0)); then

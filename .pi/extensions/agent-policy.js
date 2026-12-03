@@ -32,8 +32,8 @@ const declared = new Map([
   ["ls", ["path", "limit"]],
 ]);
 
-// refusal is why the extension itself refuses a call, or "". ripgrep lets a glob override ignore rules, so grep runs
-// only without an including glob; a glob that starts with ! only excludes.
+// refusal is why the extension itself refuses a call, or "". grep runs only without an including glob; a glob that
+// starts with ! only excludes.
 function refusal(tool, input) {
   const known = declared.get(tool);
   const extra = known
@@ -49,7 +49,7 @@ function refusal(tool, input) {
     glob === undefined ||
     (typeof glob === "string" && (glob === "" || glob.startsWith("!")));
   return tool === "grep" && !excludes
-    ? "Repository secret policy refuses a grep glob that includes files, because it overrides ignore rules. " +
+    ? "Repository secret policy runs grep only without an including glob. " +
         "Narrow the search with path instead; a glob that starts with ! may exclude."
     : "";
 }
