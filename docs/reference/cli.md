@@ -12,6 +12,7 @@ it; RHINO does not invent a policy or route an old command through a replacement
 - **Environment** — `env validate`, `env init --apply`, `env backup --dir <path>`, `env restore --dir <path> [--force]`,
   `env pull [--entry <path>] [--force]`, `env push [--entry <path>] [--overwrite]`, `env diff [--entry <path>]`
 - **Toolchains** — `toolchain validate`, `toolchain provision --apply`
+- **Context** — `context list [--example]`
 - **Markdown** — `md frontmatter validate`, `md heading-hierarchy validate`, `md internal-link validate`,
   `md mermaid validate`, `md naming validate`, `md readme-index validate`
 - **Metadata** — `metadata validate`
@@ -29,6 +30,9 @@ Arguments after `--` are refused, so a caller cannot replace or extend a declare
 Tree validators read files, write nothing, and use no network. Their only child processes are read-only Git queries,
 such as the staging check of `env validate`. Adapter generation (including a declared `model-resolve` command), declared
 gate execution, environment operations, and toolchain provision use their own explicit boundaries.
+
+`context list` reads one declared machine-local file at the repository root. It opens the file without following a link,
+refuses a file that is not regular or is over 64 KiB, starts no process, and writes nothing.
 
 ## Options
 
@@ -96,6 +100,10 @@ gate execution, environment operations, and toolchain provision use their own ex
   - Accepted by: `behaviour coverage validate`
   - Meaning: Run only the named rules, separated by commas, from B01 to B09. Without the flag every rule runs. A name
     that is not a rule refuses the run with exit `2`.
+- `--example`
+  - Accepted by: `context list`
+  - Meaning: List the tracked example file, `context.example`, instead of the local file. The same validation runs over
+    it. A missing example is refused.
 - `--json`
   - Accepted by: `version`
   - Meaning: Shorthand for `--output json`.

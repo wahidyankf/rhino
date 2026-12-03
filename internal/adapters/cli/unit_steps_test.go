@@ -60,6 +60,8 @@ func unitBindings() []unitBinding {
 		// Preparing the repository.
 		{`^the configuration file is this text:$`, unitConfigurationText},
 		{`^the repository contains:$`, unitRepositoryContains},
+		{`^the repository holds the file "([^"]+)" with this text:$`, unitRepositoryHoldsFile},
+		{`^the repository contains a file "([^"]+)" of (\d+) bytes$`, unitRepositoryContainsSizedFile},
 		{`^the directory outside the repository contains:$`, unitOutsideContains},
 		{`^file "([^"]+)" contains this Markdown:$`, unitFileContains},
 		{`^the repository contains an executable "([^"]+)"$`, unitRepositoryExecutable},
@@ -96,6 +98,8 @@ func unitBindings() []unitBinding {
 		{`^the exit code is (\d+)$`, unitExitCodeIs},
 		{`^stdout contains "(.*)"$`, unitStdoutContains},
 		{`^stderr contains "(.*)"$`, unitStderrContains},
+		{`^stdout does not contain "(.*)"$`, unitStdoutDoesNotContain},
+		{`^stderr does not contain "(.*)"$`, unitStderrDoesNotContain},
 		{`^stdout JSON property "([^"]+)" is (-?\d+)$`, unitStdoutPropertyIs},
 		{`^the first stdout JSON violation kind is "([^"]+)"$`, unitFirstViolationKindIs},
 		{`^the repository is unchanged by the inspection$`, unitUnchangedByInspection},
@@ -798,6 +802,55 @@ func unitModelWasNotStarted(ctx context.Context, name string) error {
 	}
 	if w.modelStarted[name] {
 		return fmt.Errorf("model command %q was started", name)
+	}
+	return nil
+}
+
+// unitLocalMachine is the hostname the unit tree reports; {machine} in a local-file fixture stands for it.
+const unitLocalMachine = "example-desktop"
+
+func unitRepositoryHoldsFile(ctx context.Context, rel string, doc *godog.DocString) error {
+	w, err := unitWorldFrom(ctx)
+	if err != nil {
+		return err
+	}
+	return w.writeRepoFile(rel, strings.ReplaceAll(doc.Content, "{machine}", unitLocalMachine))
+}
+
+func unitRepositoryContainsSizedFile(ctx context.Context, rel string, size int) error {
+	w, err := unitWorldFrom(ctx)
+	if err != nil {
+		return err
+	}
+	return w.writeRepoFile(rel, strings.Repeat("#", size))
+}
+
+func unitStdoutDoesNotContain(ctx context.Context, unexpected string) error {
+	w, err := unitWorldFrom(ctx)
+	if err != nil {
+		return err
+	}
+	run, err := w.lastRun()
+	if err != nil {
+		return err
+	}
+	if strings.Contains(run.stdout, unexpected) {
+		return fmt.Errorf("stdout contains %q (exit %d):\n%s", unexpected, run.exitCode, run.stdout)
+	}
+	return nil
+}
+
+func unitStderrDoesNotContain(ctx context.Context, unexpected string) error {
+	w, err := unitWorldFrom(ctx)
+	if err != nil {
+		return err
+	}
+	run, err := w.lastRun()
+	if err != nil {
+		return err
+	}
+	if strings.Contains(run.stderr, unexpected) {
+		return fmt.Errorf("stderr contains %q (exit %d):\n%s", unexpected, run.exitCode, run.stderr)
 	}
 	return nil
 }

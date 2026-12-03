@@ -678,6 +678,60 @@ optional positive `timeout-seconds`, and platform-specific provision executable/
 only. `toolchain provision` plans platform vectors by default, requires `--apply` to run them, and stops at the first
 failure without reporting tool output.
 
+## Machine-local context
+
+`context` names two files at the repository root, and no others. `context.file` is this machine's own agent context. It
+is never committed. `context.example` is the tracked example that shows its shape.
+
+```yaml
+context:
+  file: agent-context.local.yml
+  example: agent-context.local.example.yml
+```
+
+Each value is a plain file name: no folder part, and not `.` or `..`. The two names differ. An absent or null group is
+undeclared, and `context list` then exits `2`. The local file holds at most 64 KiB, and holds only these keys:
+
+| Key             | Holds                                                                                         |
+| --------------- | --------------------------------------------------------------------------------------------- |
+| `projects_root` | Optional `~` or `~/` path, on one line. Printed only.                                         |
+| `contexts`      | Entries: `name`, `when_to_use`, `path`, `access`, and optional `notes` and `hosts`.           |
+| `machines`      | Entries: `name`, `when_to_use`, `ssh`, `path`, and optional `notes`, `hosts`, and `hostname`. |
+
+Each rule below is checked when the file is read:
+
+- Every required field is present, is text, and is not empty. Every text field is one line, with no control character
+  and no line or paragraph separator.
+- `name` values are unique within their list and hold letters, digits, `.`, `_`, and `-`.
+- `ssh` is an alias: it holds the same characters, does not start with `-`, and is not a numeric address form, such as
+  `192.0.2.`, `0x7f.0.0.1`, or `2130706433`.
+- `path` and `projects_root` are `~` or `~/` followed by segments. No segment is empty, `.`, or `..`.
+- `hosts` lists machine short names. A short name is the operating-system hostname with its domain removed, compared
+  without case. An entry without `hosts` applies on every machine. An empty `hosts` list is refused; omit the key
+  instead.
+- `machines[].hostname` names a machine. The machine that matches this one is reported as `self`, and it is never a
+  dispatch target. Two machines cannot share a hostname.
+
+The file holds one YAML document. An unknown key is refused by its position, and its text is never printed.
+
+No environment variable overrides the hostname, and nothing derives `projects_root` from another value.
+
+`context list` prints the listing as text or as JSON (see [JSON output](json-output.md#other-command-documents)):
+
+```text
+projects_root: ~/example-projects
+self: example-desk
+contexts:
+- example-vault [read_only]
+  when_to_use: When a task needs the example notes.
+  path: ~/vaults/example-vault
+machines: none
+reminder: an entry with access read_only is for reading; never write to its path.
+```
+
+A missing local file prints `context: none` and exits `0`. An invalid file exits `2`. Its message names the file, the
+entry number, and the field, and never a value or an absolute path.
+
 ## Lifecycle gates
 
 The closed surfaces are `pre-commit`, `commit-msg`, `pre-push`, `pull-request`, `main`, `scheduled`, and `manual`; `ci`

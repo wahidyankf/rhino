@@ -115,3 +115,10 @@ func TestV04ContractAtUnitLevel(t *testing.T) {
 func TestBehaviourCoverageAtUnitLevel(t *testing.T) {
 	runUnitFeature(t, "../../../specs/behaviours/behaviour-coverage.feature")
 }
+
+// TestLocalContextAtUnitLevel runs every scenario of the local-context feature in process.
+//
+// @scenario specs/behaviours/local-context.feature: *
+func TestLocalContextAtUnitLevel(t *testing.T) {
+	runUnitFeature(t, "../../../specs/behaviours/local-context.feature")
+}

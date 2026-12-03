@@ -11,6 +11,15 @@ the commits behind any release, see its
 
 ## [Unreleased]
 
+### Added
+
+- `context list` prints this machine's agent context from a machine-local file that the repository declares under
+  `context`. The file is a plain root name and is never committed. The listing names the contexts, and the dispatch
+  machines, that apply to this machine. `--example` validates the tracked example instead. A missing file prints
+  `context: none` and exits `0`. An invalid file exits `2` and names the file, the entry, and the field, never a value.
+  The listing is text, or JSON with `schemaVersion` `1`.
+- The grouped configuration accepts the `context` group, with `file` and `example`, in `rhino/repo-config/v2`.
+
 ### Fixed
 
 - `env validate` no longer reports a staged deletion under `environment.staged`. Before, committing the removal of a

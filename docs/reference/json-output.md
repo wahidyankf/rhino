@@ -151,6 +151,13 @@ carries the verdict.
 - `toolchain validate`
   - `command`: `toolchain-validate`
   - Other fields: `exitCode`, and `inspected` when clean or `findings` (objects with `toolchain`, `rule`) when not
+- `context list`
+  - `command`: `context-list`
+  - Other fields: `status` `listed` or `none`, `projectsRoot` (empty when unset), `self` (empty when this machine is not
+    named), and `contexts` and `machines`, arrays that are empty when no entry applies. A context has `name`,
+    `whenToUse`, `path`, `access`, and `notes`; a machine has `name`, `whenToUse`, `ssh`, `path`, and `notes`. No
+    hostname, digest, or file content appears. A refusal is the standard `error` document, with exit `2`; see
+    [error codes](error-codes.md).
 - `gate list`
   - `command`: `["gate","list"]`
   - Other fields: `result`, `surfaces` (each a `surface` and its `gates`)

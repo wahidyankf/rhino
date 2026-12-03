@@ -29,6 +29,9 @@ Run the corpus with `go test ./tests/bdd`.
 - [environment-vault.feature](environment-vault.feature) — `env pull`, `env push`, and `env diff`: restore, seed,
   compare, and overwrite with recovery points; refusal of an unusable vault; exact-name matching; a per-key reference
   that reads another entry's item and that push never writes; and no printed value.
+- [local-context.feature](local-context.feature) — `context list`: the machine-local agent-context file read from the
+  declared root name, its strict validation, the hostname-limited entries, the self and dispatch-target machines, the
+  file-safety refusals, and the tracked example.
 - [wiring.feature](wiring.feature) — `gate wiring validate`: the registry, hook, and workflow wiring rules W01–W07 and
   the `gates.wiring.local-surfaces` allowed list.
 - [behaviour-coverage.feature](behaviour-coverage.feature) — `behaviour coverage validate`: the bound corpus rules

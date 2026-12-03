@@ -191,6 +191,9 @@ func ExecuteWithVault(tree Tree, args []string, stdin *string, launcher Launcher
 		if err := checkQualityGatesDeclaration(document); err != nil {
 			return reportRefused(invocation.Category, invocation.Format, err.Error())
 		}
+		if _, _, _, err := document.LocalContextFiles(); err != nil {
+			return reportRefused(invocation.Category, invocation.Format, err.Error())
+		}
 		report := NewReport("repo-config", "configuration file")
 		report.Inspected = 1
 		return report.Render(invocation.Format)
@@ -252,6 +255,8 @@ func ExecuteWithVault(tree Tree, args []string, stdin *string, launcher Launcher
 		return harnessValidate(document, current, invocation.Format)
 	case "harness-adapters-generate":
 		return harnessGenerate(document, current, adapters, models, invocation.Format)
+	case "context-list":
+		return contextList(document, current, invocation.Example, invocation.Format)
 	default:
 		// Parse takes every category from its leaf table, and each of those
 		// is routed above, so an unrouted category is a broken invariant.

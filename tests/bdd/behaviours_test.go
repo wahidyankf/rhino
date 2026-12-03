@@ -10,6 +10,7 @@ import "testing"
 // @scenario specs/behaviours/cli-surface.feature: *
 // @scenario specs/behaviours/environment-vault-validation.feature: *
 // @scenario specs/behaviours/environment-vault.feature: *
+// @scenario specs/behaviours/local-context.feature: *
 // @scenario specs/behaviours/quality-gates.feature: *
 // @scenario specs/behaviours/regular-files.feature: *
 // @scenario specs/behaviours/v0-4-contract.feature: *

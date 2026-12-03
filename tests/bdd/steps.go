@@ -42,6 +42,8 @@ func corpusBindings() []binding {
 		// Preparing the repository.
 		{`^the configuration file is this text:$`, configurationFileText},
 		{`^the repository contains:$`, repositoryContains},
+		{`^the repository holds the file "([^"]+)" with this text:$`, repositoryHoldsFile},
+		{`^the repository contains a file "([^"]+)" of (\d+) bytes$`, repositoryContainsSizedFile},
 		{`^the directory outside the repository contains:$`, outsideDirectoryContains},
 		{`^file "([^"]+)" contains this Markdown:$`, fileContainsText},
 		{`^the repository contains an executable "([^"]+)"$`, repositoryContainsExecutable},
@@ -78,6 +80,8 @@ func corpusBindings() []binding {
 		{`^the exit code is (\d+)$`, exitCodeIs},
 		{`^stdout contains "(.*)"$`, stdoutContains},
 		{`^stderr contains "(.*)"$`, stderrContains},
+		{`^stdout does not contain "(.*)"$`, stdoutDoesNotContain},
+		{`^stderr does not contain "(.*)"$`, stderrDoesNotContain},
 		{`^stdout JSON property "([^"]+)" is (-?\d+)$`, stdoutJSONPropertyIs},
 		{`^the first stdout JSON violation kind is "([^"]+)"$`, firstViolationKindIs},
 		{`^the repository is unchanged by the inspection$`, repositoryUnchangedByInspection},
@@ -877,6 +881,66 @@ func modelCommandWasNotStarted(ctx context.Context, name string) error {
 		return fmt.Errorf("model command %q was started", name)
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return err
+	}
+	return nil
+}
+
+// localMachineName is this machine's short hostname, the form {machine} stands for in a local-file fixture.
+func localMachineName() string {
+	host, err := os.Hostname()
+	if err != nil {
+		return "example-desktop"
+	}
+	if cut := strings.Index(host, "."); cut >= 0 {
+		host = host[:cut]
+	}
+	return strings.ToLower(host)
+}
+
+// repositoryHoldsFile writes a repository file with the docstring text. {machine} stands for this machine.
+func repositoryHoldsFile(ctx context.Context, rel string, doc *godog.DocString) error {
+	w, err := stepWorld(ctx)
+	if err != nil {
+		return err
+	}
+	return w.writeRepoFile(rel, strings.ReplaceAll(doc.Content, "{machine}", localMachineName()))
+}
+
+// repositoryContainsSizedFile writes a repository file of exactly size bytes.
+func repositoryContainsSizedFile(ctx context.Context, rel string, size int) error {
+	w, err := stepWorld(ctx)
+	if err != nil {
+		return err
+	}
+	return w.writeRepoFile(rel, strings.Repeat("#", size))
+}
+
+func stdoutDoesNotContain(ctx context.Context, unexpected string) error {
+	w, err := stepWorld(ctx)
+	if err != nil {
+		return err
+	}
+	run, err := w.lastRun()
+	if err != nil {
+		return err
+	}
+	if strings.Contains(run.stdout, unexpected) {
+		return fmt.Errorf("stdout contains %q (exit %d):\n%s", unexpected, run.exitCode, run.stdout)
+	}
+	return nil
+}
+
+func stderrDoesNotContain(ctx context.Context, unexpected string) error {
+	w, err := stepWorld(ctx)
+	if err != nil {
+		return err
+	}
+	run, err := w.lastRun()
+	if err != nil {
+		return err
+	}
+	if strings.Contains(run.stderr, unexpected) {
+		return fmt.Errorf("stderr contains %q (exit %d):\n%s", unexpected, run.exitCode, run.stderr)
 	}
 	return nil
 }

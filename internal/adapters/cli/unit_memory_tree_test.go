@@ -650,3 +650,25 @@ func memLeavesRoot(p string) bool {
 	}
 	return false
 }
+
+// ReadLocalFile reads one machine-local file at the repository root the way the disk seam does: a link at the
+// path is refused as unsafe, a missing file is absent, and a file over the limit is refused before it is read.
+func (t *memTree) ReadLocalFile(name string) ([]byte, error) {
+	entry, ok := t.files.lstat(path.Join(t.dir, name))
+	if !ok {
+		return nil, application.ErrLocalFileMissing
+	}
+	if entry.kind != memFile {
+		return nil, application.ErrLocalFileUnsafe
+	}
+	if entry.unreadable {
+		return nil, application.ErrLocalFileUnreadable
+	}
+	if len(entry.content) > application.LocalFileLimit {
+		return nil, application.ErrLocalFileTooLarge
+	}
+	return []byte(entry.content), nil
+}
+
+// MachineHostname reports the fixed hostname of the in-memory machine.
+func (t *memTree) MachineHostname() (string, error) { return unitLocalMachine, nil }

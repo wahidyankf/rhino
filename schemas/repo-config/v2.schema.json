@@ -2368,6 +2368,39 @@
   "additionalProperties": false,
   "description": "The only grouped configuration this version accepts.\n\nGroups are optional: an omitted group states no policy, while an empty one\nis an explicit but currently empty owner boundary. Both forms are preserved\nwithout guessing policy that a repository did not write.",
   "properties": {
+    "context": {
+      "description": "Names the machine-local agent-context file and its tracked example, both at the repository root. The local file is read only by context list and is never committed.",
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "example": {
+              "description": "Plain root file name of the tracked example, for example agent-context.local.example.yml.",
+              "minLength": 1,
+              "not": {
+                "enum": [".", ".."]
+              },
+              "pattern": "^[^/\\\\]+$",
+              "type": "string"
+            },
+            "file": {
+              "description": "Plain root file name of the local file, for example agent-context.local.yml.",
+              "minLength": 1,
+              "not": {
+                "enum": [".", ".."]
+              },
+              "pattern": "^[^/\\\\]+$",
+              "type": "string"
+            }
+          },
+          "required": ["file", "example"],
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "environment": {
       "anyOf": [
         {
