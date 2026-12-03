@@ -15,7 +15,8 @@ and after canonical agents change:
 ./hippo run --class ephemeral --resource-tier standard --disk-path . -- go run ./cmd/rhino harness adapters generate
 ```
 
-A first pull past the commit that untracked the adapters deletes them from that clone, so generate after it. Gated:
+A first pull past the commit that untracked the adapters deletes them from that clone, so generate after it.
+[Adapter generation hooks](002-adapter-generation-hooks.md) states when generation runs unasked. Gated:
 `harness-adapters` reports a tracked adapter or local file, and `staged-environment` refuses one in the index.
 
 ## Codex

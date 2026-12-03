@@ -11,7 +11,9 @@ cd worktrees/<name>
 ./hippo run --class transactional --resource-tier standard --disk-path . -- npm ci
 ```
 
-`npm ci` is what installs the hooks. A worktree that skipped it pushes unverified work, and nothing local will say so.
+`npm ci` is what installs the hooks, and it
+[generates the agent adapters](../../conventions/coding-harness-contract/002-adapter-generation-hooks.md). A worktree
+that skipped it pushes unverified work, and nothing local will say so.
 
 Provision **one** worktree per task and reuse it for every delivery unit the task produces. A second `git worktree add`
 for the same work is a defect.
