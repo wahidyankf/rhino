@@ -95,7 +95,7 @@
     {
       "id": "instruction",
       "path": "AGENTS.md",
-      "digest": "ec9ad039b63727369057b1af3269d0b05423bc1f1fba650a8199c4a8a2f8cc1a"
+      "digest": "2e0279794bc79aca697e4eec909e37ed51d6028b9fa9da5c0989cb3fb6a2b446"
     },
     {
       "id": "agent/ci-checker",
@@ -226,7 +226,7 @@
   "resolvedModels": {
     "execution": "gpt-6.1-terra",
     "fast": "gpt-6.1-terra",
-    "plan": "gpt-6.1-sol",
-    "ultra": "gpt-6.1-sol"
+    "plan": "gpt-6.2-sol",
+    "ultra": "gpt-6.2-sol"
   }
 }
