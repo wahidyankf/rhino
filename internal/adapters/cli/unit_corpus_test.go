@@ -116,6 +116,13 @@ func TestBehaviourCoverageAtUnitLevel(t *testing.T) {
 	runUnitFeature(t, "../../../specs/behaviours/behaviour-coverage.feature")
 }
 
+// TestLocalOverlayAtUnitLevel runs every scenario of the local-overlay feature in process.
+//
+// @scenario specs/behaviours/local-overlay.feature: *
+func TestLocalOverlayAtUnitLevel(t *testing.T) {
+	runUnitFeature(t, "../../../specs/behaviours/local-overlay.feature")
+}
+
 // TestLocalContextAtUnitLevel runs every scenario of the local-context feature in process.
 //
 // @scenario specs/behaviours/local-context.feature: *

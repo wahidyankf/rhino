@@ -403,37 +403,46 @@ func tildePathReason(value string) string {
 // LocalContextFiles returns the declared root file names of the machine-local context and whether the context
 // switch is declared. An absent or null group is undeclared.
 func (d *Document) LocalContextFiles() (file, example string, declared bool, err error) {
-	raw, present := d.raw["context"]
-	if !present || raw == nil {
+	return rootFilePair(d.raw["context"], "context", "context.")
+}
+
+// rootFilePair reads one `{file, example}` group that names a machine-local file and its tracked example, both at the
+// repository root. A refusal names the group by label, and one of its keys as prefix followed by the key.
+func rootFilePair(raw any, label, prefix string) (file, example string, declared bool, err error) {
+	if raw == nil {
 		return "", "", false, nil
 	}
 	section, ok := raw.(map[string]any)
 	if !ok {
-		return "", "", true, fmt.Errorf("%s: context must be a mapping", Path)
+		return "", "", true, fmt.Errorf("%s: %s must be a mapping", Path, label)
 	}
 	if unknown := unknownKeys(section, "file", "example"); unknown != "" {
-		return "", "", true, fmt.Errorf("%s: context names unknown key `%s`", Path, unknown)
+		return "", "", true, fmt.Errorf("%s: %s names unknown key `%s`", Path, label, unknown)
 	}
-	if file, err = rootFileName(section, "file"); err != nil {
+	if file, err = rootFileName(section, prefix, "file"); err != nil {
 		return "", "", true, err
 	}
-	if example, err = rootFileName(section, "example"); err != nil {
+	if example, err = rootFileName(section, prefix, "example"); err != nil {
 		return "", "", true, err
 	}
 	if file == example {
-		return "", "", true, fmt.Errorf("%s: context.file and context.example must name different files", Path)
+		return "", "", true, fmt.Errorf("%s: %sfile and %sexample must name different files", Path, prefix, prefix)
 	}
 	return file, example, true, nil
 }
 
-// rootFileName reads one plain file name at the repository root: no folder part, and not `.` or `..`.
-func rootFileName(section map[string]any, key string) (string, error) {
+// rootFileName reads one plain file name at the repository root: no folder part, not `.` or `..`, and not the
+// configuration file itself.
+func rootFileName(section map[string]any, prefix, key string) (string, error) {
 	value, ok := section[key].(string)
 	if !ok || value == "" {
-		return "", fmt.Errorf("%s: context.%s must name a file at the repository root", Path, key)
+		return "", fmt.Errorf("%s: %s%s must name a file at the repository root", Path, prefix, key)
 	}
 	if value == "." || value == ".." || strings.ContainsAny(value, "/\\") {
-		return "", fmt.Errorf("%s: context.%s must be a plain file name with no folder part", Path, key)
+		return "", fmt.Errorf("%s: %s%s must be a plain file name with no folder part", Path, prefix, key)
+	}
+	if value == Path {
+		return "", fmt.Errorf("%s: %s%s must not name the configuration file", Path, prefix, key)
 	}
 	return value, nil
 }

@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 )
@@ -154,21 +155,31 @@ func TestProcessSpawningStaysInTheRuntimeAdapter(t *testing.T) {
 	}
 }
 
-// TestPrimaryLocalFileIsReadOnlyByContextList pins the one product caller of the primary-checkout read. Only the
-// context list may read a declared local file from a linked worktree's primary checkout.
-func TestPrimaryLocalFileIsReadOnlyByContextList(t *testing.T) {
-	var callers []string
-	for _, path := range productSources(t) {
-		text, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatal(err)
+// TestPrimaryLocalFileIsReadThroughOneHelper pins the one product path to a linked worktree's primary checkout. One
+// helper calls the primary read, and only the context list and harness generation and validation hold that helper.
+// Harness validation passes it no fallback, which the local-overlay behaviours prove.
+func TestPrimaryLocalFileIsReadThroughOneHelper(t *testing.T) {
+	for call, want := range map[string][]string{
+		".ReadPrimaryLocalFile(": {"../../internal/application/localfile.go"},
+		"readDeclaredLocalFile(": {
+			"../../internal/application/harness_local.go",
+			"../../internal/application/localcontext.go",
+			"../../internal/application/localfile.go",
+		},
+	} {
+		var callers []string
+		for _, path := range productSources(t) {
+			text, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(string(text), call) {
+				callers = append(callers, filepath.ToSlash(path))
+			}
 		}
-		if strings.Contains(string(text), ".ReadPrimaryLocalFile(") {
-			callers = append(callers, filepath.ToSlash(path))
+		sort.Strings(callers)
+		if strings.Join(callers, ",") != strings.Join(want, ",") {
+			t.Errorf("product files holding %s = %v, want %v", call, callers, want)
 		}
-	}
-	want := []string{"../../internal/application/localcontext.go"}
-	if strings.Join(callers, ",") != strings.Join(want, ",") {
-		t.Errorf("product files calling ReadPrimaryLocalFile = %v, want %v", callers, want)
 	}
 }

@@ -82,6 +82,8 @@ type unitWorld struct {
 	modelStarted map[string]bool
 	signals      *unitSignals
 	ctx          context.Context
+	// identities holds the entries a step noted, so a later step can tell whether a run replaced them.
+	identities map[string]*memEntry
 }
 
 // unitRecord is what a child run recorded: its argument vector and the projected
@@ -765,6 +767,9 @@ func (w *unitWorld) Replace(root string, transaction application.AdapterTransact
 		location := path.Join(root, managed)
 		w.files.removeAll(location)
 		w.files.mkdirAll(location)
+	}
+	for _, stale := range transaction.Removals {
+		w.files.removeAll(path.Join(root, stale))
 	}
 	for _, exact := range transaction.ExactPaths {
 		w.files.removeAll(path.Join(root, exact))

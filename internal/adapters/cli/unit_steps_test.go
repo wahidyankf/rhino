@@ -88,6 +88,10 @@ func unitBindings() []unitBinding {
 		{`^the explicit range selects no regular files$`, unitRangeSelectsNone},
 		{`^the explicit range changes "([^"]+)" to "([^"]+)"$`, unitRangeChanges},
 
+		{`^the file "([^"]+)" is deleted$`, unitFileDeleted},
+		{`^I note the identity of the file "([^"]+)"$`, unitNoteFileIdentity},
+		{`^the repository is committed and freshly cloned$`, unitCommittedAndFreshlyCloned},
+
 		// Declared children and commands.
 		{`^the declared mutation runs against its isolated snapshot$`, unitMutationRunsInSnapshot},
 		{`^the declared mutation rewrites "([^"]+)" to "([^"]+)" in its (isolated snapshot|verify-clean replay)$`, unitMutationRewrites},
@@ -113,6 +117,7 @@ func unitBindings() []unitBinding {
 		{`^the last adapter generation makes no repository change$`, unitUnchangedByInspection},
 		{`^the two runs are byte-identical$`, unitTwoRunsIdentical},
 		{`^the file "([^"]+)" still contains "([^"]+)"$`, unitFileStillContains},
+		{`^the file "([^"]+)" was not rewritten$`, unitFileWasNotRewritten},
 		{`^the generated adapter at "([^"]+)" contains "([^"]+)"$`, unitFileStillContains},
 		{`^the generated adapter at "([^"]+)" does not contain "([^"]+)"$`, unitFileDoesNotContain},
 		{`^the generated adapter at "([^"]+)" is exactly:$`, unitFileIsExactly},

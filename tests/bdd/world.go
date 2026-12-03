@@ -57,7 +57,9 @@ type world struct {
 	stdoutClosed bool
 	runs         []invocation
 	git          gitState
-	snapshotOn   bool
+	// identities holds the files a step noted, so a later step can tell whether a run replaced them.
+	identities map[string]os.FileInfo
+	snapshotOn bool
 	// pathOnly, when set, replaces PATH for the next rhino process. A traced
 	// validation run sets it to a directory holding only the git shim.
 	pathOnly string

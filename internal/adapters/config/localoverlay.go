@@ -1,0 +1,180 @@
+package config
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"io"
+	"regexp"
+	"strings"
+
+	"gopkg.in/yaml.v3"
+)
+
+// LocalOverlay is one decoded machine-local harness override file. Its shape has been checked; whether its tiers,
+// profiles, agents, and efforts exist is the repository's question, which the caller answers.
+type LocalOverlay struct {
+	Tiers  map[string]map[string]LocalBinding // tier, then profile identifier
+	Agents map[string]LocalAgentChoice
+}
+
+// LocalBinding is one model a person binds. It replaces the whole committed model and effort pair.
+type LocalBinding struct {
+	Model  string
+	Effort *string // nil when the file names none
+}
+
+// LocalAgentChoice is what a person wrote about one agent: another tier, a model per profile, or both.
+type LocalAgentChoice struct {
+	Tier     string // empty when the agent keeps its own tier
+	Profiles map[string]LocalBinding
+}
+
+// overlayTierKey is the one key of an agent entry that is not a profile identifier.
+const overlayTierKey = "tier"
+
+var overlayKeyPattern = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,64}$`)
+
+// OverlayKey spells one key of the override file for a refusal. A key that does not look like an identifier is
+// unvalidated text, so it is not repeated.
+func OverlayKey(key string) string {
+	if overlayKeyPattern.MatchString(key) {
+		return key
+	}
+	return "<unprintable key>"
+}
+
+// DecodeLocalOverlay decodes one machine-local harness override file. A refusal names the file and the key path,
+// never a value.
+func DecodeLocalOverlay(file string, text []byte) (*LocalOverlay, error) {
+	var raw map[string]any
+	decoder := yaml.NewDecoder(bytes.NewReader(text))
+	if err := decoder.Decode(&raw); err != nil && !errors.Is(err, io.EOF) {
+		return nil, fmt.Errorf("%s: is not a YAML mapping at %s", file, yamlLine(err))
+	}
+	var extra any
+	if err := decoder.Decode(&extra); !errors.Is(err, io.EOF) {
+		return nil, fmt.Errorf("%s: must hold exactly one YAML document", file)
+	}
+	overlay := &LocalOverlay{Tiers: map[string]map[string]LocalBinding{}, Agents: map[string]LocalAgentChoice{}}
+	for _, key := range sortedKeys(raw) {
+		if key != "agent_tiers" && key != "agents" {
+			return nil, fmt.Errorf("%s: %s: unknown key", file, OverlayKey(key))
+		}
+	}
+	tiers, err := overlayMapping(file, "agent_tiers", raw["agent_tiers"], true)
+	if err != nil {
+		return nil, err
+	}
+	for _, tier := range sortedKeys(tiers) {
+		where := "agent_tiers." + OverlayKey(tier)
+		profiles, err := overlayMapping(file, where, tiers[tier], false)
+		if err != nil {
+			return nil, err
+		}
+		bindings := map[string]LocalBinding{}
+		for _, profile := range sortedKeys(profiles) {
+			binding, err := overlayBinding(file, where+"."+OverlayKey(profile), profiles[profile])
+			if err != nil {
+				return nil, err
+			}
+			bindings[profile] = binding
+		}
+		overlay.Tiers[tier] = bindings
+	}
+	agents, err := overlayMapping(file, "agents", raw["agents"], true)
+	if err != nil {
+		return nil, err
+	}
+	for _, agent := range sortedKeys(agents) {
+		where := "agents." + OverlayKey(agent)
+		entry, err := overlayMapping(file, where, agents[agent], false)
+		if err != nil {
+			return nil, err
+		}
+		choice := LocalAgentChoice{Profiles: map[string]LocalBinding{}}
+		for _, key := range sortedKeys(entry) {
+			if key == overlayTierKey {
+				tier, err := overlayText(file, where+"."+overlayTierKey, entry[key])
+				if err != nil {
+					return nil, err
+				}
+				choice.Tier = tier
+				continue
+			}
+			binding, err := overlayBinding(file, where+"."+OverlayKey(key), entry[key])
+			if err != nil {
+				return nil, err
+			}
+			choice.Profiles[key] = binding
+		}
+		overlay.Agents[agent] = choice
+	}
+	return overlay, nil
+}
+
+// overlayMapping reads one mapping of the file. An optional section may be absent or empty.
+func overlayMapping(file, where string, value any, optional bool) (map[string]any, error) {
+	if value == nil && optional {
+		return nil, nil
+	}
+	mapping, ok := value.(map[string]any)
+	if !ok {
+		return nil, fmt.Errorf("%s: %s: expected a mapping", file, where)
+	}
+	return mapping, nil
+}
+
+// overlayBinding reads one `{model, effort?}` pair.
+func overlayBinding(file, where string, value any) (LocalBinding, error) {
+	entry, err := overlayMapping(file, where, value, false)
+	if err != nil {
+		return LocalBinding{}, err
+	}
+	for _, key := range sortedKeys(entry) {
+		if key != "model" && key != "effort" {
+			return LocalBinding{}, fmt.Errorf("%s: %s.%s: unknown key", file, where, OverlayKey(key))
+		}
+	}
+	model, err := overlayText(file, where+".model", entry["model"])
+	if err != nil {
+		return LocalBinding{}, err
+	}
+	binding := LocalBinding{Model: model}
+	if raw := entry["effort"]; raw != nil {
+		effort, err := overlayText(file, where+".effort", raw)
+		if err != nil {
+			return LocalBinding{}, err
+		}
+		binding.Effort = &effort
+	}
+	return binding, nil
+}
+
+// overlayText reads one required, non-empty, one-line text.
+func overlayText(file, where string, value any) (string, error) {
+	if value == nil {
+		return "", fmt.Errorf("%s: %s: is required", file, where)
+	}
+	text, ok := value.(string)
+	if !ok {
+		return "", fmt.Errorf("%s: %s: expected text", file, where)
+	}
+	if strings.TrimSpace(text) == "" {
+		return "", fmt.Errorf("%s: %s: must not be empty", file, where)
+	}
+	if reason := oneLineReason(text); reason != "" {
+		return "", fmt.Errorf("%s: %s: %s", file, where, reason)
+	}
+	return text, nil
+}
+
+// HarnessLocalFiles returns the declared root file names of the machine-local harness override and whether the
+// harness `machine-local` group is declared. An absent or null group is undeclared.
+func (d *Document) HarnessLocalFiles() (file, example string, declared bool, err error) {
+	harness, ok := d.Harness()
+	if !ok {
+		return "", "", false, nil
+	}
+	return rootFilePair(harness["machine-local"], "the harness `machine-local` group", "harness.machine-local.")
+}

@@ -36,6 +36,7 @@ const (
 	AcceptRules
 	AcceptGateEntry
 	AcceptExample
+	AcceptLocal
 )
 
 // Leaf is one command path plus its output category and flags.
@@ -62,7 +63,7 @@ var Leaves = []Leaf{
 	{Path: []string{"governance", "directory-map", "validate"}, Category: "directory-map", Accepts: []Accepts{AcceptDirectory}, Summary: "Check that every mapped tree's READMEs list their siblings."},
 	{Path: []string{"context", "list"}, Category: "context-list", Accepts: []Accepts{AcceptExample}, Summary: "List the machine-local agent context that applies to this machine, from the declared local file."},
 	{Path: []string{"harness", "adapters", "validate"}, Category: "harness-adapters-validate", Accepts: []Accepts{}, Summary: "Validate canonical harness adapters without writing them."},
-	{Path: []string{"harness", "adapters", "generate"}, Category: "harness-adapters-generate", Accepts: []Accepts{}, Summary: "Generate canonical harness adapters in one declared transaction."},
+	{Path: []string{"harness", "adapters", "generate"}, Category: "harness-adapters-generate", Accepts: []Accepts{AcceptLocal}, Summary: "Generate canonical harness adapters in one declared transaction."},
 	{Path: []string{"env", "backup"}, Category: "environment-backup", Accepts: []Accepts{AcceptBackupDirectory}, Summary: "Copy declared environment targets into an explicit backup destination."},
 	{Path: []string{"env", "validate"}, Category: "environment-validate", Accepts: []Accepts{}, Summary: "Validate declared environment policy without reporting values."},
 	{Path: []string{"env", "init"}, Category: "environment-init", Accepts: []Accepts{AcceptApply}, Summary: "Initialize declared environment targets only with explicit authorization."},
@@ -103,6 +104,7 @@ type Invocation struct {
 	Overwrite        bool
 	Rules            *string
 	Example          bool
+	LocalOnly        bool
 }
 
 // Help is a usage answer.
@@ -138,7 +140,7 @@ func Parse(args []string) (Parsed, *Refusal) {
 	var root, format, directory, backupDir, surface, messageFile, base, head *string
 	var files, entries []string
 	var rules *string
-	var pushStdin, apply, force, overwrite, jsonFlag, example bool
+	var pushStdin, apply, force, overwrite, jsonFlag, example, localOnly bool
 
 	set := func(name string, held **string, rest []string, i *int, seen Format) *Refusal {
 		*i++
@@ -204,6 +206,8 @@ func Parse(args []string) (Parsed, *Refusal) {
 			overwrite = true
 		case "--example":
 			example = true
+		case "--local":
+			localOnly = true
 		case "--entry":
 			var held *string
 			if refusal := set("--entry", &held, args, &i, seen); refusal != nil {
@@ -301,6 +305,7 @@ func Parse(args []string) (Parsed, *Refusal) {
 		{overwrite, AcceptOverwrite, "--overwrite"},
 		{rules != nil, AcceptRules, "--rules"},
 		{example, AcceptExample, "--example"},
+		{localOnly, AcceptLocal, "--local"},
 	}
 	for _, check := range checks {
 		if check.given && !accepted[check.flag] {
@@ -368,6 +373,7 @@ func Parse(args []string) (Parsed, *Refusal) {
 		MessageFile: messageFile, PushUpdatesStdin: pushStdin,
 		Base: base, Head: head, Apply: apply, Force: force,
 		Entries: entries, Overwrite: overwrite, Rules: rules, Example: example,
+		LocalOnly: localOnly,
 	}}, nil
 }
 
@@ -426,7 +432,7 @@ func HelpFor(segments []string) (string, bool) {
 			union[flag] = true
 		}
 	}
-	order := []Accepts{AcceptFile, AcceptDirectory, AcceptBackupDirectory, AcceptApply, AcceptForce, AcceptSurface, AcceptMessageFile, AcceptPushUpdatesStdin, AcceptRange, AcceptJSON, AcceptEntry, AcceptGateEntry, AcceptOverwrite, AcceptExample}
+	order := []Accepts{AcceptFile, AcceptDirectory, AcceptBackupDirectory, AcceptApply, AcceptForce, AcceptSurface, AcceptMessageFile, AcceptPushUpdatesStdin, AcceptRange, AcceptJSON, AcceptEntry, AcceptGateEntry, AcceptOverwrite, AcceptExample, AcceptLocal}
 	texts := map[Accepts]string{
 		AcceptFile:             "  --file <path>          Inspect these paths instead of the declared surface.\n                         Repeatable; `-` reads standard input.\n",
 		AcceptDirectory:        "  --directory <path>     Inspect this directory instead of the declared trees.\n",
@@ -442,6 +448,7 @@ func HelpFor(segments []string) (string, bool) {
 		AcceptRange:            "  --base <sha> --head <sha>\n                         Explicit immutable pull-request range.\n",
 		AcceptExample:          "  --example              Read the tracked example, context.example, instead of the local file.\n                         A missing example is refused.\n",
 		AcceptJSON:             "  --json                 Shorthand for --output json.\n",
+		AcceptLocal:            "  --local                Write only the machine-local adapter families. Needs harness.machine-local.\n",
 	}
 	for _, flag := range order {
 		if !union[flag] {

@@ -1,0 +1,53 @@
+{
+  "$defs": {
+    "Binding": {
+      "additionalProperties": false,
+      "description": "One model, and optionally one effort. It replaces the whole committed pair.",
+      "properties": {
+        "effort": {
+          "minLength": 1,
+          "type": ["string", "null"]
+        },
+        "model": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": ["model"],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "The machine-local harness override named by harness.machine-local.file, and its tracked example. Tiers, profile identifiers, agents, and efforts must also be ones the repository declares.",
+  "properties": {
+    "agent_tiers": {
+      "additionalProperties": {
+        "additionalProperties": {
+          "$ref": "#/$defs/Binding"
+        },
+        "type": "object"
+      },
+      "description": "Models by tier, then by profile identifier.",
+      "type": ["object", "null"]
+    },
+    "agents": {
+      "additionalProperties": {
+        "additionalProperties": {
+          "$ref": "#/$defs/Binding"
+        },
+        "properties": {
+          "tier": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "description": "Per agent: another declared tier, and models by profile identifier.",
+      "type": ["object", "null"]
+    }
+  },
+  "title": "Rhino machine-local harness override",
+  "type": ["object", "null"]
+}
