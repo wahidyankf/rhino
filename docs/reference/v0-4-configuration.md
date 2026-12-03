@@ -585,6 +585,8 @@ and generation and validation behave as before. With it, `tier` is not allowed a
   requirement without claiming support. An agent that needs one is not rendered for the profile, and its catalog does
   not list it. `generate` and `validate` print one `[harness-adapters] note:` line on stderr for each such agent. An
   item cannot be both supported and unsupported.
+- An item under `requirements.capabilities` cannot be declared unsupported. Move it to `requirements.grants`, and add it
+  to `supports.grants` of every profile that does support it.
 
 **The local file** holds at most 64 KiB, one YAML document, and only these keys:
 
