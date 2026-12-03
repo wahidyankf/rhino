@@ -46,8 +46,8 @@ gate.
   runner pin check.
 - [C5](test-and-gate-contract/001-registry-and-dispatch.md) — offline and deterministic; unenforced: judgement;
   network-denied run as evidence.
-- [C6](test-and-gate-contract/002-surface-placement.md) — one kind of work per surface; gated: wiring rules W01–W05 and
-  W07.
+- [C6](test-and-gate-contract/002-surface-placement.md) — one kind of work per surface, plus the staged-path guard;
+  gated: wiring rules W01–W05 and W07.
 - [C7](test-and-gate-contract/003-pull-request-scope.md) — scope by dependence; unenforced: a per-check judgement.
 - [C8](test-and-gate-contract/002-surface-placement.md) — superset, parallel, one aggregate; gated: wiring rules
   W01–W05, composition.

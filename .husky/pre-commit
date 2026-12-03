@@ -6,7 +6,8 @@ root=$(git rev-parse --show-toplevel)
 export PATH="$root/node_modules/.bin:$PATH"
 
 # What runs here, and in what order, is declared in `repo-config.yml`. The
-# surface holds staged-file formatting only (C6): the formatter rewrites the
-# staged files and restages them. Every check, test, and scan runs at the
-# pull-request surface, and the leak scan runs at pre-push over the range.
+# surface holds staged-file formatting, which rewrites and restages the staged
+# files, and then the one staged-path guard, which refuses a forbidden staged
+# path (C6). Every other check, test, and scan runs at the pull-request
+# surface, and the leak scan runs at pre-push over the range.
 exec go run ./cmd/rhino gate run --surface pre-commit

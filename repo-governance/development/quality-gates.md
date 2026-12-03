@@ -1,7 +1,7 @@
 # Quality Gates
 
 The gates follow the [Test and Gate Contract](quality/checks/test-and-gate-contract.md). Each local surface holds one
-kind of work (C6), and the pull-request gate holds every other check (C8).
+kind of work, and `pre-commit` one staged-path guard besides (C6). The pull-request gate holds every other check (C8).
 
 ## Public Safety
 
