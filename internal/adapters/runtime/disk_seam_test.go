@@ -255,6 +255,13 @@ func TestDiskTreeGitQueriesRefuseEachFailure(t *testing.T) {
 			}
 			return err
 		}},
+		{"IndexedPresentFiles", []byte("b.txt\x00a/x.md\x00"), func(tree DiskTree) error {
+			paths, err := tree.IndexedPresentFiles()
+			if err == nil && !equalStrings(paths, []string{"a/x.md", "b.txt"}) {
+				return errInjected
+			}
+			return err
+		}},
 		{"TrackedFiles", []byte("a.txt\x00"), func(tree DiskTree) error {
 			_, err := tree.TrackedFiles()
 			return err
@@ -312,6 +319,9 @@ func TestDiskTreeGitQueriesClassifyFailuresAndBadOutput(t *testing.T) {
 		{"index refused", nil, execFailure(), func(tree DiskTree) error { _, err := tree.IndexedFiles(); return err }, true},
 		{"index not UTF-8", []byte("\xff"), nil, func(tree DiskTree) error { _, err := tree.IndexedFiles(); return err }, true},
 		{"index escapes", []byte("../x\x00"), nil, func(tree DiskTree) error { _, err := tree.IndexedFiles(); return err }, true},
+		{"present refused", nil, execFailure(), func(tree DiskTree) error { _, err := tree.IndexedPresentFiles(); return err }, true},
+		{"present not UTF-8", []byte("\xff"), nil, func(tree DiskTree) error { _, err := tree.IndexedPresentFiles(); return err }, true},
+		{"present escapes", []byte("../x\x00"), nil, func(tree DiskTree) error { _, err := tree.IndexedPresentFiles(); return err }, true},
 		{"tracked refused", nil, execFailure(), func(tree DiskTree) error { _, err := tree.TrackedFiles(); return err }, true},
 		{"tracked unreadable", nil, errInjected, func(tree DiskTree) error { _, err := tree.TrackedFiles(); return err }, true},
 		{"tracked not UTF-8", []byte("\xff"), nil, func(tree DiskTree) error { _, err := tree.TrackedFiles(); return err }, true},

@@ -56,6 +56,8 @@ func corpusBindings() []binding {
 		{`^the Git index selects the regular file "([^"]+)"$`, gitIndexSelectsFile},
 		{`^the Git index selects no regular files$`, gitIndexSelectsNone},
 		{`^the Git index stages "([^"]+)" with the content "([^"]+)"$`, gitIndexStages},
+		{`^the Git repository tracks "([^"]+)" with the content "([^"]+)"$`, gitRepositoryTracks},
+		{`^the Git index removes "([^"]+)"$`, gitIndexRemoves},
 		{`^the explicit range selects the regular file "([^"]+)"$`, explicitRangeSelectsFile},
 		{`^the explicit range selects no regular files$`, explicitRangeSelectsNone},
 		{`^the explicit range changes "([^"]+)" to "([^"]+)"$`, explicitRangeChanges},
@@ -315,6 +317,27 @@ func gitIndexStages(ctx context.Context, path, content string) error {
 		return err
 	}
 	return w.indexSet(ctx, path, content)
+}
+
+// gitRepositoryTracks commits a regular file into HEAD and the index, so a later
+// index removal is a staged deletion.
+func gitRepositoryTracks(ctx context.Context, path, content string) error {
+	w, err := stepWorld(ctx)
+	if err != nil {
+		return err
+	}
+	return w.trackFixture(ctx, path, content, "100644", true)
+}
+
+// gitIndexRemoves stages the deletion of a tracked path, leaving the file's
+// removal from HEAD for the commit.
+func gitIndexRemoves(ctx context.Context, path string) error {
+	w, err := stepWorld(ctx)
+	if err != nil {
+		return err
+	}
+	_, err = w.gitRun(ctx, "", nil, "rm", "--cached", "-q", "--", path)
+	return err
 }
 
 func explicitRangeSelectsFile(ctx context.Context, path string) error {

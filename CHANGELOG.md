@@ -9,6 +9,15 @@ finding kinds, configuration keys, and output. They are not a commit list. For
 the commits behind any release, see its
 [comparison on GitHub](https://github.com/wahidyankf/rhino/releases).
 
+## [Unreleased]
+
+### Fixed
+
+- `env validate` no longer reports a staged deletion under `environment.staged`. Before, committing the removal of a
+  tracked file that matched `forbidden` was refused as `staged-environment-file`, so a tracked agent adapter could not
+  be removed. A staged addition or change that matches `forbidden` is still reported, and `allowed` still names exact
+  paths only. Gate inputs that read the Git index are unchanged.
+
 ## [v0.19.0] — 2026-11-21
 
 A minor release: `gate wiring validate` checks a repository's registry against its hook and workflow files,

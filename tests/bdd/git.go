@@ -213,18 +213,25 @@ func (w *world) commitRange(ctx context.Context) error {
 // changed. The real index holds it only when staged is true, because a snapshot
 // of the index is the only place a pre-commit replay looks.
 func (w *world) trackExecutable(ctx context.Context, rel string, staged bool) error {
-	if err := w.ensureGit(ctx); err != nil {
-		return err
-	}
 	content, err := w.workingContent(rel)
 	if err != nil {
+		return err
+	}
+	return w.trackFixture(ctx, rel, content, "100755", staged)
+}
+
+// trackFixture commits a fixture of the given mode and content at rel, with the
+// same base and range rules as trackExecutable. The real index holds it only
+// when staged is true.
+func (w *world) trackFixture(ctx context.Context, rel, content, mode string, staged bool) error {
+	if err := w.ensureGit(ctx); err != nil {
 		return err
 	}
 	blob, err := w.blobFor(ctx, content)
 	if err != nil {
 		return err
 	}
-	w.git.fixtures = append(w.git.fixtures, trackedFile{path: rel, mode: "100755", blob: blob})
+	w.git.fixtures = append(w.git.fixtures, trackedFile{path: rel, mode: mode, blob: blob})
 	previous := w.git.base
 	base, err := w.buildBase(ctx)
 	if err != nil {
@@ -240,7 +247,7 @@ func (w *world) trackExecutable(ctx context.Context, rel string, staged bool) er
 		return err
 	}
 	if staged {
-		_, err = w.gitRun(ctx, "", nil, "update-index", "--add", "--cacheinfo", "100755,"+blob+","+rel)
+		_, err = w.gitRun(ctx, "", nil, "update-index", "--add", "--cacheinfo", mode+","+blob+","+rel)
 		return err
 	}
 	return nil

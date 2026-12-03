@@ -271,10 +271,24 @@ func (t *DiskTree) PassesThroughLink(path string) bool {
 }
 
 // IndexedFiles lists the staged paths from the Git index, never the mutable
-// working tree. A tree with no Git snapshot capability must refuse rather
-// than fall back to the file walk.
+// working tree, and includes a staged deletion. A tree with no Git snapshot
+// capability must refuse rather than fall back to the file walk.
 func (t *DiskTree) IndexedFiles() ([]string, error) {
 	output, err := hostCommands.Output(hostCommands.Command("git", "-C", t.Dir, "diff", "--cached", "--name-only", "-z", "--"))
+	return indexedNamePaths(output, err)
+}
+
+// IndexedPresentFiles lists the staged paths the index still holds after the
+// change: every indexed path except a staged deletion. The staging guard reads
+// it, so a commit that removes a tracked file is not refused for the removal.
+func (t *DiskTree) IndexedPresentFiles() ([]string, error) {
+	output, err := hostCommands.Output(hostCommands.Command("git", "-C", t.Dir, "diff", "--cached", "--name-only", "-z", "--diff-filter=d", "--"))
+	return indexedNamePaths(output, err)
+}
+
+// indexedNamePaths reads the output of an index name query as sorted, unique,
+// repository-relative paths, and refuses a failed query or an unusable name.
+func indexedNamePaths(output []byte, err error) ([]string, error) {
 	if err != nil {
 		var exit *exec.ExitError
 		if errors.As(err, &exit) {

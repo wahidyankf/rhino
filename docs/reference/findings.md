@@ -282,7 +282,8 @@ never is.
 - `declared-source-unread` — A path a detector declares does not exist. One that exists and cannot be read, or lies
   behind a symbolic link, refuses the run with exit `2` and `rhino.file.unreadable`.
 - `unsupported-dynamic-access` — A detected source reads a key whose name is computed, reported as `<dynamic>`.
-- `staged-environment-file` — An indexed path matches a forbidden staging pattern and no allowed one.
+- `staged-environment-file` — A path the Git index adds or changes matches a forbidden staging pattern and no allowed
+  one. A staged deletion is never reported.
 
 The vault kinds below report only when `environment.vault` is declared. Each one names a path or a name, never a value.
 

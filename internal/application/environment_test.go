@@ -116,7 +116,7 @@ func (m *envTree) RootedAt(path string) (application.Tree, error) {
 	return m, nil
 }
 
-func (m *envTree) IndexedFiles() ([]string, error) {
+func (m *envTree) IndexedPresentFiles() ([]string, error) {
 	if !m.hasIndex {
 		return nil, errTest("this tree has no Git index snapshot boundary")
 	}

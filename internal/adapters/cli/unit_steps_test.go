@@ -74,6 +74,8 @@ func unitBindings() []unitBinding {
 		{`^the Git index selects the regular file "([^"]+)"$`, unitIndexSelectsFile},
 		{`^the Git index selects no regular files$`, unitIndexSelectsNone},
 		{`^the Git index stages "([^"]+)" with the content "([^"]+)"$`, unitIndexStages},
+		{`^the Git repository tracks "([^"]+)" with the content "([^"]+)"$`, unitRepositoryTracks},
+		{`^the Git index removes "([^"]+)"$`, unitIndexRemoves},
 		{`^the explicit range selects the regular file "([^"]+)"$`, unitRangeSelectsFile},
 		{`^the explicit range selects no regular files$`, unitRangeSelectsNone},
 		{`^the explicit range changes "([^"]+)" to "([^"]+)"$`, unitRangeChanges},
@@ -288,6 +290,26 @@ func unitIndexStages(ctx context.Context, rel, content string) error {
 	}
 	w.ensureGit()
 	w.git.setIndex(rel, content)
+	return nil
+}
+
+func unitRepositoryTracks(ctx context.Context, rel, content string) error {
+	w, err := unitWorldFrom(ctx)
+	if err != nil {
+		return err
+	}
+	w.ensureGit()
+	w.git.trackFixture(rel, content, "100644", true)
+	return nil
+}
+
+func unitIndexRemoves(ctx context.Context, rel string) error {
+	w, err := unitWorldFrom(ctx)
+	if err != nil {
+		return err
+	}
+	w.ensureGit()
+	w.git.removeIndex(rel)
 	return nil
 }
 
