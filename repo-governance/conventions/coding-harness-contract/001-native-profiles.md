@@ -79,5 +79,8 @@ endpoint, which refuses protected paths and unguarded compute, and refuses the c
 Gated: `harness-adapters` runs [its test](../../../scripts/pi-agent-policy.test.sh). Commands the user types with `!`
 are not model tool calls and are not checked.
 
-ripgrep lets a `grep` glob override ignore rules, so the same extension refuses a glob that could name an environment or
-secret file or directory, or that matches one on disk. `docs/**` runs only while nothing under `docs/` is protected.
+ripgrep lets a `grep` glob override ignore rules, so the same extension judges the glob. It refuses a glob that holds
+anything but ASCII letters, digits, `_ . - * ? , /`, and unnested braces; one that could name an environment or secret
+file or directory; and one that matches such a file on disk. `docs/**` runs only while nothing under `docs/` is
+protected. A glob that starts with `!` only excludes, so it runs. The test compares allowed globs with the installed
+`rg`, and says when it skips that comparison because `rg` is absent.

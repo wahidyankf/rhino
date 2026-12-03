@@ -46,6 +46,10 @@ const environmentNames = [
   ].map((suffix) => `.env.${suffix}`),
 ];
 const entryLimit = 100000;
+// A glob is judged only when it is plain: ASCII letters, digits, _ . - * ? , / and balanced, unnested braces.
+// ripgrep reads whitespace, classes, and escapes in ways that this guard does not repeat, so it refuses them.
+const plainGlob = /^(?:[A-Za-z0-9_.*?,/-]|\{[A-Za-z0-9_.*?,/-]*\})+$/;
+const braceLimit = 4;
 
 function braceAlternatives(glob) {
   const braces = glob.match(/\{([^{}]*)\}/);
@@ -57,27 +61,23 @@ function braceAlternatives(glob) {
     .flatMap((option) => braceAlternatives(before + option + after));
 }
 
-// A character class counts as any one character, which can only widen what a glob matches.
+// expression reads an expanded plain glob at least as widely as ripgrep does. ripgrep's ? is one byte, so here it
+// counts as any run of a name's characters.
 function expression(glob) {
-  const source = glob.replace(
-    /\*\*\/|\/\*\*$|\*\*|\*|\?|\[[^\]]*\]|[.+^$(){}|[\]\\]/g,
-    (token) => {
-      if (token === "**/") return "(?:.*/)?";
-      if (token === "/**") return "/.*";
-      if (token === "**") return ".*";
-      if (token === "*") return "[^/]*";
-      if (token === "?" || token.length > 1) return "[^/]";
-      return `\\${token}`;
-    },
-  );
-  return new RegExp(`^${source}$`, "i");
+  const source = glob.replace(/\*\*\/|\/\*\*$|\*\*|\*|\?|\./g, (token) => {
+    if (token === "**/") return "(?:.*/)?";
+    if (token === "/**") return "/.*";
+    if (token === "**") return ".*";
+    return token === "." ? "\\." : "[^/]*";
+  });
+  return new RegExp(`^${source}$`, "is");
 }
 
 const couldName = (segment, names) =>
   names.some((name) => expression(segment).test(name));
 const couldNameEnvironmentFile = (segment) =>
   segment.toLowerCase() !== ".env.example" &&
-  (isEnvironmentFile(segment.split(/[*?[]/)[0]) ||
+  (isEnvironmentFile(segment.split(/[*?]/)[0]) ||
     couldName(segment, environmentNames));
 
 // refusedByName: whether the glob's own text could name a protected file or directory. A last segment of ** under a
@@ -85,7 +85,7 @@ const couldNameEnvironmentFile = (segment) =>
 function refusedByName(glob) {
   const segments = glob.split("/").filter((part) => part && part !== ".");
   const last = segments.pop();
-  if (!last || glob.includes("\\")) return true;
+  if (!last) return true;
   const directories = segments.filter((part) => part !== "**");
   if (directories.some((part) => couldName(part, protectedDirectories)))
     return true;
@@ -133,11 +133,14 @@ function reachesProtectedFile(globs, cwd, base) {
 }
 
 // refusedGlob: ripgrep lets a glob override ignore rules, so a search glob must not reach a protected file. A glob
-// that starts with ! only excludes. A search that cannot be judged is refused.
-function refusedGlob(glob, cwd, path = ".") {
+// that starts with ! only excludes: ripgrep then lists nothing that it would not list without it. A glob that is not
+// plain, and a search that cannot be judged, is refused.
+export function refusedGlob(glob, cwd, path = ".") {
   if (glob.startsWith("!")) return false;
-  const globs = braceAlternatives(glob);
+  if (!plainGlob.test(glob) || glob.split("{").length > braceLimit + 1)
+    return true;
   try {
+    const globs = braceAlternatives(glob);
     return (
       globs.some(refusedByName) ||
       reachesProtectedFile(globs, cwd, resolve(cwd, path))
@@ -189,7 +192,7 @@ export default function (pi) {
         block: true,
         reason:
           "Repository secret policy refuses a search glob that could reach environment or secret files. " +
-          "Name a directory or an ordinary file type, or drop the glob.",
+          "Use plain ASCII that names a directory or an ordinary file type, or drop the glob.",
       };
     }
     const tool = event.toolName === "powershell" ? "bash" : event.toolName;
