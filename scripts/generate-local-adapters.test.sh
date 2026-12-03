@@ -61,6 +61,8 @@ one_warning() {
 	[[ ! -s "$work/stdout" ]] || fail "$1: wrote to stdout"
 	[[ $(wc -l <"$work/stderr" | tr -d ' ') == 1 ]] || fail "$1: want exactly one stderr line"
 	grep -q '^warning: ' "$work/stderr" || fail "$1: stderr is not a warning"
+	grep -Fq -- "run: ./hippo run --class ephemeral --resource-tier standard --disk-path . -- go $command_line" \
+		"$work/stderr" || fail "$1: the warning does not give the manual command"
 }
 
 run_script
@@ -89,10 +91,98 @@ run_script
 one_warning 'missing wrapper'
 mv "$work/hippo.saved" "$root/hippo"
 
+# A hook must not stall its caller. Shorten the bound in the fixture's copy and use programs that never finish.
+real_script="$repo/scripts/generate-local-adapters.sh"
+if grep -qx 'bound=60' "$real_script" && grep -qx 'grace=15' "$real_script"; then
+	sed -e 's/^bound=60$/bound=2/' -e 's/^grace=15$/grace=3/' "$real_script" >"$root/scripts/generate-local-adapters.sh"
+else
+	fail 'the script does not declare bound=60 and grace=15'
+fi
+export STUB_PIDS="$work/pids"
+cat >"$work/slow" <<'STUB'
+#!/usr/bin/env bash
+# A queued or compiling run with a child of its own. On TERM it records the release and stops its child.
+sleep 40 &
+printf '%s\n%s\n' "$$" "$!" >"$STUB_PIDS"
+trap 'printf "released\n" >>"$STUB_LOG"; kill "$!" 2>/dev/null; exit 143' TERM
+wait
+STUB
+alive() {
+	local pid
+	while IFS= read -r pid; do
+		! kill -0 "$pid" 2>/dev/null || return 0
+	done <"$STUB_PIDS"
+	return 1
+}
+gone() {
+	if [[ ! -s "$STUB_PIDS" ]] || alive; then
+		fail "$1: a process was left behind"
+	fi
+}
+# timed NAME MAX [env-assignment...]: run the script and require it to return within MAX seconds.
+timed() {
+	local name=$1 max=$2 start=$SECONDS
+	shift 2
+	rm -f "$STUB_PIDS"
+	run_script "$@"
+	((SECONDS - start <= max)) || fail "$name: took $((SECONDS - start)) s, want at most $max"
+}
+cp "$root/hippo" "$work/hippo.quick"
+cp "$work/bin/go" "$work/go.quick"
+cp "$work/slow" "$root/hippo"
+cp "$work/slow" "$work/bin/go"
+chmod +x "$root/hippo" "$work/bin/go"
+
+timed 'admission never granted' 10
+one_warning 'admission never granted'
+grep -qx 'released' "$STUB_LOG" || fail 'admission never granted: the run was not told to release'
+gone 'admission never granted'
+
+# Inside a boundary there is no HIPPO to stop the work, so the signal must reach every process of the run.
+# The stubs expand their own variables.
+# shellcheck disable=SC2016
+printf '#!/usr/bin/env bash\nsleep 40 &\nprintf "%%s\\n%%s\\n" "$$" "$!" >"$STUB_PIDS"\nwait\n' >"$work/bin/go"
+timed 'stuck build inside a boundary' 10 HIPPO_SESSION=outer
+one_warning 'stuck build inside a boundary'
+sleep 1
+gone 'stuck build inside a boundary'
+
+# A run that does not stop is never killed outright, which could strand its lease; the caller is released anyway.
+# shellcheck disable=SC2016
+printf '#!/usr/bin/env bash\ntrap "" TERM\nsleep 40 &\nprintf "%%s\\n%%s\\n" "$$" "$!" >"$STUB_PIDS"\nwait\n' \
+	>"$root/hippo"
+timed 'a run ignoring TERM' 15
+one_warning 'a run ignoring TERM'
+alive || fail 'a run ignoring TERM: it was killed outright'
+while IFS= read -r pid; do
+	kill -KILL "$pid" 2>/dev/null || true
+done <"$STUB_PIDS"
+
+# A caller that is itself stopped, such as a harness hook timeout, takes the run down with it.
+cp "$work/slow" "$root/hippo"
+rm -f "$STUB_PIDS"
+: >"$STUB_LOG"
+bash "$root/scripts/generate-local-adapters.sh" >"$work/stdout" 2>"$work/stderr" &
+caller=$!
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+	[[ ! -s "$STUB_PIDS" ]] || break
+	sleep 0.1
+done
+kill -TERM "$caller"
+status=0
+wait "$caller" || status=$?
+one_warning 'stopped caller'
+sleep 1
+gone 'stopped caller'
+
+cp "$work/hippo.quick" "$root/hippo"
+cp "$work/go.quick" "$work/bin/go"
+cp "$real_script" "$root/scripts/generate-local-adapters.sh"
+
 # Every binding runs the script. Replace it with a recorder in a second fixture checkout.
 bound="$work/bound"
 mkdir -p "$bound/scripts" "$bound/.husky" "$bound/.claude" "$bound/.codex" "$bound/.commandcode" "$bound/.muse" \
-	"$bound/.pi/extensions"
+	"$bound/.pi/extensions" "$bound/.opencode/plugins"
 git init -q "$bound"
 # The recorder expands STUB_LOG when it runs, not here.
 # shellcheck disable=SC2016
@@ -155,6 +245,46 @@ await handlers.get("session_start")({ type: "session_start" }, { cwd: process.ar
 	[[ $(ran) == 1 ]] || fail 'Pi session start does not generate'
 else
 	fail 'Pi session-start extension is missing'
+fi
+
+plugin="$repo/.opencode/plugins/generate-adapters.ts"
+if [[ -f $plugin ]]; then
+	cp "$plugin" "$bound/.opencode/plugins/"
+	printf '{"type":"module"}\n' >"$bound/.opencode/package.json"
+	: >"$STUB_LOG"
+	# Loading generates once, since OpenCode may create the first session before it loads the plugin; each later
+	# session-created event generates again. The stream below delivers one event after the load's run has ended.
+	# The program is JavaScript; its template placeholders are not shell expansions.
+	# shellcheck disable=SC2016
+	(cd "$work/elsewhere" && node --input-type=module -e '
+const { default: plugin } = await import(process.argv[1]);
+const { readFileSync } = await import("node:fs");
+const runs = () => readFileSync(process.env.STUB_LOG, "utf8").split("\n").filter((line) => line === "ran").length;
+const until = async (count) => {
+  for (let i = 0; i < 100 && runs() < count; i += 1) await new Promise((done) => setTimeout(done, 50));
+  if (runs() !== count) throw new Error(`want ${count} run(s), saw ${runs()}`);
+  await new Promise((done) => setTimeout(done, 300));
+};
+let filter;
+let created;
+const session = new Promise((done) => (created = done));
+const event = {
+  async *subscribe(options) {
+    filter = options;
+    await session;
+    yield { type: "session.created" };
+  },
+};
+if (plugin.id !== "generate-adapters") throw new Error("unexpected plugin id");
+await plugin.setup({ event });
+await until(1);
+created();
+await until(2);
+if (JSON.stringify(filter) !== JSON.stringify({ types: ["session.created"] })) throw new Error("wrong event filter");
+' "$bound/.opencode/plugins/generate-adapters.ts") >"$work/opencode.log" 2>&1 ||
+		fail "OpenCode load and session creation do not generate: $(grep -m1 Error "$work/opencode.log")"
+else
+	fail 'OpenCode session-start plugin is missing'
 fi
 
 if ((failures > 0)); then
