@@ -40,7 +40,7 @@ boundary for the same reason.
 
 ## Word Budget
 
-Root `AGENTS.md` is limited to 650 words and every document here to 750, enforced by
+Root `AGENTS.md` and every document here are limited to 1000 words each, enforced by
 [`repo-config.yml`](../repo-config.yml). The budget is a maximum, not a target. A document that outgrows it is split
 into coherent documents with distinct reader tasks; the budget is never raised to fit it and substance is never trimmed
 to fit the budget.

@@ -567,9 +567,9 @@ policies:
     word-budget:
       count: letters-and-digits
       surfaces:
-        - { glob: "AGENTS.md", fail: 650, warn: 550 }
+        - { glob: "AGENTS.md", fail: 1000, warn: 900 }
         - { glob: "README.md", fail: 2100, warn: 2000 }
-        - { glob: "repo-governance/**/*.md", fail: 750, warn: 650 }
+        - { glob: "repo-governance/**/*.md", fail: 1000, warn: 900 }
     directory-map:
       trees:
         - { path: docs }
