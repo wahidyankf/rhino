@@ -6,11 +6,14 @@ checked-in bytes still matched it. The artifact stayed checked in beside the mod
 and Rhino's structural reader were built on one description, not two hand-maintained descriptions that can drift.
 
 There is no schema generator in the Go tree. The generator left with the Rust implementation, so the artifact is
-maintained by hand, and no test or CI step compares it with the Go configuration reader in `internal/adapters/config`,
-which checks configuration with hand-written rules. Regenerating the artifact from a typed model is future work. Until
-that lands, a schema edit has no proving step. Runtime validation reads local configuration bytes only and never reads
-the artifact, so a hand edit cannot change what Rhino accepts. A modeline helps an editor find a schema but never
-authorizes Rhino to fetch one.
+maintained by hand. The Go configuration reader in `internal/adapters/config` checks configuration with hand-written
+rules. Drift tests prove only a few points against it. `tests/bdd/localcontext_drift_test.go` checks that the schema's
+`context` property keeps its `null` branch, and that the tracked agent-context example passes the reader.
+`tests/bdd/localoverlay_drift_test.go` checks that the tracked harness override example passes the reader. The rest of
+the schema has no proving step. Regenerating the artifact from a typed model is future work.
+
+Runtime validation reads local configuration bytes only and never reads the artifact, so a hand edit cannot change what
+Rhino accepts. A modeline helps an editor find a schema but never authorizes Rhino to fetch one.
 
 ## Dependency Decision
 

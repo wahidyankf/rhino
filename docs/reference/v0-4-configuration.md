@@ -656,10 +656,10 @@ The `marker-surfaces` scan never opens the file that `harness.machine-local.file
 
 **Validation.** `validate` reads no local file and no machine-local `provenance.json`, and starts no model command. It
 compares the committed families only, so it reports no missing or stale machine-local adapter. It checks that
-`harness.machine-local.example` is valid for this repository, and that `context.example` is a valid context file when
-`context` is declared. It asks Git which files are tracked, so it exits `2` outside a Git repository. The
-[findings](findings.md#harness-adapters) are `missing-example`, `invalid-example`, `tracked-adapter`, and
-`tracked-local-file`.
+`harness.machine-local.example` is valid for this repository. When `context` is also declared, it checks that
+`context.example` is a valid context file; without `harness.machine-local`, it does not check that file. It asks Git
+which files are tracked, so it exits `2` outside a Git repository. The [findings](findings.md#harness-adapters) are
+`missing-example`, `invalid-example`, `tracked-adapter`, and `tracked-local-file`.
 
 ## Environment files and toolchains
 
@@ -808,7 +808,9 @@ undeclared, and `context list` then exits `2`. The local file holds at most 64 K
 - `name` values are unique within their list and hold letters, digits, `.`, `_`, and `-`.
 - `ssh` is an alias: it holds the same characters, does not start with `-`, and is not a numeric address form, such as
   `192.0.2.`, `0x7f.0.0.1`, or `2130706433`.
-- `path` and `projects_root` are `~` or `~/` followed by segments. No segment is empty, `.`, or `..`.
+- `projects_root` and a machine's `path` are `~`, or `~/` followed by segments. Each segment holds only letters, digits,
+  `.`, `_`, and `-`, and none is empty, `.`, or `..`. An empty `projects_root` counts as unset. A context's `path` has
+  no `~` rule: it is any one-line text that is not empty.
 - `hosts` lists machine short names. A short name is the operating-system hostname with its domain removed, compared
   without case. An entry without `hosts` applies on every machine. An empty `hosts` list is refused; omit the key
   instead.
@@ -845,8 +847,8 @@ machines: none
 reminder: an entry with access read_only is for reading; never write to its path.
 ```
 
-A missing local file prints `context: none` and exits `0`. An invalid file exits `2`. Its message names the file, the
-entry number, and the field, and never a value or an absolute path.
+A missing local file prints `context: none` and exits `0`. An invalid file exits `2`. Its message names the file, and
+the entry number and field where it can, and never a value or an absolute path.
 
 ## Lifecycle gates
 

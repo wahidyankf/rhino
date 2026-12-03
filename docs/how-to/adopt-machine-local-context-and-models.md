@@ -9,8 +9,9 @@ the rules. This guide moves a repository that tracks its generated agent adapter
 
 ## 1. Declare the switch and the profiles
 
-Add `machine-local` under `harness`. A harness whose model each person chooses needs `tier-fields` and no committed
-tiers. All profile names, paths, and field names below are this repository's own data.
+Add `machine-local` under `harness`. A harness whose model each person chooses needs `tier-fields`. It may keep
+committed tiers, which the local file overrides, or declare none. All profile identifiers, paths, field names, tier
+names, agent names, and model names in the examples on this page are illustrative. Replace them with your own.
 
 ```yaml
 harness:

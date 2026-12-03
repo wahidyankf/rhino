@@ -11,37 +11,52 @@ the commits behind any release, see its
 
 ## [Unreleased]
 
+## [v0.20.0] — 2026-12-03
+
+A minor release: `context list` prints this machine's agent context from a machine-local file that a repository declares
+under the new `context` group, and `harness.machine-local` makes every agent-adapter family machine-local, so each
+person binds their own models in a local override file that is never committed. `harness adapters generate --local`
+writes only those families, for Git hooks, and `env validate` no longer reports a staged deletion. No existing command,
+flag, finding kind, or configuration key is removed or renamed, and no exit code changes meaning. A repository that
+declares neither new key reads and writes its adapters as before. A `context` declaration that is not valid makes
+`repo-config validate`, `context list`, `harness adapters validate`, and `harness adapters generate` exit `2`. Older
+binaries refuse the new keys: `context` in every command that reads the configuration, and `harness.machine-local` in
+the `harness adapters` commands. Move every pinned consumer of the configuration to this release before declaring either
+one.
+
 ### Added
 
 - `context list` prints this machine's agent context from a machine-local file that the repository declares under
   `context`. The file is a plain root name and is never committed. The listing names the contexts, and the dispatch
   machines, that apply to this machine. `--example` validates the tracked example instead. A missing file prints
-  `context: none` and exits `0`. An invalid file exits `2` and names the file, the entry, and the field, never a value.
-  The listing is text, or JSON with `schemaVersion` `1`. In a linked worktree with no local file of its own, the primary checkout's file is read, under owner and permission checks.
+  `context: none` and exits `0`. An invalid file exits `2` and names the file, and the entry and field where it can. An
+  unknown key is refused by its position. No message shows a value. The listing is text, or JSON with `schemaVersion`
+  `1`. In a linked worktree with no local file of its own, the primary checkout's file is read, under owner and
+  permission checks.
 - The grouped configuration accepts the `context` group, with `file` and `example`, in `rhino/repo-config/v2`.
-- `harness.machine-local`, with `file` and `example`, makes every agent-adapter family machine-local. `harness adapters generate`
-  applies the local override file, which binds models per tier or per agent and can move an agent to another declared
-  tier. A refusal names the key, never a value.
+- `harness.machine-local`, with `file` and `example`, makes every agent-adapter family machine-local.
+  `harness adapters generate` applies the local override file, which binds models per tier or per agent and can move an
+  agent to another declared tier. A refusal names the key, never a value.
 - `harness adapters generate --local` writes only the machine-local families, for use in Git hooks. It exits `2` and
   writes nothing when Git tracks a file it would write or remove, in any letter case, or when it cannot ask Git.
 - With `harness.machine-local`: `tier-fields` may omit `effort` or name `effort-suffix`; an agent adapter may list
   `effort-values`; a profile may declare grants, denials, or constraints `unsupported`, and the agents that need one are
   not rendered for it and are named on stderr.
-- With `harness.machine-local`, `harness adapters validate` reports `tracked-adapter`, `tracked-local-file`, `missing-example`,
-  and `invalid-example`, and needs a Git repository.
+- With `harness.machine-local`, `harness adapters validate` reports `tracked-adapter`, `tracked-local-file`,
+  `missing-example`, and `invalid-example`, and needs a Git repository.
 
 ### Changed
 
-- With `harness.machine-local` declared, `validate` compares committed adapters only, `generate` writes only what changed and
-  removes only the adapters a family's `catalog.json` records, names every other file in a family folder, leaves
-  unrendered agents out of dispatch lists, and a model or effort that YAML could misread is written double-quoted.
-  `generate` also exits `2` and writes nothing, rather than overwrite a differing file at an adapter path that no earlier
-  generation recorded. A repository that does not declare `harness.machine-local` is read and written as in v0.19.0.
+- With `harness.machine-local` declared, `validate` compares committed adapters only, `generate` writes only what
+  changed and removes only the adapters a family's `catalog.json` records, names every other file in a family folder,
+  leaves unrendered agents out of dispatch lists, and a model or effort that YAML could misread is written
+  double-quoted. `generate` also exits `2` and writes nothing, rather than overwrite a differing file at an adapter path
+  that no earlier generation recorded. A repository that does not declare `harness.machine-local` is read and written as
+  in v0.19.0.
 
 ### Migration
 
-To adopt `harness.machine-local`, follow
-[the how-to](docs/how-to/adopt-machine-local-context-and-models.md):
+To adopt `harness.machine-local`, follow [the how-to](docs/how-to/adopt-machine-local-context-and-models.md):
 
 1. Declare `harness.machine-local` and commit the tracked example.
 2. Ignore the local files and every agent-adapter family in `.gitignore`, and add them to
@@ -49,8 +64,8 @@ To adopt `harness.machine-local`, follow
 3. Untrack the adapters with `git rm --cached`, including the files of one-file-per-agent families, in the same commit.
 4. Run `rhino harness adapters generate` on each machine, and `generate --local` from hooks.
 
-Older releases refuse `harness.machine-local` as an unknown key, so move every pinned consumer of the configuration to this
-release before declaring it.
+Older releases refuse `harness.machine-local` as an unknown key, so move every pinned consumer of the configuration to
+this release before declaring it.
 
 ### Fixed
 
