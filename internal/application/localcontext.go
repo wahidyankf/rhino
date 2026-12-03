@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path"
 	"strings"
 
 	"github.com/wahidyankf/rhino/internal/adapters/config"
@@ -20,12 +21,72 @@ var (
 	ErrLocalFileUnsafe     = errors.New("local file is not a regular file")
 	ErrLocalFileTooLarge   = errors.New("local file is larger than the limit")
 	ErrLocalFileUnreadable = errors.New("local file cannot be read")
+	ErrLocalFileNotOwned   = errors.New("local file is not owned by the current user")
+	ErrLocalFileWritable   = errors.New("local file is group- or other-writable")
 )
 
 // LocalFileReader is the read boundary the context list holds: one declared machine-local file at the repository
 // root. Reads never follow a link.
 type LocalFileReader interface {
 	ReadLocalFile(name string) ([]byte, error)
+}
+
+// PrimaryLocalFileReader reads the declared machine-local file from the primary checkout of a linked worktree. It
+// answers absent unless the worktree names a primary checkout that holds repo-config.yml, and it refuses a primary file
+// that the current user does not own or that anyone but the owner can write.
+type PrimaryLocalFileReader interface {
+	ReadPrimaryLocalFile(name string) ([]byte, error)
+}
+
+// LinkedPrimaryRoot names the primary checkout a linked worktree belongs to. It reports false when the worktree is not
+// a linked worktree that RHINO can recognise. worktree is the absolute worktree root, gitFile the text of its .git
+// file, and readText reads a file by path, reporting false when the file is absent.
+//
+// The layout git writes is recognised only when every link agrees: the .git file names <common>/worktrees/<name>; the
+// common directory's base name is .git; the git directory's commondir names that common directory; and the git
+// directory's back-link names <worktree>/.git. A bare repository, a separate git directory, a submodule, or a
+// hand-written link fails one of these checks, so no file is read from it.
+func LinkedPrimaryRoot(worktree, gitFile string, readText func(file string) (string, bool)) (string, bool) {
+	const prefix = "gitdir:"
+	if !path.IsAbs(worktree) {
+		return "", false
+	}
+	line := strings.TrimSpace(gitFile)
+	if !strings.HasPrefix(line, prefix) {
+		return "", false
+	}
+	gitdir := strings.TrimSpace(strings.TrimPrefix(line, prefix))
+	if gitdir == "" {
+		return "", false
+	}
+	if !path.IsAbs(gitdir) {
+		gitdir = path.Join(worktree, gitdir)
+	}
+	gitdir = path.Clean(gitdir)
+	worktrees := path.Dir(gitdir)
+	if path.Base(worktrees) != "worktrees" {
+		return "", false
+	}
+	text, ok := readText(path.Join(gitdir, "commondir"))
+	if !ok {
+		return "", false
+	}
+	common := strings.TrimSpace(text)
+	if common == "" {
+		return "", false
+	}
+	if !path.IsAbs(common) {
+		common = path.Join(gitdir, common)
+	}
+	common = path.Clean(common)
+	if path.Base(common) != ".git" || path.Dir(worktrees) != common {
+		return "", false
+	}
+	back, ok := readText(path.Join(gitdir, "gitdir"))
+	if !ok || path.Clean(strings.TrimSpace(back)) != path.Join(worktree, ".git") {
+		return "", false
+	}
+	return path.Dir(common), true
 }
 
 // MachineIdentity answers the operating-system hostname of this machine, unchanged by any environment variable.
@@ -55,11 +116,20 @@ func contextList(document *config.Document, tree Tree, example bool, format Form
 			"context list refused: this tree has no machine-local file boundary")
 	}
 	data, err := reader.ReadLocalFile(name)
+	if errors.Is(err, ErrLocalFileMissing) {
+		if primary, linked := tree.(PrimaryLocalFileReader); linked && !example {
+			data, err = primary.ReadPrimaryLocalFile(name)
+		}
+	}
 	switch {
 	case errors.Is(err, ErrLocalFileMissing) && example:
 		return RefuseWith(format, domain.FileUnreadable, name+": the tracked example is absent")
 	case errors.Is(err, ErrLocalFileMissing):
 		return contextNone(format)
+	case errors.Is(err, ErrLocalFileNotOwned):
+		return RefuseWith(format, domain.FileUnreadable, name+": in the primary checkout is not owned by the current user")
+	case errors.Is(err, ErrLocalFileWritable):
+		return RefuseWith(format, domain.FileUnreadable, name+": in the primary checkout is group- or other-writable; run chmod go-w on it")
 	case errors.Is(err, ErrLocalFileTooLarge):
 		return RefuseWith(format, domain.FileUnreadable, name+": is larger than the 64 KiB limit")
 	case errors.Is(err, ErrLocalFileUnsafe):

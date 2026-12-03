@@ -364,3 +364,164 @@ Feature: Machine-local agent context
       """
     When I invoke the CLI with "repo-config|validate"
     Then the exit code is 0
+
+  Scenario: A linked worktree with no local file of its own reads the primary checkout's file
+    Given the configuration file is this text:
+      """
+      schema: rhino/repo-config/v2
+      context:
+        file: agent-context.local.yml
+        example: agent-context.local.example.yml
+      """
+    And the repository is a linked worktree of a primary checkout
+    And the primary checkout holds the file "repo-config.yml" with this text:
+      """
+      schema: rhino/repo-config/v2
+      """
+    And the primary checkout holds the file "agent-context.local.yml" with this text:
+      """
+      contexts:
+        - name: example-primary
+          when_to_use: When a task needs the notes.
+          path: ~/vaults/example-primary
+          access: read_only
+      """
+    When I invoke the CLI with "context|list"
+    Then the exit code is 0
+    And stdout contains "- example-primary [read_only]"
+
+  Scenario: The worktree's own local file wins over the primary checkout's
+    Given the configuration file is this text:
+      """
+      schema: rhino/repo-config/v2
+      context:
+        file: agent-context.local.yml
+        example: agent-context.local.example.yml
+      """
+    And the repository is a linked worktree of a primary checkout
+    And the primary checkout holds the file "repo-config.yml" with this text:
+      """
+      schema: rhino/repo-config/v2
+      """
+    And the primary checkout holds the file "agent-context.local.yml" with this text:
+      """
+      contexts:
+        - name: example-primary
+          when_to_use: When a task needs the notes.
+          path: ~/vaults/example-primary
+          access: read_only
+      """
+    And the repository holds the file "agent-context.local.yml" with this text:
+      """
+      contexts:
+        - name: example-own
+          when_to_use: When a task needs the own notes.
+          path: ~/vaults/example-own
+          access: read_only
+      """
+    When I invoke the CLI with "context|list"
+    Then the exit code is 0
+    And stdout contains "- example-own [read_only]"
+
+  Scenario: A linked worktree whose primary has no repo-config reads nothing
+    Given the configuration file is this text:
+      """
+      schema: rhino/repo-config/v2
+      context:
+        file: agent-context.local.yml
+        example: agent-context.local.example.yml
+      """
+    And the repository is a linked worktree of a primary checkout
+    And the primary checkout holds the file "agent-context.local.yml" with this text:
+      """
+      contexts:
+        - name: example-primary
+          when_to_use: When a task needs the notes.
+          path: ~/vaults/example-primary
+          access: read_only
+      """
+    When I invoke the CLI with "context|list"
+    Then the exit code is 0
+    And stdout contains "context: none"
+
+  Scenario: A group-writable primary file is refused in a linked worktree
+    Given the configuration file is this text:
+      """
+      schema: rhino/repo-config/v2
+      context:
+        file: agent-context.local.yml
+        example: agent-context.local.example.yml
+      """
+    And the repository is a linked worktree of a primary checkout
+    And the primary checkout holds the file "repo-config.yml" with this text:
+      """
+      schema: rhino/repo-config/v2
+      """
+    And the primary checkout holds the file "agent-context.local.yml" with this text:
+      """
+      contexts:
+        - name: example-primary
+          when_to_use: When a task needs the notes.
+          path: ~/vaults/example-primary
+          access: read_only
+      """
+    And the primary checkout file "agent-context.local.yml" is group-writable
+    When I invoke the CLI with "context|list"
+    Then the exit code is 2
+    And stderr contains "run chmod go-w on it"
+
+  Scenario: A primary repo-config larger than the local file limit still counts
+    Given the configuration file is this text:
+      """
+      schema: rhino/repo-config/v2
+      context:
+        file: agent-context.local.yml
+        example: agent-context.local.example.yml
+      """
+    And the repository is a linked worktree of a primary checkout
+    And the primary checkout holds the file "repo-config.yml" of 256000 bytes
+    And the primary checkout holds the file "agent-context.local.yml" with this text:
+      """
+      contexts:
+        - name: example-primary
+          when_to_use: When a task needs the notes.
+          path: ~/vaults/example-primary
+          access: read_only
+      """
+    When I invoke the CLI with "context|list"
+    Then the exit code is 0
+    And stdout contains "- example-primary [read_only]"
+
+  Scenario: A linked worktree whose commondir names an unrelated repository reads nothing
+    Given the configuration file is this text:
+      """
+      schema: rhino/repo-config/v2
+      context:
+        file: agent-context.local.yml
+        example: agent-context.local.example.yml
+      """
+    And the repository is a linked worktree of an unrelated repository that holds a context
+    When I invoke the CLI with "context|list"
+    Then the exit code is 0
+    And stdout contains "context: none"
+
+  Scenario: --example in a linked worktree never reads the primary checkout's example
+    Given the configuration file is this text:
+      """
+      schema: rhino/repo-config/v2
+      context:
+        file: agent-context.local.yml
+        example: agent-context.local.example.yml
+      """
+    And the repository is a linked worktree of a primary checkout
+    And the primary checkout holds the file "repo-config.yml" with this text:
+      """
+      schema: rhino/repo-config/v2
+      """
+    And the primary checkout holds the file "agent-context.local.example.yml" with this text:
+      """
+      contexts: []
+      """
+    When I invoke the CLI with "context|list|--example"
+    Then the exit code is 2
+    And stderr contains "tracked example is absent"

@@ -106,17 +106,17 @@ checks that decide which lifecycle surfaces each gate runs.
 
 Every operating-system interaction lives in this package:
 
-| File             | Port implemented                     | Responsibility                                            |
-| ---------------- | ------------------------------------ | --------------------------------------------------------- |
-| `disk.go`        | `Tree`                               | Read-only walk; never follows a link to read a file       |
-| `localfile.go`   | `LocalFileReader`, `MachineIdentity` | Machine-local file read: link-refusing open, 64 KiB limit |
-| `launcher.go`    | `Launcher`                           | Gate children: argv, environment, working directory       |
-| `mutation.go`    | `MutationRunner`                     | Index snapshot and pull-request replay checkouts          |
-| `toolchain.go`   | `ToolchainRunner`                    | Bounded output, timeouts, and no shell                    |
-| `adapters.go`    | `AdapterStore`, `ModelResolver`      | Generation writes; model commands run declared argv       |
-| `gitpaths.go`    | Git plumbing helpers                 | Mode-aware index and range path listing                   |
-| `bitwarden.go`   | `SecretVault`                        | Bitwarden CLI child: allowlisted environment only         |
-| `vault_files.go` | `VaultFileStore`                     | Staged write, sync, and rename; links refused             |
+| File             | Port implemented                | Responsibility                                      |
+| ---------------- | ------------------------------- | --------------------------------------------------- |
+| `disk.go`        | `Tree`                          | Read-only walk; never follows a link to read a file |
+| `localfile.go`   | `LocalFileReader`               | Local file and hostname: no link, 64 KiB limit      |
+| `launcher.go`    | `Launcher`                      | Gate children: argv, environment, working directory |
+| `mutation.go`    | `MutationRunner`                | Index snapshot and pull-request replay checkouts    |
+| `toolchain.go`   | `ToolchainRunner`               | Bounded output, timeouts, and no shell              |
+| `adapters.go`    | `AdapterStore`, `ModelResolver` | Generation writes; model commands run declared argv |
+| `gitpaths.go`    | Git plumbing helpers            | Mode-aware index and range path listing             |
+| `bitwarden.go`   | `SecretVault`                   | Bitwarden CLI child: allowlisted environment only   |
+| `vault_files.go` | `VaultFileStore`                | Staged write, sync, and rename; links refused       |
 
 ## Ports
 
@@ -148,7 +148,9 @@ the check.
 `context list` is the one command that reads a file the tracked tree does not hold. `LocalFileReader` reads the declared
 machine-local file at the repository root through a link-refusing open, a regular-file check, and a 64 KiB limit.
 `MachineIdentity` reports the operating-system hostname, which no environment variable overrides. A tree without these
-ports refuses the command, and only `context list` calls them.
+ports refuses the command, and only `context list` calls them. In a linked worktree, `ReadPrimaryLocalFile` reads the
+primary checkout's file only when `application.LinkedPrimaryRoot` recognises the layout, which requires the base name
+`.git`, a `worktrees` parent, the `commondir`, and the back-link.
 
 The vault commands hold two ports of their own. `SecretVault` is implemented by `internal/adapters/runtime/bitwarden.go`
 over the Bitwarden CLI, and `VaultFileStore` by `internal/adapters/runtime/vault_files.go` with atomic writes.

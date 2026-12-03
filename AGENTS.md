@@ -14,6 +14,8 @@ Use clear, simple, natural English that non-native speakers understand, includin
   [a public contract](repo-governance/development/public-contract.md); moving is major-version work (minor while 0.x).
 - Tree validators are read-only, network-free, path-contained, and start no process except read-only Git queries; the
   vision names their boundaries.
+- `context list` is the one read outside the tree: the declared machine-local file, or a linked worktree's primary
+  checkout copy of it, under owner and permission checks.
 
 ## Specifications
 

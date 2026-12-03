@@ -74,8 +74,11 @@ when the target resolves inside the root. A link that leads out, or loops, refus
 
 **One machine-local file is read from outside the tracked tree.** `context list` reads the file named by `context.file`,
 or by `context.example` with `--example`. Both are plain names at the repository root. The file is untracked and never
-committed. It is opened without following a link, and only a regular file of at most 64 KiB is read. No other command
-reads it.
+committed. It is opened without following a link, and only a regular file of at most 64 KiB is read. In a linked
+worktree with no such file, it reads the primary checkout's file only when git's links name this worktree as the
+primary's own, and that checkout holds `repo-config.yml`, under the owner and permission rules of the
+[configuration reference](../reference/v0-4-configuration.md#machine-local-context). A bare repository, a separate git
+directory, and a submodule are not read. `--example` never reads the primary.
 
 ## What this buys you
 

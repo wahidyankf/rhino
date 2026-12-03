@@ -153,3 +153,22 @@ func TestProcessSpawningStaysInTheRuntimeAdapter(t *testing.T) {
 		}
 	}
 }
+
+// TestPrimaryLocalFileIsReadOnlyByContextList pins the one product caller of the primary-checkout read. Only the
+// context list may read a declared local file from a linked worktree's primary checkout.
+func TestPrimaryLocalFileIsReadOnlyByContextList(t *testing.T) {
+	var callers []string
+	for _, path := range productSources(t) {
+		text, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(text), ".ReadPrimaryLocalFile(") {
+			callers = append(callers, filepath.ToSlash(path))
+		}
+	}
+	want := []string{"../../internal/application/localcontext.go"}
+	if strings.Join(callers, ",") != strings.Join(want, ",") {
+		t.Errorf("product files calling ReadPrimaryLocalFile = %v, want %v", callers, want)
+	}
+}

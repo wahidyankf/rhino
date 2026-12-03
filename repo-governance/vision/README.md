@@ -16,7 +16,9 @@ are acceptable is policy.
 Three properties follow from that and are not negotiable.
 
 **Its tree validators are safe to point at anything.** They are read-only, network-free, path-contained, and start no
-process except read-only Git queries. A validator a maintainer hesitates to run on an unfamiliar tree is a validator
+process except read-only Git queries. The one exception to the tree's reach is `context list`: it reads a declared
+machine-local file, and in a linked worktree that file in the primary checkout, only under the owner and permission
+rules of the configuration reference. A validator a maintainer hesitates to run on an unfamiliar tree is a validator
 that does not get run. A declared gate child, toolchain probe/provision, or generated-adapter write is explicit,
 narrowly scoped, and fails closed before it acts. An explicit vault command starts only the executable of the declared
 provider through the vault boundary and fails closed without it.

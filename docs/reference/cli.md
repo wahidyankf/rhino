@@ -32,7 +32,9 @@ such as the staging check of `env validate`. Adapter generation (including a dec
 gate execution, environment operations, and toolchain provision use their own explicit boundaries.
 
 `context list` reads one declared machine-local file at the repository root. It opens the file without following a link,
-refuses a file that is not regular or is over 64 KiB, starts no process, and writes nothing.
+refuses a file that is not regular or is over 64 KiB, starts no process, and writes nothing. In a linked worktree with
+no local file, it reads the primary checkout's file only when the worktree's `.git` file, the git directory's
+`commondir`, and its back-link agree. The primary's `repo-config.yml` must exist. `--example` never reads the primary.
 
 ## Options
 

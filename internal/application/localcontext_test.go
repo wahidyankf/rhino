@@ -18,8 +18,17 @@ const localFullFile = "projects_root: \"~/example-projects\"\ncontexts:\n  - nam
 type localFileTree struct {
 	Tree
 	read     func(string) ([]byte, error)
+	primary  func(string) ([]byte, error)
 	hostname string
 	hostErr  error
+}
+
+// ReadPrimaryLocalFile reads the primary checkout's copy, or reports it absent when the test names no primary.
+func (t localFileTree) ReadPrimaryLocalFile(name string) ([]byte, error) {
+	if t.primary == nil {
+		return nil, ErrLocalFileMissing
+	}
+	return t.primary(name)
 }
 
 // plainTree is a repository tree with no machine-local file boundary.
@@ -234,5 +243,81 @@ func TestContextListRefusesAMissingTrackedExample(t *testing.T) {
 	out := contextList(document, localTreeWith(localFiles(nil), "example-desk"), true, Text)
 	if out.ExitCode != 2 || !strings.Contains(out.Stderr, "agent-context.local.example.yml") || !strings.Contains(out.Stderr, "tracked example is absent") {
 		t.Fatalf("missing example = %+v", out)
+	}
+}
+
+func TestContextListReadsThePrimaryCheckoutOnlyWhenTheWorktreeHasNoFile(t *testing.T) {
+	document := parseLocalDocument(t, localDeclared)
+	primary := localFiles(map[string]string{"agent-context.local.yml": "contexts: []\n"})
+	tree := localFileTree{read: localFiles(nil), primary: primary, hostname: "example-desk"}
+	out := contextList(document, tree, false, Text)
+	if out.ExitCode != 0 || out.Stdout == "context: none\n" {
+		t.Fatalf("primary copy not read: %+v", out)
+	}
+	cases := []struct {
+		name string
+		err  error
+		want string
+	}{
+		{"not owned", ErrLocalFileNotOwned, "not owned by the current user"},
+		{"writable", ErrLocalFileWritable, "run chmod go-w on it"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			refused := localFileTree{read: localFiles(nil), primary: func(string) ([]byte, error) { return nil, tc.err }, hostname: "example-desk"}
+			out := contextList(document, refused, false, Text)
+			if out.ExitCode != 2 || !strings.Contains(out.Stderr, tc.want) {
+				t.Fatalf("primary refusal = %+v", out)
+			}
+		})
+	}
+}
+
+// linkedFiles is the git directory of a linked worktree at gitdir: its commondir and its back-link.
+func linkedFiles(gitdir, common, back string) map[string]string {
+	return map[string]string{gitdir + "/commondir": common, gitdir + "/gitdir": back}
+}
+
+func TestLinkedPrimaryRootResolvesOnlyALinkedWorktree(t *testing.T) {
+	cases := []struct {
+		name, gitFile string
+		files         map[string]string
+		want          string
+		ok            bool
+	}{
+		{"absolute gitdir, relative commondir, back-link", "gitdir: /p/.git/worktrees/w\n", linkedFiles("/p/.git/worktrees/w", "../..\n", "/work/.git\n"), "/p", true},
+		{"relative gitdir resolved from the worktree", "gitdir: ../p/.git/worktrees/w\n", linkedFiles("/p/.git/worktrees/w", "../..\n", "/work/.git\n"), "/p", true},
+		{"absolute commondir", "gitdir: /p/.git/worktrees/w\n", linkedFiles("/p/.git/worktrees/w", "/p/.git\n", "/work/.git\n"), "/p", true},
+		{"no gitdir prefix", "not a gitdir\n", linkedFiles("/p/.git/worktrees/w", "../..\n", "/work/.git\n"), "", false},
+		{"empty gitdir", "gitdir:   \n", nil, "", false},
+		{"no commondir (separate git directory)", "gitdir: /p/.git/worktrees/w\n", map[string]string{"/p/.git/worktrees/w/gitdir": "/work/.git\n"}, "", false},
+		{"empty commondir", "gitdir: /p/.git/worktrees/w\n", linkedFiles("/p/.git/worktrees/w", "  \n", "/work/.git\n"), "", false},
+		{"bare repository: common base name is not .git", "gitdir: /b/bare.git/worktrees/w\n", linkedFiles("/b/bare.git/worktrees/w", "../..\n", "/work/.git\n"), "", false},
+		{"submodule: git directory is not under worktrees", "gitdir: /p/.git/modules/sub\n", linkedFiles("/p/.git/modules/sub", "../..\n", "/work/.git\n"), "", false},
+		{"commondir names an unrelated repository", "gitdir: /p/.git/worktrees/w\n", linkedFiles("/p/.git/worktrees/w", "/other/.git\n", "/work/.git\n"), "", false},
+		{"back-link names another worktree", "gitdir: /p/.git/worktrees/w\n", linkedFiles("/p/.git/worktrees/w", "../..\n", "/elsewhere/.git\n"), "", false},
+		{"back-link is relative", "gitdir: /p/.git/worktrees/w\n", linkedFiles("/p/.git/worktrees/w", "../..\n", "../work/.git\n"), "", false},
+		{"no back-link", "gitdir: /p/.git/worktrees/w\n", map[string]string{"/p/.git/worktrees/w/commondir": "../..\n"}, "", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := LinkedPrimaryRoot("/work", tc.gitFile, func(file string) (string, bool) {
+				text, found := tc.files[file]
+				return text, found
+			})
+			if got != tc.want || ok != tc.ok {
+				t.Fatalf("LinkedPrimaryRoot = %q, %v; want %q, %v", got, ok, tc.want, tc.ok)
+			}
+		})
+	}
+}
+
+func TestContextListNeverReadsThePrimaryCheckoutForTheExample(t *testing.T) {
+	document := parseLocalDocument(t, localDeclared)
+	primary := localFiles(map[string]string{"agent-context.local.example.yml": "contexts: []\n"})
+	tree := localFileTree{read: localFiles(nil), primary: primary, hostname: "example-desk"}
+	out := contextList(document, tree, true, Text)
+	if out.ExitCode != 2 || !strings.Contains(out.Stderr, "tracked example is absent") {
+		t.Fatalf("example read from the primary checkout: %+v", out)
 	}
 }
