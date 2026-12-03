@@ -390,6 +390,31 @@ Feature: Machine-local agent context
     Then the exit code is 0
     And stdout contains "- example-primary [read_only]"
 
+  Scenario: A linked worktree with relative links reads the primary checkout's file
+    Given the configuration file is this text:
+      """
+      schema: rhino/repo-config/v2
+      context:
+        file: agent-context.local.yml
+        example: agent-context.local.example.yml
+      """
+    And the repository is a linked worktree of a primary checkout with relative links
+    And the primary checkout holds the file "repo-config.yml" with this text:
+      """
+      schema: rhino/repo-config/v2
+      """
+    And the primary checkout holds the file "agent-context.local.yml" with this text:
+      """
+      contexts:
+        - name: example-primary
+          when_to_use: When a task needs the notes.
+          path: ~/vaults/example-primary
+          access: read_only
+      """
+    When I invoke the CLI with "context|list"
+    Then the exit code is 0
+    And stdout contains "- example-primary [read_only]"
+
   Scenario: The worktree's own local file wins over the primary checkout's
     Given the configuration file is this text:
       """

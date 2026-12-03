@@ -44,8 +44,10 @@ type PrimaryLocalFileReader interface {
 //
 // The layout git writes is recognised only when every link agrees: the .git file names <common>/worktrees/<name>; the
 // common directory's base name is .git; the git directory's commondir names that common directory; and the git
-// directory's back-link names <worktree>/.git. A bare repository, a separate git directory, a submodule, or a
-// hand-written link fails one of these checks, so no file is read from it.
+// directory's back-link names <worktree>/.git. Each link may be absolute or relative, as git writes it with
+// --relative-paths. A bare repository in a directory not named .git, a separate git directory not named .git, a
+// submodule, or a link that does not agree fails one of these checks, so no file is read from it. A bare repository
+// cloned into a directory named .git passes them: its parent directory then counts as the primary checkout.
 func LinkedPrimaryRoot(worktree, gitFile string, readText func(file string) (string, bool)) (string, bool) {
 	const prefix = "gitdir:"
 	if !path.IsAbs(worktree) {
@@ -83,7 +85,15 @@ func LinkedPrimaryRoot(worktree, gitFile string, readText func(file string) (str
 		return "", false
 	}
 	back, ok := readText(path.Join(gitdir, "gitdir"))
-	if !ok || path.Clean(strings.TrimSpace(back)) != path.Join(worktree, ".git") {
+	if !ok {
+		return "", false
+	}
+	// git worktree --relative-paths writes the back-link relative to the git directory.
+	back = strings.TrimSpace(back)
+	if !path.IsAbs(back) {
+		back = path.Join(gitdir, back)
+	}
+	if path.Clean(back) != path.Join(worktree, ".git") {
 		return "", false
 	}
 	return path.Dir(common), true

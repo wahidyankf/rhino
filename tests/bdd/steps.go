@@ -43,6 +43,7 @@ func corpusBindings() []binding {
 		{`^the configuration file is this text:$`, configurationFileText},
 		{`^the repository contains:$`, repositoryContains},
 		{`^the repository is a linked worktree of a primary checkout$`, linkedWorktree},
+		{`^the repository is a linked worktree of a primary checkout with relative links$`, linkedWorktreeWithRelativeLinks},
 		{`^the repository is a linked worktree of an unrelated repository that holds a context$`, linkedWorktreeOfUnrelatedRepository},
 		{`^the primary checkout holds the file "([^"]+)" of (\d+) bytes$`, primaryCheckoutHoldsSized},
 		{`^the primary checkout holds the file "([^"]+)" with this text:$`, primaryCheckoutHolds},
@@ -986,6 +987,38 @@ func linkedWorktreeOfUnrelatedRepository(ctx context.Context) error {
 
 // strangerContext is a context file held by the unrelated repository.
 const strangerContext = "contexts:\n  - name: example-stranger\n    when_to_use: When a task needs the stranger.\n    path: ~/vaults/example-stranger\n    access: read_only\n"
+
+// linkedWorktreeWithRelativeLinks lays the linked worktree out as git does with --relative-paths: the .git file and
+// the back-link are both relative.
+func linkedWorktreeWithRelativeLinks(ctx context.Context) error {
+	w, err := stepWorld(ctx)
+	if err != nil {
+		return err
+	}
+	if err := writeLinkedWorktree(w, "../..\n"); err != nil {
+		return err
+	}
+	gitdir, err := filepath.EvalSymlinks(filepath.Join(primaryCheckoutRoot(w), ".git", "worktrees", "wt"))
+	if err != nil {
+		return err
+	}
+	repo, err := filepath.EvalSymlinks(w.repo)
+	if err != nil {
+		return err
+	}
+	back, err := filepath.Rel(gitdir, filepath.Join(repo, ".git"))
+	if err != nil {
+		return err
+	}
+	forward, err := filepath.Rel(repo, gitdir)
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(gitdir, "gitdir"), []byte(back+"\n"), 0o644); err != nil {
+		return err
+	}
+	return w.writeRepoFile(".git", "gitdir: "+forward+"\n")
+}
 
 // writeLinkedWorktree writes the git directory of a linked worktree under the primary checkout. Its commondir is
 // commonDir, its back-link names this repository's own .git file, and the repository's .git file names it.

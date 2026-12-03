@@ -61,6 +61,7 @@ func unitBindings() []unitBinding {
 		{`^the configuration file is this text:$`, unitConfigurationText},
 		{`^the repository contains:$`, unitRepositoryContains},
 		{`^the repository is a linked worktree of a primary checkout$`, unitLinkedWorktree},
+		{`^the repository is a linked worktree of a primary checkout with relative links$`, unitLinkedWorktreeWithRelativeLinks},
 		{`^the repository is a linked worktree of an unrelated repository that holds a context$`, unitLinkedWorktreeOfUnrelatedRepository},
 		{`^the primary checkout holds the file "([^"]+)" of (\d+) bytes$`, unitPrimaryHoldsSized},
 		{`^the primary checkout holds the file "([^"]+)" with this text:$`, unitPrimaryHolds},
@@ -885,6 +886,20 @@ func unitLinkedWorktreeOfUnrelatedRepository(ctx context.Context) error {
 
 // unitStrangerContext is the context file the unrelated repository holds.
 const unitStrangerContext = "contexts:\n  - name: example-stranger\n    when_to_use: When a task needs the stranger.\n    path: ~/vaults/example-stranger\n    access: read_only\n"
+
+// unitLinkedWorktreeWithRelativeLinks is the unit form of linkedWorktreeWithRelativeLinks.
+func unitLinkedWorktreeWithRelativeLinks(ctx context.Context) error {
+	w, err := unitWorldFrom(ctx)
+	if err != nil {
+		return err
+	}
+	if err := writeUnitLinkedWorktree(w, "../..\n"); err != nil {
+		return err
+	}
+	gitdir := unitPrimaryRoot + "/.git/worktrees/wt"
+	w.files.writeFile(gitdir+"/gitdir", "../../../.."+unitRepo+"/.git\n", 0o644)
+	return w.writeRepoFile(".git", "gitdir: ../.."+gitdir+"\n")
+}
 
 // writeUnitLinkedWorktree writes the git directory of a linked worktree under the unit primary checkout, with the
 // given commondir and a back-link to the unit repository's own .git file.

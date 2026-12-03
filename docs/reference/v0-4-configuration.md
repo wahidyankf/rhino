@@ -717,12 +717,15 @@ No environment variable overrides the hostname, and nothing derives `projects_ro
 **Linked worktrees.** When the repository is a linked worktree and has no local file of its own, `context list` reads
 the file from the primary checkout. A worktree counts as linked only when git's links agree: the `.git` file names
 `<primary>/.git/worktrees/<name>`, that directory's `commondir` names the primary's `.git`, and its back-link names this
-worktree's `.git`. The reads are plain file reads with no git process. The primary is used only when it holds
-`repo-config.yml`, which is checked by type alone, so its size does not matter. Its file must be owned by the user
-running RHINO and must not be writable by its group or others; otherwise the command exits `2` and says to run
-`chmod go-w` on the file. The worktree's own file always wins. `--example` never reads the primary. A bare repository, a
-separate git directory, a submodule, or a hand-written link that fails these checks has no fallback: `context list` then
-reports `context: none`, and `--example` is refused as absent.
+worktree's `.git`. Each link may be absolute or relative, as `git worktree add --relative-paths` writes it. The reads
+are plain file reads with no git process. The primary is used only when it holds `repo-config.yml`, which is checked by
+type alone, so its size does not matter. Its file must be owned by the user running RHINO and must not be writable by
+its group or others; otherwise the command exits `2` and says to run `chmod go-w` on the file. The worktree's own file
+always wins. `--example` never reads the primary. A layout that fails these checks has no fallback: a bare repository in
+a directory not named `.git`, a separate git directory not named `.git`, a submodule, or links that do not agree.
+`context list` then reports `context: none`. A bare repository cloned into a directory named `.git` passes the link
+checks, so the directory holding that `.git` counts as the primary: its file is read when that directory holds
+`repo-config.yml`, under the same owner and permission rules.
 
 `context list` prints the listing as text or as JSON (see [JSON output](json-output.md#other-command-documents)):
 

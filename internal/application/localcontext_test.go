@@ -296,7 +296,9 @@ func TestLinkedPrimaryRootResolvesOnlyALinkedWorktree(t *testing.T) {
 		{"submodule: git directory is not under worktrees", "gitdir: /p/.git/modules/sub\n", linkedFiles("/p/.git/modules/sub", "../..\n", "/work/.git\n"), "", false},
 		{"commondir names an unrelated repository", "gitdir: /p/.git/worktrees/w\n", linkedFiles("/p/.git/worktrees/w", "/other/.git\n", "/work/.git\n"), "", false},
 		{"back-link names another worktree", "gitdir: /p/.git/worktrees/w\n", linkedFiles("/p/.git/worktrees/w", "../..\n", "/elsewhere/.git\n"), "", false},
-		{"back-link is relative", "gitdir: /p/.git/worktrees/w\n", linkedFiles("/p/.git/worktrees/w", "../..\n", "../work/.git\n"), "", false},
+		{"relative back-link, as git worktree --relative-paths writes it", "gitdir: ../p/.git/worktrees/w\n", linkedFiles("/p/.git/worktrees/w", "../..\n", "../../../../work/.git\n"), "/p", true},
+		{"relative back-link names another worktree", "gitdir: /p/.git/worktrees/w\n", linkedFiles("/p/.git/worktrees/w", "../..\n", "../work/.git\n"), "", false},
+		{"empty back-link", "gitdir: /p/.git/worktrees/w\n", linkedFiles("/p/.git/worktrees/w", "../..\n", "  \n"), "", false},
 		{"no back-link", "gitdir: /p/.git/worktrees/w\n", map[string]string{"/p/.git/worktrees/w/commondir": "../..\n"}, "", false},
 	}
 	for _, tc := range cases {
