@@ -784,6 +784,15 @@ gates:
               reason: "C6: a check outside the local hooks' allowed lists runs at pull-request only.",
             },
         }
+    - id: remote-dispatch-tests
+      type: check
+      command:
+        executable: bash
+        args:
+          - { literal: scripts/check-remote-dispatch-refusal.test.sh }
+      run-on:
+        pull-request:
+          reason: "C2 and C6: the regression test of the remote-dispatch check runs at pull-request, where that check is wired."
     - id: commit-message
       type: check
       inputs:

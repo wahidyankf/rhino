@@ -15,6 +15,7 @@ includes the static behaviour check.
 | public-safety-range        | pull-request | global        | `check.sh` over the review range         | none          |
 | public-safety-message      | pull-request | global        | `check-commit-message.sh` over messages  | none          |
 | remote-dispatch-refusal    | pull-request | global        | `check-remote-dispatch-refusal.sh`       | none          |
+| remote-dispatch-tests      | pull-request | global        | `check-remote-dispatch-refusal.test.sh`  | integration   |
 | commit-message             | commit-msg   | changed files | `check-commit-message.sh`                | none          |
 | commit-message             | pull-request | changed files | `check-commit-message.sh` over range     | none          |
 | commit-history             | pull-request | changed files | `check-commit-range.sh` per commit       | none          |

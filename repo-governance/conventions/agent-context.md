@@ -18,6 +18,8 @@ user, or path.
 - Obey each entry: `when_to_use` bounds its use, `access: read_only` forbids writing, and the machine listed as `self`
   is this one.
 - Do not open the file directly; the listing is validated and filtered for this machine.
+- [Remote dispatch](../development/resource-aware-development/003-remote-dispatch.md) takes its targets only from this
+  listing.
 - Never commit the file, and never copy a value from it or from the listing into a commit, pull request, issue, log, or
   other published text, under [public repository data safety](public-repository-data-safety.md).
 - [The example](../../agent-context.local.example.yml) shows the shape with made-up values. Copy it, edit the copy, and

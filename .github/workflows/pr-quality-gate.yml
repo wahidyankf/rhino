@@ -200,7 +200,8 @@ jobs:
           export PATH="${GITHUB_WORKSPACE}/node_modules/.bin:${PATH}"
           "${RUNNER_TEMP}/rhino" gate run --surface pull-request \
             --entry public-safety-tree --entry public-safety-range --entry public-safety-message \
-            --entry remote-dispatch-refusal --entry commit-message --entry commit-history \
+            --entry remote-dispatch-refusal --entry remote-dispatch-tests \
+            --entry commit-message --entry commit-history \
             --entry format-staged --entry staged-environment \
             --entry public-safety-tests --entry repo-config \
             --entry word-budget --entry directory-map --entry quality-gates \
