@@ -1,7 +1,8 @@
 # yaml-language-server: $schema=./repo-config.local.schema.json
-# The tracked example of the machine-local harness override. Copy it to the file harness.machine-local.file names, which Git
-# must ignore, and write the models this machine uses. Profile identifiers, tiers, and agent names come from the
-# repository's own repo-config.yml; the ones below match the example section in the how-to.
+# The tracked example of the machine-local harness override. Copy it to the file harness.machine-local.file names,
+# which Git must ignore, and write the models this machine uses. Profile identifiers, tiers, and agent names come from
+# the repository's own repo-config.yml. The names and models below are illustrative and match the example in the
+# how-to: replace them with your own.
 agent_tiers:
   fast:
     opencode: { model: "example-provider/example-model#high" }
