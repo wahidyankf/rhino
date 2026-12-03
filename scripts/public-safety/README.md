@@ -47,7 +47,7 @@ anything to would pass by default.
 
 | Surface      | Screened                                                          |
 | ------------ | ----------------------------------------------------------------- |
-| `pre-commit` | nothing; this surface holds staged formatting only                |
+| `pre-commit` | nothing; this surface holds formatting and the staged-path guard  |
 | `commit-msg` | nothing; this surface holds the commit-message format lint        |
 | `pre-push`   | the pushed range, commit by commit                                |
 | pull request | the tree, the range, the messages, the branch, the title and body |

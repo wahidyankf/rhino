@@ -5,6 +5,7 @@ convention says how this repository does something where more than one way would
 
 ## Directory Map
 
+- [Agent context](agent-context.md) — the machine-local context file, when to read it, and why it is never committed.
 - [Bug reports](bug-reports.md) — the duplicate search before filing, and what a report carries, version and commit
   included.
 - [Coding-harness contract](coding-harness-contract.md) — one instruction body, one prompt per agent, adapters that

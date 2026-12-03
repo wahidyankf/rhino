@@ -38,6 +38,11 @@ declares no list, the default applies:
 An entry outside its surface's list fails, naming the entry and the surface: rule W07 of
 [Registry and Dispatch](001-registry-and-dispatch.md), or a runner-native check in a repository without a registry.
 
+**Staged-path guard exception.** `pre-commit` may also hold one guard that reads only the names in the Git index and
+refuses a forbidden path, here `rhino env validate`. A forced add of a secret or a machine-local file must be refused
+before it enters history, because a check that runs later finds it already committed. The allowed list names the entry,
+and the pull-request gate replays it. No other check, test, or scan gains this exception.
+
 ## C8 The Pull-Request Gate Is a Superset and Runs in Parallel
 
 The pull-request gate replays every hook check, including a verify-clean replay of each formatter, and adds every other

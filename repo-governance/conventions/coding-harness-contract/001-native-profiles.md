@@ -3,6 +3,21 @@
 This module holds native discovery and enforcement details under the
 [Coding-Harness Contract](../coding-harness-contract.md).
 
+## Machine-Local Agent Adapters
+
+`harness.machine-local` makes every profile's agent-adapter family, with its catalog and provenance, machine-local.
+Agent adapters are generated on each machine and never committed. Skill adapters and `CLAUDE.md` stay committed. The
+committed profiles and tiers are the defaults; a person overrides model and effort per profile in the ignored
+`repo-config.local.yml`, whose shape [the example](../../../repo-config.local.example.yml) shows. Generate after cloning
+and after canonical agents change:
+
+```sh
+./hippo run --class ephemeral --resource-tier standard --disk-path . -- go run ./cmd/rhino harness adapters generate
+```
+
+A first pull past the commit that untracked the adapters deletes them from that clone, so generate after it. Gated:
+`harness-adapters` reports a tracked adapter or local file, and `staged-environment` refuses one in the index.
+
 ## Codex
 
 Codex reads `AGENTS.md` and `.agents/skills/` natively. Its project subagents are standalone TOML files under
@@ -39,9 +54,19 @@ those main-session roles; update it with canonical agent changes in the same com
 regeneration. Semantic main-session compliance remains unenforced by decision, with review and the session report
 carrying it.
 
-Omit tier mappings and model, featureModels, effort, and reasoningEffort pins from this profile, adapters, settings,
-global sources, and smoke commands. The active session supplies the model; omitted reasoning fields use the harness
-default. Existing harness mappings remain governed by their own profiles.
+Omit tier mappings and model, featureModels, effort, and reasoningEffort pins from this committed profile, its default
+adapters, settings, global sources, and smoke commands. The active session supplies the model; omitted reasoning fields
+use the harness default. The one exception is a person's own `repo-config.local.yml`, which may bind a model and
+reasoning effort into that machine's ignored adapters. Existing harness mappings remain governed by their own profiles.
 
 Keep `.commandcode/settings.local.json` and the complete `.commandcode/taste/` tree local and ignored. Preserve their
 contents and active taste learning. Generator ownership is only `.commandcode/agents/`, never local state or settings.
+
+## Pi
+
+Pi reads `AGENTS.md` and `.agents/skills/` natively, and loads `.pi/extensions/` only in a project the user trusts. Pi
+ships no native subagent tool; the `.pi/agents/<name>.md` adapters serve a subagent extension that the user installs and
+tells to read project agents, so this repository claims no native discovery for them. Pi has no native web tool, so the
+profile declares the `network` grant unsupported: an agent that needs it is not rendered for Pi, and each run says so.
+The adapter schema carries no tool restriction, so the canonical boundary reaches Pi through the routed definition only.
+The committed profile pins no model; a local binding writes `model:effort`.

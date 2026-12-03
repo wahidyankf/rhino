@@ -8,7 +8,7 @@
 # The surface contract (C6) gives each local hook one kind of work, declared in
 # `repo-config.yml` under `gates.wiring.local-surfaces`:
 #
-#   pre-commit  -> format-staged        (staged-file formatting only)
+#   pre-commit  -> format-staged        (staged-file formatting, then the staged-path guard)
 #   commit-msg  -> commit-message       (the commit-message format lint only)
 #   pre-push    -> public-safety-range  (the leak scan over the pushed range only)
 #

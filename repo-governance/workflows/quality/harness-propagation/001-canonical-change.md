@@ -47,7 +47,10 @@ If a semantic capability has a documented native mapping the validator cannot ex
 `harness-parity` declarations before claiming parity. A mapping the validator cannot express is a change to the
 validator, not a parity claim.
 
-A rename or removal renames or removes every matching adapter and leaves no stale file.
+A rename or removal renames or removes every matching adapter and leaves no stale file. Commit only the skill adapters:
+agent adapters are
+[machine-local](../../../conventions/coding-harness-contract/001-native-profiles.md#machine-local-agent-adapters), so
+regenerate them on each machine and commit none.
 
 ### 3. Update enforcement only when the shape changes
 

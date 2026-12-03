@@ -10,6 +10,8 @@ specs/fixtures
 .codex/agents
 .opencode/agents
 .commandcode/agents/
+.pi/agents
 .agents/agents/*/AGENT.md
 .agents/agents/catalog.json
 .agents/agents/provenance.json
+.rhino-adapter-transaction-*

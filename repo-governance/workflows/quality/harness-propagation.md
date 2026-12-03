@@ -17,9 +17,9 @@ conventions, and the adapters the generator regenerates from them. A generated a
 
 ## Row Verification
 
-A row closes when the committed binding now agrees with the row's cited upstream fact, the adapters were regenerated
-with the repository's generator, and the repository's parity check and Markdown gates exit 0. Each ledger row ends
-`resolved`, `not-resolved`, `not-applicable`, or `needs-decision`, with evidence.
+A row closes when the binding now agrees with the row's cited upstream fact, the adapters were regenerated with the
+repository's generator, and the repository's parity check and Markdown gates exit 0. Each ledger row ends `resolved`,
+`not-resolved`, `not-applicable`, or `needs-decision`, with evidence.
 
 ## Family Rules
 
@@ -54,7 +54,8 @@ agent, or adapter enters it automatically, with no ledger, and follows
 ### Exit
 
 Outputs: `status` (`enum`: `no-change`, `landed`, `partial`, `input-changed`) and the ledger, each row with its status
-and evidence. The caller commits the repairs with the regenerated adapters. A rerun on unchanged inputs changes nothing.
+and evidence. The caller commits the repairs with the regenerated skill adapters; agent adapters are machine-local and
+never committed. A rerun on unchanged inputs changes nothing.
 
 ## Example Usage
 
