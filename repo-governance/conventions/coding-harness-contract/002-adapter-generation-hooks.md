@@ -38,7 +38,14 @@ stale adapters are a nuisance, a blocked checkout is lost work.
   before it loads the plugin.
 
 A harness may load its agent list before its session-start hook ends, so a fresh adapter can first appear in the next
-session. A new linked worktree has no Git hooks until its first `npm ci`, which also generates.
+session. `git worktree add` runs the `post-checkout` hook of the checkout that issues it. The new worktree has Git hooks
+of its own only after its first `npm ci`, which also generates.
+
+## Revisions Without the Script
+
+A Git hook can run on a revision made before the script existed, as when a worktree is added for an older revision, by a
+person or by a tool. Each Git hook runs the script only when the file exists, and otherwise succeeds with no output.
+Gated: the script's test adds a real worktree of such a revision.
 
 ## Rebasing Pulls
 

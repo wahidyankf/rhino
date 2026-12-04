@@ -48,6 +48,13 @@ The guard judges every path in the Git index, not only the staged change. A pull
 replay that reads only the change can never fail there. `rhino env validate` reads only staged changes, so the script
 shows it the whole index instead.
 
+Its patterns are `environment.staged` in [`repo-config.yml`](../../../../../repo-config.yml). Beside environment,
+secret, local override, and generated adapter paths, they refuse these at the root and nested: `hippo.local.json`,
+`.claude/settings.local.json`, `.commandcode/settings.local.json`, `.commandcode/taste/`, `.serena/` other than the
+tracked files that `allowed` names, and the adapter generator's `.rhino-adapter-transaction-*/` folders. The guard never
+refuses a file the repository tracks: `allowed` names each one a pattern would match. Gated:
+[its test](../../../../../scripts/check-tracked-paths.test.sh).
+
 ## C8 The Pull-Request Gate Is a Superset and Runs in Parallel
 
 The pull-request gate replays every hook check, including a verify-clean replay of each formatter, and adds every other
