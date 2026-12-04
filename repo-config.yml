@@ -1009,7 +1009,7 @@ gates:
         executable: bash
         args:
           - literal: -c
-          - literal: "go run ./cmd/rhino harness adapters validate && bash scripts/check-tracked-paths.test.sh && bash scripts/generate-local-adapters.test.sh && bash scripts/pi-agent-policy.test.sh && bash .muse/hooks/run-policy-hook.test.sh && bash .commandcode/hooks/agent-policy-selector.test.sh && bash scripts/agent-hippo-guard.test.sh && exec bash .commandcode/hooks/git-fixture-isolation.test.sh"
+          - literal: "go run ./cmd/rhino harness adapters validate && bash scripts/check-tracked-paths.test.sh && bash scripts/generate-local-adapters.test.sh && bash scripts/hook-config-paths.test.sh && bash scripts/opencode-agent-policy.test.sh && bash scripts/pi-agent-policy.test.sh && bash .muse/hooks/run-policy-hook.test.sh && bash .commandcode/hooks/agent-policy-selector.test.sh && bash scripts/agent-hippo-guard.test.sh && exec bash .commandcode/hooks/git-fixture-isolation.test.sh"
       run-on:
         {
           pull-request:
