@@ -23,8 +23,8 @@
           },
           {
             "type": "command",
-            "command": "\"$(git rev-parse --show-toplevel)\"/.claude/hooks/block-env-file-access.sh",
-            "statusMessage": "Checking env-file access guard...",
+            "command": "bash \"$(git rev-parse --show-toplevel)/scripts/agent-policy-hook.sh\"",
+            "statusMessage": "Checking repository agent policy...",
             "timeout": 30
           }
         ]
