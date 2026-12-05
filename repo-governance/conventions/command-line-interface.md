@@ -74,7 +74,7 @@ The convention asks each adopter to record which of its own tools sits at which 
 | Surface                                   | Tier     | Why                                                       |
 | ----------------------------------------- | -------- | --------------------------------------------------------- |
 | `rhino`, built here                       | Full bar | Called by a person and a gate; full bar, three gaps below |
-| `./hippo`                             | Floor    | Shell-invoked wrapper; it `exec`s the tool it installs   |
+| `./hippo`                                 | Floor    | Shell-invoked wrapper; it `exec`s the tool it installs    |
 | `.husky/{commit-msg,pre-commit,pre-push}` | Floor    | Git invokes them and branches on what they return         |
 | `scripts/*.sh`                            | Floor    | Shipped scripts a gate or a hook calls                    |
 
