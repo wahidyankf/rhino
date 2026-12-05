@@ -46,8 +46,8 @@ letting CI run the gate is sound — preferable under HIPPO contention (deferral
 never-started, abnormal latency, or a wait). A mirrored hook need not run locally first: the gate refuses the head when
 the hook would have.
 
-- The branch is task-owned with its pull request as the only route to `main`. Direct pushes to `main` stay outside this
-  exception: explicit per-instance authorization still applies, strongly discouraged except for manual override.
+- The branch is task-owned with its pull request as the only route to `main`. A direct push to `main` is never
+  permitted: no authorization and no exception allows one.
 - No reported finding is skipped: a hook that reported a violation is fixed at its cause. The public-safety screens have
   no bypass — tree, branch, and every pushed commit's additions, names, and message are screened and exit `0`, with no
   push-review finding. The `commit-msg` hook stays enabled.
