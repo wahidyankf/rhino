@@ -84,7 +84,7 @@ prove that a vendor honoured what it read, so a runtime smoke check stays a sepa
 
 ## Repository Policy
 
-The Claude Code, OpenCode, Command Code, Muse, and Pi policy bindings invoke
+The Claude Code, Codex, OpenCode, Command Code, Muse, and Pi policy bindings invoke
 [`scripts/agent-policy-hook.sh`](../../scripts/agent-policy-hook.sh) for this physical checkout. A binding is named here
 only where a tracked hook, plugin, or extension invokes the endpoint. Pi's binding is the project extension
 [`agent-policy.js`](../../.pi/extensions/agent-policy.js), which guards this checkout only. Claude Code, OpenCode, and

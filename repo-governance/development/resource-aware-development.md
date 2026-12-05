@@ -59,9 +59,9 @@ HIPPO cannot defer or shed work it was never told about, so it still reported `n
 [`.claude/hooks/require-hippo-boundary.sh`](../../.claude/hooks/require-hippo-boundary.sh) therefore refuses a
 compute-bearing command carrying no outer boundary, before the process spawns, for the tools its verb table names: npm,
 npx, nx, dotnet, cargo, and mix. It decides only _whether_ a boundary is present, never _which_ class is right; class
-choice needs intent and stays a judgment. Claude Code and Codex both bind it, the Pi extension reaches it through the
-policy endpoint, and the script is byte-identical to the copy every other consuming repository carries — one file, so a
-hardening fix cannot land in one copy and quietly miss the rest.
+choice needs intent and stays a judgment. Codex binds it directly, and the other harness bindings reach it through the
+repository policy endpoint or their hook wrappers. Other consuming repositories carry their own copies, which can
+differ, so a hardening fix must be ported to each one.
 
 Three gaps stay open and recorded: a verb reached through an interpreter or Makefile target passes, since text matching
 cannot close that in principle; enforcement reaches only what a harness exposes; and the table names no `go` verb, so a

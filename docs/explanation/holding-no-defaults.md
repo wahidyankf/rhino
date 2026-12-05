@@ -85,9 +85,9 @@ RHINO has since become that third shape itself. Its configuration declares six p
 `commandcode`, `muse`, and `pi` — over its canonical skills and agents, and no capability server at all. Only `claude`
 declares a skill adapter and an instruction adapter; the other five declare agent adapters alone. Agent adapters are
 [machine-local](../how-to/adopt-machine-local-context-and-models.md), generated on each machine. The committed Command
-Code profile pins no model or effort. Native runtime discovery and enforcement remain unverified. Its coordinating role
-runs from the complete canonical definition in the main session; native leaves cannot dispatch nested agents. Every one
-of those is a shape the schema had to permit without preferring.
+Code profile pins no model or effort. Native runtime discovery and enforcement remain unverified. Its two coordinating
+roles, `swe-orchestrator` and `plan-leg-executor`, run from their complete canonical definitions in the main session;
+native leaves cannot dispatch nested agents. Every one of those is a shape the schema had to permit without preferring.
 
 That is the value of the rule stated as a practice. A tool that holds no defaults will still smuggle assumptions in
 through required keys, and the only way to find them is to point it at a repository that is not the one it grew up in.
