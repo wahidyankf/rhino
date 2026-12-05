@@ -331,7 +331,7 @@
       },
       "invoke": { "args": ["--output", "json"] },
       "expect": { "document_has_field": "schemaVersion" },
-      "source": "exemplars.ferret-envelope",
+      "source": "convention.command-line-interface",
       "status": "verified"
     },
     {
@@ -370,7 +370,7 @@
       },
       "invoke": { "case": "every documented failure path in turn" },
       "expect": { "every_code_appears_in_the_published_vocabulary": true },
-      "source": "exemplars.ferret-error-vocabulary",
+      "source": "convention.command-line-interface",
       "status": "verified"
     },
     {
