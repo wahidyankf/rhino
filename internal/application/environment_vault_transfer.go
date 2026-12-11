@@ -448,7 +448,12 @@ func entryMode(entry config.VaultEntry) uint32 {
 	if entry.Mode == "" {
 		return vaultDefaultMode
 	}
-	mode, _ := strconv.ParseUint(entry.Mode, 8, 32)
+	// The manifest reader validated the mode, so a parse failure cannot occur;
+	// it would read as no permission bits.
+	mode, err := strconv.ParseUint(entry.Mode, 8, 32)
+	if err != nil {
+		return 0
+	}
 	return uint32(mode)
 }
 

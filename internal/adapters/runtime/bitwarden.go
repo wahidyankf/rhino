@@ -193,7 +193,7 @@ func (v BitwardenVault) UpdateLogin(item application.VaultItem, password string)
 	}
 	// A login that is absent or not an object is replaced by one that holds the
 	// new password. The type check is the decision, not a discarded error.
-	login, _ := current["login"].(map[string]any)
+	login := valueAs[map[string]any](current["login"])
 	if login == nil {
 		login = map[string]any{}
 	}

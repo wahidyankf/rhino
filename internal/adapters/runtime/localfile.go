@@ -64,7 +64,7 @@ func regularFilePresent(path string) bool {
 	if err != nil {
 		return false
 	}
-	defer func() { _ = file.Close() }()
+	defer func() { _ = file.Close() }() //nolint:errcheck // A read-only descriptor loses nothing when its close fails.
 	info, err := file.Stat()
 	return err == nil && info.Mode().IsRegular()
 }
@@ -107,7 +107,7 @@ func readLocalFile(path string, primary bool) ([]byte, error) {
 		}
 		return nil, application.ErrLocalFileUnreadable
 	}
-	defer func() { _ = file.Close() }()
+	defer func() { _ = file.Close() }() //nolint:errcheck // A read-only descriptor loses nothing when its close fails.
 	info, err := file.Stat()
 	if err != nil {
 		return nil, application.ErrLocalFileUnreadable

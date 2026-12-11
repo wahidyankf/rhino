@@ -49,7 +49,10 @@ func TestBehaviourCoverageIsStatic(t *testing.T) {
 			t.Fatalf("%s: %v", source, err)
 		}
 		for _, imported := range file.Imports {
-			path, _ := strconv.Unquote(imported.Path.Value)
+			path, err := strconv.Unquote(imported.Path.Value)
+			if err != nil {
+				t.Fatalf("%s: %v", source, err)
+			}
 			if forbiddenImports[path] {
 				t.Errorf("%s imports %q; the behaviour validator must start no process and reach no network", source, path)
 			}

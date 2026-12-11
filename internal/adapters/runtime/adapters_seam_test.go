@@ -151,7 +151,7 @@ func TestBoundedCaptureKeepsOnePastItsLimitAndCountsTheRest(t *testing.T) {
 	if string(capture.kept) != "abcde" || capture.total != 8 {
 		t.Fatalf("kept %q total %d; want abcde and 8", capture.kept, capture.total)
 	}
-	if n, _ := capture.Write([]byte("zz")); n != 2 || string(capture.kept) != "abcde" || capture.total != 10 {
+	if n, err := capture.Write([]byte("zz")); n != 2 || err != nil || string(capture.kept) != "abcde" || capture.total != 10 {
 		t.Fatalf("a full capture kept %q total %d", capture.kept, capture.total)
 	}
 }

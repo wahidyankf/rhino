@@ -5,6 +5,7 @@ package e2e_test
 
 import (
 	"fmt"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -32,12 +33,12 @@ func TestMain(m *testing.M) {
 func runWithBinary(m *testing.M) int {
 	dir, err := os.MkdirTemp("", "rhino-e2e-binary-")
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "create binary directory: %v\n", err)
+		log.Printf("create binary directory: %v", err)
 		return 2
 	}
 	defer func() {
 		if err := os.RemoveAll(dir); err != nil {
-			fmt.Fprintf(os.Stderr, "remove binary directory: %v\n", err)
+			log.Printf("remove binary directory: %v", err)
 		}
 	}()
 
@@ -47,12 +48,12 @@ func runWithBinary(m *testing.M) int {
 	}
 	rhinoBinary = filepath.Join(dir, name)
 	if err := buildRhino(rhinoBinary); err != nil {
-		fmt.Fprintf(os.Stderr, "build rhino for the end-to-end suite: %v\n", err)
+		log.Printf("build rhino for the end-to-end suite: %v", err)
 		return 2
 	}
 	fake, err := fakebw.Build(dir)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "build the fake bw for the end-to-end suite: %v\n", err)
+		log.Printf("build the fake bw for the end-to-end suite: %v", err)
 		return 2
 	}
 	fakeBWBinary = fake

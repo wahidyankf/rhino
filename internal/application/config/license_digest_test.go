@@ -22,12 +22,15 @@ func TestLicenseDigestKeepsItsWrittenText(t *testing.T) {
 	if !ok {
 		t.Fatal("license policy not found")
 	}
-	paths, _ := license["paths"].([]any)
-	if len(paths) != 1 {
+	paths, ok := license["paths"].([]any)
+	if !ok || len(paths) != 1 {
 		t.Fatalf("expected one license path, got %v", license["paths"])
 	}
-	entry, _ := paths[0].(map[string]any)
-	if got, _ := entry["sha256"].(string); got != digest {
+	entry, ok := paths[0].(map[string]any)
+	if !ok {
+		t.Fatalf("license path read as %#v, want a mapping", paths[0])
+	}
+	if got, ok := entry["sha256"].(string); !ok || got != digest {
 		t.Fatalf("digest read as %#v, want the written text", entry["sha256"])
 	}
 }

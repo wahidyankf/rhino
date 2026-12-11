@@ -277,7 +277,10 @@ func fileCannotBeOpened(ctx context.Context, path string) error {
 	if err := world.writeRepoFile(path, "# Sealed\n"); err != nil {
 		return err
 	}
-	location, _ := world.repoPath(path)
+	location, err := world.repoPath(path)
+	if err != nil {
+		return err
+	}
 	return os.Chmod(location, 0o000)
 }
 

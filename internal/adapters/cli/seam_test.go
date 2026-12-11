@@ -48,7 +48,7 @@ func TestSignalContextCancelsWithTheDeliveredSignal(t *testing.T) {
 			ctx, stop := signalContext(context.Background(), source)
 			source.channel <- test.signal
 			<-ctx.Done()
-			if cause := context.Cause(ctx); cause != test.wantCause {
+			if cause := context.Cause(ctx); !errors.Is(cause, test.wantCause) {
 				t.Fatalf("cause = %v, want %v", cause, test.wantCause)
 			}
 			stop()
@@ -67,7 +67,7 @@ func TestSignalContextEndsWhenTheParentEnds(t *testing.T) {
 	ctx, stop := signalContext(parent, source)
 	cancelParent()
 	<-ctx.Done()
-	if cause := context.Cause(ctx); cause != context.Canceled {
+	if cause := context.Cause(ctx); !errors.Is(cause, context.Canceled) {
 		t.Fatalf("cause = %v, want the parent's cancellation", cause)
 	}
 	stop()

@@ -3,6 +3,7 @@ package runtime
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path"
@@ -68,9 +69,17 @@ var _ fileSystem = (*memFS)(nil)
 
 func newMemFS(log *callLog) *memFS {
 	m := &memFS{log: log, cwd: "/repo", nodes: map[string]*memNode{"/": {dir: true, perm: 0o755}}}
-	_ = m.mkdirAll("/repo", 0o755)
-	_ = m.mkdirAll("/tmp", 0o777)
+	m.nodes["/repo"] = &memNode{dir: true, perm: 0o755}
+	m.nodes["/tmp"] = &memNode{dir: true, perm: 0o777}
 	return m
+}
+
+// seedDir creates name and its missing parents as a fixture. A fixture that
+// cannot exist is a broken test, so it panics.
+func (m *memFS) seedDir(name string, perm fs.FileMode) {
+	if err := m.mkdirAll(name, perm); err != nil {
+		panic(fmt.Sprintf("seed directory %s: %v", name, err))
+	}
 }
 
 func (m *memFS) get(name string) *memNode { return m.nodes[path.Clean(name)] }
@@ -274,7 +283,7 @@ func (m *memFS) WalkDir(root string, visit fs.WalkDirFunc) error {
 		return visit(root, nil, fs.ErrNotExist)
 	}
 	err := m.walk(path.Clean(root), visit)
-	if err == fs.SkipDir || err == fs.SkipAll {
+	if errors.Is(err, fs.SkipDir) || errors.Is(err, fs.SkipAll) {
 		return nil
 	}
 	return err
@@ -284,14 +293,14 @@ func (m *memFS) walk(name string, visit fs.WalkDirFunc) error {
 	node := m.nodes[name]
 	err := visit(name, memDirEntry{memInfo{name: path.Base(name), node: node}}, nil)
 	if err != nil || !node.dir {
-		if err == fs.SkipDir && node.dir {
+		if errors.Is(err, fs.SkipDir) && node.dir {
 			return nil
 		}
 		return err
 	}
 	for _, child := range m.children(name) {
 		if err := m.walk(child, visit); err != nil {
-			if err == fs.SkipDir {
+			if errors.Is(err, fs.SkipDir) {
 				break
 			}
 			return err
@@ -557,7 +566,9 @@ func (f *fakeCommands) Output(command *hostCommand) ([]byte, error) {
 func (f *fakeCommands) Run(command *hostCommand) error {
 	out, err := f.answer("Run", command)
 	if command.Stdout != nil {
-		_, _ = command.Stdout.Write(out)
+		if _, writeErr := command.Stdout.Write(out); writeErr != nil {
+			return writeErr
+		}
 	}
 	return err
 }
@@ -642,7 +653,7 @@ func faultSweep(t *testing.T, scenario func(t *testing.T, log *callLog) func() e
 			t.Errorf("call %d (%s) failed, but the operation returned no error", key, op)
 		}
 		missing := &callLog{failAt: key, cause: fs.ErrNotExist}
-		_ = scenario(t, missing)()
+		_ = scenario(t, missing)() //nolint:errcheck // A missing path is a normal answer for some calls, so the run only has to finish.
 	}
 }
 

@@ -67,10 +67,10 @@ func TestGitRepositoryPathRefusesDotSegments(t *testing.T) {
 func TestTreeListingsSkipLinkedDirectoriesAndGitMetadata(t *testing.T) {
 	linkedDir := memDirEntry{info: memInfo{name: "linkdir", node: &memNode{dir: true, link: "elsewhere", perm: 0o755}}}
 	double := walkingFS{memFS: repository(&callLog{}, nil), walk: func(visit fs.WalkDirFunc) error {
-		if err := visit("/repo/linkdir", linkedDir, nil); err != fs.SkipDir {
+		if err := visit("/repo/linkdir", linkedDir, nil); !errors.Is(err, fs.SkipDir) {
 			t.Errorf("a linked directory returned %v, want SkipDir", err)
 		}
-		if err := visit("/repo/.git", listedEntry(".git", true), nil); err != fs.SkipDir {
+		if err := visit("/repo/.git", listedEntry(".git", true), nil); !errors.Is(err, fs.SkipDir) {
 			t.Errorf("the git metadata directory returned %v, want SkipDir", err)
 		}
 		return nil
@@ -99,7 +99,7 @@ func TestLinkListingFailsLoudlyOnAPathItCannotPlace(t *testing.T) {
 //nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestMutatorPathRefusesARootThatCannotBeRepresented(t *testing.T) {
 	m := mutationRepository(&callLog{})
-	_ = m.mkdirAll("/re:po/node_modules/.bin", 0o755)
+	m.seedDir("/re:po/node_modules/.bin", 0o755)
 	respond := gitResponder(m, defaultScript, noMutation)
 	useDoubles(t, m, &fakeCommands{log: &callLog{}, respond: respond}, fakeEnv{"PATH": "/usr/bin"})
 	_, err := runMutator("/re:po", application.MutationLaunch{Argv: []string{"mutator"}, Directory: "/re:po"})

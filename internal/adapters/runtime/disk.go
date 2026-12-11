@@ -396,7 +396,7 @@ func (t *DiskTree) ChangedFiles(base, head string) ([]string, error) {
 	output, err := hostCommands.Output(hostCommands.Command("git", "-C", t.Dir, "diff", "--name-only", "-z",
 		"--no-renames", "--end-of-options", base+".."+head))
 	if err != nil {
-		if _, ok := err.(*exec.ExitError); ok {
+		if _, ok := errors.AsType[*exec.ExitError](err); ok {
 			return nil, errGitRefusedTheDeclaredChanged
 		}
 		return nil, fmt.Errorf("%w: %s", errCouldNotReadChangedFiles, err.Error())
@@ -432,7 +432,7 @@ func (t *DiskTree) ChangedRegularFiles(base, head string) ([]string, error) {
 		"--no-renames", "--no-ext-diff", "--no-textconv",
 		"--end-of-options", base+".."+head, "--"))
 	if err != nil {
-		if _, ok := err.(*exec.ExitError); ok {
+		if _, ok := errors.AsType[*exec.ExitError](err); ok {
 			return nil, errGitRefusedTheDeclaredRegular
 		}
 		return nil, fmt.Errorf("%w: %s", errReadRangeRegularFiles, err.Error())
@@ -452,7 +452,7 @@ func (t *DiskTree) ResolveGitRef(reference string) (string, error) {
 	output, err := hostCommands.Output(hostCommands.Command("git", "-C", t.Dir, "rev-parse", "--verify",
 		"--end-of-options", reference+"^{commit}"))
 	if err != nil {
-		if _, ok := err.(*exec.ExitError); ok {
+		if _, ok := errors.AsType[*exec.ExitError](err); ok {
 			return "", errTheDeclaredFallbackRefDoes
 		}
 		return "", fmt.Errorf("%w: %s", errCouldNotResolveTheDeclared, err.Error())
@@ -478,7 +478,7 @@ func (t *DiskTree) CommitMessages(base, head string) (string, error) {
 	output, err := hostCommands.Output(hostCommands.Command("git", "-C", t.Dir, "log", "--format=%B",
 		"--no-merges", "--end-of-options", base+".."+head))
 	if err != nil {
-		if _, ok := err.(*exec.ExitError); ok {
+		if _, ok := errors.AsType[*exec.ExitError](err); ok {
 			return "", errGitRefusedTheDeclaredCommit
 		}
 		return "", fmt.Errorf("%w: %s", errCouldNotReadCommitMessages, err.Error())
@@ -496,7 +496,7 @@ func (t *DiskTree) HookMessageFile(path string) (string, *TreeError) {
 	output, err := hostCommands.Output(hostCommands.Command("git", "-C", t.Dir, "rev-parse",
 		"--path-format=absolute", "--git-path", "COMMIT_EDITMSG"))
 	if err != nil {
-		if _, ok := err.(*exec.ExitError); ok {
+		if _, ok := errors.AsType[*exec.ExitError](err); ok {
 			return "", &TreeError{Kind: "unreadable", Reason: "the Git hook message-file boundary is unavailable"}
 		}
 		return "", &TreeError{Kind: "unreadable", Reason: "the Git hook message-file boundary is unavailable: " + err.Error()}

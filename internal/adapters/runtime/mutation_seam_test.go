@@ -12,7 +12,7 @@ import (
 // b.txt, and a mutator executable on the PATH.
 func mutationRepository(log *callLog) *memFS {
 	m := repository(log, map[string]string{"a.txt": "old", "b.txt": "keep"})
-	_ = m.mkdirAll("/usr/bin", 0o755)
+	m.seedDir("/usr/bin", 0o755)
 	m.nodes["/usr/bin/mutator"] = &memNode{perm: 0o755}
 	return m
 }
@@ -42,7 +42,7 @@ func answerGit(fields *memFS, script gitScript, args []string) ([]byte, error) {
 	case "checkout-index":
 		prefix := strings.TrimPrefix(args[1], "--prefix=")
 		for name, data := range script.index {
-			_ = fields.mkdirAll(path.Dir(prefix+name), 0o755)
+			fields.seedDir(path.Dir(prefix+name), 0o755)
 			fields.nodes[path.Clean(prefix+name)] = &memNode{perm: 0o644, data: []byte(data)}
 		}
 		return nil, nil
@@ -86,7 +86,7 @@ func noMutation(*memFS, string) error { return nil }
 
 // editA is a mutator that rewrites a.txt in its directory.
 func editA(m *memFS, dir string) error {
-	_ = m.mkdirAll(dir, 0o755)
+	m.seedDir(dir, 0o755)
 	m.nodes[dir+"/a.txt"] = &memNode{perm: 0o644, data: []byte("new")}
 	return nil
 }
@@ -319,7 +319,7 @@ func TestDiskMutationResolvesTheMutatorOnThePath(t *testing.T) {
 //nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestDiskMutationMutatorPathAndEnvironment(t *testing.T) {
 	m := mutationRepository(&callLog{})
-	_ = m.mkdirAll("/repo/node_modules/.bin", 0o755)
+	m.seedDir("/repo/node_modules/.bin", 0o755)
 	useDoubles(t, m, nil, fakeEnv{"PATH": "/usr/bin:relative"})
 	pathValue, normalized, err := mutatorPath("/repo", nil)
 	if err != nil || !normalized || pathValue != "/repo/node_modules/.bin:/usr/bin:/repo/relative" {

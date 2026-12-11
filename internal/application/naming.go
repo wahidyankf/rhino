@@ -144,12 +144,12 @@ func decodeNaming(mapping map[string]any) ([]namingSurface, []string, error) {
 				return nil, nil, fmt.Errorf("%w `%s`", errNamingUnknownKey, key)
 			}
 		}
-		glob, _ := entry["glob"].(string)
+		glob := valueAs[string](entry["glob"])
 		if strings.TrimSpace(glob) == "" {
 			return nil, nil, errNamingSurfaceNoGlob
 		}
-		style, _ := entry["style"].(string)
-		separator, _ := entry["separator"].(string)
+		style := valueAs[string](entry["style"])
+		separator := valueAs[string](entry["separator"])
 		_, hasSep := entry["separator"]
 		switch style {
 		case namingKebabStyle:

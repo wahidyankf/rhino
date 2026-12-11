@@ -42,10 +42,10 @@ func TestDiskMutationApplyIndexFormatsOnlyTheSelectedBlob(t *testing.T) {
 	if got := indexBlob(t, dir, "a.md"); got != "formatted" {
 		t.Fatalf("staged blob not formatted: %q", got)
 	}
-	if got, _ := os.ReadFile(filepath.Join(dir, "a.md")); string(got) != "formatted\n" {
+	if got := readFile(t, dir, "a.md"); got != "formatted\n" {
 		t.Fatalf("working-tree copy not formatted: %q", got)
 	}
-	if got, _ := os.ReadFile(filepath.Join(dir, "b.md")); string(got) != "keep edit\n" {
+	if got := readFile(t, dir, "b.md"); got != "keep edit\n" {
 		t.Fatalf("unselected file changed: %q", got)
 	}
 }
@@ -74,7 +74,7 @@ func TestDiskMutationApplyIndexPreservesUnstagedEdits(t *testing.T) {
 	if got := indexBlob(t, dir, "a.md"); got != "formatted" {
 		t.Fatalf("index not formatted: %q", got)
 	}
-	if got, _ := os.ReadFile(filepath.Join(dir, "a.md")); string(got) != "unstaged edit\n" {
+	if got := readFile(t, dir, "a.md"); got != "unstaged edit\n" {
 		t.Fatalf("unstaged edit overwritten: %q", got)
 	}
 }
@@ -210,7 +210,7 @@ func TestDiskMutationVerifyCleanReportsTheReplayAgainstItsRevision(t *testing.T)
 	if err != nil || outcome.Code != 1 || strings.Join(outcome.Changes, ",") != "a.md" {
 		t.Fatalf("replay did not report the change: %+v %v", outcome, err)
 	}
-	if got, _ := os.ReadFile(filepath.Join(dir, "a.md")); string(got) != "draft\n" {
+	if got := readFile(t, dir, "a.md"); got != "draft\n" {
 		t.Fatalf("replay wrote to the ordinary checkout: %q", got)
 	}
 	if worktrees := run("worktree", "list", "--porcelain"); strings.Count(worktrees, "worktree ") != 1 {

@@ -182,7 +182,7 @@ func readBehaviour(behaviour *config.Behaviour, tree Tree, files []string) (*beh
 func matchesAnyGlob(globs []string, file string) bool {
 	matched := false
 	for _, glob := range globs {
-		if ok, _ := Match(glob, file); ok {
+		if matchesValidated(glob, file) {
 			matched = true
 		}
 	}

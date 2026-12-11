@@ -126,7 +126,7 @@ const interruptedExit = 130
 // cancelledExit is the status for a run a signal ended: 128 plus the signal
 // number, so an interrupt is 130 and a termination is 143.
 func cancelledExit(ctx context.Context) int {
-	if cause, ok := context.Cause(ctx).(signalCause); ok {
+	if cause, ok := errors.AsType[signalCause](context.Cause(ctx)); ok {
 		return 128 + int(cause)
 	}
 	return interruptedExit

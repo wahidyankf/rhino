@@ -23,7 +23,7 @@ type Wiring struct {
 // Wiring returns the declared gates.wiring section. An omitted section is
 // reported as undeclared; a malformed one is an error that names the field.
 func (d *Document) Wiring() (*Wiring, bool, error) {
-	gates, _ := d.raw["gates"].(map[string]any)
+	gates := valueAs[map[string]any](d.raw["gates"])
 	raw, present := gates["wiring"]
 	if !present || raw == nil {
 		return nil, false, nil
@@ -35,7 +35,7 @@ func (d *Document) Wiring() (*Wiring, bool, error) {
 	if unknown := unknownKeys(section, "hooks", "ci", "local-surfaces"); unknown != "" {
 		return nil, true, fmt.Errorf("%s: %w `%s`", Path, errGatesWiringNamesUnknownKey, unknown)
 	}
-	hooks, _ := section["hooks"].(map[string]any)
+	hooks := valueAs[map[string]any](section["hooks"])
 	hookDirectory, found := repositoryDirectory(hooks, "directory")
 	if !found {
 		return nil, true, fmt.Errorf("%s: %w", Path, errGatesWiringHooksDirectoryNames)
@@ -67,7 +67,7 @@ func decodeCI(wiring *Wiring, raw any) error {
 	case hasDirectory && hasNone:
 		return fmt.Errorf("%s: %w", Path, errGatesWiringCiDeclaresBoth)
 	case hasNone:
-		reason, _ := section["none"].(string)
+		reason := valueAs[string](section["none"])
 		if strings.TrimSpace(reason) == "" {
 			return fmt.Errorf("%s: %w", Path, errGatesWiringCiNoneNeeds)
 		}

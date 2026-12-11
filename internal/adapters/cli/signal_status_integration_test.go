@@ -6,6 +6,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"io"
 	"syscall"
 	"testing"
@@ -61,7 +62,7 @@ func TestSignalContextCarriesTheSignal(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("termination signal did not cancel the context")
 	}
-	if cause := context.Cause(ctx); cause != error(signalCause(syscall.SIGTERM)) {
+	if cause := context.Cause(ctx); !errors.Is(cause, signalCause(syscall.SIGTERM)) {
 		t.Fatalf("cause = %v, want SIGTERM", cause)
 	}
 }

@@ -155,8 +155,8 @@ func decodeTraceabilityArtifacts(mapping map[string]any) ([]traceabilityArtifact
 				return nil, fmt.Errorf("%w `%s`", errTraceabilityArtifactsNameUnknownKey, key)
 			}
 		}
-		id, _ := entry["id"].(string)
-		path, _ := entry["path"].(string)
+		id := valueAs[string](entry["id"])
+		path := valueAs[string](entry["path"])
 		artifacts = append(artifacts, traceabilityArtifact{id: id, path: path})
 	}
 	return artifacts, nil
@@ -186,8 +186,8 @@ func decodeTraceabilityRelationships(mapping map[string]any) ([]traceabilityRela
 				return nil, fmt.Errorf("%w `%s`", errTraceabilityRelationshipsNameUnknownKey, key)
 			}
 		}
-		from, _ := entry["from"].(string)
-		to, _ := entry["to"].(string)
+		from := valueAs[string](entry["from"])
+		to := valueAs[string](entry["to"])
 		relationships = append(relationships, traceabilityRelationship{from: from, to: to})
 	}
 	return relationships, nil

@@ -16,7 +16,9 @@ import (
 //nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestModelResolverRefusesAnUnusableCommandOrOutput(t *testing.T) {
 	oversized := func(c *hostCommand) ([]byte, error) {
-		_, _ = c.Stdout.Write(make([]byte, maxModelOutput+1))
+		if _, err := c.Stdout.Write(make([]byte, maxModelOutput+1)); err != nil {
+			return nil, err
+		}
 		return nil, nil
 	}
 	cases := []struct {
@@ -51,7 +53,9 @@ func TestModelResolverRefusesAnUnusableCommandOrOutput(t *testing.T) {
 //nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestToolchainRunRefusesAnUnusableCommandOrOutput(t *testing.T) {
 	oversized := func(c *hostCommand) ([]byte, error) {
-		_, _ = c.Stdout.Write(make([]byte, maxToolchainOutput+1))
+		if _, err := c.Stdout.Write(make([]byte, maxToolchainOutput+1)); err != nil {
+			return nil, err
+		}
 		return nil, nil
 	}
 	cases := []struct {

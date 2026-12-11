@@ -61,7 +61,9 @@ func Run(argv []string, stdin io.Reader, stdout, stderr io.Writer, environ []str
 	if _, wrapped := env["BW_RESPONSE"]; wrapped {
 		answer = `{"success":true,"data":` + answer + `}`
 	}
-	_, _ = io.WriteString(stdout, answer)
+	if _, err := io.WriteString(stdout, answer); err != nil {
+		return 1
+	}
 	return 0
 }
 
@@ -80,7 +82,7 @@ func fail(message string) outcome { return outcome{code: 1, message: message} }
 // Run returns carries the failure, so a stream that refuses the line leaves
 // the caller nothing it could act on.
 func diagnose(stderr io.Writer, message any) {
-	_, _ = fmt.Fprintln(stderr, message)
+	_, _ = fmt.Fprintln(stderr, message) //nolint:errcheck // The exit code carries the failure; a refused line leaves the caller nothing to act on.
 }
 
 // dispatch answers one bw call against the vault. Every call carries
@@ -300,8 +302,7 @@ func appendRecord(logPath string, words []string, env map[string]bool) error {
 		return err
 	}
 	if _, err := file.Write(append(line, '\n')); err != nil {
-		_ = file.Close()
-		return err
+		return errors.Join(err, file.Close())
 	}
 	return file.Close()
 }

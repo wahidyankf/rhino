@@ -19,7 +19,7 @@ func twoJoined(err error) bool {
 func TestReplacementKeepsACloseFailureWithTheWriteFailure(t *testing.T) {
 	log := &callLog{failOps: map[string]bool{"Write": true, "Close": true}}
 	m := repository(log, map[string]string{"a.txt": "old"})
-	_ = m.mkdirAll("/snapshot", 0o755)
+	m.seedDir("/snapshot", 0o755)
 	m.nodes["/snapshot/a.txt"] = &memNode{perm: 0o644, data: []byte("new")}
 	useDoubles(t, m, nil, nil)
 	err := replaceWorkingFile("/repo", "/snapshot", "a.txt")

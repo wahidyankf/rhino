@@ -97,13 +97,11 @@ func newWorld(parent, binary, fakeBW string) (*world, error) {
 	}
 	for _, path := range []string{writer.repo, writer.outside, writer.bin, writer.logs} {
 		if err := os.MkdirAll(path, 0o755); err != nil {
-			_ = os.RemoveAll(dir)
-			return nil, fmt.Errorf("create %s: %w", path, err)
+			return nil, errors.Join(fmt.Errorf("create %s: %w", path, err), os.RemoveAll(dir))
 		}
 	}
 	if err := os.WriteFile(filepath.Join(dir, "gitconfig"), nil, 0o644); err != nil {
-		_ = os.RemoveAll(dir)
-		return nil, fmt.Errorf("write git configuration: %w", err)
+		return nil, errors.Join(fmt.Errorf("write git configuration: %w", err), os.RemoveAll(dir))
 	}
 	return writer, nil
 }
@@ -249,7 +247,9 @@ func (w *world) invoke(ctx context.Context, joined string) error {
 	}
 	runErr := command.Run()
 	if closedWriter != nil {
-		_ = closedWriter.Close()
+		if err := closedWriter.Close(); err != nil {
+			return fmt.Errorf("close the writer of closed standard output: %w", err)
+		}
 	}
 	w.stdin = nil
 	w.stdoutClosed = false

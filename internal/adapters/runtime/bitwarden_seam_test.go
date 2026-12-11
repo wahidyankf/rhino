@@ -42,7 +42,7 @@ func bwAnswers(fields *memFS, status string) func(*hostCommand) ([]byte, error) 
 				return []byte(`{"id":"1","name":"app","type":1,"login":{"password":"old"},"notes":"kept"}`), nil
 			}
 			dir := flagValue(args, "--output")
-			_ = fields.mkdirAll(dir, 0o700)
+			fields.seedDir(dir, 0o700)
 			fields.nodes[path.Join(dir, "x.txt")] = &memNode{perm: 0o600, data: []byte("DATA")}
 		}
 		return nil, nil

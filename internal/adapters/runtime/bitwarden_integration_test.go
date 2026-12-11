@@ -309,7 +309,7 @@ func TestBitwardenVaultRefusesWhatItCannotStage(t *testing.T) {
 	if _, fault := vault.AddAttachment("item-missing", "service.json.g0001", []byte("x")); fault == nil || fault.Code != domain.VaultUnavailable {
 		t.Fatalf("attachment to a missing item = %+v", fault)
 	}
-	if calls, _ := fakebw.ReadLog(logPath); len(calls) != 1 {
+	if calls, err := fakebw.ReadLog(logPath); err != nil || len(calls) != 1 {
 		t.Fatalf("refused names reached bw: %d calls", len(calls))
 	}
 }

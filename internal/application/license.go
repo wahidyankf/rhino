@@ -145,7 +145,7 @@ func decodeLicense(mapping map[string]any) ([]licensePath, []string, error) {
 				return nil, nil, fmt.Errorf("%w `%s`", errLicensePathsUnknownKey, key)
 			}
 		}
-		path, _ := entry["path"].(string)
+		path := valueAs[string](entry["path"])
 		if strings.TrimSpace(path) == "" {
 			return nil, nil, errLicensePathsNoLicensePath
 		}

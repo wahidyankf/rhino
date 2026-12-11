@@ -79,6 +79,14 @@ func matchSegments(pattern, path []string) bool {
 	return matchSegments(pattern[1:], path[1:])
 }
 
+// matchesValidated reports whether a glob the caller has already validated
+// matches path. Match refuses a pattern on its shape alone, so a validated glob
+// cannot fail here, and a refusal reads as no match.
+func matchesValidated(glob, path string) bool {
+	matched, err := Match(glob, path)
+	return err == nil && matched
+}
+
 func matchSegment(pattern, name string) bool {
 	return matchBytes([]byte(pattern), []byte(name))
 }

@@ -25,7 +25,7 @@ func swapCall[T any](target *T, recorder T) (restore func()) {
 // recorder checks what it received, so a wrapper that dropped, reordered, or
 // altered an argument or result fails here. No call reaches the host.
 //
-//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
+//nolint:paralleltest,errorlint // The test swaps package-level seams a parallel test would observe, and pins each forwarded error as the same value.
 func TestOSSeamsForwardEachCallUnchanged(t *testing.T) {
 	const probe = "probe"
 	var seen string

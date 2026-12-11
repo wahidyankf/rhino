@@ -67,8 +67,7 @@ func frontmatterValidate(document *config.Document, tree Tree, format Format) Ou
 		for i, surface := range surfaces {
 			// Every glob compiled against a probe path above. Match refuses
 			// a pattern on its shape alone, so none reaching here can fail.
-			ok, _ := Match(surface.glob, path)
-			if ok {
+			if matchesValidated(surface.glob, path) {
 				governed = i
 			}
 		}
@@ -117,7 +116,7 @@ func decodeFrontmatter(mapping map[string]any) ([]frontmatterSurface, error) {
 				return nil, fmt.Errorf("%w `%s`", errMdFrontmatterSurfacesNamesUnknown, key)
 			}
 		}
-		glob, _ := entry["glob"].(string)
+		glob := valueAs[string](entry["glob"])
 		if strings.TrimSpace(glob) == "" {
 			return nil, errFrontmatterSurfacesNoGlob
 		}

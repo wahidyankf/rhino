@@ -155,7 +155,7 @@ func (w surfaceWalk) reaches(path string) bool {
 // error is therefore not a case here.
 func (w surfaceWalk) governs(path string) bool {
 	for _, glob := range w.globs {
-		if ok, _ := Match(glob, path); ok {
+		if matchesValidated(glob, path) {
 			return true
 		}
 	}

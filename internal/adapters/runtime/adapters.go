@@ -217,7 +217,7 @@ func replaceAdapterEntries(root, stage string, roots, exactPaths, removals []str
 	// Nothing can fail from here, so a directory the removal emptied can go. One that still holds a file stays,
 	// because removing it fails.
 	for _, directory := range emptied {
-		_ = hostFiles.Remove(directory)
+		_ = hostFiles.Remove(directory) //nolint:errcheck // A directory that still holds a file stays, so this removal may fail by design.
 	}
 	return nil
 }
@@ -442,7 +442,7 @@ func (DiskModelResolver) Resolve(launch application.ModelLaunch) (string, error)
 	// reaped process state, which reports a signal death and a nonzero status
 	// alike. Only the reap is signalled.
 	waited := make(chan struct{}, 1)
-	go func() { _ = command.Wait(); waited <- struct{}{} }()
+	go func() { _ = command.Wait(); waited <- struct{}{} }() //nolint:errcheck // The exit is read from the reaped process state.
 	timer := time.NewTimer(time.Duration(launch.TimeoutSeconds) * time.Second)
 	defer timer.Stop()
 	select {

@@ -64,15 +64,18 @@ func TestVaultFileStoreReplacesOnlyWhenAuthorized(t *testing.T) {
 	if err := store.Write(root, application.VaultFile{Path: "app.env", Contents: []byte("new\n"), Mode: 0o600}); err == nil {
 		t.Fatal("an existing target was replaced without authorization")
 	}
-	if data, _ := os.ReadFile(target); string(data) != "old\n" {
+	if data := readFile(t, root, "app.env"); data != "old\n" {
 		t.Fatalf("refused write changed the target to %q", data)
 	}
 	if err := store.Write(root, application.VaultFile{Path: "app.env", Contents: []byte("new\n"), Mode: 0o600, Replace: true}); err != nil {
 		t.Fatal(err)
 	}
-	data, _ := os.ReadFile(target)
-	info, _ := os.Stat(target)
-	if string(data) != "new\n" || info.Mode().Perm() != 0o600 {
+	data := readFile(t, root, "app.env")
+	info, err := os.Stat(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if data != "new\n" || info.Mode().Perm() != 0o600 {
 		t.Fatalf("replacement = %q mode %o", data, info.Mode().Perm())
 	}
 }
@@ -100,7 +103,7 @@ func TestVaultFileStoreRefusesLinksOnThePath(t *testing.T) {
 		if err == nil {
 			t.Fatal("a symbolic link target was written through")
 		}
-		if data, _ := os.ReadFile(outsideFile); string(data) != "outside\n" {
+		if data := readFile(t, outside, "outside.env"); data != "outside\n" {
 			t.Fatalf("the linked file changed to %q", data)
 		}
 	})

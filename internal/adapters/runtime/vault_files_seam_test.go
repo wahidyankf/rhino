@@ -45,7 +45,7 @@ func TestDiskVaultFileStoreRefusesEachUnsafeWrite(t *testing.T) {
 		"root is a file":   {root: "/repo/README.md", file: vaultFile("a", "a", false)},
 		"invalid target":   {root: "/repo", file: vaultFile("../x", "x", false)},
 		"crosses a link":   {root: "/repo", file: vaultFile("linkdir/x", "x", false), before: func(m *memFS) { symlink(m, "linkdir", "dir") }},
-		"target is a dir":  {root: "/repo", file: vaultFile("dir", "x", true), before: func(m *memFS) { _ = m.mkdirAll("/repo/dir", 0o755) }},
+		"target is a dir":  {root: "/repo", file: vaultFile("dir", "x", true), before: func(m *memFS) { m.seedDir("/repo/dir", 0o755) }},
 		"target exists":    {root: "/repo", file: vaultFile("keep", "x", false), before: func(m *memFS) { m.nodes["/repo/keep"] = &memNode{perm: 0o644} }},
 		"parent is a file": {root: "/repo", file: vaultFile("keep/x", "x", false), before: func(m *memFS) { m.nodes["/repo/keep"] = &memNode{perm: 0o644} }},
 	}

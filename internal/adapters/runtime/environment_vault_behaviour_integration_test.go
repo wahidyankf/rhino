@@ -8,7 +8,9 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -54,18 +56,15 @@ func openDiskVaultDriver() (*diskVaultDriver, error) {
 	}
 	traceDir, err := os.MkdirTemp("", "rhino-vault-trace-")
 	if err != nil {
-		_ = os.RemoveAll(dir)
-		return nil, err
+		return nil, errors.Join(err, os.RemoveAll(dir))
 	}
 	driver := &diskVaultDriver{dir: dir, traceDir: traceDir}
 	if err := driver.git(context.Background(), "init", "-q"); err != nil {
-		_ = driver.Close()
-		return nil, err
+		return nil, errors.Join(err, driver.Close())
 	}
 	trace, err := vault.NewGitTrace(traceDir)
 	if err != nil {
-		_ = driver.Close()
-		return nil, err
+		return nil, errors.Join(err, driver.Close())
 	}
 	driver.trace = trace
 	return driver, nil
@@ -112,8 +111,7 @@ func (d *diskVaultDriver) Ignore(_ context.Context, path, content string) error 
 		return err
 	}
 	if _, err := file.WriteString("/" + path + "\n"); err != nil {
-		_ = file.Close()
-		return err
+		return errors.Join(err, file.Close())
 	}
 	return file.Close()
 }
@@ -299,20 +297,26 @@ func setEnvironment(values map[string]string) func() {
 	for name, value := range values {
 		old, set := os.LookupEnv(name)
 		previous[name] = saved{value: old, set: set}
-		if value == "" {
-			_ = os.Unsetenv(name)
-		} else {
-			_ = os.Setenv(name, value)
-		}
+		changeEnvironment(name, value, value != "")
 	}
 	return func() {
 		for name, old := range previous {
-			if old.set {
-				_ = os.Setenv(name, old.value)
-			} else {
-				_ = os.Unsetenv(name)
-			}
+			changeEnvironment(name, old.value, old.set)
 		}
+	}
+}
+
+// changeEnvironment sets name to value, or unsets it when set is false. The
+// names are fixed by the suite, so a refusal is a broken test and panics.
+func changeEnvironment(name, value string, set bool) {
+	var err error
+	if set {
+		err = os.Setenv(name, value)
+	} else {
+		err = os.Unsetenv(name)
+	}
+	if err != nil {
+		panic(fmt.Sprintf("change environment variable %s: %v", name, err))
 	}
 }
 
@@ -425,7 +429,9 @@ func sharedFakeBW(t *testing.T) string {
 func TestMain(m *testing.M) {
 	code := m.Run()
 	if sharedFakeBWDir != "" {
-		_ = os.RemoveAll(sharedFakeBWDir)
+		if err := os.RemoveAll(sharedFakeBWDir); err != nil {
+			log.Printf("remove the shared fake bw build: %v", err)
+		}
 	}
 	os.Exit(code)
 }
@@ -452,7 +458,11 @@ func TestCorruptDownloadRefusesThePushThroughTheRealAdapter(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = driver.Close() })
+	t.Cleanup(func() {
+		if err := driver.Close(); err != nil {
+			t.Error(err)
+		}
+	})
 	driver.fakeBW = sharedFakeBW(t)
 	const server = "https://vault.example.com"
 	const note = "example/fixture/api/local/service-config"

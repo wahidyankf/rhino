@@ -11,7 +11,7 @@ import (
 func repository(log *callLog, files map[string]string) *memFS {
 	m := newMemFS(log)
 	for name, contents := range files {
-		_ = m.mkdirAll(path.Dir("/repo/"+name), 0o755)
+		m.seedDir(path.Dir("/repo/"+name), 0o755)
 		m.nodes["/repo/"+name] = &memNode{perm: 0o644, data: []byte(contents)}
 	}
 	return m

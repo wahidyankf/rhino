@@ -54,7 +54,7 @@ func emojiValidate(document *config.Document, tree Tree, format Format) Outcome 
 			return emojiRefused(format, domain.ConfigUnusable,
 				"convention-emoji.prohibited names no glob")
 		}
-		glob, _ := member["glob"].(string)
+		glob := valueAs[string](member["glob"])
 		if strings.TrimSpace(glob) == "" {
 			return emojiRefused(format, domain.ConfigUnusable,
 				"convention-emoji.prohibited names no glob")

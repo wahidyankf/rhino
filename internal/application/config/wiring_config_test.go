@@ -314,50 +314,60 @@ func TestParseWorkflowReadsEachShape(t *testing.T) {
 		t.Fatalf("an empty file reads as an empty workflow: %+v %v", empty, err)
 	}
 
-	scalar, _ := config.ParseWorkflow("on: push\njobs:\n  j:\n    steps:\n      - run: echo one\n")
+	scalar := parseWorkflow(t, "on: push\njobs:\n  j:\n    steps:\n      - run: echo one\n")
 	if !scalar.Triggers["push"] || len(scalar.PushBranches) != 0 || scalar.Steps[0].Run != "echo one" {
 		t.Fatalf("scalar trigger: %+v", scalar)
 	}
 
-	sequence, _ := config.ParseWorkflow("on: [push, schedule]\n")
+	sequence := parseWorkflow(t, "on: [push, schedule]\n")
 	if !sequence.Triggers["push"] || !sequence.Triggers["schedule"] {
 		t.Fatalf("sequence trigger: %+v", sequence.Triggers)
 	}
 
-	branches, _ := config.ParseWorkflow("on:\n  push:\n    branches: [main, dev]\n  push2: x\n  workflow_dispatch:\n")
+	branches := parseWorkflow(t, "on:\n  push:\n    branches: [main, dev]\n  push2: x\n  workflow_dispatch:\n")
 	if !reflect.DeepEqual(branches.PushBranches, []string{"main", "dev"}) || !branches.Triggers["workflow_dispatch"] {
 		t.Fatalf("mapping trigger: branches %v triggers %v", branches.PushBranches, branches.Triggers)
 	}
 
-	bare, _ := config.ParseWorkflow("on:\n  push:\n")
+	bare := parseWorkflow(t, "on:\n  push:\n")
 	if !bare.Triggers["push"] || len(bare.PushBranches) != 0 {
 		t.Fatalf("push with no value: %+v", bare)
 	}
 
-	noEvents, _ := config.ParseWorkflow("jobs: []\n")
+	noEvents := parseWorkflow(t, "jobs: []\n")
 	if len(noEvents.Triggers) != 0 {
 		t.Fatalf("a workflow with no on key starts on nothing: %+v", noEvents.Triggers)
 	}
 
-	notJobs, _ := config.ParseWorkflow("on: push\njobs: [1]\n")
+	notJobs := parseWorkflow(t, "on: push\njobs: [1]\n")
 	if len(notJobs.Steps) != 0 {
 		t.Fatalf("jobs that are not a mapping have no steps: %+v", notJobs.Steps)
 	}
 
-	notSteps, _ := config.ParseWorkflow("on: push\njobs:\n  j:\n    steps: x\n")
+	notSteps := parseWorkflow(t, "on: push\njobs:\n  j:\n    steps: x\n")
 	if len(notSteps.Steps) != 0 {
 		t.Fatalf("steps that are not a sequence have no steps: %+v", notSteps.Steps)
 	}
 
-	mapped, _ := config.ParseWorkflow("on: push\njobs:\n  j:\n    steps:\n      - run: {a: 1}\n")
+	mapped := parseWorkflow(t, "on: push\njobs:\n  j:\n    steps:\n      - run: {a: 1}\n")
 	if len(mapped.Steps) != 1 || mapped.Steps[0].Run != "" {
 		t.Fatalf("a run that is a mapping reads as no text: %+v", mapped.Steps)
 	}
 
-	literal, _ := config.ParseWorkflow("on: push\njobs:\n  j:\n    steps:\n" +
+	literal := parseWorkflow(t, "on: push\njobs:\n  j:\n    steps:\n"+
 		"      - run: |\n          echo hi\n        continue-on-error: true\n")
 	step := literal.Steps[0]
 	if step.RunLine != 6 || !step.ContinueOnError || !strings.Contains(step.Run, "echo hi") {
 		t.Fatalf("literal step: %+v", step)
 	}
+}
+
+// parseWorkflow reads a workflow the test expects to parse.
+func parseWorkflow(t *testing.T, text string) *config.Workflow {
+	t.Helper()
+	workflow, err := config.ParseWorkflow(text)
+	if err != nil {
+		t.Fatalf("parse workflow: %v", err)
+	}
+	return workflow
 }

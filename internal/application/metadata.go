@@ -129,8 +129,7 @@ func metadataValidate(document *config.Document, tree Tree, format Format) Outco
 		for i, surface := range surfaces {
 			// Every glob compiled against a probe path above. Match refuses
 			// a pattern on its shape alone, so none reaching here can fail.
-			ok, _ := Match(surface.glob, path)
-			if ok {
+			if matchesValidated(surface.glob, path) {
 				governed = i
 			}
 		}
@@ -179,11 +178,11 @@ func decodeMetadata(mapping map[string]any) ([]metadataSurface, error) {
 				return nil, fmt.Errorf("%w `%s`", errMetadataSurfacesNamesUnknownKey, key)
 			}
 		}
-		glob, _ := entry["glob"].(string)
+		glob := valueAs[string](entry["glob"])
 		if strings.TrimSpace(glob) == "" {
 			return nil, errMetadataSurfacesNamesNoGlob
 		}
-		rawSchema, _ := entry["schema"].(string)
+		rawSchema := valueAs[string](entry["schema"])
 		schema := metadataSchema(rawSchema)
 		switch schema {
 		case schemaGovernance, schemaWorkflow, schemaSkill, schemaAgent:

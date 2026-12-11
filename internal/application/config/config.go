@@ -95,7 +95,7 @@ func Parse(text string) (*Document, error) {
 	if raw == nil {
 		raw = map[string]any{}
 	}
-	schema, _ := raw["schema"].(string)
+	schema := valueAs[string](raw["schema"])
 	if strings.TrimSpace(schema) == "" {
 		lowered := strings.ToLower(text)
 		if strings.Contains(lowered, "rhino/repo-config/v1") || strings.Contains(lowered, "ose/repo-config") {
@@ -158,14 +158,14 @@ func Parse(text string) (*Document, error) {
 }
 
 func (d *Document) decodeGates(gatesRaw map[string]any) error {
-	entries, _ := gatesRaw["entries"].([]any)
+	entries := valueAs[[]any](gatesRaw["entries"])
 	seen := map[string]bool{}
 	for index, item := range entries {
 		mapping, ok := item.(map[string]any)
 		if !ok {
 			return fmt.Errorf("%s: %w", Path, errGateEntryNamesNoId)
 		}
-		ident, _ := mapping["id"].(string)
+		ident := valueAs[string](mapping["id"])
 		if strings.TrimSpace(ident) == "" {
 			return fmt.Errorf("%s: %w", Path, errGateEntryNamesNoId)
 		}
@@ -197,7 +197,7 @@ func (d *Document) decodeGates(gatesRaw map[string]any) error {
 			gate.RunOn = decodeGateRunOn(runOn)
 		}
 		if command, ok := mapping["command"].(map[string]any); ok {
-			executable, _ := command["executable"].(string)
+			executable := valueAs[string](command["executable"])
 			gate.Executable = executable
 			if args, ok := command["args"].([]any); ok {
 				gate.Args = decodeGateArgs(args)
@@ -372,8 +372,8 @@ func validateMutationContract(gate Gate) error {
 func decodeGateInputs(raw map[string]any) map[string]GateInput {
 	out := make(map[string]GateInput, len(raw))
 	for name, item := range raw {
-		mapping, _ := item.(map[string]any)
-		kind, _ := mapping["kind"].(string)
+		mapping := valueAs[map[string]any](item)
+		kind := valueAs[string](mapping["kind"])
 		out[name] = GateInput{Kind: kind}
 	}
 	return out
@@ -423,8 +423,8 @@ func decodeGateArgs(raw []any) []GateArg {
 func decodeGateEnv(raw map[string]any) map[string]GateEnv {
 	out := make(map[string]GateEnv, len(raw))
 	for name, item := range raw {
-		mapping, _ := item.(map[string]any)
-		input, _ := mapping["input"].(string)
+		mapping := valueAs[map[string]any](item)
+		input := valueAs[string](mapping["input"])
 		out[name] = GateEnv{Input: input}
 	}
 	return out
@@ -435,7 +435,7 @@ func decodeGateEnv(raw map[string]any) map[string]GateEnv {
 func decodeGateRunOn(raw map[string]any) map[string]GateRunOn {
 	out := make(map[string]GateRunOn, len(raw))
 	for surface, item := range raw {
-		mapping, _ := item.(map[string]any)
+		mapping := valueAs[map[string]any](item)
 		entry := GateRunOn{}
 		if reason, ok := mapping["reason"].(string); ok {
 			entry.Reason = &reason
@@ -443,10 +443,10 @@ func decodeGateRunOn(raw map[string]any) map[string]GateRunOn {
 		if binds, ok := mapping["bind"].(map[string]any); ok {
 			entry.Bind = make(map[string]GateBinding, len(binds))
 			for name, rawBind := range binds {
-				bindMapping, _ := rawBind.(map[string]any)
+				bindMapping := valueAs[map[string]any](rawBind)
 				bind := GateBinding{}
-				bind.Source, _ = bindMapping["source"].(string)
-				bind.Range, _ = bindMapping["range"].(string)
+				bind.Source = valueAs[string](bindMapping["source"])
+				bind.Range = valueAs[string](bindMapping["range"])
 				if fallback, ok := bindMapping["fallback"].(string); ok {
 					bind.Fallback = &fallback
 				}
@@ -584,10 +584,10 @@ func restoreDigestText(text string, raw map[string]any) {
 	if paths == nil || paths.Kind != yaml.SequenceNode {
 		return
 	}
-	policies, _ := raw["policies"].(map[string]any)
-	conventions, _ := policies["conventions"].(map[string]any)
-	license, _ := conventions["license"].(map[string]any)
-	entries, _ := license["paths"].([]any)
+	policies := valueAs[map[string]any](raw["policies"])
+	conventions := valueAs[map[string]any](policies["conventions"])
+	license := valueAs[map[string]any](conventions["license"])
+	entries := valueAs[[]any](license["paths"])
 	for index, item := range entries {
 		entry, ok := item.(map[string]any)
 		if !ok || index >= len(paths.Content) {
@@ -714,10 +714,10 @@ func quoteSerdeString(value string) string {
 // key was added: a gate never runs more than three cycles, and neither does
 // the default a gate run reads.
 func checkQualityCycleCeiling(raw map[string]any) error {
-	policies, _ := raw["policies"].(map[string]any)
-	governance, _ := policies["governance"].(map[string]any)
-	gates, _ := governance["quality-gates"].(map[string]any)
-	defaults, _ := gates["defaults"].(map[string]any)
+	policies := valueAs[map[string]any](raw["policies"])
+	governance := valueAs[map[string]any](policies["governance"])
+	gates := valueAs[map[string]any](governance["quality-gates"])
+	defaults := valueAs[map[string]any](gates["defaults"])
 	ceiling, present := defaults["max-cycles"]
 	if !present || ceiling == nil {
 		return nil

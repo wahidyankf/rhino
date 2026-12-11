@@ -303,8 +303,8 @@ func decodeQualityFamilies(raw any) ([]qualityGateFamily, error) {
 				return nil, fmt.Errorf("quality-gates.gates: unknown field `%s`, %w`", key, errExpectedOneOfFamilySubject)
 			}
 		}
-		family.family, _ = entry["family"].(string)
-		family.subject, _ = entry["subject"].(string)
+		family.family = valueAs[string](entry["family"])
+		family.subject = valueAs[string](entry["subject"])
 		if judge, present := entry["judge"]; present && judge != nil {
 			text, ok := judge.(string)
 			if !ok {
@@ -414,7 +414,7 @@ func decodeWordBudget(mapping map[string]any) (*wordBudget, error) {
 		}
 	}
 	budget := &wordBudget{}
-	switch rule, _ := mapping["count"].(string); rule {
+	switch rule := valueAs[string](mapping["count"]); rule {
 	case "letters-and-digits":
 		budget.rule = wordsLettersDigits
 	case "whitespace-separated":

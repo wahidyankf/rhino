@@ -67,7 +67,7 @@ func main() {
 // returns the exit status.
 func execute(arguments []string, stderr io.Writer) int {
 	if err := run(arguments, stderr); err != nil {
-		_, _ = fmt.Fprintln(stderr, "release-archive:", err)
+		_, _ = fmt.Fprintln(stderr, "release-archive:", err) //nolint:errcheck // The exit status carries the failure; nothing is left to report a refused line to.
 		return 1
 	}
 	return 0

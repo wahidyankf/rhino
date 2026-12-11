@@ -150,16 +150,16 @@ func TestDiskEnvironmentStoreRestoresOnlyWithForceOnConflict(t *testing.T) {
 	if err := store.Restore(dir, conflict); err == nil || !strings.Contains(err.Error(), "already exists") {
 		t.Fatalf("conflict without replace did not refuse: %v", err)
 	}
-	current, _ := os.ReadFile(filepath.Join(dir, ".env.fixture"))
-	if string(current) != "SYNTHETIC=current\n" {
+	current := readFile(t, dir, ".env.fixture")
+	if current != "SYNTHETIC=current\n" {
 		t.Fatalf("refused restore overwrote its target: %q", current)
 	}
 	replacement := []application.EnvironmentRestoreFile{{Path: ".env.fixture", Contents: "SYNTHETIC=restored\n", Replace: true}}
 	if err := store.Restore(dir, replacement); err != nil {
 		t.Fatalf("forced restore refused: %v", err)
 	}
-	restored, _ := os.ReadFile(filepath.Join(dir, ".env.fixture"))
-	if string(restored) != "SYNTHETIC=restored\n" {
+	restored := readFile(t, dir, ".env.fixture")
+	if restored != "SYNTHETIC=restored\n" {
 		t.Fatalf("restore wrote wrong bytes: %q", restored)
 	}
 	write(t, dir, "blocked", "a file, not a directory\n")
@@ -167,7 +167,7 @@ func TestDiskEnvironmentStoreRestoresOnlyWithForceOnConflict(t *testing.T) {
 	if err := store.Restore(dir, blocked); err == nil {
 		t.Fatal("restore through a file parent was accepted")
 	}
-	if content, _ := os.ReadFile(filepath.Join(dir, "blocked")); string(content) != "a file, not a directory\n" {
+	if content := readFile(t, dir, "blocked"); content != "a file, not a directory\n" {
 		t.Fatalf("refused restore touched its blocker: %q", content)
 	}
 }

@@ -101,7 +101,7 @@ func decodeHeading(mapping map[string]any) (headingRules, error) {
 				return rules, fmt.Errorf("%w `%s`", errHierarchySurfacesUnknownKey, key)
 			}
 		}
-		glob, _ := entry["glob"].(string)
+		glob := valueAs[string](entry["glob"])
 		if strings.TrimSpace(glob) == "" {
 			return rules, errHierarchySurfacesNoGlob
 		}

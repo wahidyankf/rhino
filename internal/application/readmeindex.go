@@ -170,7 +170,7 @@ func decodeReadmeIndex(mapping map[string]any) ([]readmeTree, error) {
 }
 
 func entryString(entry map[string]any, key string) string {
-	value, _ := entry[key].(string)
+	value := valueAs[string](entry[key])
 	return value
 }
 

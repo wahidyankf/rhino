@@ -50,7 +50,7 @@ func (DiskToolchainRunner) Run(launch application.ToolchainLaunch) (application.
 	// reaped process state, which reports a signal death and a nonzero status
 	// alike. Only the reap is signalled.
 	waited := make(chan struct{}, 1)
-	go func() { _ = command.Wait(); waited <- struct{}{} }()
+	go func() { _ = command.Wait(); waited <- struct{}{} }() //nolint:errcheck // The exit is read from the reaped process state.
 	var timeout <-chan time.Time
 	if launch.TimeoutSeconds != nil {
 		timer := time.NewTimer(time.Duration(*launch.TimeoutSeconds) * time.Second)

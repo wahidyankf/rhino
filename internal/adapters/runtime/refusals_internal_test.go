@@ -152,7 +152,7 @@ func expectPanic(t *testing.T, want string, run func()) {
 	run()
 }
 
-//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
+//nolint:paralleltest,errorlint // The test swaps package-level seams a parallel test would observe, and pins that the failure comes back as the same value.
 func TestStagedFileRemovalJoinsOnlyAFailureThatLeavesTheFileBehind(t *testing.T) {
 	failure := errors.New("the write failed")
 	useDoubles(t, repository(&callLog{}, map[string]string{"stage": "x"}), nil, nil)
@@ -200,7 +200,9 @@ func TestBoundedCaptureKeepsOneByteBeyondItsLimitAndCountsAll(t *testing.T) {
 		t.Fatalf("kept %q of %d; want the limit plus one byte, counting all 8", capture.kept, capture.total)
 	}
 	short := &boundedCapture{limit: 4}
-	_, _ = short.Write([]byte("ab"))
+	if _, err := short.Write([]byte("ab")); err != nil {
+		t.Fatalf("a short write failed: %v", err)
+	}
 	if string(short.kept) != "ab" || short.total != 2 {
 		t.Fatalf("a short write kept %q of %d; want all of it", short.kept, short.total)
 	}
@@ -215,7 +217,7 @@ func TestKillFailureIgnoresOnlyAChildThatAlreadyExited(t *testing.T) {
 	if err := killFailure(fmt.Errorf("signal: %w", os.ErrProcessDone)); err != nil {
 		t.Fatalf("a wrapped exited child reported %v", err)
 	}
-	if err := killFailure(errInjected); err != errInjected {
+	if err := killFailure(errInjected); !errors.Is(err, errInjected) {
 		t.Fatalf("a refused kill = %v, want the failure", err)
 	}
 }

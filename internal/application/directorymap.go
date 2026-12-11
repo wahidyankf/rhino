@@ -106,7 +106,7 @@ func decodeDirectoryMap(mapping map[string]any) ([]string, error) {
 				return nil, fmt.Errorf("%w `%s`", errDirectoryMapTreesNameUnknown, key)
 			}
 		}
-		path, _ := entry["path"].(string)
+		path := valueAs[string](entry["path"])
 		trees = append(trees, path)
 	}
 	return trees, nil
