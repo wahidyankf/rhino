@@ -611,7 +611,8 @@ func readMetadata(text string) ([]metaEntry, []int, int, bool) {
 		return nil, nil, 1, true
 	}
 	body := lines[open+1 : open+1+closeAt]
-	offset := open + 2
+	// offset is the 1-based line number of the block's first body line.
+	offset := (open + 1) + 1
 	index := 0
 	for index < len(body) {
 		raw := body[index]

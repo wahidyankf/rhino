@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -275,11 +276,12 @@ func readHead(text string) ([]frontmatterEntry, bool) {
 	if len(lines) == 0 || strings.TrimRightFunc(lines[0], unicode.IsSpace) != "---" {
 		return nil, false
 	}
-	for index, line := range lines[1:] {
+	for index := 1; index < len(lines); index++ {
+		line := lines[index]
 		if strings.TrimRightFunc(line, unicode.IsSpace) == "---" {
 			return entries, false
 		}
-		if entry, ok := declaration(index+2, line); ok {
+		if entry, ok := declaration(index+1, line); ok {
 			entries = append(entries, entry)
 		}
 	}
@@ -326,11 +328,12 @@ func unquoted(value string) string {
 // check is the point: a well-shaped 2026-02-30 is the failure a pattern match
 // cannot see.
 func isISODate(value string) bool {
-	parts := strings.Split(value, "-")
-	if len(parts) != 3 {
+	year, rest, found := strings.Cut(value, "-")
+	month, day, foundDay := strings.Cut(rest, "-")
+	if !found || !foundDay {
 		return false
 	}
-	year, month, day := parts[0], parts[1], parts[2]
+	parts := []string{year, month, day}
 	if len(year) != 4 || len(month) != 2 || len(day) != 2 {
 		return false
 	}
@@ -351,24 +354,19 @@ func isISODate(value string) bool {
 func digits(value string) int {
 	number := 0
 	for i := range len(value) {
-		number = number*10 + int(value[i]-'0')
+		number = number*decimalBase + int(value[i]-'0')
 	}
 	return number
 }
 
+// daysIn reports how many days a month of the Gregorian calendar has: day zero
+// of the next month is the last day of this one.
 func daysIn(year, month int) int {
-	switch month {
-	case 1, 3, 5, 7, 8, 10, 12:
-		return 31
-	case 4, 6, 9, 11:
-		return 30
-	default:
-		if year%4 == 0 && (year%100 != 0 || year%400 == 0) {
-			return 29
-		}
-		return 28
-	}
+	return time.Date(year, time.Month(month)+1, 0, 0, 0, 0, 0, time.UTC).Day()
 }
+
+// decimalBase is the base of the digit runs the validators read.
+const decimalBase = 10
 
 func contains(values []string, want string) bool {
 	return slices.Contains(values, want)

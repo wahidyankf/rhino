@@ -9,6 +9,7 @@ package application
 
 import (
 	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"strings"
 
@@ -208,7 +209,7 @@ func licenseDigestOf(text string) string {
 // isLicenseDigest answers whether a value has the shape of a SHA-256 digest:
 // 64 lowercase hexadecimal characters, nothing else.
 func isLicenseDigest(value string) bool {
-	if len(value) != 64 {
+	if len(value) != hex.EncodedLen(sha256.Size) {
 		return false
 	}
 	for i := range len(value) {

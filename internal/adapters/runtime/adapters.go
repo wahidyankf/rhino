@@ -78,7 +78,7 @@ func (DiskAdapterStore) Replace(root string, transaction application.AdapterTran
 	}
 	ordinal := adapterTransactionOrdinal.Add(1) - 1
 	stage := filepath.Join(root, fmt.Sprintf(".rhino-adapter-transaction-%d-%d", hostEnv.Getpid(), ordinal))
-	if err := hostFiles.Mkdir(stage, 0o755); err != nil {
+	if err := hostFiles.Mkdir(stage, directoryMode); err != nil {
 		return fmt.Errorf("%w: %s", errCannotCreateAdapterTransaction, err.Error())
 	}
 	return finishStage(replaceAdapterEntries(root, stage, roots, exactPaths, removals, desired), stage)
@@ -100,7 +100,7 @@ type movedAdapter struct {
 
 func replaceAdapterEntries(root, stage string, roots, exactPaths, removals []string, desired map[string]string) (err error) {
 	staged := filepath.Join(stage, "desired")
-	if mkdirErr := hostFiles.Mkdir(staged, 0o755); mkdirErr != nil {
+	if mkdirErr := hostFiles.Mkdir(staged, directoryMode); mkdirErr != nil {
 		return fmt.Errorf("%w: %s", errCannotStageAdapterBytes, mkdirErr.Error())
 	}
 	ordered := make([]string, 0, len(desired))
@@ -110,10 +110,10 @@ func replaceAdapterEntries(root, stage string, roots, exactPaths, removals []str
 	sort.Strings(ordered)
 	for _, path := range ordered {
 		target := filepath.Join(staged, filepath.FromSlash(path))
-		if mkdirErr := hostFiles.MkdirAll(filepath.Dir(target), 0o755); mkdirErr != nil {
+		if mkdirErr := hostFiles.MkdirAll(filepath.Dir(target), directoryMode); mkdirErr != nil {
 			return fmt.Errorf("%w: %s", errCannotCreateAdapterStagePath, mkdirErr.Error())
 		}
-		file, openErr := hostFiles.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o666)
+		file, openErr := hostFiles.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_EXCL, createdFileMode)
 		if openErr != nil {
 			return fmt.Errorf("%w: %s", errCannotStageAdapterFile, openErr.Error())
 		}
@@ -128,7 +128,7 @@ func replaceAdapterEntries(root, stage string, roots, exactPaths, removals []str
 		}
 	}
 	backups := filepath.Join(stage, "backups")
-	if mkdirErr := hostFiles.Mkdir(backups, 0o755); mkdirErr != nil {
+	if mkdirErr := hostFiles.Mkdir(backups, directoryMode); mkdirErr != nil {
 		return fmt.Errorf("%w: %s", errCannotPrepareAdapterRollback, mkdirErr.Error())
 	}
 	var moved []movedAdapter
@@ -145,7 +145,7 @@ func replaceAdapterEntries(root, stage string, roots, exactPaths, removals []str
 		if info, err := hostFiles.Stat(stagedFamily); err != nil || !info.IsDir() {
 			return fmt.Errorf("%w `%s`", errAdapterTransactionGeneratedFamily, managed)
 		}
-		if err := hostFiles.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+		if err := hostFiles.MkdirAll(filepath.Dir(target), directoryMode); err != nil {
 			return fmt.Errorf("%w `%s`: %s", errCannotCreateParentForAdapter, managed, err.Error())
 		}
 		backup := filepath.Join(backups, strconv.Itoa(index))
@@ -194,7 +194,7 @@ func replaceAdapterEntries(root, stage string, roots, exactPaths, removals []str
 		if info, err := hostFiles.Stat(stagedFile); err != nil || info.IsDir() {
 			return fmt.Errorf("%w `%s`", errAdapterTransactionGeneratedFile, path)
 		}
-		if err := hostFiles.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+		if err := hostFiles.MkdirAll(filepath.Dir(target), directoryMode); err != nil {
 			return fmt.Errorf("%w `%s`: %s", errCannotCreateParentForExact, path, err.Error())
 		}
 		backup := filepath.Join(backups, fmt.Sprintf("exact-%d", index))

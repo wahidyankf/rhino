@@ -54,6 +54,9 @@ func regularFilePaths(raw []byte) ([]string, error) {
 	return out, nil
 }
 
+// rawHeaderFields is how many fields one `git diff --raw` header holds.
+const rawHeaderFields = 5
+
 // parseRawHeader reads one `:src dst soid doid status` header and reports
 // the destination mode with the change status.
 func parseRawHeader(header string) (string, byte, error) {
@@ -61,7 +64,7 @@ func parseRawHeader(header string) (string, byte, error) {
 		return "", 0, errGitReturnedAMalformedRaw
 	}
 	parts := strings.Split(header[1:], " ")
-	if len(parts) != 5 {
+	if len(parts) != rawHeaderFields {
 		return "", 0, errGitReturnedAMalformedRaw
 	}
 	if slices.Contains(parts, "") {

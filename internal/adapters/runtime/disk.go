@@ -623,7 +623,7 @@ func installEnvironmentFiles(root string, files map[string]string) (err error) {
 	var installed []string
 	for _, path := range ordered {
 		target := filepath.Join(root, filepath.FromSlash(path))
-		if err := hostFiles.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+		if err := hostFiles.MkdirAll(filepath.Dir(target), directoryMode); err != nil {
 			return failWithRollback(fmt.Errorf("%w `%s`: %s", errCannotCreateEnvironmentParent, path, err.Error()),
 				removeEnvironmentFiles(root, installed))
 		}
@@ -693,7 +693,7 @@ func restoreEnvironmentFiles(root string, files map[string]restoreDesired) (err 
 	}
 	defer func() { err = finishStage(err, stage) }()
 	desired := filepath.Join(stage, "desired")
-	if err := hostFiles.Mkdir(desired, 0o755); err != nil {
+	if err := hostFiles.Mkdir(desired, directoryMode); err != nil {
 		return fmt.Errorf("%w: %s", errCannotStageEnvironmentRestore, err.Error())
 	}
 	for _, path := range ordered {
@@ -702,7 +702,7 @@ func restoreEnvironmentFiles(root string, files map[string]restoreDesired) (err 
 		}
 	}
 	backups := filepath.Join(stage, "backups")
-	if err := hostFiles.Mkdir(backups, 0o755); err != nil {
+	if err := hostFiles.Mkdir(backups, directoryMode); err != nil {
 		return fmt.Errorf("%w: %s", errCannotPrepareEnvironmentRollback, err.Error())
 	}
 	type installed struct {
@@ -727,7 +727,7 @@ func restoreEnvironmentFiles(root string, files map[string]restoreDesired) (err 
 	for index, path := range ordered {
 		target := filepath.Join(root, filepath.FromSlash(path))
 		parent := filepath.Dir(target)
-		if err := hostFiles.MkdirAll(parent, 0o755); err != nil {
+		if err := hostFiles.MkdirAll(parent, directoryMode); err != nil {
 			return failWithRollback(fmt.Errorf("%w `%s`: %s", errCannotCreateEnvironmentParent, path, err.Error()), rollback())
 		}
 		if err := ensureEnvironmentPathIsSafe(root, path); err != nil {
@@ -762,10 +762,10 @@ func restoreEnvironmentFiles(root string, files map[string]restoreDesired) (err 
 
 func stageEnvironmentFile(stage, path, contents string) error {
 	staged := filepath.Join(stage, filepath.FromSlash(path))
-	if err := hostFiles.MkdirAll(filepath.Dir(staged), 0o755); err != nil {
+	if err := hostFiles.MkdirAll(filepath.Dir(staged), directoryMode); err != nil {
 		return fmt.Errorf("%w `%s`: %s", errCannotStageEnvironmentTarget, path, err.Error())
 	}
-	file, err := hostFiles.OpenFile(staged, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	file, err := hostFiles.OpenFile(staged, os.O_WRONLY|os.O_CREATE|os.O_EXCL, privateFileMode)
 	if err != nil {
 		return fmt.Errorf("%w `%s`: %s", errCannotCreateEnvironmentStage, path, err.Error())
 	}

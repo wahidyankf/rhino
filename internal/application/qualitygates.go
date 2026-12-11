@@ -857,7 +857,7 @@ func parseCycleValue(text string) (int, bool) {
 		if character < '0' || character > '9' {
 			return 0, false
 		}
-		value = value*10 + int(character-'0')
+		value = value*decimalBase + int(character-'0')
 	}
 	return value, len(text) > 0
 }
@@ -1065,7 +1065,7 @@ func qualityIntegers(text string) []int {
 	for _, field := range fields {
 		value := 0
 		for index := range len(field) {
-			value = value*10 + int(field[index]-'0')
+			value = value*decimalBase + int(field[index]-'0')
 		}
 		out = append(out, value)
 	}

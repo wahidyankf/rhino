@@ -1690,7 +1690,7 @@ func sortedHarnessMapKeys(group map[string]string) []string {
 // and names the list exactly once.
 func validHarnessDispatches(dispatches *harnessDispatches) bool {
 	segments := strings.Split(dispatches.field, ".")
-	if len(segments) > 2 {
+	if len(segments) > len([]string{"map", "key"}) {
 		return false
 	}
 	for _, segment := range segments {
@@ -2915,7 +2915,7 @@ func harnessStartsWhitespace(line string) bool {
 }
 
 func harnessUnquote(value string) string {
-	if len(value) >= 2 {
+	if len(value) >= len(`""`) {
 		if strings.HasPrefix(value, `"`) && strings.HasSuffix(value, `"`) {
 			return value[1 : len(value)-1]
 		}
@@ -3205,19 +3205,19 @@ func harnessTOMLString(value string) string {
 // run for a longer encoding.
 func harnessTOMLEscape(char byte, multiLine bool) (string, bool) {
 	switch char {
-	case 0x08:
+	case '\b':
 		return "\\b", true
-	case 0x09:
+	case '\t':
 		return "\\t", true
-	case 0x0a:
+	case '\n':
 		if !multiLine {
 			return "\\n", true
 		}
-	case 0x0c:
+	case '\f':
 		return "\\f", true
-	case 0x0d:
+	case '\r':
 		return "\\r", true
-	case 0x5c:
+	case '\\':
 		return "\\\\", true
 	}
 	return "", false

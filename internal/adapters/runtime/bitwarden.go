@@ -34,6 +34,12 @@ type BitwardenVault struct {
 	Ctx context.Context //nolint:containedctx // The vault port takes no context, so the adapter built per invocation holds it.
 }
 
+// The item types the Bitwarden CLI numbers: a login and a secure note.
+const (
+	bitwardenLoginType = 1
+	bitwardenNoteType  = 2
+)
+
 // bitwardenExecutable is the program name the adapter resolves on PATH.
 const bitwardenExecutable = "bw"
 
@@ -70,14 +76,14 @@ type bwItem struct {
 func (item bwItem) toVault() application.VaultItem {
 	view := application.VaultItem{ID: item.ID, Name: item.Name, Kind: "other"}
 	switch item.Type {
-	case 1:
+	case bitwardenLoginType:
 		view.Kind = "login"
 		if item.Login == nil || item.Login.Password == nil {
 			view.NoPassword = true
 		} else {
 			view.Password = *item.Login.Password
 		}
-	case 2:
+	case bitwardenNoteType:
 		view.Kind = "note"
 	}
 	for _, attachment := range item.Attachments {
@@ -151,7 +157,7 @@ func (v BitwardenVault) CreateLogin(name, password string) (application.VaultIte
 // CreateNote stores a secure note with no attachment.
 func (v BitwardenVault) CreateNote(name string) (application.VaultItem, *application.VaultFault) {
 	return v.create(map[string]any{
-		"type": 2, "name": name, "secureNote": map[string]any{"type": 0},
+		"type": bitwardenNoteType, "name": name, "secureNote": map[string]any{"type": 0},
 	})
 }
 
@@ -233,7 +239,7 @@ func (v BitwardenVault) AddAttachment(itemID, fileName string, contents []byte) 
 		}
 	}()
 	staged := filepath.Join(dir, fileName)
-	if writeErr := hostFiles.WriteFile(staged, contents, 0o600); writeErr != nil {
+	if writeErr := hostFiles.WriteFile(staged, contents, privateFileMode); writeErr != nil {
 		return application.VaultAttachment{}, vaultUnavailable(reasonStaging)
 	}
 	out, err := v.call(executable, nil, "create", "attachment", "--file", staged, "--itemid", itemID)

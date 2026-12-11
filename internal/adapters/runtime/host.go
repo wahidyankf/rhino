@@ -67,6 +67,15 @@ type environment interface {
 	Getpid() int
 }
 
+// The modes the adapters create directories and files with. The process umask
+// still applies to each.
+const (
+	directoryMode        fs.FileMode = 0o755
+	createdFileMode      fs.FileMode = 0o666
+	privateFileMode      fs.FileMode = 0o600
+	privateDirectoryMode fs.FileMode = 0o700
+)
+
 // The operating-system calls the wrappers below forward to. Each is a variable,
 // so a unit test can forward a wrapper to a recorder and check that the wrapper
 // passes its arguments and results through unchanged. Production keeps the real

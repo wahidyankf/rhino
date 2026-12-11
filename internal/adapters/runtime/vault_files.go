@@ -47,7 +47,7 @@ func (s DiskVaultFileStore) Write(root string, file application.VaultFile) (err 
 	}
 	target := filepath.Join(root, filepath.FromSlash(file.Path))
 	parent := filepath.Dir(target)
-	if mkdirErr := hostFiles.MkdirAll(parent, 0o700); mkdirErr != nil {
+	if mkdirErr := hostFiles.MkdirAll(parent, privateDirectoryMode); mkdirErr != nil {
 		return fmt.Errorf("%w `%s`: %s", errCannotCreateTheParentOf, file.Path, mkdirErr.Error())
 	}
 	if info, lstatErr := hostFiles.Lstat(target); lstatErr == nil {

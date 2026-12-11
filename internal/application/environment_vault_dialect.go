@@ -56,7 +56,7 @@ func decodeEnvValue(value string) (string, bool) {
 				return "", false
 			}
 			out.WriteString(value[index+1 : index+1+end])
-			index += end + 2
+			index += 1 + end + 1 // past the text and both quotes
 		case char == '"':
 			end := strings.IndexByte(value[index+1:], '"')
 			if end < 0 {
@@ -67,7 +67,7 @@ func decodeEnvValue(value string) (string, bool) {
 				return "", false
 			}
 			out.WriteString(inner)
-			index += end + 2
+			index += 1 + end + 1 // past the text and both quotes
 		case char == '\\' && index+1 < len(value) && value[index+1] == '\'':
 			out.WriteByte('\'')
 			index += 2

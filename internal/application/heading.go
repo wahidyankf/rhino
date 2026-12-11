@@ -211,6 +211,9 @@ func proseLines(text string) []proseLine {
 	return lines
 }
 
+// minFenceLength is the shortest run of backticks or tildes that opens a fence.
+const minFenceLength = 3
+
 // fenceOf reports the fence character and run length a line opens or closes
 // with. Three backticks or three tildes start a fence; anything shorter is
 // prose that happens to carry punctuation.
@@ -231,7 +234,7 @@ func fenceOf(line string) (rune, int) {
 		}
 		length++
 	}
-	if length < 3 {
+	if length < minFenceLength {
 		return 0, 0
 	}
 	return char, length

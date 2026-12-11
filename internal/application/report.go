@@ -47,8 +47,19 @@ type Outcome struct {
 // Clean reports checked-and-clean.
 func Clean(stdout string) Outcome { return Outcome{ExitCode: 0, Stdout: stdout} }
 
+// The exit statuses the contract names for a run that never reached a verdict.
+const (
+	// ExitRefused is the status for an unusable invocation, root, or configuration.
+	ExitRefused = 2
+	// ExitNotExecutable is the status for a required child that was found and
+	// could not be executed.
+	ExitNotExecutable = 126
+	// ExitNotFound is the status for a required child that was not found.
+	ExitNotFound = 127
+)
+
 // Refused reports an unusable invocation. Never 1.
-func Refused(stderr string) Outcome { return Outcome{ExitCode: 2, Stderr: stderr} }
+func Refused(stderr string) Outcome { return Outcome{ExitCode: ExitRefused, Stderr: stderr} }
 
 // RefuseWith renders with the closed code for the requested format.
 func RefuseWith(format Format, code domain.ErrorCode, message string) Outcome {

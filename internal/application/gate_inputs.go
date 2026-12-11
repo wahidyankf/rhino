@@ -23,6 +23,9 @@ type gateInputTree interface {
 	HookMessageFile(path string) (string, *ReadError)
 }
 
+// prePushRecordFields is how many fields one Git pre-push update record holds.
+const prePushRecordFields = 4
+
 // gateInputsOf answers the boundary when the tree carries it, and the
 // oracle's default refusals when it does not.
 //
@@ -382,8 +385,9 @@ func parsePushRange(stdin string, fallback *string) (pushRange, string) {
 	if len(records) > 1 {
 		return pushRange{}, "received multiple pre-push update records; select one declared ref first"
 	}
+	// A record is: local ref, local object, remote ref, remote object.
 	fields := strings.Fields(records[0])
-	if len(fields) != 4 {
+	if len(fields) != prePushRecordFields {
 		return pushRange{}, "received an invalid pre-push update record"
 	}
 	local, remote := fields[1], fields[3]

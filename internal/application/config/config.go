@@ -4,6 +4,7 @@ package config
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -472,25 +473,13 @@ func isLocalSurface(surface string) bool {
 
 // surfaceOrder matches the oracle's Surface enum order for deterministic
 // validation.
+// validation. An unknown surface sorts after every known one.
 func surfaceOrder(surface string) int {
-	switch surface {
-	case "pre-commit":
-		return 0
-	case "commit-msg":
-		return 1
-	case "pre-push":
-		return 2
-	case "pull-request":
-		return 3
-	case "main":
-		return 4
-	case "scheduled":
-		return 5
-	case "manual":
-		return 6
-	default:
-		return 7
+	order := []string{"pre-commit", "commit-msg", "pre-push", "pull-request", "main", "scheduled", "manual"}
+	if index := slices.Index(order, surface); index >= 0 {
+		return index
 	}
+	return len(order)
 }
 
 // containsWhitespace reports whether the fallback holds any whitespace the

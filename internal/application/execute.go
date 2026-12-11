@@ -372,7 +372,7 @@ func gateRun(document *config.Document, invocation *Invocation, tree Tree, stdin
 			}
 			if mutateErr != nil {
 				report.WriteString("[gate] " + gate.ID + " could not run\n")
-				return gateRefusal(invocation.Format, 2, domain.GateChildRefused, &report,
+				return gateRefusal(invocation.Format, ExitRefused, domain.GateChildRefused, &report,
 					"gate `"+gate.ID+"`: "+mutateErr.Error())
 			}
 			for _, path := range mutated.Changes {
@@ -392,7 +392,7 @@ func gateRun(document *config.Document, invocation *Invocation, tree Tree, stdin
 			continue
 		}
 		if launcher == nil {
-			return gateRefusal(invocation.Format, 2, domain.GateChildRefused, &report,
+			return gateRefusal(invocation.Format, ExitRefused, domain.GateChildRefused, &report,
 				"gate `"+gate.ID+"`: process dispatch is not wired in this invocation")
 		}
 		launched := launcher.Launch(GateLaunch{
@@ -405,15 +405,15 @@ func gateRun(document *config.Document, invocation *Invocation, tree Tree, stdin
 		switch {
 		case launched.NotFound:
 			report.WriteString("[gate] " + gate.ID + " could not run\n")
-			return gateRefusal(invocation.Format, 127, domain.GateChildNotFound, &report,
+			return gateRefusal(invocation.Format, ExitNotFound, domain.GateChildNotFound, &report,
 				"gate `"+gate.ID+"`: executable was not found")
 		case launched.NotExecutable:
 			report.WriteString("[gate] " + gate.ID + " could not run\n")
-			return gateRefusal(invocation.Format, 126, domain.GateChildNotExecutable, &report,
+			return gateRefusal(invocation.Format, ExitNotExecutable, domain.GateChildNotExecutable, &report,
 				"gate `"+gate.ID+"`: executable could not be executed")
 		case launched.Refused != "":
 			report.WriteString("[gate] " + gate.ID + " could not run\n")
-			return gateRefusal(invocation.Format, 2, domain.GateChildRefused, &report,
+			return gateRefusal(invocation.Format, ExitRefused, domain.GateChildRefused, &report,
 				"gate `"+gate.ID+"`: "+launched.Refused)
 		case launched.Code != 0:
 			report.WriteString("[gate] " + gate.ID + " failed\n")
@@ -533,7 +533,7 @@ func gateOutcome(format Format, code int, surface string, completed, changes []s
 // verdict. Used for resolve, command, and projection refusals, which drop
 // the accumulated progress the way the oracle does.
 func gateRefused(format Format, code domain.ErrorCode, message string) Outcome {
-	return Outcome{ExitCode: 2, Stderr: domain.Body(format, code, message)}
+	return Outcome{ExitCode: ExitRefused, Stderr: domain.Body(format, code, message)}
 }
 
 // gateRefusal renders a run that reached a child but never reached a

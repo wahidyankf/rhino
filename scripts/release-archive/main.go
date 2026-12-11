@@ -52,12 +52,18 @@ func (osFiles) Open(name string) (sourceFile, error) {
 
 func (osFiles) Create(name string) (io.WriteCloser, error) {
 	//nolint:gosec // The build names the archive it publishes, and a published archive is readable by all.
-	file, err := os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o644)
+	file, err := os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, archiveMode)
 	if err != nil {
 		return nil, fmt.Errorf("%w", err)
 	}
 	return file, nil
 }
+
+// The modes of the archive file and of the executable inside it.
+const (
+	archiveMode    = 0o644
+	executableMode = 0o755
+)
 
 // hostFiles is the file access production uses.
 //
@@ -125,7 +131,7 @@ func write(binary string, modified time.Time, output string) (err error) {
 	header := &tar.Header{
 		Typeflag: tar.TypeReg,
 		Name:     "rhino",
-		Mode:     0o755,
+		Mode:     executableMode,
 		Uname:    "root",
 		Gname:    "root",
 		Size:     info.Size(),

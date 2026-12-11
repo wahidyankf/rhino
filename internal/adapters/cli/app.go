@@ -119,15 +119,23 @@ func (app Application) Run(ctx context.Context) int {
 	return app.RunArgs(ctx, os.Args[1:])
 }
 
-// interruptedExit is 128+SIGINT. It is the status for a run cancelled by a
-// context that names no signal.
-const interruptedExit = 130
+// The exit statuses the process boundary itself reports.
+const (
+	// interruptedExit is 128+SIGINT. It is the status for a run cancelled by a
+	// context that names no signal.
+	interruptedExit = 130
+	// signalExitBase is added to a signal number to give the status of a run
+	// that signal ended.
+	signalExitBase = 128
+	// closedPipeExit is the status a shell reports for SIGPIPE.
+	closedPipeExit = 141
+)
 
 // cancelledExit is the status for a run a signal ended: 128 plus the signal
 // number, so an interrupt is 130 and a termination is 143.
 func cancelledExit(ctx context.Context) int {
 	if cause, ok := errors.AsType[signalCauseError](context.Cause(ctx)); ok {
-		return 128 + int(cause)
+		return signalExitBase + int(cause)
 	}
 	return interruptedExit
 }
@@ -200,14 +208,14 @@ func hasStdinFile(files []string) bool {
 // shell reports for SIGPIPE, rather than to a finding or a crash.
 func emit(stdout, stderr io.Writer, outcome application.Outcome) int {
 	if _, err := io.WriteString(stdout, outcome.Stdout); err != nil && isClosedPipe(err) {
-		return 141
+		return closedPipeExit
 	} else if err != nil {
-		return 2
+		return application.ExitRefused
 	}
 	if _, err := io.WriteString(stderr, outcome.Stderr); err != nil && isClosedPipe(err) {
-		return 141
+		return closedPipeExit
 	} else if err != nil {
-		return 2
+		return application.ExitRefused
 	}
 	return outcome.ExitCode
 }

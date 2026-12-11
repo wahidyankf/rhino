@@ -851,7 +851,7 @@ func isSixDigitHex(value string) bool {
 	if !ok {
 		return false
 	}
-	if len(digits) != 6 {
+	if len(digits) != hexColorDigits {
 		return false
 	}
 	for i := range len(digits) {
@@ -964,29 +964,29 @@ func colorsABox(line string) bool {
 
 func luminance(color string) (float64, bool) {
 	digits, found := strings.CutPrefix(color, "#")
-	if !found || len(digits) != 6 {
+	if !found || len(digits) != hexColorDigits {
 		return 0, false
 	}
 	channel := func(from int) (float64, bool) {
-		value, err := strconv.ParseUint(digits[from:from+2], 16, 8)
+		value, err := strconv.ParseUint(digits[from:from+channelDigits], 16, 8)
 		if err != nil {
 			return 0, false
 		}
-		scaled := float64(value) / 255.0
-		if scaled <= 0.03928 {
-			return scaled / 12.92, true
+		scaled := float64(value) / channelMax
+		if scaled <= linearThreshold {
+			return scaled / linearSlope, true
 		}
-		return math.Pow((scaled+0.055)/1.055, 2.4), true
+		return math.Pow((scaled+gammaOffset)/(1+gammaOffset), gammaExponent), true
 	}
 	red, found := channel(0)
 	if !found {
 		return 0, false
 	}
-	green, found := channel(2)
+	green, found := channel(greenAt)
 	if !found {
 		return 0, false
 	}
-	blue, found := channel(4)
+	blue, found := channel(blueAt)
 	if !found {
 		return 0, false
 	}
@@ -998,8 +998,23 @@ func contrast(first, second float64) float64 {
 	if darker > lighter {
 		lighter, darker = darker, lighter
 	}
-	return (lighter + 0.05) / (darker + 0.05)
+	return (lighter + contrastFlare) / (darker + contrastFlare)
 }
+
+// The WCAG 2 relative-luminance and contrast constants, and the shape of a
+// six-digit hexadecimal color.
+const (
+	hexColorDigits  = 6
+	channelDigits   = 2
+	greenAt         = channelDigits
+	blueAt          = 2 * channelDigits
+	channelMax      = 255.0
+	linearThreshold = 0.03928
+	linearSlope     = 12.92
+	gammaOffset     = 0.055
+	gammaExponent   = 2.4
+	contrastFlare   = 0.05
+)
 
 // -- Legibility -------------------------------------------------------------
 
