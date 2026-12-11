@@ -11,6 +11,12 @@ the commits behind any release, see its
 
 ## [Unreleased]
 
+### Fixed
+
+- Release binaries are built with the Go 1.27.5 toolchain, which fixes GO-2026-7038: decoding JSON in `encoding/json`
+  could use excessive memory. RHINO decodes the vault provider's JSON replies with it. No command, flag, output, or exit
+  code changes.
+
 ## [v0.20.0] — 2026-12-03
 
 A minor release: `context list` prints this machine's agent context from a machine-local file that a repository declares

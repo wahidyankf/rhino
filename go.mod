@@ -2,6 +2,8 @@ module github.com/wahidyankf/rhino
 
 go 1.26.1
 
+toolchain go1.27.5
+
 require gopkg.in/yaml.v3 v3.0.1
 
 require github.com/rivo/uniseg v0.4.7
