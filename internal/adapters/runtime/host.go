@@ -122,14 +122,19 @@ func (osFileSystem) MkdirTemp(dir, pattern string) (string, error) {
 	return sysMkdirTemp(dir, pattern)
 }
 
+//nolint:ireturn // The file-system seam returns the staged-file interface so a test double can stand in.
 func (osFileSystem) CreateTemp(dir, pattern string) (stagedFile, error) {
 	return sysCreateTemp(dir, pattern)
 }
 
+//nolint:ireturn // The file-system seam returns the staged-file interface so a test double can stand in.
 func (osFileSystem) OpenFile(name string, flag int, perm fs.FileMode) (stagedFile, error) {
 	return sysOpenFile(name, flag, perm)
 }
+
+//nolint:ireturn // The file-system seam returns the staged-file interface so a test double can stand in.
 func (osFileSystem) Open(name string) (stagedFile, error) { return sysOpen(name) }
+
 func (osFileSystem) WriteFile(name string, data []byte, perm fs.FileMode) error {
 	return sysWriteFile(name, data, perm)
 }

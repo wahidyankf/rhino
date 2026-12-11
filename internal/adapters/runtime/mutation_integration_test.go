@@ -207,6 +207,8 @@ func TestDiskMutationVerifyCleanReportsTheReplayAgainstItsRevision(t *testing.T)
 	outcome, err := (runtime.DiskMutationRunner{}).VerifyClean(application.MutationLaunch{
 		Argv: mutationLaunch(writeFormatter, dir, "a.md").Argv, Directory: dir,
 		SelectedPaths: []string{"a.md"}, Revision: revision,
+		Environment: nil,
+		Surface:     "",
 	})
 	if err != nil || outcome.Code != 1 || strings.Join(outcome.Changes, ",") != "a.md" {
 		t.Fatalf("replay did not report the change: %+v %v", outcome, err)
@@ -242,12 +244,18 @@ func TestDiskMutationRelativePathSegmentsResolveFromTheRepository(t *testing.T) 
 
 	local, err := (runtime.DiskMutationRunner{}).ApplyIndex(application.MutationLaunch{
 		Argv: probe, Directory: dir, SelectedPaths: []string{"a.md"},
+		Environment: nil,
+		Surface:     "",
+		Revision:    "",
 	})
 	if err != nil || local.Code != 0 {
 		t.Fatalf("node_modules tool not found on apply-index: %+v %v", local, err)
 	}
 	replay, err := (runtime.DiskMutationRunner{}).VerifyClean(application.MutationLaunch{
 		Argv: probe, Directory: dir, Revision: revision,
+		Environment:   nil,
+		SelectedPaths: nil,
+		Surface:       "",
 	})
 	if err != nil || replay.Code != 0 {
 		t.Fatalf("node_modules tool not found on verify-clean: %+v %v", replay, err)
@@ -273,6 +281,8 @@ func TestDiskMutationRelativePathSegmentResolvesFromTheRepository(t *testing.T) 
 	segment := application.MutationLaunch{
 		Argv: probe, Directory: dir, SelectedPaths: []string{"a.md"},
 		Environment: map[string]string{"PATH": "tools:/bin:/usr/bin"},
+		Surface:     "",
+		Revision:    "",
 	}
 	found, err := (runtime.DiskMutationRunner{}).ApplyIndex(segment)
 	if err != nil || found.Code != 0 {
@@ -313,6 +323,9 @@ func TestDiskMutationApplyIndexRefusesEscapingSelections(t *testing.T) {
 	for _, selected := range []string{"../escape.md", "/absolute.md", "dir/../a.md", "a//b"} {
 		_, err := (runtime.DiskMutationRunner{}).ApplyIndex(application.MutationLaunch{
 			Argv: writeFormatter, Directory: dir, SelectedPaths: []string{selected},
+			Environment: nil,
+			Surface:     "",
+			Revision:    "",
 		})
 		if err == nil || !strings.Contains(err.Error(), "selected index path escapes its root `"+selected+"`") {
 			t.Fatalf("%s: escaping selection not refused: %v", selected, err)
@@ -381,6 +394,9 @@ func TestDiskMutationVerifyCleanPassesACleanReplay(t *testing.T) {
 
 	outcome, err := (runtime.DiskMutationRunner{}).VerifyClean(application.MutationLaunch{
 		Argv: noop, Directory: dir, Revision: revision,
+		Environment:   nil,
+		SelectedPaths: nil,
+		Surface:       "",
 	})
 	if err != nil || outcome.Code != 0 || len(outcome.Changes) != 0 {
 		t.Fatalf("clean replay failed: %+v %v", outcome, err)
@@ -401,6 +417,9 @@ func TestDiskMutationVerifyCleanCountsNewFiles(t *testing.T) {
 
 	outcome, err := (runtime.DiskMutationRunner{}).VerifyClean(application.MutationLaunch{
 		Argv: create, Directory: dir, Revision: revision,
+		Environment:   nil,
+		SelectedPaths: nil,
+		Surface:       "",
 	})
 	if err != nil || outcome.Code != 1 || strings.Join(outcome.Changes, ",") != "created.md" {
 		t.Fatalf("new file not counted: %+v %v", outcome, err)
@@ -416,7 +435,7 @@ func TestDiskMutationVerifyCleanRequiresARevision(t *testing.T) {
 	write(t, dir, "a.md", "a\n")
 	run("add", "a.md")
 	run("commit", "-q", "-m", "base")
-	_, err := (runtime.DiskMutationRunner{}).VerifyClean(application.MutationLaunch{Argv: writeFormatter, Directory: dir})
+	_, err := (runtime.DiskMutationRunner{}).VerifyClean(application.MutationLaunch{Argv: writeFormatter, Directory: dir, Environment: nil, SelectedPaths: nil, Surface: "", Revision: ""})
 	if err == nil || !strings.Contains(err.Error(), "requires an explicit candidate revision") {
 		t.Fatalf("missing revision not refused: %v", err)
 	}
@@ -435,6 +454,9 @@ func TestDiskMutationWithoutAToolReportsItsStatus(t *testing.T) {
 
 	outcome, err := (runtime.DiskMutationRunner{}).ApplyIndex(application.MutationLaunch{
 		Argv: probe, Directory: dir, SelectedPaths: []string{"a.md"},
+		Environment: nil,
+		Surface:     "",
+		Revision:    "",
 	})
 	if err != nil || outcome.Code == 0 {
 		t.Fatalf("missing tool reported clean: %+v %v", outcome, err)
@@ -455,6 +477,8 @@ func TestDiskMutationProjectsItsEnvironment(t *testing.T) {
 	outcome, err := (runtime.DiskMutationRunner{}).ApplyIndex(application.MutationLaunch{
 		Argv: check, Directory: dir, SelectedPaths: []string{"a.md"},
 		Environment: map[string]string{"FORMAT_MODE": "on"},
+		Surface:     "",
+		Revision:    "",
 	})
 	if err != nil || outcome.Code != 0 {
 		t.Fatalf("projected environment not visible: %+v %v", outcome, err)
@@ -474,6 +498,8 @@ func TestDiskMutationExposesTheSelectingSurface(t *testing.T) {
 
 	outcome, err := (runtime.DiskMutationRunner{}).ApplyIndex(application.MutationLaunch{
 		Argv: surface, Directory: dir, SelectedPaths: []string{"a.md"}, Surface: "pre-commit",
+		Environment: nil,
+		Revision:    "",
 	})
 	if err != nil || outcome.Code != 0 {
 		t.Fatalf("selecting surface not visible to the mutator: %+v %v", outcome, err)
@@ -490,6 +516,9 @@ func mutationLaunch(argv []string, dir string, selected ...string) application.M
 		Argv:          full,
 		Directory:     dir,
 		SelectedPaths: selected,
+		Environment:   nil,
+		Surface:       "",
+		Revision:      "",
 	}
 }
 

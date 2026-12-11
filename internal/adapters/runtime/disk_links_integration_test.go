@@ -57,8 +57,8 @@ func TestLinksClassifiesEachTarget(t *testing.T) {
 	}
 	want := map[string]application.TreeLink{
 		"inside":   {Path: "inside", Target: "held", Kind: application.LinkWithin},
-		"outside":  {Path: "outside", Kind: application.LinkOutside},
-		"dangling": {Path: "dangling", Kind: application.LinkUnresolved},
+		"outside":  {Path: "outside", Kind: application.LinkOutside, Target: ""},
+		"dangling": {Path: "dangling", Kind: application.LinkUnresolved, Target: ""},
 	}
 	if len(got) != len(want) {
 		t.Fatalf("links listed %+v, want %+v", got, want)

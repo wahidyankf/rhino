@@ -40,7 +40,9 @@ type fileSystem interface {
 // osFiles forwards each call to the operating system.
 type osFiles struct{}
 
+//nolint:ireturn // The file seam returns the source interface so a test double can stand in.
 func (osFiles) Open(name string) (sourceFile, error) {
+	//nolint:gosec // The name is a release input the build passes on the command line.
 	file, err := os.Open(name)
 	if err != nil {
 		return nil, fmt.Errorf("%w", err)
@@ -49,6 +51,7 @@ func (osFiles) Open(name string) (sourceFile, error) {
 }
 
 func (osFiles) Create(name string) (io.WriteCloser, error) {
+	//nolint:gosec // The build names the archive it publishes, and a published archive is readable by all.
 	file, err := os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o644)
 	if err != nil {
 		return nil, fmt.Errorf("%w", err)

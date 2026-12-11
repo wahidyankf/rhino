@@ -267,8 +267,10 @@ func inspectFrontmatter(path, text string, surface frontmatterSurface, report *R
 
 // readHead reads a document's front matter from its first line. The block has
 // to be the first thing in the file: a fence further down is a thematic break
-// or a table rule, not front matter.
-func readHead(text string) (entries []frontmatterEntry, unterminated bool) {
+// or a table rule, not front matter. It returns the entries and whether the
+// block never closed.
+func readHead(text string) ([]frontmatterEntry, bool) {
+	var entries []frontmatterEntry
 	lines := strings.Split(text, "\n")
 	if len(lines) == 0 || strings.TrimRightFunc(lines[0], unicode.IsSpace) != "---" {
 		return nil, false

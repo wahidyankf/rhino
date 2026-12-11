@@ -53,6 +53,7 @@ func (DiskToolchainRunner) Run(launch application.ToolchainLaunch) (application.
 	go func() { _ = command.Wait(); waited <- struct{}{} }() //nolint:errcheck // The exit is read from the reaped process state.
 	var timeout <-chan time.Time
 	if launch.TimeoutSeconds != nil {
+		//nolint:gosec // A timeout is seconds a person declares; only one beyond 292 years could wrap.
 		timer := time.NewTimer(time.Duration(*launch.TimeoutSeconds) * time.Second)
 		defer timer.Stop()
 		timeout = timer.C

@@ -42,7 +42,7 @@ func TestOSLauncherClassifiesEachChildOutcome(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			useDoubles(t, nil, failingChildren(tc.err), fakeEnv{"PATH": "/usr/bin"})
-			got := OSLauncher{Ctx: tc.ctx}.Launch(application.GateLaunch{Argv: tc.argv, Surface: "pre-push"})
+			got := OSLauncher{Ctx: tc.ctx}.Launch(application.GateLaunch{Argv: tc.argv, Surface: "pre-push", Directory: "", Stdin: nil, Environment: nil})
 			if got != tc.want {
 				t.Fatalf("Launch = %+v, want %+v", got, tc.want)
 			}
@@ -85,6 +85,9 @@ func TestGateEnvironmentOverwritesByNameAndSorts(t *testing.T) {
 	useDoubles(t, nil, nil, fakeEnv{"Z": "inherited", "A": "inherited"})
 	env := gateEnvironment(application.GateLaunch{
 		Surface: "local", Environment: map[string]string{"A": "projected"},
+		Argv:      nil,
+		Directory: "",
+		Stdin:     nil,
 	})
 	want := []string{"A=projected", "RHINO_GATE_SURFACE=local", "Z=inherited"}
 	if !equalStrings(env, want) {
@@ -111,7 +114,7 @@ func TestStartStatusMapsOnlyTheTwoRequiredStatuses(t *testing.T) {
 //nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestDiskToolchainRunnerRefusesInvalidAndUnstartableVectors(t *testing.T) {
 	for _, executable := range []string{"", "  ", "-x"} {
-		if _, err := (DiskToolchainRunner{}).Run(application.ToolchainLaunch{Executable: executable}); err == nil {
+		if _, err := (DiskToolchainRunner{}).Run(application.ToolchainLaunch{Executable: executable, Arguments: nil, TimeoutSeconds: nil}); err == nil {
 			t.Errorf("Run(%q) succeeded, want a refusal", executable)
 		}
 	}
@@ -129,7 +132,7 @@ func TestDiskToolchainRunnerRefusesInvalidAndUnstartableVectors(t *testing.T) {
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
 			useDoubles(t, nil, failingChildren(testCase.err), fakeEnv{"PATH": "/usr/bin"})
-			_, err := (DiskToolchainRunner{}).Run(application.ToolchainLaunch{Executable: "tool"})
+			_, err := (DiskToolchainRunner{}).Run(application.ToolchainLaunch{Executable: "tool", Arguments: nil, TimeoutSeconds: nil})
 			var start *application.ChildStartError
 			if testCase.wrapped {
 				if !errors.As(err, &start) || start.Status != testCase.status {
@@ -144,7 +147,7 @@ func TestDiskToolchainRunnerRefusesInvalidAndUnstartableVectors(t *testing.T) {
 	}
 	useDoubles(t, nil, &fakeCommands{log: &callLog{}}, fakeEnv{"PATH": "/usr/bin"})
 	timeout := uint64(3600)
-	if _, err := (DiskToolchainRunner{}).Run(application.ToolchainLaunch{Executable: "tool", TimeoutSeconds: &timeout}); err == nil {
+	if _, err := (DiskToolchainRunner{}).Run(application.ToolchainLaunch{Executable: "tool", TimeoutSeconds: &timeout, Arguments: nil}); err == nil {
 		t.Fatal("a child that never ran reported a status")
 	}
 }

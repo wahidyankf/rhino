@@ -45,6 +45,7 @@ type fakeOpener struct {
 	err    error
 }
 
+//nolint:ireturn // The opener seam returns the handle interface so a test double can stand in.
 func (o fakeOpener) OpenLocal(string) (localHandle, error) {
 	if o.err != nil {
 		return nil, o.err
@@ -121,6 +122,7 @@ func TestMachineHostnameReportsTheHostnameOrItsError(t *testing.T) {
 // mapOpener answers each path from a fixed table, and reports every other path as absent.
 type mapOpener map[string]fakeHandle
 
+//nolint:ireturn // The opener seam returns the handle interface so a test double can stand in.
 func (m mapOpener) OpenLocal(name string) (localHandle, error) {
 	handle, ok := m[name]
 	if !ok {
@@ -140,7 +142,7 @@ func linkedTree(primary map[string]fakeHandle) mapOpener {
 	return files
 }
 
-func owned() uint32 { return uint32(os.Geteuid()) }
+func owned() uint32 { return uint32(os.Geteuid()) } //nolint:gosec // A user ID is a 32-bit value on every supported platform.
 
 //nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestReadPrimaryLocalFileFollowsOnlyALinkedWorktreeWithAConfig(t *testing.T) {

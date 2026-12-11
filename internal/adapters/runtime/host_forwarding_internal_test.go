@@ -14,7 +14,7 @@ var errForward = errors.New("forwarded")
 
 // swapCall replaces one operating-system call with a recorder and returns the
 // function that restores the call.
-func swapCall[T any](target *T, recorder T) (restore func()) {
+func swapCall[T any](target *T, recorder T) func() {
 	previous := *target
 	*target = recorder
 	return func() { *target = previous }

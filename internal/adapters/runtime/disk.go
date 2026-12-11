@@ -42,6 +42,8 @@ func (t *DiskTree) Root() string { return t.Dir }
 // selection inside it, so any existing directory is accepted: one reached
 // through `..`, one outside the working directory, or one named by an absolute
 // path. A path that names nothing, or names a file, is refused.
+//
+//nolint:ireturn // RootedAt implements the Tree port, whose method returns a Tree.
 func (t *DiskTree) RootedAt(path string) (application.Tree, error) {
 	if strings.TrimSpace(path) == "" {
 		return nil, errRootNamesNothing
@@ -191,18 +193,18 @@ func (t *DiskTree) Links() []application.TreeLink {
 func classifyLink(rel, full, realRoot string) application.TreeLink {
 	target, err := hostFiles.Readlink(full)
 	if err != nil {
-		return application.TreeLink{Path: rel, Kind: application.LinkUnresolved}
+		return application.TreeLink{Path: rel, Kind: application.LinkUnresolved, Target: ""}
 	}
 	if !filepath.IsAbs(target) {
 		target = filepath.Join(filepath.Dir(full), target)
 	}
 	resolved, err := hostFiles.EvalSymlinks(target)
 	if err != nil {
-		return application.TreeLink{Path: rel, Kind: application.LinkUnresolved}
+		return application.TreeLink{Path: rel, Kind: application.LinkUnresolved, Target: ""}
 	}
 	inside, err := filepath.Rel(realRoot, resolved)
 	if err != nil || inside == ".." || strings.HasPrefix(inside, ".."+string(filepath.Separator)) {
-		return application.TreeLink{Path: rel, Kind: application.LinkOutside}
+		return application.TreeLink{Path: rel, Kind: application.LinkOutside, Target: ""}
 	}
 	if inside == "." {
 		inside = ""

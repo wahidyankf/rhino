@@ -27,7 +27,7 @@ func TestWordBudgetRefusesABrokenScanOrAnEscapingSurface(t *testing.T) {
 		{
 			name:   "a surface that reaches a link leaving the root refuses as an escape",
 			config: wordBudgetBase + "      count: letters-and-digits\n      surfaces:\n        - glob: \"linked/**/*.md\"\n          fail: 1\n",
-			links:  []application.TreeLink{{Path: "linked", Kind: application.LinkOutside}},
+			links:  []application.TreeLink{{Path: "linked", Kind: application.LinkOutside, Target: ""}},
 			reason: "linked",
 		},
 	}

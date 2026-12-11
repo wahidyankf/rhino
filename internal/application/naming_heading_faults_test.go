@@ -38,7 +38,7 @@ func TestNamingRefusesABrokenPolicyOrAnEscapingSurface(t *testing.T) {
 		{
 			name:   "a surface that reaches a link leaving the root refuses as an escape",
 			config: "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    naming:\n      surfaces:\n        - glob: \"linked/**/*.md\"\n          style: kebab-case\n      exempt: []\n",
-			links:  []application.TreeLink{{Path: "linked", Kind: application.LinkOutside}},
+			links:  []application.TreeLink{{Path: "linked", Kind: application.LinkOutside, Target: ""}},
 			reason: "linked",
 		},
 	}
@@ -93,7 +93,7 @@ func TestHeadingHierarchyRefusesABrokenPolicyOrAnEscapingSurface(t *testing.T) {
 		{
 			name:   "a surface that reaches a link leaving the root refuses as an escape",
 			config: linkedConfig,
-			links:  []application.TreeLink{{Path: "linked", Kind: application.LinkOutside}},
+			links:  []application.TreeLink{{Path: "linked", Kind: application.LinkOutside, Target: ""}},
 			reason: "linked",
 		},
 	}

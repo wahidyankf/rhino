@@ -342,6 +342,7 @@ func (m *memFS) MkdirTemp(dir, pattern string) (string, error) {
 	return name, nil
 }
 
+//nolint:ireturn // The file-system seam returns the staged-file interface so a test double can stand in.
 func (m *memFS) CreateTemp(dir, pattern string) (stagedFile, error) {
 	if err := m.log.step("CreateTemp"); err != nil {
 		return nil, pathError("createtemp", dir, err)
@@ -355,6 +356,7 @@ func (m *memFS) CreateTemp(dir, pattern string) (stagedFile, error) {
 	return &memFile{owner: m, name: name, node: node}, nil
 }
 
+//nolint:ireturn // The file-system seam returns the staged-file interface so a test double can stand in.
 func (m *memFS) OpenFile(name string, flag int, perm fs.FileMode) (stagedFile, error) {
 	if err := m.log.step("OpenFile"); err != nil {
 		return nil, pathError("open", name, err)
@@ -380,6 +382,7 @@ func (m *memFS) OpenFile(name string, flag int, perm fs.FileMode) (stagedFile, e
 	return &memFile{owner: m, name: path.Clean(name), node: node}, nil
 }
 
+//nolint:ireturn // The file-system seam returns the staged-file interface so a test double can stand in.
 func (m *memFS) Open(name string) (stagedFile, error) {
 	if err := m.log.step("Open"); err != nil {
 		return nil, pathError("open", name, err)

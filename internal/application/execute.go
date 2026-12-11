@@ -351,6 +351,7 @@ func gateRun(document *config.Document, invocation *Invocation, tree Tree, stdin
 				Environment:   environment,
 				SelectedPaths: selectedPaths,
 				Surface:       surface,
+				Revision:      "",
 			}
 			if invocation.Head != nil {
 				mutation.Revision = *invocation.Head

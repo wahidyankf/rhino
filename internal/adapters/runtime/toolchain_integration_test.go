@@ -73,8 +73,9 @@ func TestDiskToolchainRunnerReportsAChildThatCannotStartWithItsStatus(t *testing
 func runVector(t *testing.T, executable string, arguments ...string) (application.ToolchainResult, error) {
 	t.Helper()
 	return runtime.DiskToolchainRunner{}.Run(application.ToolchainLaunch{
-		Executable: executable,
-		Arguments:  arguments,
+		Executable:     executable,
+		Arguments:      arguments,
+		TimeoutSeconds: nil,
 	})
 }
 

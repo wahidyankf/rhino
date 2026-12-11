@@ -89,6 +89,7 @@ type memFiles struct {
 	createErr   error
 }
 
+//nolint:ireturn // The file seam returns the source interface so a test double can stand in.
 func (m *memFiles) Open(string) (sourceFile, error) {
 	if m.openErr != nil {
 		return nil, m.openErr

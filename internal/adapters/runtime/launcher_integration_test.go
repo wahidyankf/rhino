@@ -29,7 +29,7 @@ func TestLaunchMapsNonExecutableChild(t *testing.T) {
 	t.Parallel()
 
 	child := writeGateChild(t, 0o644)
-	launched := runtime.OSLauncher{}.Launch(application.GateLaunch{Argv: []string{child}, Directory: t.TempDir()})
+	launched := runtime.OSLauncher{}.Launch(application.GateLaunch{Argv: []string{child}, Directory: t.TempDir(), Surface: "", Stdin: nil, Environment: nil})
 	if !launched.NotExecutable {
 		t.Fatalf("non-executable child not mapped to 126: %+v", launched)
 	}
@@ -42,7 +42,7 @@ func TestLaunchMapsMissingChild(t *testing.T) {
 	t.Parallel()
 
 	missing := filepath.Join(t.TempDir(), "does-not-exist")
-	launched := runtime.OSLauncher{}.Launch(application.GateLaunch{Argv: []string{missing}, Directory: t.TempDir()})
+	launched := runtime.OSLauncher{}.Launch(application.GateLaunch{Argv: []string{missing}, Directory: t.TempDir(), Surface: "", Stdin: nil, Environment: nil})
 	if !launched.NotFound {
 		t.Fatalf("missing child not mapped to 127: %+v", launched)
 	}
@@ -63,7 +63,7 @@ func TestLaunchKillsChildOnCancellation(t *testing.T) {
 	done := make(chan application.Launched, 1)
 	go func() {
 		//nolint:contextcheck // Launch takes its context from the adapter's Ctx field.
-		done <- runtime.OSLauncher{Ctx: ctx}.Launch(application.GateLaunch{Argv: []string{child}, Directory: t.TempDir()})
+		done <- runtime.OSLauncher{Ctx: ctx}.Launch(application.GateLaunch{Argv: []string{child}, Directory: t.TempDir(), Surface: "", Stdin: nil, Environment: nil})
 	}()
 	time.Sleep(200 * time.Millisecond)
 	cancel()

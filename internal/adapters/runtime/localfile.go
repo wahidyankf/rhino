@@ -28,7 +28,9 @@ type localOpener interface {
 // osLocalOpener opens the file on the host with O_NOFOLLOW and O_NONBLOCK, the only flags the local-file read adds.
 type osLocalOpener struct{}
 
+//nolint:ireturn // The opener seam returns the handle interface so a test double can stand in.
 func (osLocalOpener) OpenLocal(path string) (localHandle, error) {
+	//nolint:gosec // The path is the local file the configuration declares; reading it is the command's purpose.
 	file, err := os.OpenFile(path, syscall.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return nil, fmt.Errorf("%w", err)
@@ -139,7 +141,7 @@ func readLocalFile(path string, primary bool) ([]byte, error) {
 // ownedByCurrentUser reports whether the file's owner is the user running RHINO.
 func ownedByCurrentUser(info fs.FileInfo) bool {
 	status, ok := info.Sys().(*syscall.Stat_t)
-	return ok && status.Uid == uint32(os.Geteuid())
+	return ok && status.Uid == uint32(os.Geteuid()) //nolint:gosec // A user ID is a 32-bit value on every supported platform.
 }
 
 // MachineHostname reports this machine's operating-system hostname. No environment variable overrides it.

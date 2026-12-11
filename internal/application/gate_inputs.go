@@ -25,6 +25,8 @@ type gateInputTree interface {
 
 // gateInputsOf answers the boundary when the tree carries it, and the
 // oracle's default refusals when it does not.
+//
+//nolint:ireturn // The result is the tree's own gate-input view when it has one, so it is an interface.
 func gateInputsOf(tree Tree) gateInputTree {
 	if inputs, ok := tree.(gateInputTree); ok {
 		return inputs

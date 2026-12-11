@@ -30,6 +30,8 @@ func Execute(ctx context.Context, args []string) int {
 }
 
 // workingDirectory opens the repository at the process working directory.
+//
+//nolint:ireturn // It fills the Repository slot, whose type returns the Tree port.
 func workingDirectory() (application.Tree, error) {
 	return runtime.AtCurrentDirectory()
 }

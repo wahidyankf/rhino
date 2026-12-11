@@ -273,6 +273,7 @@ func (m *memoryTree) HookMessageFile(path string) (string, *application.ReadErro
 	return text, nil
 }
 
+//nolint:ireturn // RootedAt implements the Tree port, whose method returns a Tree.
 func (m *memoryTree) RootedAt(path string) (application.Tree, error) {
 	if path == "missing" {
 		return nil, errTest("`--root missing` names nothing usable")

@@ -442,6 +442,7 @@ func (DiskModelResolver) Resolve(launch application.ModelLaunch) (string, error)
 	// alike. Only the reap is signalled.
 	waited := make(chan struct{}, 1)
 	go func() { _ = command.Wait(); waited <- struct{}{} }() //nolint:errcheck // The exit is read from the reaped process state.
+	//nolint:gosec // Every caller passes the 30-second model-listing bound, so the conversion cannot wrap.
 	timer := time.NewTimer(time.Duration(launch.TimeoutSeconds) * time.Second)
 	defer timer.Stop()
 	select {

@@ -112,6 +112,7 @@ func (m *envTree) PassesThroughLink(path string) bool {
 	return false
 }
 
+//nolint:ireturn // RootedAt implements the Tree port, whose method returns a Tree.
 func (m *envTree) RootedAt(_ string) (application.Tree, error) {
 	return m, nil
 }

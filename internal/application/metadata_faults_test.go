@@ -111,7 +111,7 @@ func TestMetadataRefusesASurfaceThatReachesAnEscapingLink(t *testing.T) {
 
 	tree := newMemoryTree("/root")
 	tree.files["repo-config.yml"] = "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    metadata:\n      surfaces:\n        - glob: \"linked/**/*.md\"\n          schema: governance\n"
-	tree.treeLinks = []application.TreeLink{{Path: "linked", Kind: application.LinkOutside}}
+	tree.treeLinks = []application.TreeLink{{Path: "linked", Kind: application.LinkOutside, Target: ""}}
 	outcome := application.Execute(tree, args("metadata", "validate"), nil)
 	if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, "linked") {
 		t.Fatalf("escaping surface link not refused: %+v", outcome)

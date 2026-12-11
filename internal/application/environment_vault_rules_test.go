@@ -65,6 +65,8 @@ func (ignoredFailureTree) IgnoredFiles() ([]string, error) {
 var errGitQuery = errors.New("git query failed")
 
 // withoutNameBoundary is the plain in-memory tree, which has no Git name query.
+//
+//nolint:ireturn // The scenario needs the plain tree behind the Tree port, without its name query.
 func withoutNameBoundary(m *vaultMemoryTree) application.Tree { return m.memoryTree }
 
 // workflowsGlob declares the GitHub block with one workflow glob and one listed secret.

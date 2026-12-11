@@ -56,8 +56,8 @@ type metadataSurface struct {
 	schema metadataSchema
 }
 
-// schemaKeys returns the family's keys, required before optional.
-func schemaKeys(kind metadataSchema) (required, optional []string) {
+// schemaKeys returns the family's keys: the required ones, then the optional.
+func schemaKeys(kind metadataSchema) ([]string, []string) {
 	switch kind {
 	case schemaGovernance:
 		return []string{"description", "when_to_use"}, nil
@@ -577,7 +577,9 @@ type metaEntry struct {
 // middle of a document. It returns the entries, the lines inside the block
 // that declared nothing at all, the line the block opens on, and whether the
 // block never closed.
-func readMetadata(text string) (entries []metaEntry, malformed []int, block int, unterminated bool) {
+func readMetadata(text string) ([]metaEntry, []int, int, bool) {
+	var entries []metaEntry
+	var malformed []int
 	lines := strings.Split(text, "\n")
 	open := -1
 	for i, line := range lines {

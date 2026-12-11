@@ -89,6 +89,8 @@ func TestOrDefaultKeepsTheCallersValueOrTheFallback(t *testing.T) {
 }
 
 // refusingTree is a repository that cannot be established.
+//
+//nolint:ireturn // It fills the Repository slot, whose type returns the Tree port.
 func refusingTree() (application.Tree, error) {
 	return nil, errors.New("no repository here")
 }

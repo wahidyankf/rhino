@@ -169,9 +169,9 @@ func overlayText(file, where string, value any) (string, error) {
 	return text, nil
 }
 
-// HarnessLocalFiles returns the declared root file names of the machine-local harness override and whether the
-// harness `machine-local` group is declared. An absent or null group is undeclared.
-func (d *Document) HarnessLocalFiles() (file, example string, declared bool, err error) {
+// HarnessLocalFiles returns the declared root file names of the machine-local harness override, the file and then
+// its example, and whether the harness `machine-local` group is declared. An absent or null group is undeclared.
+func (d *Document) HarnessLocalFiles() (string, string, bool, error) {
 	harness, ok := d.Harness()
 	if !ok {
 		return "", "", false, nil

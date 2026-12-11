@@ -27,6 +27,7 @@ type rootedTree struct {
 	sub application.Tree
 }
 
+//nolint:ireturn // RootedAt implements the Tree port, whose method returns a Tree.
 func (r rootedTree) RootedAt(path string) (application.Tree, error) {
 	if path != "sub" {
 		return nil, errTest("`--root " + path + "` names nothing usable")

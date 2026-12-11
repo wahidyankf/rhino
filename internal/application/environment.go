@@ -255,7 +255,9 @@ func renderEnvironmentFindings(findings []environmentFinding, inspected int, for
 	return Outcome{ExitCode: 1, Stderr: out.String()}
 }
 
-func compileStaged(staged *stagedPolicy) (forbidden, allowed []string, err error) {
+// compileStaged checks the staged policy's patterns and returns the forbidden
+// patterns, then the allowed ones.
+func compileStaged(staged *stagedPolicy) ([]string, []string, error) {
 	check := func(patterns []string) ([]string, error) {
 		for _, pattern := range patterns {
 			if leavesRootPattern(pattern) {
@@ -267,10 +269,12 @@ func compileStaged(staged *stagedPolicy) (forbidden, allowed []string, err error
 		}
 		return patterns, nil
 	}
-	if forbidden, err = check(staged.forbidden); err != nil {
+	forbidden, err := check(staged.forbidden)
+	if err != nil {
 		return nil, nil, err
 	}
-	if allowed, err = check(staged.allowed); err != nil {
+	allowed, err := check(staged.allowed)
+	if err != nil {
 		return nil, nil, err
 	}
 	return forbidden, allowed, nil

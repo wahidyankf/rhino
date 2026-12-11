@@ -335,6 +335,8 @@ func (t *memTree) Files() []string {
 
 // RootedAt re-roots at a directory the tree can reach, following links as the
 // operating system does. A path that names nothing, or names a file, is refused.
+//
+//nolint:ireturn // RootedAt implements the Tree port, whose method returns a Tree.
 func (t *memTree) RootedAt(param string) (application.Tree, error) {
 	if strings.TrimSpace(param) == "" {
 		return nil, errors.New("`--root` names nothing")
@@ -424,10 +426,10 @@ func (t *memTree) classifyLink(rel, full, realRoot string) application.TreeLink 
 	}
 	resolved, ok := t.files.resolve(target)
 	if !ok {
-		return application.TreeLink{Path: rel, Kind: application.LinkUnresolved}
+		return application.TreeLink{Path: rel, Kind: application.LinkUnresolved, Target: ""}
 	}
 	if !strings.HasPrefix(resolved, realRoot+"/") && resolved != realRoot {
-		return application.TreeLink{Path: rel, Kind: application.LinkOutside}
+		return application.TreeLink{Path: rel, Kind: application.LinkOutside, Target: ""}
 	}
 	inside := strings.TrimPrefix(strings.TrimPrefix(resolved, realRoot), "/")
 	return application.TreeLink{Path: rel, Target: inside, Kind: application.LinkWithin}

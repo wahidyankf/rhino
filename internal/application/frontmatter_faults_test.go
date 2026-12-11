@@ -32,7 +32,7 @@ func TestFrontmatterRefusesABrokenSurfaceDeclaration(t *testing.T) {
 		{
 			name:   "a surface that reaches a link leaving the root refuses as an escape",
 			config: "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    frontmatter:\n      surfaces:\n        - glob: \"linked/**/*.md\"\n          require: [title]\n",
-			links:  []application.TreeLink{{Path: "linked", Kind: application.LinkOutside}},
+			links:  []application.TreeLink{{Path: "linked", Kind: application.LinkOutside, Target: ""}},
 			reason: "linked",
 		},
 	}

@@ -15,7 +15,7 @@ type linkTree struct {
 func (f linkTree) Root() string                     { return "" }
 func (f linkTree) Files() []string                  { return f.files }
 func (f linkTree) Read(string) (string, *ReadError) { return "", nil }
-func (f linkTree) RootedAt(string) (Tree, error)    { return f, nil }
+func (f linkTree) RootedAt(string) (Tree, error)    { return f, nil } //nolint:ireturn // RootedAt implements the Tree port, whose method returns a Tree.
 func (f linkTree) Children(string) []string         { return nil }
 func (f linkTree) IsDirectory(string) bool          { return false }
 func (f linkTree) Exists(string) bool               { return false }
@@ -64,13 +64,13 @@ func TestSurfaceFilesFollowsOnlyReachedLinks(t *testing.T) {
 		},
 		{
 			name:  "a target outside the root refuses as an escape",
-			tree:  linkTree{links: []TreeLink{{Path: "linked", Kind: LinkOutside}}},
+			tree:  linkTree{links: []TreeLink{{Path: "linked", Kind: LinkOutside, Target: ""}}},
 			globs: []string{"linked/**/*.md"},
 			code:  domain.PathEscapesRoot, refused: true,
 		},
 		{
 			name:  "a target that resolves nowhere refuses as unreadable",
-			tree:  linkTree{links: []TreeLink{{Path: "linked", Kind: LinkUnresolved}}},
+			tree:  linkTree{links: []TreeLink{{Path: "linked", Kind: LinkUnresolved, Target: ""}}},
 			globs: []string{"linked/**/*.md"},
 			code:  domain.FileUnreadable, refused: true,
 		},
@@ -82,13 +82,13 @@ func TestSurfaceFilesFollowsOnlyReachedLinks(t *testing.T) {
 		},
 		{
 			name:  "an outside link no glob reaches is neither followed nor refused",
-			tree:  linkTree{files: []string{"docs/a.md"}, links: []TreeLink{{Path: "elsewhere", Kind: LinkOutside}}},
+			tree:  linkTree{files: []string{"docs/a.md"}, links: []TreeLink{{Path: "elsewhere", Kind: LinkOutside, Target: ""}}},
 			globs: []string{"docs/**/*.md"},
 			want:  []reachedFile{{path: "docs/a.md", source: "docs/a.md"}},
 		},
 		{
 			name:     "an excluded directory is neither walked nor followed",
-			tree:     linkTree{files: []string{"vendor/x.md", "docs/a.md"}, links: []TreeLink{{Path: "vendor/link", Kind: LinkOutside}}},
+			tree:     linkTree{files: []string{"vendor/x.md", "docs/a.md"}, links: []TreeLink{{Path: "vendor/link", Kind: LinkOutside, Target: ""}}},
 			globs:    []string{"**/*.md"},
 			excluded: []string{"vendor"},
 			want:     []reachedFile{{path: "docs/a.md", source: "docs/a.md"}},

@@ -211,6 +211,8 @@ func (v BitwardenVault) UpdateLogin(item application.VaultItem, password string)
 
 // AddAttachment uploads contents under fileName, staged in a 0700 temporary
 // directory. The file name must be a plain name; a path is never uploaded.
+//
+//nolint:nonamedreturns // The deferred cleanup replaces the fault when the staged copy cannot be removed.
 func (v BitwardenVault) AddAttachment(itemID, fileName string, contents []byte) (_ application.VaultAttachment, fault *application.VaultFault) {
 	executable, fault := bitwardenPath()
 	if fault != nil {
@@ -258,6 +260,8 @@ func (v BitwardenVault) AddAttachment(itemID, fileName string, contents []byte) 
 // ReadAttachment downloads one attachment into a 0700 temporary directory and
 // returns its bytes. The provider names the file, so the directory must hold
 // exactly one regular file.
+//
+//nolint:nonamedreturns // The deferred cleanup replaces both results when the downloaded copy cannot be removed.
 func (v BitwardenVault) ReadAttachment(itemID, attachmentID string) (data []byte, fault *application.VaultFault) {
 	executable, fault := bitwardenPath()
 	if fault != nil {

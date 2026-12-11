@@ -123,8 +123,8 @@ func harnessDispatchFieldHeld(fields map[string]*harnessRenderField, field strin
 }
 
 // harnessContextFiles reads the declared context file names, and records every declared machine-local file on the
-// configuration so that the marker scan never opens one.
-func harnessContextFiles(document *config.Document, decoded *harnessConfig) (file, example string, err error) {
+// configuration so that the marker scan never opens one. It returns the file and then its example.
+func harnessContextFiles(document *config.Document, decoded *harnessConfig) (string, string, error) {
 	file, example, declared, err := document.LocalContextFiles()
 	if err != nil {
 		return "", "", err

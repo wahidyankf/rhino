@@ -93,7 +93,7 @@ func editA(m *memFS, dir string) error {
 
 // applyLaunch asks for an index mutation over the named paths.
 func applyLaunch(selected ...string) application.MutationLaunch {
-	return application.MutationLaunch{Argv: []string{"mutator"}, Directory: "/repo", SelectedPaths: selected, Surface: "local"}
+	return application.MutationLaunch{Argv: []string{"mutator"}, Directory: "/repo", SelectedPaths: selected, Surface: "local", Environment: nil, Revision: ""}
 }
 
 // mutationScenario builds one mutation run for faultSweep.
@@ -166,10 +166,10 @@ func TestDiskMutationApplyIndexRefusesEachUnsafeRun(t *testing.T) {
 			script: defaultScript, launch: applyLaunch("../x"), mutate: noMutation,
 		},
 		"no declared command": {
-			script: defaultScript, launch: application.MutationLaunch{Directory: "/repo", SelectedPaths: []string{"a.txt"}}, mutate: noMutation,
+			script: defaultScript, launch: application.MutationLaunch{Directory: "/repo", SelectedPaths: []string{"a.txt"}, Argv: nil, Environment: nil, Surface: "", Revision: ""}, mutate: noMutation,
 		},
 		"unknown executable": {
-			script: defaultScript, launch: application.MutationLaunch{Argv: []string{"missing"}, Directory: "/repo", SelectedPaths: []string{"a.txt"}}, mutate: noMutation,
+			script: defaultScript, launch: application.MutationLaunch{Argv: []string{"missing"}, Directory: "/repo", SelectedPaths: []string{"a.txt"}, Environment: nil, Surface: "", Revision: ""}, mutate: noMutation,
 		},
 		"change outside the selection": {
 			script: defaultScript, launch: applyLaunch("a.txt"), mutate: func(m *memFS, dir string) error {
@@ -195,7 +195,7 @@ func TestDiskMutationApplyIndexRefusesEachUnsafeRun(t *testing.T) {
 			}
 		})
 	}
-	empty := application.MutationLaunch{Argv: []string{"mutator"}, Directory: "/repo"}
+	empty := application.MutationLaunch{Argv: []string{"mutator"}, Directory: "/repo", Environment: nil, SelectedPaths: nil, Surface: "", Revision: ""}
 	useDoubles(t, mutationRepository(&callLog{}), &fakeCommands{log: &callLog{}}, fakeEnv{"PATH": "/usr/bin"})
 	if outcome, err := (DiskMutationRunner{}).ApplyIndex(empty); err != nil || outcome.Code != 0 {
 		t.Fatalf("an empty selection = %+v, %v; want a no-op", outcome, err)

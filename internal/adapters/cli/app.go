@@ -186,6 +186,8 @@ func (app Application) RunArgs(ctx context.Context, args []string) int {
 var errRepositoryUnwired = errors.New("no repository is wired in this invocation")
 
 // unwiredRepository stands in for a nil Repository: it opens nothing.
+//
+//nolint:ireturn // It fills the Repository slot, whose type returns the Tree port.
 func unwiredRepository() (application.Tree, error) {
 	return nil, errRepositoryUnwired
 }

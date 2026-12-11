@@ -39,7 +39,7 @@ func TestSurfaceFilesFollowsLinksOnlyWhereGlobsReach(t *testing.T) {
 		},
 		{
 			name:    "an escape beneath a followed link refuses the whole walk",
-			tree:    linkTree{files: []string{"held/a.md"}, links: []TreeLink{{Path: "linked", Target: "held", Kind: LinkWithin}, {Path: "held/inner", Kind: LinkOutside}}},
+			tree:    linkTree{files: []string{"held/a.md"}, links: []TreeLink{{Path: "linked", Target: "held", Kind: LinkWithin}, {Path: "held/inner", Kind: LinkOutside, Target: ""}}},
 			globs:   []string{"linked/**/*.md"},
 			code:    domain.PathEscapesRoot,
 			refused: true,

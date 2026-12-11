@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"path"
+	"slices"
 	"testing"
 
 	"github.com/wahidyankf/rhino/internal/application"
@@ -200,10 +201,10 @@ func TestDiskTreeLinksClassifiesEachLink(t *testing.T) {
 	got := (&DiskTree{Dir: "/repo"}).Links()
 	want := []application.TreeLink{
 		{Path: "abs", Target: "dir", Kind: application.LinkWithin},
-		{Path: "dangling", Kind: application.LinkUnresolved},
+		{Path: "dangling", Kind: application.LinkUnresolved, Target: ""},
 		{Path: "dirlink", Target: "dir", Kind: application.LinkWithin},
 		{Path: "in", Target: "a.txt", Kind: application.LinkWithin},
-		{Path: "out", Kind: application.LinkOutside},
+		{Path: "out", Kind: application.LinkOutside, Target: ""},
 		{Path: "rootlink", Target: "", Kind: application.LinkWithin},
 	}
 	if len(got) != len(want) {
@@ -551,13 +552,5 @@ func TestDiskEnvironmentStoreRestoreReplacesOnlyWhenAuthorized(t *testing.T) {
 
 // equalStrings reports whether two string slices hold the same values in order.
 func equalStrings(left, right []string) bool {
-	if len(left) != len(right) {
-		return false
-	}
-	for i := range left {
-		if left[i] != right[i] {
-			return false
-		}
-	}
-	return true
+	return slices.Equal(left, right)
 }

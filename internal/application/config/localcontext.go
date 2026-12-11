@@ -400,15 +400,16 @@ func tildePathReason(value string) string {
 	return ""
 }
 
-// LocalContextFiles returns the declared root file names of the machine-local context and whether the context
-// switch is declared. An absent or null group is undeclared.
-func (d *Document) LocalContextFiles() (file, example string, declared bool, err error) {
+// LocalContextFiles returns the declared root file names of the machine-local context, the file and then its
+// example, and whether the context switch is declared. An absent or null group is undeclared.
+func (d *Document) LocalContextFiles() (string, string, bool, error) {
 	return rootFilePair(d.raw["context"], "context", "context.")
 }
 
 // rootFilePair reads one `{file, example}` group that names a machine-local file and its tracked example, both at the
-// repository root. A refusal names the group by label, and one of its keys as prefix followed by the key.
-func rootFilePair(raw any, label, prefix string) (file, example string, declared bool, err error) {
+// repository root. It returns the file, the example, and whether the group is declared. A refusal names the group
+// by label, and one of its keys as prefix followed by the key.
+func rootFilePair(raw any, label, prefix string) (string, string, bool, error) {
 	if raw == nil {
 		return "", "", false, nil
 	}
@@ -419,10 +420,12 @@ func rootFilePair(raw any, label, prefix string) (file, example string, declared
 	if unknown := unknownKeys(section, "file", "example"); unknown != "" {
 		return "", "", true, fmt.Errorf("%s: %s %w `%s`", Path, label, errNamesUnknownKey, unknown)
 	}
-	if file, err = rootFileName(section, prefix, "file"); err != nil {
+	file, err := rootFileName(section, prefix, "file")
+	if err != nil {
 		return "", "", true, err
 	}
-	if example, err = rootFileName(section, prefix, "example"); err != nil {
+	example, err := rootFileName(section, prefix, "example")
+	if err != nil {
 		return "", "", true, err
 	}
 	if file == example {
