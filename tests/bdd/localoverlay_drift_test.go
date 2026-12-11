@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/wahidyankf/rhino/internal/adapters/config"
+	"github.com/wahidyankf/rhino/internal/application/config"
 )
 
 // TestTrackedOverlayExampleStaysValid decodes the harness override example shipped in the schema folder with the

@@ -10,7 +10,9 @@ roots, forbidden terms, and exact exceptions, `layers.go` for declared governanc
 layout, headings, verdicts, and cycle ceiling, `wordbudget.go` for declared surfaces against their declared word
 budgets, `directorymap.go` for the declared directory-map trees and their sibling-covering README maps, `environment.go`
 for the declared local environment setup: redacted validation plus the plan-then-write init, backup, and restore leaves,
-`toolchain.go` for the declared toolchain probes and the plan-then-apply provision vectors).
+`toolchain.go` for the declared toolchain probes and the plan-then-apply provision vectors). `config/` reads
+`repo-config.yml` into the model the use cases read, without defaults: schema shape, unknown keys, extension owners, and
+lifecycle composition checks. It is pure decoding: it reads no file and starts no process.
 
 The validator cores stay read-only, network-free, and free of process packages. Declared gate dispatch launches
 processes through the consumer-declared `Launcher`, except a `type: mutation` gate, which never reaches the ordinary

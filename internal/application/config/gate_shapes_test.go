@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/rhino/internal/adapters/config"
+	"github.com/wahidyankf/rhino/internal/application/config"
 )
 
 // TestGateShapesRefuseOracleTypes proves every non-struct argv shape is

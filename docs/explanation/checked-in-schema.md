@@ -6,7 +6,7 @@ checked-in bytes still matched it. The artifact stayed checked in beside the mod
 and Rhino's structural reader were built on one description, not two hand-maintained descriptions that can drift.
 
 There is no schema generator in the Go tree. The generator left with the Rust implementation, so the artifact is
-maintained by hand. The Go configuration reader in `internal/adapters/config` checks configuration with hand-written
+maintained by hand. The Go configuration reader in `internal/application/config` checks configuration with hand-written
 rules. Drift tests prove only a few points against it. `tests/bdd/localcontext_drift_test.go` checks that the schema's
 `context` property keeps its `null` branch, and that the tracked agent-context example passes the reader.
 `tests/bdd/localoverlay_drift_test.go` checks that the tracked harness override example passes the reader. The rest of

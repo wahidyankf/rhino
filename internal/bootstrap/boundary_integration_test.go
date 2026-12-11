@@ -47,7 +47,7 @@ const productCommand = modulePath + "/cmd/rhino"
 var validatorCores = []string{
 	modulePath + "/internal/domain",
 	modulePath + "/internal/application",
-	modulePath + "/internal/adapters/config",
+	modulePath + "/internal/application/config",
 }
 
 // productRoots hold every product source file, relative to this package.

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/rhino/internal/adapters/config"
+	"github.com/wahidyankf/rhino/internal/application/config"
 )
 
 const localDeclared = "schema: rhino/repo-config/v2\ncontext:\n  file: agent-context.local.yml\n  example: agent-context.local.example.yml\n"

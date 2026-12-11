@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/rhino/internal/adapters/config"
+	"github.com/wahidyankf/rhino/internal/application/config"
 )
 
 const typedGateConfig = "schema: rhino/repo-config/v2\ngates:\n  entries:\n    - id: range-check\n      type: check\n      inputs:\n        range: { kind: commit-range }\n      command:\n        executable: npm\n        args:\n          - { literal: exec }\n          - { literal: -- }\n          - { input: range.base, expand: single }\n          - { input: range.head, expand: single }\n        environment:\n          NX_BASE: { input: range.base }\n          NX_HEAD: { input: range.head }\n      run-on:\n        pre-push:\n          bind:\n            range: { source: push-updates, fallback: refs/remotes/origin/main }\n        pull-request:\n          bind:\n            range: { source: explicit-range, range: explicit }\n  composition:\n    pull-request:\n      relation: exact\n"

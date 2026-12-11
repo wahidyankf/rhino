@@ -41,9 +41,9 @@ flowchart LR
     Cmd["cmd/rhino<br/>process boundary<br/>exit status"] --> Boot["internal/bootstrap<br/>wires adapters"]
     Boot --> App["internal/application<br/>use cases, ports"]
     Boot --> CLI["internal/adapters/cli<br/>argv and streams"]
-    Boot --> Cfg["internal/adapters/config<br/>repo-config decoding"]
     Boot --> Run["internal/adapters/runtime<br/>system interaction"]
     Boot --> Dom["internal/domain<br/>error vocabulary"]
+    App --> Cfg["internal/application/config<br/>repo-config decoding"]
     Rel["scripts/release-archive<br/>build-time tool"] -.-> Cmd
     BDD["tests/bdd<br/>corpus runner"] -.-> Cmd
     classDef entry fill:#0173B2,stroke:#000000,color:#FFFFFF,stroke-width:2px
@@ -94,7 +94,7 @@ silently replaced by a no-op. Each port documents its own failure:
 - A nil `Toolchains` and a nil `Mutations` produce the same refusal an unwired entry point reports.
 - A nil `Launcher` refuses gate dispatch honestly.
 
-### internal/adapters/config
+### internal/application/config
 
 Parses `repo-config.yml` into a `Document`, in three layers applied in order. First, shape checks on gate argv and
 environment entries: a plain scalar or sequence where a struct belongs, an unknown field inside one, and an environment

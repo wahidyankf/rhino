@@ -3,7 +3,7 @@ package application
 import (
 	"testing"
 
-	"github.com/wahidyankf/rhino/internal/adapters/config"
+	"github.com/wahidyankf/rhino/internal/application/config"
 )
 
 // Config validation refuses each reference below before a gate runs, so these
