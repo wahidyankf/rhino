@@ -1,6 +1,10 @@
 package config
 
-import "gopkg.in/yaml.v3"
+import (
+	"fmt"
+
+	"gopkg.in/yaml.v3"
+)
 
 // Workflow is one GitHub Actions workflow file as the wiring rules read it: the
 // events that start it, the branches a push names, and its steps in job order.
@@ -24,7 +28,7 @@ type WorkflowStep struct {
 func ParseWorkflow(text string) (*Workflow, error) {
 	var root yaml.Node
 	if err := yaml.Unmarshal([]byte(text), &root); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w", err)
 	}
 	workflow := &Workflow{Triggers: map[string]bool{}}
 	if len(root.Content) == 0 {

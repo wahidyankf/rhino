@@ -40,10 +40,20 @@ type fileSystem interface {
 // osFiles forwards each call to the operating system.
 type osFiles struct{}
 
-func (osFiles) Open(name string) (sourceFile, error) { return os.Open(name) }
+func (osFiles) Open(name string) (sourceFile, error) {
+	file, err := os.Open(name)
+	if err != nil {
+		return nil, fmt.Errorf("%w", err)
+	}
+	return file, nil
+}
 
 func (osFiles) Create(name string) (io.WriteCloser, error) {
-	return os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o644)
+	file, err := os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o644)
+	if err != nil {
+		return nil, fmt.Errorf("%w", err)
+	}
+	return file, nil
 }
 
 // hostFiles is the file access production uses.
@@ -74,7 +84,7 @@ func run(arguments []string, stderr io.Writer) error {
 	modified := flags.Int64("mtime", -1, "the member's modification time, in Unix seconds")
 	output := flags.String("output", "", "the .tar.gz file to write")
 	if err := flags.Parse(arguments); err != nil {
-		return err
+		return fmt.Errorf("%w", err)
 	}
 	if *binary == "" || *output == "" || *modified < 0 || flags.NArg() != 0 {
 		return errUsage
@@ -118,14 +128,17 @@ func write(binary string, modified time.Time, output string) (err error) {
 		Format:   tar.FormatUSTAR,
 	}
 	if err = archive.WriteHeader(header); err != nil {
-		return err
+		return fmt.Errorf("%w", err)
 	}
 	if _, err = io.Copy(archive, source); err != nil {
-		return err
+		return fmt.Errorf("%w", err)
 	}
 	if err = archive.Close(); err != nil {
-		return err
+		return fmt.Errorf("%w", err)
 	}
 
-	return compressed.Close()
+	if err = compressed.Close(); err != nil {
+		return fmt.Errorf("%w", err)
+	}
+	return nil
 }

@@ -89,7 +89,7 @@ func (t *DiskTree) Files() []string {
 		}
 		rel, err := filepath.Rel(t.Dir, path)
 		if err != nil {
-			return err
+			return fmt.Errorf("%w", err)
 		}
 		out = append(out, filepath.ToSlash(rel))
 		return nil
@@ -169,7 +169,7 @@ func (t *DiskTree) Links() []application.TreeLink {
 		if entry.Type()&fs.ModeSymlink != 0 {
 			rel, relErr := filepath.Rel(t.Dir, path)
 			if relErr != nil {
-				return relErr
+				return fmt.Errorf("%w", relErr)
 			}
 			out = append(out, classifyLink(filepath.ToSlash(rel), path, realRoot))
 			return nil
