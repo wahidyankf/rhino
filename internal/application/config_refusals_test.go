@@ -14,6 +14,8 @@ const emojiPolicy = "policies:\n  conventions:\n    emoji:\n      prohibited:\n 
 // repository configuration refuses the run with its own reason, so no command
 // reads a partial policy.
 func TestConfigurationRefusesAMalformedDeclaration(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name   string
 		config string
@@ -98,6 +100,8 @@ func TestConfigurationRefusesAMalformedDeclaration(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			tree := newMemoryTree("/root")
 			tree.files["repo-config.yml"] = tc.config
 			outcome := application.Execute(tree, args(tc.words...), nil)
@@ -112,6 +116,8 @@ func TestConfigurationRefusesAMalformedDeclaration(t *testing.T) {
 // an empty mapping, or none, excludes no directory, so a prohibited file under
 // any directory is still found.
 func TestScanWithNoExclusionsExcludesNothing(t *testing.T) {
+	t.Parallel()
+
 	for _, config := range []string{
 		"schema: rhino/repo-config/v2\nscan: {}\npolicies:\n  conventions:\n    emoji:\n      prohibited:\n        - glob: \"**/*.json\"\n",
 		"schema: rhino/repo-config/v2\npolicies:\n  conventions:\n    emoji:\n      prohibited:\n        - glob: \"**/*.json\"\n",

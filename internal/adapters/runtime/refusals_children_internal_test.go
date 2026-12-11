@@ -13,6 +13,7 @@ import (
 // and it may fail the start. A child that never starts reports no status, so
 // each case reaches the refusal that names the missing status or the limit.
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestModelResolverRefusesAnUnusableCommandOrOutput(t *testing.T) {
 	oversized := func(c *hostCommand) ([]byte, error) {
 		_, _ = c.Stdout.Write(make([]byte, maxModelOutput+1))
@@ -32,6 +33,7 @@ func TestModelResolverRefusesAnUnusableCommandOrOutput(t *testing.T) {
 		{name: "a child with no status", launch: application.ModelLaunch{Arguments: []string{"models"}, TimeoutSeconds: 5}, want: "ended by signal"},
 		{name: "oversized output", launch: application.ModelLaunch{Arguments: []string{"models"}, TimeoutSeconds: 5}, respond: oversized, want: "too much output"},
 	}
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			log := &callLog{}
@@ -46,6 +48,7 @@ func TestModelResolverRefusesAnUnusableCommandOrOutput(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestToolchainRunRefusesAnUnusableCommandOrOutput(t *testing.T) {
 	oversized := func(c *hostCommand) ([]byte, error) {
 		_, _ = c.Stdout.Write(make([]byte, maxToolchainOutput+1))
@@ -63,6 +66,7 @@ func TestToolchainRunRefusesAnUnusableCommandOrOutput(t *testing.T) {
 		{name: "a child with no status", launch: application.ToolchainLaunch{Executable: "tool"}, want: "ended by signal"},
 		{name: "oversized output", launch: application.ToolchainLaunch{Executable: "tool"}, respond: oversized, want: "too much output"},
 	}
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			log := &callLog{}
@@ -80,6 +84,8 @@ func TestToolchainRunRefusesAnUnusableCommandOrOutput(t *testing.T) {
 // The mutation helpers refuse what they cannot verify: a child that ends by a
 // signal or cannot start, a program that is not on the path, a link among the
 // parents, a parent that cannot be inspected, and a path that leaves the root.
+//
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestMutationHelpersRefuseWhatTheyCannotVerify(t *testing.T) {
 	signalled := gitResponder(mutationRepository(&callLog{}), defaultScript, func(*memFS, string) error { return execFailure() })
 	m := mutationRepository(&callLog{})

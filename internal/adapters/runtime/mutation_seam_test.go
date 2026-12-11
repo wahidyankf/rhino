@@ -109,6 +109,7 @@ func mutationScenario(script gitScript, fixture func(m *memFS), mutate func(m *m
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestDiskMutationApplyIndexWritesBackOnlyTheSelectedChange(t *testing.T) {
 	m := mutationRepository(&callLog{})
 	commands := &fakeCommands{log: &callLog{}, respond: gitResponder(m, defaultScript, editA)}
@@ -125,6 +126,7 @@ func TestDiskMutationApplyIndexWritesBackOnlyTheSelectedChange(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestDiskMutationApplyIndexDeletesAndKeepsUserEdits(t *testing.T) {
 	deleteB := func(m *memFS, dir string) error {
 		delete(m.nodes, dir+"/b.txt")
@@ -151,6 +153,7 @@ func TestDiskMutationApplyIndexDeletesAndKeepsUserEdits(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestDiskMutationApplyIndexRefusesEachUnsafeRun(t *testing.T) {
 	cases := map[string]struct {
 		script gitScript
@@ -182,6 +185,7 @@ func TestDiskMutationApplyIndexRefusesEachUnsafeRun(t *testing.T) {
 			script: defaultScript, launch: applyLaunch("a.txt"), mutate: func(*memFS, string) error { return errInjected },
 		},
 	}
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			m := mutationRepository(&callLog{})
@@ -199,6 +203,7 @@ func TestDiskMutationApplyIndexRefusesEachUnsafeRun(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestDiskMutationApplyIndexSweepsEveryCall(t *testing.T) {
 	apply := func(runner DiskMutationRunner) error {
 		_, err := runner.ApplyIndex(applyLaunch("a.txt"))
@@ -216,6 +221,7 @@ func TestDiskMutationApplyIndexSweepsEveryCall(t *testing.T) {
 	faultSweep(t, mutationScenario(defaultScript, nil, deleteB, remove), "ReadFile", "Stat")
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestDiskMutationVerifyCleanReportsWhatTheReplayChanged(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -268,6 +274,7 @@ func TestDiskMutationVerifyCleanReportsWhatTheReplayChanged(t *testing.T) {
 		"cleanup refused":  {script: gitScript{index: defaultScript.index, failRemove: true}, mutate: noMutation, revise: true},
 		"replay diff lost": {script: gitScript{index: defaultScript.index, failDiff: true}, mutate: noMutation, revise: true},
 	}
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	for name, tc := range refusals {
 		t.Run(name, func(t *testing.T) {
 			m := mutationRepository(&callLog{})
@@ -284,6 +291,7 @@ func TestDiskMutationVerifyCleanReportsWhatTheReplayChanged(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestDiskMutationResolvesTheMutatorOnThePath(t *testing.T) {
 	m := mutationRepository(&callLog{})
 	m.nodes["/usr/bin/plain"] = &memNode{perm: 0o644}
@@ -308,6 +316,7 @@ func TestDiskMutationResolvesTheMutatorOnThePath(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestDiskMutationMutatorPathAndEnvironment(t *testing.T) {
 	m := mutationRepository(&callLog{})
 	_ = m.mkdirAll("/repo/node_modules/.bin", 0o755)
@@ -335,6 +344,7 @@ func TestDiskMutationMutatorPathAndEnvironment(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestDiskMutationSelectedPathsAreNeverLinked(t *testing.T) {
 	m := repository(&callLog{}, map[string]string{"snap/dir/x.txt": "x"})
 	symlink(m, "snap/linked", "dir")
@@ -364,6 +374,7 @@ func TestDiskMutationSelectedPathsAreNeverLinked(t *testing.T) {
 	}, "Lstat")
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestDiskMutationDigestsReportEveryDifference(t *testing.T) {
 	m := repository(&callLog{}, map[string]string{"snap/a": "1", "snap/b": "2"})
 	useDoubles(t, m, nil, nil)
@@ -392,6 +403,7 @@ func TestDiskMutationDigestsReportEveryDifference(t *testing.T) {
 	})
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestDiskMutationUpdateIndexBlobNeedsAnIndexedPath(t *testing.T) {
 	m := mutationRepository(&callLog{})
 	commands := &fakeCommands{log: &callLog{}, respond: gitResponder(m, gitScript{}, noMutation)}

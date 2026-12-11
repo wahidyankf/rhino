@@ -11,6 +11,8 @@ import (
 // itself and refuses as a cycle, and a literal glob that names one exact path
 // behind a link.
 func TestSurfaceFilesFollowsLinksToTheRootAndLiteralGlobs(t *testing.T) {
+	t.Parallel()
+
 	root := linkTree{files: []string{"docs/a.md"}, links: []TreeLink{{Path: "mirror", Target: "", Kind: LinkWithin}}}
 	if _, refusal := surfaceFiles(root, []string{"mirror/**/*.md"}, nil); refusal == nil || refusal.code != domain.FileUnreadable {
 		t.Fatalf("link to the root not refused as a cycle: %+v", refusal)

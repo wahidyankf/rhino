@@ -18,6 +18,8 @@ func frontmatterTree(config string, files map[string]string) *memoryTree {
 const frontmatterConfig = "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    frontmatter:\n      surfaces:\n        - glob: \"notes/*.md\"\n          require: [title, status]\n          enum:\n            status: [draft, published]\n          iso-date: [date]\n          forbid: [legacy]\n"
 
 func TestExecuteFrontmatterFindings(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name     string
 		files    map[string]string
@@ -141,6 +143,8 @@ func TestExecuteFrontmatterFindings(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			outcome := application.Execute(frontmatterTree(frontmatterConfig, tc.files),
 				args("md", "frontmatter", "validate"), nil)
 			if outcome.ExitCode != tc.exitCode {
@@ -161,6 +165,8 @@ func TestExecuteFrontmatterFindings(t *testing.T) {
 }
 
 func TestExecuteFrontmatterUnreadableFiles(t *testing.T) {
+	t.Parallel()
+
 	tree := frontmatterTree(frontmatterConfig, map[string]string{"notes/a.md": "---\n---\n"})
 	tree.unreadable["notes/a.md"] = true
 	if outcome := application.Execute(tree, args("md", "frontmatter", "validate"), nil); outcome.ExitCode != 2 {
@@ -174,6 +180,8 @@ func TestExecuteFrontmatterUnreadableFiles(t *testing.T) {
 }
 
 func TestExecuteFrontmatterKindsInJSON(t *testing.T) {
+	t.Parallel()
+
 	tree := frontmatterTree(frontmatterConfig, map[string]string{
 		"notes/a.md": "---\nstatus: wrong\ndate: 2026-02-30\nlegacy: yes\n---\n",
 	})
@@ -200,6 +208,8 @@ func TestExecuteFrontmatterKindsInJSON(t *testing.T) {
 }
 
 func TestExecuteFrontmatterRefusals(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name   string
 		config string
@@ -273,6 +283,8 @@ func TestExecuteFrontmatterRefusals(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			outcome := application.Execute(frontmatterTree(tc.config, nil),
 				args("md", "frontmatter", "validate"), nil)
 			if outcome.ExitCode != 2 {

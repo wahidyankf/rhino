@@ -16,6 +16,7 @@ func failingChildren(err error) *fakeCommands {
 	return &fakeCommands{log: &callLog{}, respond: func(*hostCommand) ([]byte, error) { return nil, err }}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestOSLauncherClassifiesEachChildOutcome(t *testing.T) {
 	canceled, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -37,6 +38,7 @@ func TestOSLauncherClassifiesEachChildOutcome(t *testing.T) {
 			want: application.Launched{Refused: "gate child interrupted"},
 		},
 	}
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			useDoubles(t, nil, failingChildren(tc.err), fakeEnv{"PATH": "/usr/bin"})
@@ -48,6 +50,7 @@ func TestOSLauncherClassifiesEachChildOutcome(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestOSLauncherGivesTheChildItsStdinAndSurface(t *testing.T) {
 	var seen *hostCommand
 	commands := &fakeCommands{log: &callLog{}, respond: func(command *hostCommand) ([]byte, error) {
@@ -77,6 +80,7 @@ func TestOSLauncherGivesTheChildItsStdinAndSurface(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestGateEnvironmentOverwritesByNameAndSorts(t *testing.T) {
 	useDoubles(t, nil, nil, fakeEnv{"Z": "inherited", "A": "inherited"})
 	env := gateEnvironment(application.GateLaunch{
@@ -89,6 +93,8 @@ func TestGateEnvironmentOverwritesByNameAndSorts(t *testing.T) {
 }
 
 func TestStartStatusMapsOnlyTheTwoRequiredStatuses(t *testing.T) {
+	t.Parallel()
+
 	cases := map[error]int{
 		hostErrNotFound: statusChildNotFound,
 		fmt.Errorf("wrapped: %w", fs.ErrNotExist): statusChildNotFound,
@@ -102,6 +108,7 @@ func TestStartStatusMapsOnlyTheTwoRequiredStatuses(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestDiskToolchainRunnerRefusesInvalidAndUnstartableVectors(t *testing.T) {
 	for _, executable := range []string{"", "  ", "-x"} {
 		if _, err := (DiskToolchainRunner{}).Run(application.ToolchainLaunch{Executable: executable}); err == nil {
@@ -118,6 +125,7 @@ func TestDiskToolchainRunnerRefusesInvalidAndUnstartableVectors(t *testing.T) {
 		{name: "not executable", err: fs.ErrPermission, status: statusChildNotExecutable, wrapped: true},
 		{name: "other start failure", err: errInjected},
 	}
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			useDoubles(t, nil, failingChildren(tc.err), fakeEnv{"PATH": "/usr/bin"})
@@ -142,6 +150,8 @@ func TestDiskToolchainRunnerRefusesInvalidAndUnstartableVectors(t *testing.T) {
 }
 
 func TestRegularFilePathsSelectsRegularFilesFromRawRecords(t *testing.T) {
+	t.Parallel()
+
 	good := []byte(":000000 100644 0000000000000000000000000000000000000000 abcdef0 A\x00b.txt\x00" +
 		":000000 100755 0000000000000000000000000000000000000000 abcdef1 A\x00a.sh\x00" +
 		":100644 000000 abcdef0 0000000000000000000000000000000000000000 D\x00gone.txt\x00")
@@ -170,6 +180,8 @@ func TestRegularFilePathsSelectsRegularFilesFromRawRecords(t *testing.T) {
 }
 
 func TestParseRawHeaderRefusesEveryMalformedHeader(t *testing.T) {
+	t.Parallel()
+
 	zeros := "0000000000000000000000000000000000000000"
 	malformed := []string{
 		"000000 100644 " + zeros + " abc A",   // no colon
@@ -198,6 +210,8 @@ func TestParseRawHeaderRefusesEveryMalformedHeader(t *testing.T) {
 }
 
 func TestRawModesIdsAndZeroTestsAcceptOnlyTheirForms(t *testing.T) {
+	t.Parallel()
+
 	for _, mode := range []string{"000000", "100644", "100755", "120000", "160000"} {
 		if !validRawMode(mode) {
 			t.Errorf("validRawMode(%s) = false", mode)

@@ -24,6 +24,8 @@ import (
 // child observes RHINO_GATE_SURFACE and the projected variable. The script
 // exits nonzero naming the missing variable, so any dropped forwarding fails
 // the run instead of passing silently.
+//
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestGateRunForwardsSurfaceAndEnvironmentEndToEnd(t *testing.T) {
 	root := t.TempDir()
 	child := filepath.Join(root, "gate-child")

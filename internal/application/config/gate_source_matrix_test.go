@@ -13,6 +13,8 @@ import (
 // the sources the oracle's source table names, and refuses the rest as not a
 // compatible source. Each pair is one declaration with its own projection.
 func TestGateSourceMatrixMatchesTheOracle(t *testing.T) {
+	t.Parallel()
+
 	type kindSpec struct {
 		kind, field, expand string
 	}
@@ -34,6 +36,8 @@ func TestGateSourceMatrixMatchesTheOracle(t *testing.T) {
 	for _, spec := range kinds {
 		for _, source := range sources {
 			t.Run(spec.kind+"/"+source, func(t *testing.T) {
+				t.Parallel()
+
 				binding := "source: " + source
 				if source == "explicit-range" {
 					binding += ", range: explicit"

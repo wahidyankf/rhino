@@ -171,6 +171,8 @@ func dropFile(path string) func(map[string]string) {
 }
 
 func TestGateWiringRules(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name   string
 		config string
@@ -271,6 +273,8 @@ func TestGateWiringRules(t *testing.T) {
 	}
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			files := wiringFiles()
 			if test.mutate != nil {
 				test.mutate(files)
@@ -297,6 +301,8 @@ func TestGateWiringRules(t *testing.T) {
 // TestGateWiringTextNamesRuleAndEntry proves the text rendering names the path,
 // the rule, the field, and the entry and surface a W07 finding is about.
 func TestGateWiringTextNamesRuleAndEntry(t *testing.T) {
+	t.Parallel()
+
 	tree := newMemoryTree("/root")
 	tree.files["repo-config.yml"] = wiringScanConfig
 	maps.Copy(tree.files, wiringFiles())
@@ -314,6 +320,8 @@ func TestGateWiringTextNamesRuleAndEntry(t *testing.T) {
 // TestGateWiringRefusesRulesFlag proves the leaf does not accept the behaviour
 // command's `--rules` filter, and says so by naming the leaf.
 func TestGateWiringRefusesRulesFlag(t *testing.T) {
+	t.Parallel()
+
 	result := runGateWiring(t, wiringConfig, wiringFiles(), "--rules", "W01", "--output", "json")
 	if result.exit != 2 || !strings.Contains(result.message, "`--rules` is not accepted by `gate wiring validate`") {
 		t.Fatalf("exit %d message %q; want a refusal naming `--rules` and `gate wiring validate`", result.exit, result.message)

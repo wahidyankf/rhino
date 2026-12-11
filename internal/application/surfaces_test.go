@@ -27,6 +27,8 @@ func (f linkTree) Links() []TreeLink                { return f.links }
 // under the link path, and reads it from the target. Each refusal names its
 // code, and a link no glob reaches is neither followed nor refused.
 func TestSurfaceFilesFollowsOnlyReachedLinks(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name     string
 		tree     linkTree
@@ -94,6 +96,8 @@ func TestSurfaceFilesFollowsOnlyReachedLinks(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			got, refusal := surfaceFiles(test.tree, test.globs, test.excluded)
 			if test.refused {
 				if refusal == nil || refusal.code != test.code {

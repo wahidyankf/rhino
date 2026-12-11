@@ -12,6 +12,8 @@ import (
 // envTree is a memory tree with link-aware reads and an optional Git index
 // snapshot, the two boundaries environment operations depend on.
 func TestEnvironmentValidateReadsOnlyDeclaredSources(t *testing.T) {
+	t.Parallel()
+
 	config := "environment:\n" +
 		"  contracts:\n    - path: .env.example\n      keys: [RUST_KEY, GO_KEY]\n" +
 		"  detectors:\n    - language: rust\n      paths: [src/main.rs]\n" +
@@ -59,6 +61,8 @@ func TestEnvironmentValidateReadsOnlyDeclaredSources(t *testing.T) {
 }
 
 func TestEnvironmentDetectorLanguagesReportOnlyNames(t *testing.T) {
+	t.Parallel()
+
 	for _, tc := range []struct {
 		name     string
 		language string

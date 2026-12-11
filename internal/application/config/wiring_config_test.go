@@ -21,6 +21,8 @@ func wiringDocument(t *testing.T, gates string) *config.Document {
 // TestWiringDeclarationRefusals proves every malformed gates.wiring section is
 // refused with a message that names the field at fault.
 func TestWiringDeclarationRefusals(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name    string
 		gates   string
@@ -94,6 +96,8 @@ func TestWiringDeclarationRefusals(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			document := wiringDocument(t, tc.gates)
 			_, declared, err := document.Wiring()
 			if err == nil || !declared {
@@ -110,6 +114,8 @@ func TestWiringDeclarationRefusals(t *testing.T) {
 // the rules use: a workflow directory, a reason with no workflows, and allowed
 // lists that are absent, empty, or named.
 func TestWiringDeclarationReadsEachForm(t *testing.T) {
+	t.Parallel()
+
 	workflows := wiringDocument(t, "  wiring:\n    hooks:\n      directory: .husky\n    ci:\n      directory: .github/workflows\n"+
 		"    local-surfaces:\n      pre-push: [leak-scan, public-scan]\n      pre-commit: []\n")
 	wiring, declared, err := workflows.Wiring()
@@ -139,6 +145,8 @@ func TestWiringDeclarationReadsEachForm(t *testing.T) {
 // TestWiringAbsentIsUndeclared proves an omitted section is reported as undeclared,
 // and that it is not an error.
 func TestWiringAbsentIsUndeclared(t *testing.T) {
+	t.Parallel()
+
 	document, err := config.Parse("schema: rhino/repo-config/v2\ngates:\n  entries: []\n")
 	if err != nil {
 		t.Fatalf("parse: %v", err)
@@ -164,6 +172,8 @@ const behaviourLevels = "    levels:\n      unit: [internal/**/*_test.go]\n     
 // TestBehaviourDeclarationRefusals proves every malformed policies.behaviour section
 // is refused with a message that names the field at fault.
 func TestBehaviourDeclarationRefusals(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name      string
 		behaviour string
@@ -217,6 +227,8 @@ func TestBehaviourDeclarationRefusals(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			document := behaviourDocument(t, tc.behaviour)
 			_, declared, err := document.Behaviour()
 			if err == nil || !declared {
@@ -232,6 +244,8 @@ func TestBehaviourDeclarationRefusals(t *testing.T) {
 // TestBehaviourDeclarationReadsEachForm proves a full section reads every key, and
 // that an omitted section is undeclared rather than an error.
 func TestBehaviourDeclarationReadsEachForm(t *testing.T) {
+	t.Parallel()
+
 	document := behaviourDocument(t, "    corpus: [specs/behaviours]\n    fixtures: [test/fixtures]\n"+
 		"    whole-file: [internal/**/*_test.go]\n"+behaviourLevels)
 	behaviour, declared, err := document.Behaviour()
@@ -257,6 +271,8 @@ func TestBehaviourDeclarationReadsEachForm(t *testing.T) {
 // TestLineOfNamesGatesAndLevels proves LineOf finds a gate entry and a policy key
 // by its path, and answers zero for a path the document does not hold.
 func TestLineOfNamesGatesAndLevels(t *testing.T) {
+	t.Parallel()
+
 	document, err := config.Parse("schema: rhino/repo-config/v2\n" +
 		"policies:\n  behaviour:\n    levels:\n      unit: []\n" +
 		"gates:\n  entries:\n    - id: format-staged\n      command:\n        executable: formatter\n")
@@ -287,6 +303,8 @@ func TestLineOfNamesGatesAndLevels(t *testing.T) {
 // TestParseWorkflowReadsEachShape proves the workflow reader accepts each trigger
 // and step shape, and that a file that is not YAML is an error.
 func TestParseWorkflowReadsEachShape(t *testing.T) {
+	t.Parallel()
+
 	if _, err := config.ParseWorkflow("on: [push\n"); err == nil {
 		t.Fatal("a workflow that is not YAML must be an error")
 	}

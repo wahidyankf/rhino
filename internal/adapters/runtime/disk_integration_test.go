@@ -27,6 +27,8 @@ func write(t *testing.T, dir, name, text string) {
 }
 
 func TestDiskTreeReadsAndRefuses(t *testing.T) {
+	t.Parallel()
+
 	dir := t.TempDir()
 	write(t, dir, "docs/a.md", "hello\n")
 	write(t, dir, "bin/x", "\xff\xfe-not-utf8")
@@ -63,6 +65,8 @@ func TestDiskTreeReadsAndRefuses(t *testing.T) {
 }
 
 func TestDiskTreeExistsCoversFilesAndDirectories(t *testing.T) {
+	t.Parallel()
+
 	dir := t.TempDir()
 	write(t, dir, "docs/a.md", "hello\n")
 	write(t, dir, "docs/sub/page.md", "page\n")
@@ -81,6 +85,8 @@ func TestDiskTreeExistsCoversFilesAndDirectories(t *testing.T) {
 }
 
 func TestDiskTreePassesThroughLink(t *testing.T) {
+	t.Parallel()
+
 	dir := t.TempDir()
 	write(t, dir, "real/a.md", "x\n")
 	write(t, dir, "docs/a.md", "doc\n")
@@ -102,6 +108,8 @@ func TestDiskTreePassesThroughLink(t *testing.T) {
 }
 
 func TestDiskEnvironmentStoreCreatesOnlyAbsentTargets(t *testing.T) {
+	t.Parallel()
+
 	dir := t.TempDir()
 	write(t, dir, ".env.example", "EXAMPLE_KEY=placeholder\n")
 	store := runtime.DiskEnvironmentStore{}
@@ -131,6 +139,8 @@ func TestDiskEnvironmentStoreCreatesOnlyAbsentTargets(t *testing.T) {
 }
 
 func TestDiskEnvironmentStoreRestoresOnlyWithForceOnConflict(t *testing.T) {
+	t.Parallel()
+
 	dir := t.TempDir()
 	write(t, dir, "saved/.env.fixture", "SYNTHETIC=restored\n")
 	write(t, dir, ".env.fixture", "SYNTHETIC=current\n")
@@ -163,6 +173,8 @@ func TestDiskEnvironmentStoreRestoresOnlyWithForceOnConflict(t *testing.T) {
 }
 
 func TestDiskEnvironmentStoreRefusesUnsafeTransactions(t *testing.T) {
+	t.Parallel()
+
 	store := runtime.DiskEnvironmentStore{}
 
 	regular := t.TempDir()
@@ -223,6 +235,8 @@ func TestDiskEnvironmentStoreRefusesUnsafeTransactions(t *testing.T) {
 }
 
 func TestDiskTreeIndexedFilesReadsOnlyTheGitIndex(t *testing.T) {
+	t.Parallel()
+
 	dir := t.TempDir()
 	if err := exec.Command("git", "-C", dir, "init", "-q").Run(); err != nil {
 		t.Fatal("git unavailable")
@@ -258,6 +272,8 @@ func runFixtureGit(t *testing.T, dir string, args ...string) {
 // A staged deletion stays in the index listing that gate inputs read, but the
 // present-files listing that the staging guard reads never names it.
 func TestDiskTreeIndexedPresentFilesOmitsStagedDeletions(t *testing.T) {
+	t.Parallel()
+
 	dir := t.TempDir()
 	runFixtureGit(t, dir, "init", "-q")
 	write(t, dir, ".claude/agents/reviewer.md", "name: reviewer\n")
@@ -282,6 +298,8 @@ func TestDiskTreeIndexedPresentFilesOmitsStagedDeletions(t *testing.T) {
 // A path the ignore rules exclude still reaches the index when it is forced in,
 // so the staging guard sees and reports it.
 func TestDiskTreeIndexedPresentFilesNamesAForcedStagedPath(t *testing.T) {
+	t.Parallel()
+
 	dir := t.TempDir()
 	runFixtureGit(t, dir, "init", "-q")
 	write(t, dir, ".gitignore", "*.local.yml\n")
@@ -296,6 +314,8 @@ func TestDiskTreeIndexedPresentFilesNamesAForcedStagedPath(t *testing.T) {
 }
 
 func TestDiskTreeSkipsSymlinks(t *testing.T) {
+	t.Parallel()
+
 	dir := t.TempDir()
 	write(t, dir, "real/a.md", "x\n")
 	if err := os.Symlink(filepath.Join(dir, "real"), filepath.Join(dir, "linked")); err != nil {

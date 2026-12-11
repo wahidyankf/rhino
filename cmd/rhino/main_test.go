@@ -6,6 +6,8 @@ import (
 )
 
 func TestRunGivesExecuteTheSignalContextAndArguments(t *testing.T) {
+	t.Parallel()
+
 	var (
 		seenParent context.Context
 		seenCtx    context.Context

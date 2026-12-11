@@ -11,6 +11,8 @@ import (
 // TestTrackedOverlayExampleStaysValid decodes the harness override example shipped in the schema folder with the
 // decoder that harness generation uses, so the default suite catches a drift between the example and the reader.
 func TestTrackedOverlayExampleStaysValid(t *testing.T) {
+	t.Parallel()
+
 	text, err := os.ReadFile(filepath.FromSlash("../../schemas/repo-config/repo-config.local.example.yml"))
 	if err != nil {
 		t.Fatal(err)

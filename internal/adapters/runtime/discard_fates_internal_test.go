@@ -15,6 +15,7 @@ func twoJoined(err error) bool {
 	return ok && len(joined.Unwrap()) == 2
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestReplacementKeepsACloseFailureWithTheWriteFailure(t *testing.T) {
 	log := &callLog{failOps: map[string]bool{"Write": true, "Close": true}}
 	m := repository(log, map[string]string{"a.txt": "old"})
@@ -27,6 +28,7 @@ func TestReplacementKeepsACloseFailureWithTheWriteFailure(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestSyncDirectoryKeepsACloseFailureWithTheSyncFailure(t *testing.T) {
 	log := &callLog{failOps: map[string]bool{"Sync": true, "Close": true}}
 	useDoubles(t, repository(log, nil), nil, nil)
@@ -36,6 +38,7 @@ func TestSyncDirectoryKeepsACloseFailureWithTheSyncFailure(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestVaultStageKeepsACloseFailureWithTheRefusal(t *testing.T) {
 	log := &callLog{failOps: map[string]bool{"Close": true}}
 	useDoubles(t, repository(log, nil), nil, nil)

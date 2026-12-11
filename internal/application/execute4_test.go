@@ -9,6 +9,8 @@ import (
 )
 
 func TestParseValueAndScopeEdges(t *testing.T) {
+	t.Parallel()
+
 	for _, cmd := range [][]string{
 		{"--root"},
 		{"--output"},
@@ -76,6 +78,8 @@ func TestParseValueAndScopeEdges(t *testing.T) {
 }
 
 func TestExecuteRootSurfaceAndJSONValidate(t *testing.T) {
+	t.Parallel()
+
 	tree := newMemoryTree("/root")
 	tree.files["repo-config.yml"] = "schema: rhino/repo-config/v2\ngates: {}\n"
 	if outcome := application.Execute(tree, args("gate", "list", "--root", "missing"), nil); outcome.ExitCode != 2 {

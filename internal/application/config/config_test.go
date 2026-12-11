@@ -8,6 +8,8 @@ import (
 )
 
 func TestParseAcceptsGroupedDocument(t *testing.T) {
+	t.Parallel()
+
 	_, err := config.Parse("schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    heading-hierarchy:\n      surfaces: []\n")
 	if err != nil {
 		t.Fatalf("grouped document refused: %v", err)
@@ -15,6 +17,8 @@ func TestParseAcceptsGroupedDocument(t *testing.T) {
 }
 
 func TestParseRefusesBadShapes(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name string
 		text string
@@ -36,6 +40,8 @@ func TestParseRefusesBadShapes(t *testing.T) {
 }
 
 func TestParseRefusesQualityCycleCeilingOutsideOneToThree(t *testing.T) {
+	t.Parallel()
+
 	base := "schema: rhino/repo-config/v2\npolicies:\n  governance:\n    quality-gates:\n      root: flows\n      gates: []\n"
 	for _, ceiling := range []string{"0", "4", "9", "-1"} {
 		text := base + "      defaults:\n        max-cycles: " + ceiling + "\n"
@@ -55,6 +61,8 @@ func TestParseRefusesQualityCycleCeilingOutsideOneToThree(t *testing.T) {
 }
 
 func TestPolicyGroupAndGateIDs(t *testing.T) {
+	t.Parallel()
+
 	document, err := config.Parse("schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    naming:\n      surfaces: []\n")
 	if err != nil {
 		t.Fatalf("parse failed: %v", err)
@@ -74,6 +82,8 @@ func TestPolicyGroupAndGateIDs(t *testing.T) {
 }
 
 func TestGateCommandKeepsLiteralsAndTypedArgs(t *testing.T) {
+	t.Parallel()
+
 	document, err := config.Parse("schema: rhino/repo-config/v2\ngates:\n  entries:\n    - id: check\n      inputs:\n        repository: { kind: repository-state }\n      command:\n        executable: ./rhino\n        args:\n          - {literal: repo-config}\n          - {literal: validate}\n          - {input: repository.root, expand: single}\n      run-on:\n        pre-commit:\n          bind:\n            repository: { source: checkout }\n        pull-request:\n          reason: replay check\n          bind:\n            repository: { source: checkout }\n  composition:\n    pull-request:\n      relation: exact\n")
 	if err != nil {
 		t.Fatalf("parse failed: %v", err)

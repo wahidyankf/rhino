@@ -9,6 +9,8 @@ import (
 // secrets and vars contexts: literal keys, dynamic indexes, whole-context reads,
 // and the reads that are not reads at all.
 func TestWorkflowReadsResolvesEachContextRead(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name string
 		body string
@@ -30,6 +32,8 @@ func TestWorkflowReadsResolvesEachContextRead(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			if got := workflowReads(tc.body); !reflect.DeepEqual(got, tc.want) {
 				t.Fatalf("workflowReads(%q) = %#v, want %#v", tc.body, got, tc.want)
 			}
@@ -39,6 +43,8 @@ func TestWorkflowReadsResolvesEachContextRead(t *testing.T) {
 
 // TestWorkflowReadLabelsEachFormOfRead pins the text a finding names each read by.
 func TestWorkflowReadLabelsEachFormOfRead(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		read workflowRead
 		want string

@@ -27,6 +27,7 @@ func bwOverride(m *memFS, status, key string, out []byte, err error) func(*hostC
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestBitwardenRefusesAnswersItCannotDecode(t *testing.T) {
 	cases := []struct {
 		name string
@@ -54,6 +55,7 @@ func TestBitwardenRefusesAnswersItCannotDecode(t *testing.T) {
 			return fault
 		}},
 	}
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			m := repository(&callLog{}, nil)
@@ -66,6 +68,7 @@ func TestBitwardenRefusesAnswersItCannotDecode(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestBitwardenNamesANoteAndFindsAnExecutableBehindAnEmptyPathEntry(t *testing.T) {
 	m := repository(&callLog{}, nil)
 	useDoubles(t, m, &fakeCommands{log: &callLog{}, respond: bwAnswers(m, "unlocked")}, fakeEnv{"BW_SESSION": "s", "PATH": "/usr/bin"})
@@ -104,6 +107,7 @@ func listedEntry(name string, dir bool) fs.DirEntry {
 	return memDirEntry{info: memInfo{name: name, node: &memNode{dir: dir, perm: 0o644}}}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestTreeListingsKeepWhatTheWalkCanRead(t *testing.T) {
 	double := walkingFS{memFS: repository(&callLog{}, nil), walk: func(visit fs.WalkDirFunc) error {
 		if err := visit("/repo/locked", listedEntry("locked", true), errInjected); err != nil {
@@ -120,6 +124,7 @@ func TestTreeListingsKeepWhatTheWalkCanRead(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestTreeListingsFailLoudlyWhenTheWalkBreaksItsInvariant(t *testing.T) {
 	broken := walkingFS{memFS: repository(&callLog{}, nil), walk: func(fs.WalkDirFunc) error { return errInjected }}
 	useDoubles(t, broken, nil, nil)
@@ -147,6 +152,7 @@ func expectPanic(t *testing.T, want string, run func()) {
 	run()
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestStagedFileRemovalJoinsOnlyAFailureThatLeavesTheFileBehind(t *testing.T) {
 	failure := errors.New("the write failed")
 	useDoubles(t, repository(&callLog{}, map[string]string{"stage": "x"}), nil, nil)
@@ -165,6 +171,8 @@ func TestStagedFileRemovalJoinsOnlyAFailureThatLeavesTheFileBehind(t *testing.T)
 }
 
 func TestChildOutputLimitsAndMissingStatusAreRefusals(t *testing.T) {
+	t.Parallel()
+
 	over := &boundedCapture{total: maxModelOutput + 1}
 	if _, err := finishModel(&hostCommand{}, over); err == nil || !strings.Contains(err.Error(), "too much output") {
 		t.Fatalf("finishModel over the limit = %v, want a too-much-output refusal", err)
@@ -182,6 +190,8 @@ func TestChildOutputLimitsAndMissingStatusAreRefusals(t *testing.T) {
 }
 
 func TestBoundedCaptureKeepsOneByteBeyondItsLimitAndCountsAll(t *testing.T) {
+	t.Parallel()
+
 	capture := &boundedCapture{limit: 4}
 	if n, err := capture.Write([]byte("abcdefgh")); n != 8 || err != nil {
 		t.Fatalf("Write = %d, %v; want 8 and no error", n, err)
@@ -197,6 +207,8 @@ func TestBoundedCaptureKeepsOneByteBeyondItsLimitAndCountsAll(t *testing.T) {
 }
 
 func TestKillFailureIgnoresOnlyAChildThatAlreadyExited(t *testing.T) {
+	t.Parallel()
+
 	if killFailure(nil) != nil || killFailure(os.ErrProcessDone) != nil {
 		t.Fatal("a kill of nothing, or of an exited child, reported a failure")
 	}
@@ -211,6 +223,8 @@ func TestKillFailureIgnoresOnlyAChildThatAlreadyExited(t *testing.T) {
 // A header of five fields with one of them empty is refused by the field check,
 // which the count check before it does not reach.
 func TestParseRawHeaderRefusesAnEmptyFieldWhenTheCountIsRight(t *testing.T) {
+	t.Parallel()
+
 	zeros := "0000000000000000000000000000000000000000"
 	if _, _, err := parseRawHeader(": 100644 " + zeros + " abc A"); err == nil {
 		t.Fatal("parseRawHeader accepted a header with an empty source mode")

@@ -18,6 +18,8 @@ import (
 // repository. The final component is not a link, so only the walk of every
 // component catches it.
 func TestReadRefusesPathBehindDirectoryLink(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	outside := t.TempDir()
 	write(t, outside, "main.rs", "fn main() {}\n")
@@ -33,6 +35,8 @@ func TestReadRefusesPathBehindDirectoryLink(t *testing.T) {
 // TestLinksClassifiesEachTarget proves a link is listed with where its target
 // lies: inside the root, outside it, or nowhere at all.
 func TestLinksClassifiesEachTarget(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	outside := t.TempDir()
 	write(t, root, "held/long.md", "one two\n")

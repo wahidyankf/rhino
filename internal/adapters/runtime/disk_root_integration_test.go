@@ -18,6 +18,8 @@ import (
 // directory a shell reports keeps the link, so the root is resolved before it
 // is returned and never compared with the link's spelling.
 func TestDiskTreeRootedAtAcceptsARootReachedThroughALink(t *testing.T) {
+	t.Parallel()
+
 	target := t.TempDir()
 	if err := os.Mkdir(filepath.Join(target, "sub"), 0o755); err != nil {
 		t.Fatal(err)
@@ -45,6 +47,8 @@ func TestDiskTreeRootedAtAcceptsARootReachedThroughALink(t *testing.T) {
 // through `..` or named by an absolute path, and the rerooted tree reads that
 // repository's own files.
 func TestDiskTreeRootedAtAcceptsADirectoryOutsideTheWorkingDirectory(t *testing.T) {
+	t.Parallel()
+
 	parent := t.TempDir()
 	working := filepath.Join(parent, "repo")
 	other := filepath.Join(parent, "other-repo")
@@ -78,6 +82,8 @@ func TestDiskTreeRootedAtAcceptsADirectoryOutsideTheWorkingDirectory(t *testing.
 // A `..` root is the working directory's parent, the directory the operating
 // system reaches by naming it.
 func TestDiskTreeRootedAtAcceptsTheParentDirectory(t *testing.T) {
+	t.Parallel()
+
 	parent := t.TempDir()
 	working := filepath.Join(parent, "repo")
 	write(t, working, "README.md", "# Repo\n")
@@ -98,6 +104,8 @@ func TestDiskTreeRootedAtAcceptsTheParentDirectory(t *testing.T) {
 // target, as the operating system resolves it, and not from the link's
 // spelling.
 func TestDiskTreeRootedAtClimbsFromTheLinkTargetNotTheLinkSpelling(t *testing.T) {
+	t.Parallel()
+
 	parent := t.TempDir()
 	working := filepath.Join(parent, "repo")
 	write(t, working, "README.md", "# Repo\n")
@@ -122,6 +130,8 @@ func TestDiskTreeRootedAtClimbsFromTheLinkTargetNotTheLinkSpelling(t *testing.T)
 // A root that names nothing, a missing directory, or a file is refused with
 // the same reason wherever it lies, inside the working directory or outside it.
 func TestDiskTreeRootedAtRefusesMissingAndNonDirectoryRoots(t *testing.T) {
+	t.Parallel()
+
 	parent := t.TempDir()
 	working := filepath.Join(parent, "repo")
 	write(t, working, "README.md", "# Repo\n")

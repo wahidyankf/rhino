@@ -139,6 +139,8 @@ func behaviourText(config string, files map[string]string) application.Outcome {
 
 // TestBehaviourCoverageRules gives each rule one passing and one failing fixture.
 func TestBehaviourCoverageRules(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name   string
 		config string
@@ -244,6 +246,8 @@ func TestBehaviourCoverageRules(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			result := runBehaviour(t, tc.config, tc.files)
 			if result.exit != tc.exit {
 				t.Fatalf("exit %d; want %d\nstdout: %s\nstderr: %s", result.exit, tc.exit, result.stdout, result.stderr)
@@ -260,6 +264,8 @@ func TestBehaviourCoverageRules(t *testing.T) {
 // TestBehaviourCoverageRulesFlag proves --rules runs only the named rules and
 // refuses an unknown rule identifier.
 func TestBehaviourCoverageRulesFlag(t *testing.T) {
+	t.Parallel()
+
 	unbound := withFiles(map[string]string{"internal/application/status_test.go": "package application\n\nfunc TestStatusShowsQueuedWork() {}\n"})
 
 	skipped := runBehaviour(t, behaviourConfig, unbound, "--rules", "B04,B05,B06,B07,B08")
@@ -281,6 +287,8 @@ func TestBehaviourCoverageRulesFlag(t *testing.T) {
 // TestBehaviourCoverageRefusesUnusableConfig proves an undeclared section and an
 // unusable one each refuse with the closed code for their case.
 func TestBehaviourCoverageRefusesUnusableConfig(t *testing.T) {
+	t.Parallel()
+
 	undeclared := runBehaviour(t, "schema: rhino/repo-config/v2\n", behaviourFiles())
 	if undeclared.exit != 2 || undeclared.code != "rhino.config.undeclared" {
 		t.Fatalf("undeclared: exit %d code %q; want 2 rhino.config.undeclared", undeclared.exit, undeclared.code)
@@ -295,6 +303,8 @@ func TestBehaviourCoverageRefusesUnusableConfig(t *testing.T) {
 // the rule, the file, and the message, and that the stale-exemption message is
 // the one the spec gives.
 func TestBehaviourCoverageTextNamesRuleAndMessage(t *testing.T) {
+	t.Parallel()
+
 	stale := withFiles(map[string]string{"tests/integration/status_test.go": statusTest("specs/behaviours/status.feature: Status shows queued work")})
 	outcome := behaviourText(behaviourConfig, stale)
 	if outcome.ExitCode != 1 {

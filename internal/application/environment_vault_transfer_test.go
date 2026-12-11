@@ -188,6 +188,8 @@ func expectRefusal(t *testing.T, outcome application.Outcome, code domain.ErrorC
 // TestEnvironmentVaultRefusesBeforeAnyVaultCall proves each refusal that the
 // invocation, the manifest, or the wiring causes happens before the vault is consulted.
 func TestEnvironmentVaultRefusesBeforeAnyVaultCall(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name   string
 		config string
@@ -252,6 +254,8 @@ func TestEnvironmentVaultRefusesBeforeAnyVaultCall(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+
 			_, vault := fixtureVault()
 			tree := transferTree(c.config)
 			var ports application.VaultPorts
@@ -269,8 +273,12 @@ func TestEnvironmentVaultRefusesBeforeAnyVaultCall(t *testing.T) {
 // TestEnvironmentVaultRefusesAnUnusableSession proves each fault the provider
 // reports at the status check refuses the run, and nothing is written or changed.
 func TestEnvironmentVaultRefusesAnUnusableSession(t *testing.T) {
+	t.Parallel()
+
 	for _, command := range []string{"pull", "push", "diff"} {
 		t.Run(command, func(t *testing.T) {
+			t.Parallel()
+
 			v, inner := fixtureVault()
 			addLogin(v, "example/fixture/web/local/alpha-key", "marker-alpha")
 			tree := transferTree(fixtureConfig(fixtureEnvEntry))
@@ -292,7 +300,11 @@ func TestEnvironmentVaultRefusesAnUnusableSession(t *testing.T) {
 // TestEnvironmentVaultPullWritesOnlyWhatMatches proves pull's refusals and
 // findings: each local problem, each vault problem, and the writes of clean entries.
 func TestEnvironmentVaultPullWritesOnlyWhatMatches(t *testing.T) {
+	t.Parallel()
+
 	t.Run("a local link on the path refuses the run", func(t *testing.T) {
+		t.Parallel()
+
 		v, vault := fixtureVault()
 		addLogin(v, "example/fixture/web/local/alpha-key", "marker-alpha")
 		addLogin(v, "example/fixture/web/local/beta-key", "marker-beta")
@@ -302,6 +314,8 @@ func TestEnvironmentVaultPullWritesOnlyWhatMatches(t *testing.T) {
 		expectRefusal(t, outcome, domain.PathEscapesRoot)
 	})
 	t.Run("a local file that holds no text refuses the run", func(t *testing.T) {
+		t.Parallel()
+
 		v, vault := fixtureVault()
 		addLogin(v, "example/fixture/web/local/alpha-key", "marker-alpha")
 		addLogin(v, "example/fixture/web/local/beta-key", "marker-beta")
@@ -311,6 +325,8 @@ func TestEnvironmentVaultPullWritesOnlyWhatMatches(t *testing.T) {
 		expectRefusal(t, outcome, domain.FileUnreadable)
 	})
 	t.Run("an unreadable local file refuses the run", func(t *testing.T) {
+		t.Parallel()
+
 		v, vault := fixtureVault()
 		addLogin(v, "example/fixture/web/local/alpha-key", "marker-alpha")
 		addLogin(v, "example/fixture/web/local/beta-key", "marker-beta")
@@ -320,6 +336,8 @@ func TestEnvironmentVaultPullWritesOnlyWhatMatches(t *testing.T) {
 		expectRefusal(t, outcome, domain.FileUnreadable)
 	})
 	t.Run("a note missing from the vault is a finding, and the clean entry is written", func(t *testing.T) {
+		t.Parallel()
+
 		v, vault := fixtureVault()
 		addLogin(v, "example/fixture/web/local/alpha-key", "marker-alpha")
 		addLogin(v, "example/fixture/web/local/beta-key", "marker-beta")
@@ -334,6 +352,8 @@ func TestEnvironmentVaultPullWritesOnlyWhatMatches(t *testing.T) {
 		}
 	})
 	t.Run("two notes of one name are ambiguous", func(t *testing.T) {
+		t.Parallel()
+
 		v, vault := fixtureVault()
 		addNote(v, "example/fixture/api/local/service-config", map[string]string{"service.json.g0001": "a"})
 		addNote(v, "example/fixture/api/local/service-config", map[string]string{"service.json.g0001": "b"})
@@ -344,6 +364,8 @@ func TestEnvironmentVaultPullWritesOnlyWhatMatches(t *testing.T) {
 		}
 	})
 	t.Run("a note with no generation is attachment-missing", func(t *testing.T) {
+		t.Parallel()
+
 		v, vault := fixtureVault()
 		addNote(v, "example/fixture/api/local/service-config", map[string]string{"other.txt": "a"})
 		tree := transferTree(fixtureConfig(fixtureFileEntry))
@@ -353,6 +375,8 @@ func TestEnvironmentVaultPullWritesOnlyWhatMatches(t *testing.T) {
 		}
 	})
 	t.Run("a failed attachment download refuses the run", func(t *testing.T) {
+		t.Parallel()
+
 		v, inner := fixtureVault()
 		addNote(v, "example/fixture/api/local/service-config", map[string]string{"service.json.g0001": "x"})
 		tree := transferTree(fixtureConfig(fixtureFileEntry))
@@ -363,6 +387,8 @@ func TestEnvironmentVaultPullWritesOnlyWhatMatches(t *testing.T) {
 		expectRefusal(t, outcome, domain.VaultUnavailable)
 	})
 	t.Run("a failed item lookup refuses the run", func(t *testing.T) {
+		t.Parallel()
+
 		_, inner := fixtureVault()
 		tree := transferTree(fixtureConfig(fixtureEnvEntry))
 		vault := newFaultyVault(inner, map[string]*application.VaultFault{
@@ -372,6 +398,8 @@ func TestEnvironmentVaultPullWritesOnlyWhatMatches(t *testing.T) {
 		expectRefusal(t, outcome, domain.VaultRefused)
 	})
 	t.Run("a value with a line break refuses the run", func(t *testing.T) {
+		t.Parallel()
+
 		v, vault := fixtureVault()
 		addLogin(v, "example/fixture/web/local/alpha-key", "marker-first\nmarker-second")
 		addLogin(v, "example/fixture/web/local/beta-key", "marker-beta")
@@ -383,6 +411,8 @@ func TestEnvironmentVaultPullWritesOnlyWhatMatches(t *testing.T) {
 		}
 	})
 	t.Run("a value that needs quoting is written quoted and reads back", func(t *testing.T) {
+		t.Parallel()
+
 		v, vault := fixtureVault()
 		addLogin(v, "example/fixture/web/local/alpha-key", "it's a value")
 		addLogin(v, "example/fixture/web/local/beta-key", "plain")
@@ -397,6 +427,8 @@ func TestEnvironmentVaultPullWritesOnlyWhatMatches(t *testing.T) {
 		}
 	})
 	t.Run("a write the store refuses is reported and exits 2", func(t *testing.T) {
+		t.Parallel()
+
 		v, vault := fixtureVault()
 		addLogin(v, "example/fixture/web/local/alpha-key", "marker-alpha")
 		addLogin(v, "example/fixture/web/local/beta-key", "marker-beta")
@@ -405,6 +437,8 @@ func TestEnvironmentVaultPullWritesOnlyWhatMatches(t *testing.T) {
 		expectRefusal(t, outcome, domain.FileUnwritable)
 	})
 	t.Run("a file that already matches writes nothing and is identical", func(t *testing.T) {
+		t.Parallel()
+
 		v, vault := fixtureVault()
 		addLogin(v, "example/fixture/web/local/alpha-key", "marker-alpha")
 		addLogin(v, "example/fixture/web/local/beta-key", "marker-beta")
@@ -420,6 +454,8 @@ func TestEnvironmentVaultPullWritesOnlyWhatMatches(t *testing.T) {
 		}
 	})
 	t.Run("an empty selection reports zero entries and exits 0", func(t *testing.T) {
+		t.Parallel()
+
 		_, vault := fixtureVault()
 		tree := transferTree(fixtureConfig(
 			"      - path: config/derived.env\n        class: derived\n        reason: built by a tool\n        by: tool\n"))
@@ -430,6 +466,8 @@ func TestEnvironmentVaultPullWritesOnlyWhatMatches(t *testing.T) {
 		}
 	})
 	t.Run("json findings name the class and the entry", func(t *testing.T) {
+		t.Parallel()
+
 		_, vault := fixtureVault()
 		tree := transferTree(fixtureConfig(fixtureEnvEntry))
 		outcome := runTransfer(tree, vault, &recordingStore{tree: tree}, "env", "pull", "--output", "json")
@@ -448,7 +486,11 @@ func vaultHeader() string {
 // TestEnvironmentVaultPushSeedsAndReports proves push's findings and every
 // provider change it makes, and the refusal of each change that fails.
 func TestEnvironmentVaultPushSeedsAndReports(t *testing.T) {
+	t.Parallel()
+
 	t.Run("a missing local file is reported and nothing is pushed", func(t *testing.T) {
+		t.Parallel()
+
 		v, vault := fixtureVault()
 		tree := transferTree(fixtureConfig(fixtureEnvEntry, fixtureFileEntry))
 		outcome := runTransfer(tree, vault, &recordingStore{tree: tree}, "env", "push")
@@ -461,6 +503,8 @@ func TestEnvironmentVaultPushSeedsAndReports(t *testing.T) {
 		}
 	})
 	t.Run("an unparseable local file refuses before any change", func(t *testing.T) {
+		t.Parallel()
+
 		v, vault := fixtureVault()
 		tree := transferTree(fixtureConfig(fixtureEnvEntry))
 		tree.files["config/app.env"] = "ALPHA_KEY=marker-alpha\nthis is not a line\n"
@@ -474,6 +518,8 @@ func TestEnvironmentVaultPushSeedsAndReports(t *testing.T) {
 		}
 	})
 	t.Run("an undeclared key and a missing key are findings", func(t *testing.T) {
+		t.Parallel()
+
 		_, vault := fixtureVault()
 		tree := transferTree(fixtureConfig(fixtureEnvEntry))
 		tree.files["config/app.env"] = "ALPHA_KEY=marker-alpha\nEXTRA_KEY=marker-extra\n"
@@ -484,6 +530,8 @@ func TestEnvironmentVaultPushSeedsAndReports(t *testing.T) {
 		}
 	})
 	t.Run("two items of one key name are ambiguous", func(t *testing.T) {
+		t.Parallel()
+
 		v, vault := fixtureVault()
 		addLogin(v, "example/fixture/web/local/alpha-key", "marker-one")
 		addLogin(v, "example/fixture/web/local/alpha-key", "marker-two")
@@ -495,6 +543,8 @@ func TestEnvironmentVaultPushSeedsAndReports(t *testing.T) {
 		}
 	})
 	t.Run("a new note takes generation one and verifies", func(t *testing.T) {
+		t.Parallel()
+
 		v, vault := fixtureVault()
 		tree := transferTree(fixtureConfig(fixtureFileEntry))
 		tree.files["config/service.json"] = "marker-service-new"
@@ -508,6 +558,8 @@ func TestEnvironmentVaultPushSeedsAndReports(t *testing.T) {
 		}
 	})
 	t.Run("a note with no generation takes generation one", func(t *testing.T) {
+		t.Parallel()
+
 		v, vault := fixtureVault()
 		addNote(v, "example/fixture/api/local/service-config", map[string]string{"other.txt": "x"})
 		tree := transferTree(fixtureConfig(fixtureFileEntry))
@@ -522,6 +574,8 @@ func TestEnvironmentVaultPushSeedsAndReports(t *testing.T) {
 		}
 	})
 	t.Run("a note already holding the same bytes is identical", func(t *testing.T) {
+		t.Parallel()
+
 		v, vault := fixtureVault()
 		addNote(v, "example/fixture/api/local/service-config", map[string]string{"service.json.g0001": "marker-same"})
 		tree := transferTree(fixtureConfig(fixtureFileEntry))
@@ -532,6 +586,8 @@ func TestEnvironmentVaultPushSeedsAndReports(t *testing.T) {
 		}
 	})
 	t.Run("a differing note is a finding without overwrite", func(t *testing.T) {
+		t.Parallel()
+
 		v, vault := fixtureVault()
 		addNote(v, "example/fixture/api/local/service-config", map[string]string{"service.json.g0001": "marker-old"})
 		tree := transferTree(fixtureConfig(fixtureFileEntry))
@@ -542,6 +598,8 @@ func TestEnvironmentVaultPushSeedsAndReports(t *testing.T) {
 		}
 	})
 	t.Run("an overwrite with one generation keeps it and adds the next", func(t *testing.T) {
+		t.Parallel()
+
 		v, vault := fixtureVault()
 		addNote(v, "example/fixture/api/local/service-config", map[string]string{"service.json.g0001": "marker-old"})
 		tree := transferTree(fixtureConfig(fixtureFileEntry))
@@ -556,6 +614,8 @@ func TestEnvironmentVaultPushSeedsAndReports(t *testing.T) {
 		}
 	})
 	t.Run("a note whose upload does not verify keeps the previous generation", func(t *testing.T) {
+		t.Parallel()
+
 		v, vault := fixtureVault()
 		addNote(v, "example/fixture/api/local/service-config", map[string]string{"service.json.g0001": "marker-old"})
 		v.Corrupt = true
@@ -570,6 +630,8 @@ func TestEnvironmentVaultPushSeedsAndReports(t *testing.T) {
 		}
 	})
 	t.Run("provider faults on each change refuse the run", func(t *testing.T) {
+		t.Parallel()
+
 		unavailable := &application.VaultFault{Code: domain.VaultUnavailable, Reason: "the vault provider did not complete the call"}
 		cases := []struct {
 			name       string
@@ -588,6 +650,8 @@ func TestEnvironmentVaultPushSeedsAndReports(t *testing.T) {
 		}
 		for _, c := range cases {
 			t.Run(c.name, func(t *testing.T) {
+				t.Parallel()
+
 				v, inner := fixtureVault()
 				c.seed(v)
 				tree := transferTree(fixtureConfig(fixtureEnvEntry, fixtureFileEntry))
@@ -599,6 +663,8 @@ func TestEnvironmentVaultPushSeedsAndReports(t *testing.T) {
 		}
 	})
 	t.Run("a failed delete of the previous generation refuses after the upload", func(t *testing.T) {
+		t.Parallel()
+
 		v, inner := fixtureVault()
 		addNote(v, "example/fixture/api/local/service-config", map[string]string{
 			"service.json.g0001": "marker-first", "service.json.g0002": "marker-second",
@@ -612,6 +678,8 @@ func TestEnvironmentVaultPushSeedsAndReports(t *testing.T) {
 		expectRefusal(t, outcome, domain.VaultUnavailable)
 	})
 	t.Run("a failed item lookup refuses the run", func(t *testing.T) {
+		t.Parallel()
+
 		_, inner := fixtureVault()
 		tree := transferTree(fixtureConfig(fixtureEnvEntry))
 		tree.files["config/app.env"] = "ALPHA_KEY=a\nBETA_KEY=b\n"
@@ -622,6 +690,8 @@ func TestEnvironmentVaultPushSeedsAndReports(t *testing.T) {
 		expectRefusal(t, outcome, domain.VaultRefused)
 	})
 	t.Run("a file note that cannot be read back refuses the run", func(t *testing.T) {
+		t.Parallel()
+
 		v, inner := fixtureVault()
 		addNote(v, "example/fixture/api/local/service-config", map[string]string{"service.json.g0001": "marker-old"})
 		tree := transferTree(fixtureConfig(fixtureFileEntry))
@@ -633,6 +703,8 @@ func TestEnvironmentVaultPushSeedsAndReports(t *testing.T) {
 		expectRefusal(t, outcome, domain.VaultUnavailable)
 	})
 	t.Run("a file note held twice is ambiguous", func(t *testing.T) {
+		t.Parallel()
+
 		v, vault := fixtureVault()
 		addNote(v, "example/fixture/api/local/service-config", map[string]string{"service.json.g0001": "a"})
 		addNote(v, "example/fixture/api/local/service-config", map[string]string{"service.json.g0001": "b"})
@@ -644,6 +716,8 @@ func TestEnvironmentVaultPushSeedsAndReports(t *testing.T) {
 		}
 	})
 	t.Run("a push that changes nothing and reports nothing is identical", func(t *testing.T) {
+		t.Parallel()
+
 		v, vault := fixtureVault()
 		addLogin(v, "example/fixture/web/local/alpha-key", "marker-alpha")
 		addLogin(v, "example/fixture/web/local/beta-key", "marker-beta")
@@ -659,7 +733,11 @@ func TestEnvironmentVaultPushSeedsAndReports(t *testing.T) {
 // TestEnvironmentVaultDiffReportsByName proves diff's findings, one per class,
 // and that a run with no difference exits 0.
 func TestEnvironmentVaultDiffReportsByName(t *testing.T) {
+	t.Parallel()
+
 	t.Run("a missing local file is reported", func(t *testing.T) {
+		t.Parallel()
+
 		_, vault := fixtureVault()
 		tree := transferTree(fixtureConfig(fixtureEnvEntry))
 		outcome := runTransfer(tree, vault, &recordingStore{tree: tree}, "env", "diff")
@@ -668,6 +746,8 @@ func TestEnvironmentVaultDiffReportsByName(t *testing.T) {
 		}
 	})
 	t.Run("an unparseable local file refuses", func(t *testing.T) {
+		t.Parallel()
+
 		_, vault := fixtureVault()
 		tree := transferTree(fixtureConfig(fixtureEnvEntry))
 		tree.files["config/app.env"] = "ALPHA_KEY='unterminated\n"
@@ -675,6 +755,8 @@ func TestEnvironmentVaultDiffReportsByName(t *testing.T) {
 		expectRefusal(t, outcome, domain.FileUnreadable)
 	})
 	t.Run("undeclared keys, a missing local key, and differences are each named", func(t *testing.T) {
+		t.Parallel()
+
 		v, vault := fixtureVault()
 		addLogin(v, "example/fixture/web/local/alpha-key", "marker-alpha")
 		addLogin(v, "example/fixture/web/local/beta-key", "marker-beta")
@@ -691,6 +773,8 @@ func TestEnvironmentVaultDiffReportsByName(t *testing.T) {
 		}
 	})
 	t.Run("an ambiguous item for a key the local file holds is named", func(t *testing.T) {
+		t.Parallel()
+
 		v, vault := fixtureVault()
 		addLogin(v, "example/fixture/web/local/alpha-key", "marker-alpha")
 		addLogin(v, "example/fixture/web/local/beta-key", "marker-beta-one")
@@ -703,6 +787,8 @@ func TestEnvironmentVaultDiffReportsByName(t *testing.T) {
 		}
 	})
 	t.Run("an item missing from the vault is named and the hint is printed", func(t *testing.T) {
+		t.Parallel()
+
 		_, vault := fixtureVault()
 		tree := transferTree(fixtureConfig(fixtureEnvEntry))
 		tree.files["config/app.env"] = "ALPHA_KEY=a\nBETA_KEY=b\n"
@@ -713,6 +799,8 @@ func TestEnvironmentVaultDiffReportsByName(t *testing.T) {
 		}
 	})
 	t.Run("an item ambiguous in the vault is named", func(t *testing.T) {
+		t.Parallel()
+
 		v, vault := fixtureVault()
 		addLogin(v, "example/fixture/web/local/alpha-key", "a")
 		addLogin(v, "example/fixture/web/local/alpha-key", "b")
@@ -724,6 +812,8 @@ func TestEnvironmentVaultDiffReportsByName(t *testing.T) {
 		}
 	})
 	t.Run("a file entry is compared by name, and an absent note or generation is named", func(t *testing.T) {
+		t.Parallel()
+
 		v, vault := fixtureVault()
 		tree := transferTree(fixtureConfig(fixtureFileEntry))
 		tree.files["config/service.json"] = "marker-local"
@@ -738,6 +828,8 @@ func TestEnvironmentVaultDiffReportsByName(t *testing.T) {
 		}
 	})
 	t.Run("a file entry with two notes is ambiguous, and a differing one is named", func(t *testing.T) {
+		t.Parallel()
+
 		v, vault := fixtureVault()
 		addNote(v, "example/fixture/api/local/service-config", map[string]string{"service.json.g0001": "a"})
 		addNote(v, "example/fixture/api/local/service-config", map[string]string{"service.json.g0001": "b"})
@@ -749,6 +841,8 @@ func TestEnvironmentVaultDiffReportsByName(t *testing.T) {
 		}
 	})
 	t.Run("a file entry that differs from its note is named, and an equal one is identical", func(t *testing.T) {
+		t.Parallel()
+
 		v, vault := fixtureVault()
 		addNote(v, "example/fixture/api/local/service-config", map[string]string{"service.json.g0001": "marker-vault"})
 		tree := transferTree(fixtureConfig(fixtureFileEntry))
@@ -764,6 +858,8 @@ func TestEnvironmentVaultDiffReportsByName(t *testing.T) {
 		}
 	})
 	t.Run("a file-entry read that fails refuses the run", func(t *testing.T) {
+		t.Parallel()
+
 		v, inner := fixtureVault()
 		addNote(v, "example/fixture/api/local/service-config", map[string]string{"service.json.g0001": "a"})
 		tree := transferTree(fixtureConfig(fixtureFileEntry))
@@ -775,6 +871,8 @@ func TestEnvironmentVaultDiffReportsByName(t *testing.T) {
 		expectRefusal(t, outcome, domain.VaultUnavailable)
 	})
 	t.Run("a diff of one selected entry leaves the others unchecked", func(t *testing.T) {
+		t.Parallel()
+
 		_, vault := fixtureVault()
 		tree := transferTree(fixtureConfig(fixtureEnvEntry, fixtureFileEntry))
 		tree.files["config/service.json"] = "marker-local"
@@ -787,6 +885,8 @@ func TestEnvironmentVaultDiffReportsByName(t *testing.T) {
 		}
 	})
 	t.Run("a diff of an identical vault exits 0 and names the count", func(t *testing.T) {
+		t.Parallel()
+
 		v, vault := fixtureVault()
 		addLogin(v, "example/fixture/web/local/alpha-key", "marker-alpha")
 		addLogin(v, "example/fixture/web/local/beta-key", "marker-beta")
@@ -798,6 +898,8 @@ func TestEnvironmentVaultDiffReportsByName(t *testing.T) {
 		}
 	})
 	t.Run("a failed lookup refuses a diff with its code", func(t *testing.T) {
+		t.Parallel()
+
 		_, inner := fixtureVault()
 		tree := transferTree(fixtureConfig(fixtureEnvEntry))
 		tree.files["config/app.env"] = "ALPHA_KEY=a\nBETA_KEY=b\n"

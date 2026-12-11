@@ -12,6 +12,8 @@ import (
 )
 
 func TestIsClosedPipe(t *testing.T) {
+	t.Parallel()
+
 	if !isClosedPipe(syscall.EPIPE) {
 		t.Fatal("EPIPE not detected")
 	}

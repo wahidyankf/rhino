@@ -16,6 +16,8 @@ import (
 // TestGitNameQueryErrorNamesAGitRefusal proves a failed Git process is reported
 // by its status, without any of its output.
 func TestGitNameQueryErrorNamesAGitRefusal(t *testing.T) {
+	t.Parallel()
+
 	// A directory outside any repository makes git ls-files exit with status 128.
 	err := exec.Command("git", "-C", t.TempDir(), "ls-files").Run()
 	if _, ok := errors.AsType[*exec.ExitError](err); !ok {

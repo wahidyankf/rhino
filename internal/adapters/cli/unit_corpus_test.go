@@ -74,6 +74,8 @@ func unitScenarioCount(feature string) (int, error) {
 //
 // @scenario specs/behaviours/regular-files.feature: *
 func TestRegularFilesAtUnitLevel(t *testing.T) {
+	t.Parallel()
+
 	runUnitFeature(t, "../../../specs/behaviours/regular-files.feature")
 }
 
@@ -81,6 +83,8 @@ func TestRegularFilesAtUnitLevel(t *testing.T) {
 //
 // @scenario specs/behaviours/wiring.feature: *
 func TestWiringAtUnitLevel(t *testing.T) {
+	t.Parallel()
+
 	runUnitFeature(t, "../../../specs/behaviours/wiring.feature")
 }
 
@@ -89,6 +93,8 @@ func TestWiringAtUnitLevel(t *testing.T) {
 //
 // @scenario specs/behaviours/quality-gates.feature: *
 func TestQualityGatesAtUnitLevel(t *testing.T) {
+	t.Parallel()
+
 	runUnitFeature(t, "../../../specs/behaviours/quality-gates.feature")
 }
 
@@ -97,6 +103,8 @@ func TestQualityGatesAtUnitLevel(t *testing.T) {
 //
 // @scenario specs/behaviours/cli-surface.feature: *
 func TestCLISurfaceAtUnitLevel(t *testing.T) {
+	t.Parallel()
+
 	runUnitFeature(t, "../../../specs/behaviours/cli-surface.feature")
 }
 
@@ -105,6 +113,8 @@ func TestCLISurfaceAtUnitLevel(t *testing.T) {
 //
 // @scenario specs/behaviours/v0-4-contract.feature: *
 func TestV04ContractAtUnitLevel(t *testing.T) {
+	t.Parallel()
+
 	runUnitFeature(t, "../../../specs/behaviours/v0-4-contract.feature")
 }
 
@@ -113,6 +123,8 @@ func TestV04ContractAtUnitLevel(t *testing.T) {
 //
 // @scenario specs/behaviours/behaviour-coverage.feature: *
 func TestBehaviourCoverageAtUnitLevel(t *testing.T) {
+	t.Parallel()
+
 	runUnitFeature(t, "../../../specs/behaviours/behaviour-coverage.feature")
 }
 
@@ -120,6 +132,8 @@ func TestBehaviourCoverageAtUnitLevel(t *testing.T) {
 //
 // @scenario specs/behaviours/local-overlay.feature: *
 func TestLocalOverlayAtUnitLevel(t *testing.T) {
+	t.Parallel()
+
 	runUnitFeature(t, "../../../specs/behaviours/local-overlay.feature")
 }
 
@@ -127,5 +141,7 @@ func TestLocalOverlayAtUnitLevel(t *testing.T) {
 //
 // @scenario specs/behaviours/local-context.feature: *
 func TestLocalContextAtUnitLevel(t *testing.T) {
+	t.Parallel()
+
 	runUnitFeature(t, "../../../specs/behaviours/local-context.feature")
 }

@@ -88,6 +88,8 @@ const toolchainEntry = `toolchains:
 `
 
 func TestToolchainValidateRefusesAnUndeclaredSection(t *testing.T) {
+	t.Parallel()
+
 	for _, format := range []struct {
 		words   []string
 		stream  string
@@ -111,6 +113,8 @@ func TestToolchainValidateRefusesAnUndeclaredSection(t *testing.T) {
 }
 
 func TestToolchainValidateRefusesInvalidPolicyBeforeAnyProbe(t *testing.T) {
+	t.Parallel()
+
 	rows := []struct {
 		name  string
 		entry string
@@ -128,6 +132,8 @@ func TestToolchainValidateRefusesInvalidPolicyBeforeAnyProbe(t *testing.T) {
 	}
 	for _, row := range rows {
 		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
+
 			runner := &recordingToolchainRunner{}
 			tree := toolchainTree("toolchains:\n  entries:\n    - " + row.entry + "\n")
 			outcome := runToolchain(tree, runner, "toolchain", "validate")
@@ -142,6 +148,8 @@ func TestToolchainValidateRefusesInvalidPolicyBeforeAnyProbe(t *testing.T) {
 }
 
 func TestToolchainValidateReportsFindingsWithoutRepeatingToolOutput(t *testing.T) {
+	t.Parallel()
+
 	rows := []struct {
 		name     string
 		answers  []toolchainAnswer
@@ -156,6 +164,8 @@ func TestToolchainValidateReportsFindingsWithoutRepeatingToolOutput(t *testing.T
 	}
 	for _, row := range rows {
 		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
+
 			runner := &recordingToolchainRunner{outcomes: row.answers}
 			tree := toolchainTree("toolchains:\n  entries:\n    - id: formatter\n      executable: formatter\n      probe: [--version]\n      parser: first-token\n      version: 1.2.3\n" + row.required)
 			outcome := runToolchain(tree, runner, "toolchain", "validate")
@@ -175,6 +185,8 @@ func TestToolchainValidateReportsFindingsWithoutRepeatingToolOutput(t *testing.T
 }
 
 func TestToolchainValidateRendersCleanAndFindingShapes(t *testing.T) {
+	t.Parallel()
+
 	clean := toolchainTree(toolchainEntry)
 	runner := &recordingToolchainRunner{outcomes: []toolchainAnswer{okProbe("1.2.3 extra")}}
 	if outcome := runToolchain(clean, runner, "toolchain", "validate"); outcome.ExitCode != 0 ||
@@ -194,6 +206,8 @@ func TestToolchainValidateRendersCleanAndFindingShapes(t *testing.T) {
 }
 
 func TestToolchainValidateMatchesDeclaredVersionShapes(t *testing.T) {
+	t.Parallel()
+
 	rows := []struct {
 		name   string
 		parser string
@@ -208,6 +222,8 @@ func TestToolchainValidateMatchesDeclaredVersionShapes(t *testing.T) {
 	}
 	for _, row := range rows {
 		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
+
 			body := "toolchains:\n  entries:\n    - id: formatter\n      executable: formatter\n      probe: [--version]\n      required: true\n"
 			if row.parser != "" {
 				body += "      " + strings.ReplaceAll(row.parser, "\n", "\n      ") + "\n"
@@ -225,6 +241,8 @@ func TestToolchainValidateMatchesDeclaredVersionShapes(t *testing.T) {
 }
 
 func TestToolchainRefusesMalformedDeclarations(t *testing.T) {
+	t.Parallel()
+
 	rows := []struct {
 		name   string
 		body   string
@@ -237,6 +255,8 @@ func TestToolchainRefusesMalformedDeclarations(t *testing.T) {
 	}
 	for _, row := range rows {
 		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
+
 			runner := &recordingToolchainRunner{}
 			outcome := runToolchain(toolchainTree(row.body), runner, "toolchain", "validate")
 			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, row.reason) {
@@ -250,6 +270,8 @@ func TestToolchainRefusesMalformedDeclarations(t *testing.T) {
 }
 
 func TestToolchainProvisionPlansEveryDeclaredVectorBeforeApplying(t *testing.T) {
+	t.Parallel()
+
 	config := `toolchains:
   entries:
     - id: first
@@ -295,6 +317,8 @@ func TestToolchainProvisionPlansEveryDeclaredVectorBeforeApplying(t *testing.T) 
 }
 
 func TestToolchainProvisionAppliesVectorsInOrderAndStopsAtFirstFailure(t *testing.T) {
+	t.Parallel()
+
 	config := `toolchains:
   entries:
     - id: first
@@ -340,6 +364,8 @@ func TestToolchainProvisionAppliesVectorsInOrderAndStopsAtFirstFailure(t *testin
 }
 
 func TestToolchainProvisionFailsClosedWithoutAProcessBoundary(t *testing.T) {
+	t.Parallel()
+
 	tree := toolchainTree(`toolchains:
   entries:
     - id: declared
@@ -355,6 +381,8 @@ func TestToolchainProvisionFailsClosedWithoutAProcessBoundary(t *testing.T) {
 }
 
 func TestToolchainProvisionRefusesUnsupportedPlatformAndFailedVectors(t *testing.T) {
+	t.Parallel()
+
 	unsupported := toolchainTree(`toolchains:
   entries:
     - id: unsupported

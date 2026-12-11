@@ -11,6 +11,8 @@ import (
 // directory admits only the files a glob matches, a nested link no glob reaches
 // is skipped, and an escape beneath a followed link refuses the whole walk.
 func TestSurfaceFilesFollowsLinksOnlyWhereGlobsReach(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name    string
 		tree    linkTree
@@ -45,6 +47,8 @@ func TestSurfaceFilesFollowsLinksOnlyWhereGlobsReach(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			got, refusal := surfaceFiles(test.tree, test.globs, nil)
 			if test.refused {
 				if refusal == nil || refusal.code != test.code {

@@ -19,6 +19,7 @@ func removalRepository(log *callLog) *memFS {
 	})
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestDiskAdapterStoreReplaceRemovesStaleExactAdapters(t *testing.T) {
 	m := removalRepository(&callLog{})
 	useDoubles(t, m, nil, nil)
@@ -33,6 +34,7 @@ func TestDiskAdapterStoreReplaceRemovesStaleExactAdapters(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestDiskAdapterStoreReplaceRefusesEachUnsafeRemoval(t *testing.T) {
 	for name, removals := range map[string][]string{
 		"invalid path":    {"../x"},
@@ -55,6 +57,7 @@ func TestDiskAdapterStoreReplaceRefusesEachUnsafeRemoval(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestDiskAdapterStoreReplaceRollsBackAFailedRemoval(t *testing.T) {
 	// The final Remove only tidies an emptied directory, so its failure changes no outcome.
 	faultSweep(t, func(t *testing.T, log *callLog) func() error {

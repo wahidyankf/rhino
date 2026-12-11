@@ -18,6 +18,8 @@ func wordBudgetTree(config string, files map[string]string) *memoryTree {
 const wordBudgetBase = "schema: rhino/repo-config/v2\npolicies:\n  governance:\n    word-budget:\n"
 
 func TestExecuteWordBudgetFindings(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name     string
 		config   string
@@ -191,6 +193,8 @@ func TestExecuteWordBudgetFindings(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			outcome := application.Execute(wordBudgetTree(tc.config, tc.files),
 				args("governance", "word-budget", "validate"), nil)
 			if outcome.ExitCode != tc.exitCode {
@@ -211,6 +215,8 @@ func TestExecuteWordBudgetFindings(t *testing.T) {
 }
 
 func TestExecuteWordBudgetJSON(t *testing.T) {
+	t.Parallel()
+
 	config := wordBudgetBase + "      count: letters-and-digits\n      surfaces:\n        - glob: \"**/*.md\"\n          fail: 3\n"
 	outcome := application.Execute(
 		wordBudgetTree(config, map[string]string{"a.md": "one two three four\n"}),
@@ -248,6 +254,8 @@ func TestExecuteWordBudgetJSON(t *testing.T) {
 }
 
 func TestExecuteWordBudgetRefusals(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name   string
 		config string
@@ -291,6 +299,8 @@ func TestExecuteWordBudgetRefusals(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			outcome := application.Execute(wordBudgetTree(tc.config, map[string]string{"a.md": "one\n"}),
 				args("governance", "word-budget", "validate"), nil)
 			if outcome.ExitCode != 2 {
@@ -306,6 +316,8 @@ func TestExecuteWordBudgetRefusals(t *testing.T) {
 }
 
 func TestExecuteWordBudgetUnreadableAndBinary(t *testing.T) {
+	t.Parallel()
+
 	tree := wordBudgetTree(wordBudgetBase+"      count: letters-and-digits\n      surfaces:\n        - glob: \"**/*.md\"\n          fail: 100\n", map[string]string{"docs/a.md": "one two\n"})
 	tree.unreadable["docs/a.md"] = true
 	if outcome := application.Execute(tree,

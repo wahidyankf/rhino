@@ -10,6 +10,8 @@ import (
 // TestDirectoryMapRefusesMalformedTreeDeclarations proves each malformed tree
 // list refuses the whole run, so a declared tree is never silently skipped.
 func TestDirectoryMapRefusesMalformedTreeDeclarations(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name   string
 		config string
@@ -33,6 +35,8 @@ func TestDirectoryMapRefusesMalformedTreeDeclarations(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			tree := directoryMapTree(tc.config, map[string]string{
 				"docs/README.md": "# Docs\n\n## Directory Map\n",
 			})
@@ -47,6 +51,8 @@ func TestDirectoryMapRefusesMalformedTreeDeclarations(t *testing.T) {
 // TestDirectoryMapWithNoTreesInspectsNothing proves a present but null tree
 // list is no declaration of trees: the run inspects zero directories and is clean.
 func TestDirectoryMapWithNoTreesInspectsNothing(t *testing.T) {
+	t.Parallel()
+
 	tree := directoryMapTree(directoryMapBase+"      trees:\n", map[string]string{
 		"docs/README.md": "# Docs\n\n## Directory Map\n",
 	})
@@ -61,6 +67,8 @@ func TestDirectoryMapWithNoTreesInspectsNothing(t *testing.T) {
 // that is not a direct sibling. Each malformed entry is reported as itself, or
 // ignored, and never resolves to a sibling.
 func TestDirectoryMapMapEntryParsing(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name     string
 		readme   string
@@ -140,6 +148,8 @@ func TestDirectoryMapMapEntryParsing(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			tree := directoryMapTree(directoryMapBase+"      trees:\n        - path: docs\n", map[string]string{
 				"docs/README.md": tc.readme,
 				"docs/guide.md":  "# Guide\n",

@@ -21,6 +21,8 @@ const harnessAgentHead = `harness:
 // section refuses a single missing or mistyped field with the reason its
 // decoder names, before any file is read.
 func TestHarnessDecodeRefusesEachMalformedField(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name   string
 		body   string
@@ -210,6 +212,8 @@ func TestHarnessDecodeRefusesEachMalformedField(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			tree := harnessTree(tc.body)
 			outcome := runHarnessValidate(tree, "harness", "adapters", "validate")
 			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, tc.reason) {

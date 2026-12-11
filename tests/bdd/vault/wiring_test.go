@@ -113,6 +113,8 @@ func isSkip(method string) bool {
 // TestEveryRunnerDrivesTheCorpus fails when any adapter's runner stops calling
 // the shared registry on any corpus, naming the runner and the problem.
 func TestEveryRunnerDrivesTheCorpus(t *testing.T) {
+	t.Parallel()
+
 	for _, file := range suiteRunners {
 		source, err := os.ReadFile(file)
 		if err != nil {
@@ -136,6 +138,8 @@ func TestEveryRunnerDrivesTheCorpus(t *testing.T) {
 // TestSuiteProblemsRejectARunnerThatSkipsOrNeverRuns proves the syntax check
 // fires on each way a runner can avoid a corpus.
 func TestSuiteProblemsRejectARunnerThatSkipsOrNeverRuns(t *testing.T) {
+	t.Parallel()
+
 	both := []string{"corpusA", "corpusB"}
 	cases := []struct {
 		name   string
@@ -152,6 +156,8 @@ func TestSuiteProblemsRejectARunnerThatSkipsOrNeverRuns(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			if problems := suiteProblems(tc.source, both); len(problems) == 0 {
 				t.Fatal("a runner that cannot run the corpora was accepted")
 			}
@@ -163,6 +169,8 @@ func TestSuiteProblemsRejectARunnerThatSkipsOrNeverRuns(t *testing.T) {
 // runner that calls RunSuite on every corpus, and ignores skips in a helper that
 // no Test function calls.
 func TestSuiteProblemsAcceptsARunnerThatRunsTheCorpora(t *testing.T) {
+	t.Parallel()
+
 	both := []string{"corpusA", "corpusB"}
 	cases := []struct {
 		name   string
@@ -177,6 +185,8 @@ func TestSuiteProblemsAcceptsARunnerThatRunsTheCorpora(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			if problems := suiteProblems(tc.source, both); len(problems) != 0 {
 				t.Fatalf("a runner that runs the corpora was rejected: %v", problems)
 			}

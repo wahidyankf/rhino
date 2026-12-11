@@ -43,6 +43,8 @@ const harnessAgentAdapterProfile = `    - id: alpha
 // TestHarnessProfileRefusesAnUnusableShape proves each adapter shape the
 // planner cannot project refuses the run with the reason that names it.
 func TestHarnessProfileRefusesAnUnusableShape(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name     string
 		profiles string
@@ -146,6 +148,8 @@ func TestHarnessProfileRefusesAnUnusableShape(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			tree := harnessTree(harnessCanonicalAll + "  profiles:\n" + tc.profiles)
 			outcome := runHarnessValidate(tree, "harness", "adapters", "validate")
 			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, tc.reason) {
@@ -158,6 +162,8 @@ func TestHarnessProfileRefusesAnUnusableShape(t *testing.T) {
 // TestHarnessModelResolveRefusesAnEmptyFallback proves a resolving tier whose
 // fallback is empty refuses as not a model name, before any command runs.
 func TestHarnessModelResolveRefusesAnEmptyFallback(t *testing.T) {
+	t.Parallel()
+
 	tree := harnessTree(`harness:
   profiles:
     - id: alpha

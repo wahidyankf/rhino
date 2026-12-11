@@ -10,6 +10,8 @@ import (
 // TestLayersRefusesAMalformedPolicy proves each malformed layer declaration
 // refuses the run with the reason its decoder names, before any file is read.
 func TestLayersRefusesAMalformedPolicy(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name   string
 		fields string
@@ -53,6 +55,8 @@ func TestLayersRefusesAMalformedPolicy(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			tree := newMemoryTree("/root")
 			tree.files["repo-config.yml"] = "schema: rhino/repo-config/v2\npolicies:\n  governance:\n    layers:\n" + tc.fields
 			outcome := application.Execute(tree, args("governance", "layers", "validate"), nil)
@@ -67,6 +71,8 @@ func TestLayersRefusesAMalformedPolicy(t *testing.T) {
 // internal-link policy that declares no exclusion list excludes nothing, so a
 // broken link is still reported.
 func TestInternalLinkWithoutExcludedSourcesStillChecksEveryLink(t *testing.T) {
+	t.Parallel()
+
 	tree := newMemoryTree("/root")
 	tree.files["repo-config.yml"] = "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    internal-link: {}\n"
 	tree.files["docs/a.md"] = "# A\n\nSee [Missing](missing.md).\n"
@@ -79,6 +85,8 @@ func TestInternalLinkWithoutExcludedSourcesStillChecksEveryLink(t *testing.T) {
 // TestInternalLinkRefusesAMalformedExclusionList proves an exclusion list that
 // is not a list refuses rather than excluding nothing silently.
 func TestInternalLinkRefusesAMalformedExclusionList(t *testing.T) {
+	t.Parallel()
+
 	tree := newMemoryTree("/root")
 	tree.files["repo-config.yml"] = "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    internal-link:\n      exclude-sources: x\n"
 	outcome := application.Execute(tree, args("md", "internal-link", "validate"), nil)
@@ -91,6 +99,8 @@ func TestInternalLinkRefusesAMalformedExclusionList(t *testing.T) {
 // path unless it carries a URI scheme, and a code span left open does not hide
 // the link that follows it from the check.
 func TestInternalLinkLinkShapes(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name     string
 		text     string
@@ -124,6 +134,8 @@ func TestInternalLinkLinkShapes(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			tree := newMemoryTree("/root")
 			tree.files["repo-config.yml"] = "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    internal-link: {}\n"
 			tree.files["docs/a.md"] = tc.text
@@ -138,6 +150,8 @@ func TestInternalLinkLinkShapes(t *testing.T) {
 // TestInternalLinkSkipsAFileThatVanishedAfterListing proves a markdown file the
 // walk listed and the read found gone is skipped, neither accused nor refused.
 func TestInternalLinkSkipsAFileThatVanishedAfterListing(t *testing.T) {
+	t.Parallel()
+
 	tree := newMemoryTree("/root")
 	tree.files["repo-config.yml"] = "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    internal-link: {}\n"
 	tree.files["docs/gone.md"] = "See [Missing](missing.md).\n"

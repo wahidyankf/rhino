@@ -11,6 +11,8 @@ import (
 // reason and that a resolvable reference still resolves.
 
 func TestReferencedValuesRefusesAReferenceItCannotResolve(t *testing.T) {
+	t.Parallel()
+
 	inputs := map[string]gateResolvedInput{
 		"files": {kind: "files", files: []string{"a.md"}},
 		"range": {kind: "range", base: "base-sha", head: "head-sha"},
@@ -35,6 +37,8 @@ func TestReferencedValuesRefusesAReferenceItCannotResolve(t *testing.T) {
 }
 
 func TestResolveGateInputRefusesAnUnknownKind(t *testing.T) {
+	t.Parallel()
+
 	_, refusal, ok := resolveGateInput("no-such-kind", config.GateBinding{}, nil, nil, nil, nil)
 	if ok || refusal == nil || refusal.reason != "has an invalid typed input binding" {
 		t.Fatalf("unknown input kind not refused: %+v, %v", refusal, ok)
@@ -42,6 +46,8 @@ func TestResolveGateInputRefusesAnUnknownKind(t *testing.T) {
 }
 
 func TestProjectGateCommandRefusesAnUnresolvableProjection(t *testing.T) {
+	t.Parallel()
+
 	inputs := map[string]gateResolvedInput{"files": {kind: "files", files: []string{"a.md"}}}
 	argv, env, reason := projectGateCommand("./check", []config.GateArg{{}}, nil, inputs)
 	if argv != nil || env != nil || reason != "has an invalid argv item after validation" {
@@ -60,6 +66,8 @@ func TestProjectGateCommandRefusesAnUnresolvableProjection(t *testing.T) {
 }
 
 func TestParsePushRangeRefusesANewRefWithoutAFallback(t *testing.T) {
+	t.Parallel()
+
 	const local = "1234567890abcdef1234567890abcdef12345678"
 	const zero = "0000000000000000000000000000000000000000"
 	stdin := "refs/heads/a " + local + " refs/heads/a " + zero + "\n"

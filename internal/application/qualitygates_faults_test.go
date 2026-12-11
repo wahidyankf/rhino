@@ -11,6 +11,8 @@ import (
 // of the wrong shape refuses the run with the reason its decoder names, so no
 // audit runs against a partial policy.
 func TestQualityGatesRefusesAMalformedField(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name   string
 		config string
@@ -32,6 +34,8 @@ func TestQualityGatesRefusesAMalformedField(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			tree := conformingQualityTree()
 			tree.files["repo-config.yml"] = tc.config
 			outcome := application.Execute(tree, args("governance", "quality-gates", "validate"), nil)
@@ -45,6 +49,8 @@ func TestQualityGatesRefusesAMalformedField(t *testing.T) {
 // TestQualityGatesAcceptsDeclaredRunDefaults proves a run default in the allowed
 // mode and cycle range is read without refusing the otherwise conforming policy.
 func TestQualityGatesAcceptsDeclaredRunDefaults(t *testing.T) {
+	t.Parallel()
+
 	tree := conformingQualityTree()
 	tree.files["repo-config.yml"] = mutateQualityConfig("      gates: [{family: plan}]\n",
 		"      defaults: {mode: strict, max-cycles: 2}\n      gates: [{family: plan}]\n")
@@ -58,6 +64,8 @@ func TestQualityGatesAcceptsDeclaredRunDefaults(t *testing.T) {
 // audit reads a word budget that declares its count rule and no surfaces, and
 // that such a budget governs no file, so the conforming policy stays clean.
 func TestQualityGatesWordBudgetWithoutSurfacesGovernsNoFile(t *testing.T) {
+	t.Parallel()
+
 	tree := conformingQualityTree()
 	tree.files["repo-config.yml"] = qualityGateBase + "    word-budget:\n      count: whitespace-separated\n"
 	outcome := application.Execute(tree, args("governance", "quality-gates", "validate"), nil)

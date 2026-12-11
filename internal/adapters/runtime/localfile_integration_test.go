@@ -15,6 +15,8 @@ import (
 
 // The local-file read against the real host: a link, a directory, a FIFO, a size boundary, and a missing file.
 func TestReadLocalFileAgainstTheRealHost(t *testing.T) {
+	t.Parallel()
+
 	dir := t.TempDir()
 	tree := &DiskTree{Dir: dir}
 	write := func(name, body string) {

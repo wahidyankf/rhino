@@ -13,6 +13,8 @@ const typedGateConfig = "schema: rhino/repo-config/v2\ngates:\n  entries:\n    -
 // every typed gate field the run resolves: the kind, the input kinds, the
 // argv items, the environment projections, and the per-surface binds.
 func TestGateDecodeReadsTypedInputsCommandAndBinds(t *testing.T) {
+	t.Parallel()
+
 	document, err := config.Parse(typedGateConfig)
 	if err != nil {
 		t.Fatalf("parse failed: %v", err)
@@ -61,6 +63,8 @@ func TestGateDecodeReadsTypedInputsCommandAndBinds(t *testing.T) {
 // TestGateDecodeRefusesPlainArgs proves a plain-string argv item is refused
 // exactly like the v0.15.0 oracle, which accepts only `{literal}` mappings.
 func TestGateDecodeRefusesPlainArgs(t *testing.T) {
+	t.Parallel()
+
 	_, err := config.Parse("schema: rhino/repo-config/v2\ngates:\n  entries:\n    - id: check\n      type: check\n      command:\n        executable: ./rhino\n        args:\n          - repo-config\n          - {literal: validate}\n      run-on:\n        pre-commit: {}\n        pull-request:\n          reason: replay check\n  composition:\n    pull-request:\n      relation: exact\n")
 	if err == nil || !strings.Contains(err.Error(), "gates.entries[0].command.args[0]: invalid type: string \"repo-config\", expected struct Argument at line 9 column 13") {
 		t.Fatalf("plain arg not refused like the oracle: %v", err)
@@ -70,6 +74,8 @@ func TestGateDecodeRefusesPlainArgs(t *testing.T) {
 // TestGateDecodeRefusesLiteralEnvironment proves a plain-string environment
 // value is refused exactly like the oracle.
 func TestGateDecodeRefusesLiteralEnvironment(t *testing.T) {
+	t.Parallel()
+
 	_, err := config.Parse("schema: rhino/repo-config/v2\ngates:\n  entries:\n    - id: check\n      type: check\n      command:\n        executable: ./rhino\n        args:\n          - {literal: validate}\n        environment:\n          RHINO_CHECK_MESSAGE: hello\n      run-on:\n        pre-commit: {}\n        pull-request:\n          reason: replay check\n  composition:\n    pull-request:\n      relation: exact\n")
 	if err == nil || !strings.Contains(err.Error(), "gates.entries[0].command.environment.RHINO_CHECK_MESSAGE: invalid type: string \"hello\", expected struct EnvironmentProjection at line 11 column 32") {
 		t.Fatalf("literal env not refused like the oracle: %v", err)
@@ -79,6 +85,8 @@ func TestGateDecodeRefusesLiteralEnvironment(t *testing.T) {
 // TestGateDecodeRefusesPushWithoutFallback proves a push-updates bind
 // without its declared fallback is refused exactly like the v0.15.0 oracle.
 func TestGateDecodeRefusesPushWithoutFallback(t *testing.T) {
+	t.Parallel()
+
 	_, err := config.Parse("schema: rhino/repo-config/v2\ngates:\n  entries:\n    - id: range-check\n      type: check\n      inputs:\n        range: { kind: commit-range }\n      command:\n        executable: ./check\n        args:\n          - { input: range.base, expand: single }\n      run-on:\n        pre-push:\n          bind:\n            range: { source: push-updates }\n        pull-request:\n          bind:\n            range: { source: explicit-range, range: explicit }\n  composition:\n    pull-request:\n      relation: exact\n")
 	if err == nil || !strings.Contains(err.Error(), "line 1: range: uses `push-updates` without a declared fallback ref") {
 		t.Fatalf("missing fallback not refused like the oracle: %v", err)
@@ -88,6 +96,8 @@ func TestGateDecodeRefusesPushWithoutFallback(t *testing.T) {
 // TestGateDecodeRefusesInvalidPushFallback proves a push-updates bind with
 // a leading-dash fallback is refused exactly like the oracle.
 func TestGateDecodeRefusesInvalidPushFallback(t *testing.T) {
+	t.Parallel()
+
 	_, err := config.Parse("schema: rhino/repo-config/v2\ngates:\n  entries:\n    - id: range-check\n      type: check\n      inputs:\n        range: { kind: commit-range }\n      command:\n        executable: ./check\n        args:\n          - { input: range.base, expand: single }\n      run-on:\n        pre-push:\n          bind:\n            range: { source: push-updates, fallback: \"-bad\" }\n        pull-request:\n          bind:\n            range: { source: explicit-range, range: explicit }\n  composition:\n    pull-request:\n      relation: exact\n")
 	if err == nil || !strings.Contains(err.Error(), "line 1: range: declares an invalid push-update fallback ref") {
 		t.Fatalf("invalid fallback not refused like the oracle: %v", err)
@@ -97,6 +107,8 @@ func TestGateDecodeRefusesInvalidPushFallback(t *testing.T) {
 // TestGateDecodeRefusesFallbackOnWrongSource proves a fallback on a
 // non-push-updates source is refused exactly like the oracle.
 func TestGateDecodeRefusesFallbackOnWrongSource(t *testing.T) {
+	t.Parallel()
+
 	_, err := config.Parse("schema: rhino/repo-config/v2\ngates:\n  entries:\n    - id: files-check\n      type: check\n      inputs:\n        files: { kind: files }\n      command:\n        executable: ./check\n        args:\n          - { input: files.paths, expand: repeat }\n      run-on:\n        pre-commit:\n          bind:\n            files: { source: git-index, fallback: refs/main }\n        pull-request:\n          bind:\n            files: { source: explicit-range, range: explicit }\n  composition:\n    pull-request:\n      relation: exact\n")
 	if err == nil || !strings.Contains(err.Error(), "line 1: files: uses `fallback` with a source other than `push-updates`") {
 		t.Fatalf("misplaced fallback not refused like the oracle: %v", err)
@@ -107,6 +119,8 @@ func TestGateDecodeRefusesFallbackOnWrongSource(t *testing.T) {
 // also names an expansion is refused at parse time, as the oracle refuses it,
 // before any gate can dispatch.
 func TestGateDecodeRefusesLiteralArgvWithExpand(t *testing.T) {
+	t.Parallel()
+
 	_, err := config.Parse("schema: rhino/repo-config/v2\ngates:\n  entries:\n    - id: check\n      type: check\n      command:\n        executable: ./check\n        args:\n          - {literal: labelled, expand: single}\n      run-on:\n        pre-commit: {}\n        pull-request:\n          reason: replay check\n  composition:\n    pull-request:\n      relation: exact\n")
 	if err == nil || !strings.Contains(err.Error(), "line 1: args: adds `expand` to a literal argv item") {
 		t.Fatalf("literal argv with expand not refused like the oracle: %v", err)

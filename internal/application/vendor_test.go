@@ -18,6 +18,8 @@ func vendorTree(config string, files map[string]string) *memoryTree {
 const vendorBase = "schema: rhino/repo-config/v2\npolicies:\n  governance:\n    vendor:\n"
 
 func TestExecuteVendorCleanAndFindings(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name     string
 		config   string
@@ -130,6 +132,8 @@ func TestExecuteVendorCleanAndFindings(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			tree := vendorTree(tc.config, tc.files)
 			outcome := application.Execute(tree, args("governance", "vendor", "validate"), nil)
 			if outcome.ExitCode != tc.exitCode {
@@ -150,6 +154,8 @@ func TestExecuteVendorCleanAndFindings(t *testing.T) {
 }
 
 func TestExecuteVendorJSONCarriesKinds(t *testing.T) {
+	t.Parallel()
+
 	tree := vendorTree(
 		vendorBase+"      roots: [portable]\n      forbidden-terms: [vendor-name]\n",
 		map[string]string{"portable/code.md": "vendor-name\n"},
@@ -179,6 +185,8 @@ func TestExecuteVendorJSONCarriesKinds(t *testing.T) {
 }
 
 func TestExecuteVendorCleanJSON(t *testing.T) {
+	t.Parallel()
+
 	tree := vendorTree(
 		vendorBase+"      roots: [portable]\n      forbidden-terms: [zzz-nope]\n",
 		map[string]string{"portable/code.md": "clean\n"},
@@ -199,6 +207,8 @@ func TestExecuteVendorCleanJSON(t *testing.T) {
 }
 
 func TestExecuteVendorRefusals(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name     string
 		config   string
@@ -304,6 +314,8 @@ func TestExecuteVendorRefusals(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			tree := vendorTree(tc.config, tc.files)
 			for _, path := range tc.unread {
 				tree.unreadable[path] = true

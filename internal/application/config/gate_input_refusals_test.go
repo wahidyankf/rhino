@@ -11,6 +11,8 @@ import (
 // applies refuses its declaration with the oracle's reason, before any gate can
 // dispatch: naming, kind, binding, range, and fallback.
 func TestGateInputDeclarationRefusals(t *testing.T) {
+	t.Parallel()
+
 	const command = "      command:\n        executable: ./rhino\n        args:\n          - { input: item.paths, expand: repeat }\n"
 	tests := []struct {
 		name   string
@@ -63,6 +65,8 @@ func TestGateInputDeclarationRefusals(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			text := "schema: rhino/repo-config/v2\ngates:\n  entries:\n    - id: typed-gate\n      type: check\n" +
 				"      inputs:\n" + test.inputs + command +
 				"      run-on:\n        manual:\n          bind:\n" + test.bind

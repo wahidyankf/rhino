@@ -22,6 +22,8 @@ import (
 // A run that outlives its deadline is reported as such, so a hang fails its
 // caller at once. The abandoned child finishes on its own.
 func TestRunVectorWithinReportsARunPastItsDeadline(t *testing.T) {
+	t.Parallel()
+
 	started := time.Now()
 	_, err := runVectorWithin(t, 100*time.Millisecond, hostTool(t, "sleep"), "2")
 	if !errors.Is(err, errRunDeadline) {
@@ -33,6 +35,8 @@ func TestRunVectorWithinReportsARunPastItsDeadline(t *testing.T) {
 }
 
 func TestDiskToolchainRunnerKillsAChildPastItsTimeout(t *testing.T) {
+	t.Parallel()
+
 	timeout := uint64(1)
 	started := time.Now()
 	_, err := runtime.DiskToolchainRunner{}.Run(application.ToolchainLaunch{
@@ -52,6 +56,8 @@ func TestDiskToolchainRunnerKillsAChildPastItsTimeout(t *testing.T) {
 // a refusal: 127 when the executable is absent, 126 when it is present but not
 // executable.
 func TestDiskToolchainRunnerReportsAChildThatCannotStartWithItsStatus(t *testing.T) {
+	t.Parallel()
+
 	missing := filepath.Join(t.TempDir(), "absent-tool")
 	_, err := runVector(t, missing)
 	assertChildStartStatus(t, err, 127)
@@ -113,6 +119,8 @@ func hostTool(t *testing.T, name string) string {
 }
 
 func TestDiskToolchainRunnerRunsDeclaredVectorsDirectly(t *testing.T) {
+	t.Parallel()
+
 	trueTool, falseTool := hostTool(t, "true"), hostTool(t, "false")
 	result, err := runVector(t, trueTool)
 	if err != nil || result.Code != 0 {
@@ -147,6 +155,8 @@ func TestDiskToolchainRunnerRunsDeclaredVectorsDirectly(t *testing.T) {
 // burst of simultaneous forks. Each run has a deadline, and a worker that misses
 // one stops, so a hang fails this test in seconds instead of at the package timeout.
 func TestDiskToolchainRunnerKeepsOutputOfFastExitingChildren(t *testing.T) {
+	t.Parallel()
+
 	const workers, runsPerWorker = 4, 40
 	const runDeadline = 30 * time.Second
 	trueTool := hostTool(t, "true")
@@ -185,6 +195,8 @@ func TestDiskToolchainRunnerKeepsOutputOfFastExitingChildren(t *testing.T) {
 }
 
 func TestDiskToolchainRunnerBoundsOutputWithoutBlockingTheChild(t *testing.T) {
+	t.Parallel()
+
 	// Exactly the bound is kept whole.
 	result, err := runVector(t, "/bin/sh", "-c", "head -c 65536 /dev/zero | tr '\\0' a")
 	if err != nil || result.Code != 0 || len(result.Stdout) != 64*1024 {
@@ -200,6 +212,8 @@ func TestDiskToolchainRunnerBoundsOutputWithoutBlockingTheChild(t *testing.T) {
 }
 
 func TestDiskToolchainRunnerRefusesNonTextAndSignalDeath(t *testing.T) {
+	t.Parallel()
+
 	if _, err := runVector(t, "/bin/sh", "-c", "printf '\\377\\376'"); err == nil ||
 		!strings.Contains(err.Error(), "emitted non-text output") {
 		t.Fatalf("non-UTF-8 output was not refused: %v", err)
@@ -211,6 +225,8 @@ func TestDiskToolchainRunnerRefusesNonTextAndSignalDeath(t *testing.T) {
 }
 
 func TestDiskToolchainRunnerKeepsArgumentsLiteralAndDiscardsDiagnostics(t *testing.T) {
+	t.Parallel()
+
 	result, err := runVector(t, "/bin/echo", "a b;c $HOME")
 	if err != nil || result.Stdout != "a b;c $HOME\n" {
 		t.Fatalf("an argument was interpreted: %+v %v", result, err)

@@ -28,6 +28,8 @@ func hookTree(text string) *memoryTree {
 // the hook message into argv and the environment, the scenario the rollout
 // proved broken.
 func TestGateRunResolvesCommitMessageHookFile(t *testing.T) {
+	t.Parallel()
+
 	tree := hookTree("feat: checked message\n")
 	launcher := &stubLauncher{}
 	outcome := application.ExecuteWithLauncher(tree,
@@ -50,6 +52,8 @@ func TestGateRunResolvesCommitMessageHookFile(t *testing.T) {
 // TestGateRunRefusesCommitMessageWithoutFlag proves the incomplete refusal
 // names the missing message-file option before any child starts.
 func TestGateRunRefusesCommitMessageWithoutFlag(t *testing.T) {
+	t.Parallel()
+
 	tree := hookTree("feat: checked message\n")
 	launcher := &stubLauncher{}
 	outcome := application.ExecuteWithLauncher(tree, args("gate", "run", "--surface", "commit-msg"), nil, launcher)
@@ -69,6 +73,8 @@ func TestGateRunRefusesCommitMessageWithoutFlag(t *testing.T) {
 // TestGateRunRefusesUnreadableMessageFile proves each hook-file fault maps to
 // its own code and wording.
 func TestGateRunRefusesUnreadableMessageFile(t *testing.T) {
+	t.Parallel()
+
 	run := func(tree *memoryTree, messageFile string) application.Outcome {
 		return application.ExecuteWithLauncher(tree,
 			args("gate", "run", "--surface", "commit-msg", "--message-file", messageFile), nil, &stubLauncher{})
@@ -112,6 +118,8 @@ func TestGateRunRefusesUnreadableMessageFile(t *testing.T) {
 // TestGateRunResolvesExplicitRangeFiles proves a pull-request gate receives
 // only the changed paths for the immutable base..head pair.
 func TestGateRunResolvesExplicitRangeFiles(t *testing.T) {
+	t.Parallel()
+
 	tree := gateTree(explicitFilesGateConfig)
 	tree.setChangedFiles("aaaaaaa", "bbbbbbb", "docs/b.md", "docs/a.md")
 	launcher := &stubLauncher{}
@@ -132,6 +140,8 @@ func TestGateRunResolvesExplicitRangeFiles(t *testing.T) {
 // TestGateRunRefusesNonCommitRange proves a non-hexadecimal base is refused
 // as unrecognized before any Git answer is read.
 func TestGateRunRefusesNonCommitRange(t *testing.T) {
+	t.Parallel()
+
 	tree := gateTree(explicitFilesGateConfig)
 	outcome := application.ExecuteWithLauncher(tree,
 		args("gate", "run", "--surface", "pull-request", "--base", "not-a-commit", "--head", "bbbbbbb"), nil, &stubLauncher{})
@@ -146,6 +156,8 @@ func TestGateRunRefusesNonCommitRange(t *testing.T) {
 // TestGateRunResolvesPushRange proves a pre-push gate projects the pushed
 // base and head from the update records on standard input.
 func TestGateRunResolvesPushRange(t *testing.T) {
+	t.Parallel()
+
 	tree := gateTree(pushGateConfig)
 	launcher := &stubLauncher{}
 	stdin := "refs/heads/main aaaaaaa refs/heads/main bbbbbbb\n"
@@ -170,6 +182,8 @@ func TestGateRunResolvesPushRange(t *testing.T) {
 // TestGateRunSkipsDeletedPushRange proves a deleted ref skips the range gate
 // cleanly, because there is no head to inspect.
 func TestGateRunSkipsDeletedPushRange(t *testing.T) {
+	t.Parallel()
+
 	tree := gateTree(pushGateConfig)
 	launcher := &stubLauncher{}
 	stdin := "refs/heads/gone 0000000 refs/heads/gone aaaaaaa\n"
@@ -186,6 +200,8 @@ func TestGateRunSkipsDeletedPushRange(t *testing.T) {
 // TestGateRunRefusesPushWithoutFlag proves the stdin flag is required for a
 // push-update range.
 func TestGateRunRefusesPushWithoutFlag(t *testing.T) {
+	t.Parallel()
+
 	tree := gateTree(pushGateConfig)
 	launcher := &stubLauncher{}
 	outcome := application.ExecuteWithLauncher(tree, args("gate", "run", "--surface", "pre-push"), nil, launcher)
@@ -200,6 +216,8 @@ func TestGateRunRefusesPushWithoutFlag(t *testing.T) {
 // TestGateRunRefusesBadPushRecords proves each malformed update record maps
 // to its input-unreadable wording.
 func TestGateRunRefusesBadPushRecords(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name   string
 		record string
@@ -233,6 +251,8 @@ func TestGateRunRefusesBadPushRecords(t *testing.T) {
 // TestGateRunProjectsNewRefViaFallback proves a new ref resolves its base
 // through the declared fallback ref.
 func TestGateRunProjectsNewRefViaFallback(t *testing.T) {
+	t.Parallel()
+
 	tree := gateTree(pushGateConfig)
 	tree.setGitRef("refs/remotes/origin/main", "ccccccc")
 	launcher := &stubLauncher{}
@@ -251,6 +271,8 @@ func TestGateRunProjectsNewRefViaFallback(t *testing.T) {
 // TestGateRunResolvesGitIndexCheckoutAndState proves index and checkout
 // sources resolve on the pre-commit surface.
 func TestGateRunResolvesGitIndexCheckoutAndState(t *testing.T) {
+	t.Parallel()
+
 	tree := gateTree(indexGateConfig)
 	tree.setIndexedFiles("docs/staged.md")
 	launcher := &stubLauncher{}
@@ -267,6 +289,8 @@ func TestGateRunResolvesGitIndexCheckoutAndState(t *testing.T) {
 // TestGateRunResolvesRegularFiles proves the opt-in regular-files input
 // resolves through both of its sources.
 func TestGateRunResolvesRegularFiles(t *testing.T) {
+	t.Parallel()
+
 	config := "schema: rhino/repo-config/v2\ngates:\n  entries:\n    - id: regular-check\n      type: check\n      inputs:\n        files: { kind: regular-files }\n      command:\n        executable: ./check\n        args:\n          - { input: files.paths, expand: repeat }\n      run-on:\n        pre-commit:\n          bind:\n            files: { source: git-index }\n        pull-request:\n          reason: runs only in the disposable pull-request replay\n          bind:\n            files: { source: explicit-range, range: explicit }\n  composition:\n    pull-request:\n      relation: at-least\n"
 	pre := gateTree(config)
 	pre.setIndexedRegularFiles("src/main.go")
@@ -292,6 +316,8 @@ func TestGateRunResolvesRegularFiles(t *testing.T) {
 // TestGateRunRefusesSingleProjectionOfSequence proves `expand: single`
 // refuses a multi-value input instead of silently narrowing it.
 func TestGateRunRefusesSingleProjectionOfSequence(t *testing.T) {
+	t.Parallel()
+
 	config := strings.Replace(explicitFilesGateConfig, "expand: repeat", "expand: single", 1)
 	tree := gateTree(config)
 	tree.setChangedFiles("aaaaaaa", "bbbbbbb", "a.md", "b.md")
@@ -306,6 +332,8 @@ func TestGateRunRefusesSingleProjectionOfSequence(t *testing.T) {
 // TestGateRunRefusesSequenceIntoEnvironment proves a file sequence cannot
 // collapse into one environment variable.
 func TestGateRunRefusesSequenceIntoEnvironment(t *testing.T) {
+	t.Parallel()
+
 	config := "schema: rhino/repo-config/v2\ngates:\n  entries:\n    - id: files-check\n      type: check\n      inputs:\n        files: { kind: files }\n      command:\n        executable: ./check\n        environment:\n          FILES: { input: files.paths }\n      run-on:\n        pull-request:\n          reason: runs only in the disposable pull-request replay\n          bind:\n            files: { source: explicit-range, range: explicit }\n  composition:\n    pull-request:\n      relation: at-least\n"
 	tree := gateTree(config)
 	tree.setChangedFiles("aaaaaaa", "bbbbbbb", "a.md", "b.md")
@@ -320,6 +348,8 @@ func TestGateRunRefusesSequenceIntoEnvironment(t *testing.T) {
 // TestGateRunRefusesBadReferences proves each malformed reference is refused
 // with its declaration wording, as the oracle words it, before any child starts.
 func TestGateRunRefusesBadReferences(t *testing.T) {
+	t.Parallel()
+
 	build := func(arg, env string) string {
 		return "schema: rhino/repo-config/v2\ngates:\n  entries:\n    - id: files-check\n      type: check\n      inputs:\n        files: { kind: files }\n      command:\n        executable: ./check\n        args:\n          - " + arg + "\n" + env + "      run-on:\n" +
 			"        pull-request:\n          reason: runs only in the disposable pull-request replay\n          bind:\n            files: { source: explicit-range, range: explicit }\n  composition:\n    pull-request:\n      relation: at-least\n"
@@ -358,6 +388,8 @@ func TestGateRunRefusesBadReferences(t *testing.T) {
 // TestGateRunRefusesInvalidBinding proves a kind/source pair the vocabulary
 // never allows refuses as unusable configuration.
 func TestGateRunRefusesInvalidBinding(t *testing.T) {
+	t.Parallel()
+
 	config := strings.Replace(explicitFilesGateConfig, "explicit-range, range: explicit", "push-updates, fallback: refs/remotes/origin/main", 1)
 	tree := gateTree(config)
 	outcome := application.ExecuteWithLauncher(tree,
@@ -376,6 +408,8 @@ func TestGateRunRefusesInvalidBinding(t *testing.T) {
 // progress on either stream, mirroring the oracle: a caller parsing the
 // result never receives a document describing a run that did not happen.
 func TestGateRunResolveRefusalDropsProgress(t *testing.T) {
+	t.Parallel()
+
 	config := "schema: rhino/repo-config/v2\ngates:\n  entries:\n    - id: ok\n      type: check\n      command:\n        executable: ./check\n      run-on:\n        pull-request:\n          reason: replay\n    - id: files-check\n      type: check\n      inputs:\n        files: { kind: files }\n      command:\n        executable: ./check\n        args:\n          - { input: files.paths, expand: repeat }\n      run-on:\n        pull-request:\n          reason: replay\n          bind:\n            files: { source: explicit-range, range: explicit }\n  composition:\n    pull-request:\n      relation: at-least\n"
 	tree := gateTree(config)
 	outcome := application.ExecuteWithLauncher(tree,
@@ -398,6 +432,8 @@ func TestGateRunResolveRefusalDropsProgress(t *testing.T) {
 // started keeps the completed progress on stderr in text mode, with stdout
 // empty.
 func TestGateRunLaunchRefusalKeepsProgressOnStderr(t *testing.T) {
+	t.Parallel()
+
 	config := "schema: rhino/repo-config/v2\ngates:\n  entries:\n    - id: ok\n      type: check\n      command:\n        executable: ./check\n      run-on:\n        pre-commit: {}\n        pull-request:\n          reason: replay\n    - id: missing\n      type: check\n      command:\n        executable: ./missing\n      run-on:\n        pre-commit: {}\n        pull-request:\n          reason: replay\n  composition:\n    pull-request:\n      relation: exact\n"
 	tree := gateTree(config)
 	passing := &stubLauncher{}
@@ -444,6 +480,8 @@ type noGitOnlyTree struct {
 // TestGateRunRefusesWithoutGitBoundary proves every Git-bound source maps a
 // tree without that boundary to the oracle's default refusal.
 func TestGateRunRefusesWithoutGitBoundary(t *testing.T) {
+	t.Parallel()
+
 	bound := func(inputs, bind, arg string) string {
 		return "schema: rhino/repo-config/v2\ngates:\n  entries:\n    - id: check\n      type: check\n      inputs:\n        data: { kind: " + inputs + " }\n      command:\n        executable: ./check\n        args:\n          - " + arg + "\n      run-on:\n        pre-commit:\n          bind:\n            data: { source: " + bind + " }\n        pull-request:\n          bind:\n            data: { source: explicit-range, range: explicit }\n  composition:\n    pull-request:\n      relation: exact\n"
 	}
@@ -528,6 +566,8 @@ func TestGateRunRefusesWithoutGitBoundary(t *testing.T) {
 // TestGateRunCommitMessageExplicitRange proves the pull-request surface reads
 // the same commit-message input from the immutable range.
 func TestGateRunCommitMessageExplicitRange(t *testing.T) {
+	t.Parallel()
+
 	tree := gateTree(commitMsgGateConfig)
 	tree.setCommitMessages("aaaaaaa", "bbbbbbb", "feat: ranged message\n")
 	launcher := &stubLauncher{}
@@ -547,6 +587,8 @@ func TestGateRunCommitMessageExplicitRange(t *testing.T) {
 // TestGateRunCommitRangeExplicit proves a commit-range input projects its
 // base and head for an explicit range.
 func TestGateRunCommitRangeExplicit(t *testing.T) {
+	t.Parallel()
+
 	tree := gateTree(pushGateConfig)
 	launcher := &stubLauncher{}
 	outcome := application.ExecuteWithLauncher(tree,
@@ -561,6 +603,8 @@ func TestGateRunCommitRangeExplicit(t *testing.T) {
 }
 
 func TestGateRunInputCodesAreNamespaced(t *testing.T) {
+	t.Parallel()
+
 	for _, code := range []domain.ErrorCode{domain.ArgsIncomplete, domain.ArgsUnrecognized, domain.InputUnreadable, domain.RepositoryUnusable, domain.ConfigUnusable, domain.FileMissing, domain.FileUnreadable} {
 		if !strings.HasPrefix(code.String(), "rhino.") {
 			t.Fatalf("code not namespaced: %v", code)

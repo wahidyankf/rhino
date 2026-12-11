@@ -468,8 +468,12 @@ func vaultCases() []vaultCase {
 // defect fires its rule on its path, each clean shape stays clean, and each
 // boundary failure refuses rather than reporting a tree it never read.
 func TestEnvironmentVaultRules(t *testing.T) {
+	t.Parallel()
+
 	for _, tc := range vaultCases() {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			m := &vaultMemoryTree{memoryTree: newMemoryTree("/repository")}
 			m.files["repo-config.yml"] = tc.config
 			m.tracked = append(m.tracked, "repo-config.yml")

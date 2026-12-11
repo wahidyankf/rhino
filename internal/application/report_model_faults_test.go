@@ -9,6 +9,8 @@ import (
 // and the plural spelling the subject needs otherwise, including the -y and the
 // -s endings that take their own form.
 func TestPluralFollowsTheSubjectSpelling(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		subject string
 		count   int
@@ -29,6 +31,8 @@ func TestPluralFollowsTheSubjectSpelling(t *testing.T) {
 // TestReportCarriesNotesAndMeasurements proves a report's notes and measurements
 // reach the text summary and the JSON document, for any producer that sets them.
 func TestReportCarriesNotesAndMeasurements(t *testing.T) {
+	t.Parallel()
+
 	report := NewReport("sample", "file")
 	report.Notes = []string{"one note"}
 	report.Measurements = append(report.Measurements, struct {

@@ -11,6 +11,8 @@ import (
 // is refused with the oracle's reason, one case per refusal the static check
 // names, so a declaration never reaches dispatch.
 func TestGateCommandRefusals(t *testing.T) {
+	t.Parallel()
+
 	const head = "schema: rhino/repo-config/v2\ngates:\n  entries:\n    - id: typed-gate\n      type: check\n      inputs:\n        repository: { kind: repository-state }\n"
 	const manual = "      run-on:\n        manual:\n          bind:\n            repository: { source: checkout }\n"
 	tests := []struct {
@@ -56,6 +58,8 @@ func TestGateCommandRefusals(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			_, err := config.Parse(test.text)
 			if err == nil || !strings.Contains(err.Error(), test.want) {
 				t.Fatalf("got %v, want refusal containing %q", err, test.want)

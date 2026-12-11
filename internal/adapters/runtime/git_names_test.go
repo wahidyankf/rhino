@@ -10,6 +10,8 @@ import (
 // TestGitNamePathsSortsAndDeduplicates proves the name list is sorted and holds
 // each path once, however often Git repeats it.
 func TestGitNamePathsSortsAndDeduplicates(t *testing.T) {
+	t.Parallel()
+
 	got, err := gitNamePaths("tracked", []byte("b.txt\x00a/x.env\x00b.txt\x00"))
 	if err != nil {
 		t.Fatal(err)
@@ -22,6 +24,8 @@ func TestGitNamePathsSortsAndDeduplicates(t *testing.T) {
 // TestGitNamePathsEmptyOutputIsNoNames proves an empty repository lists no names
 // and is not a refusal.
 func TestGitNamePathsEmptyOutputIsNoNames(t *testing.T) {
+	t.Parallel()
+
 	got, err := gitNamePaths("ignored", nil)
 	if err != nil {
 		t.Fatal(err)
@@ -34,6 +38,8 @@ func TestGitNamePathsEmptyOutputIsNoNames(t *testing.T) {
 // TestGitNamePathsRefusesANonUTF8Name proves a name Git returns as invalid UTF-8
 // refuses the whole query, rather than being passed on as a path.
 func TestGitNamePathsRefusesANonUTF8Name(t *testing.T) {
+	t.Parallel()
+
 	_, err := gitNamePaths("ignored", []byte("ok.txt\x00\xff\xfe\x00"))
 	if err == nil || !strings.Contains(err.Error(), "non-UTF-8 path") {
 		t.Fatalf("err = %v, want a refusal for a non-UTF-8 name", err)
@@ -43,6 +49,8 @@ func TestGitNamePathsRefusesANonUTF8Name(t *testing.T) {
 // TestGitNamePathsRefusesAnEscapingName proves a name that leaves the repository
 // refuses the whole query, for both relative and absolute escapes.
 func TestGitNamePathsRefusesAnEscapingName(t *testing.T) {
+	t.Parallel()
+
 	for _, raw := range []string{"../outside.env", "/etc/passwd"} {
 		_, err := gitNamePaths("tracked", []byte("ok.txt\x00"+raw+"\x00"))
 		if err == nil || !strings.Contains(err.Error(), "escaping path") {
@@ -54,6 +62,8 @@ func TestGitNamePathsRefusesAnEscapingName(t *testing.T) {
 // TestGitNameQueryErrorNamesAFailureToStart proves a failure that is not a Git
 // exit status is reported with its cause.
 func TestGitNameQueryErrorNamesAFailureToStart(t *testing.T) {
+	t.Parallel()
+
 	got := gitNameQueryError("ignored", errors.New("boom")).Error()
 	if want := "could not read the ignored names from Git: boom"; got != want {
 		t.Fatalf("message = %q, want %q", got, want)

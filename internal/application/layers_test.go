@@ -18,6 +18,8 @@ func layersTree(config string, files map[string]string) *memoryTree {
 const layersBase = "schema: rhino/repo-config/v2\npolicies:\n  governance:\n    layers:\n"
 
 func TestExecuteLayersCleanAndFindings(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name     string
 		config   string
@@ -130,6 +132,8 @@ func TestExecuteLayersCleanAndFindings(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			tree := layersTree(tc.config, tc.files)
 			outcome := application.Execute(tree, args("governance", "layers", "validate"), nil)
 			if outcome.ExitCode != tc.exitCode {
@@ -150,6 +154,8 @@ func TestExecuteLayersCleanAndFindings(t *testing.T) {
 }
 
 func TestExecuteLayersJSONCarriesKinds(t *testing.T) {
+	t.Parallel()
+
 	tree := layersTree(
 		layersBase+"      root: policy\n      order: [foundation]\n      categories:\n        foundation: [shared]\n",
 		map[string]string{
@@ -180,6 +186,8 @@ func TestExecuteLayersJSONCarriesKinds(t *testing.T) {
 }
 
 func TestExecuteLayersMissingCategoryJSON(t *testing.T) {
+	t.Parallel()
+
 	tree := layersTree(
 		layersBase+"      root: policy\n      order: [foundation]\n      categories:\n        foundation: [shared]\n",
 		map[string]string{"policy/foundation/README.md": "# Item\n"},
@@ -200,6 +208,8 @@ func TestExecuteLayersMissingCategoryJSON(t *testing.T) {
 }
 
 func TestExecuteLayersCleanJSON(t *testing.T) {
+	t.Parallel()
+
 	tree := layersTree(
 		layersBase+"      root: policy\n      order: [foundation, practice]\n      categories:\n        foundation: [shared]\n        practice: [guides]\n",
 		map[string]string{
@@ -224,6 +234,8 @@ func TestExecuteLayersCleanJSON(t *testing.T) {
 }
 
 func TestExecuteLayersRefusals(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name     string
 		config   string
@@ -300,6 +312,8 @@ func TestExecuteLayersRefusals(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			tree := layersTree(tc.config, tc.files)
 			for _, link := range tc.links {
 				tree.links[link] = true

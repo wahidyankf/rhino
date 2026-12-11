@@ -19,6 +19,8 @@ func gateTemplate(inputs, args, runOn string) string {
 // TestGateDeclarationRefusals proves the static typed-input rules refuse each
 // unsound declaration with the reason the oracle names, before any gate runs.
 func TestGateDeclarationRefusals(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name string
 		text string
@@ -69,6 +71,8 @@ func TestGateDeclarationRefusals(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			_, err := config.Parse(test.text)
 			if err == nil || !strings.Contains(err.Error(), test.want) {
 				t.Fatalf("got %v, want refusal containing %q", err, test.want)
@@ -80,6 +84,8 @@ func TestGateDeclarationRefusals(t *testing.T) {
 // TestGateDeclarationAcceptsSoundTypedInputs proves the same rules accept a
 // declaration that binds, projects, and sources each input correctly.
 func TestGateDeclarationAcceptsSoundTypedInputs(t *testing.T) {
+	t.Parallel()
+
 	text := gateTemplate("        repository: { kind: repository-state }\n",
 		"          - { input: repository.root, expand: single }\n",
 		"        manual:\n          bind:\n            repository: { source: checkout }\n")

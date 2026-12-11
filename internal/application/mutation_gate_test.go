@@ -49,6 +49,8 @@ func runMutationGate(tree *memoryTree, mutations application.MutationRunner, lau
 // hands the Git index selection to the apply-index boundary, never the child
 // launcher, and reports each changed path.
 func TestMutationGateAppliesToTheIndexOnPreCommit(t *testing.T) {
+	t.Parallel()
+
 	tree := mutationTree()
 	launcher := &stubLauncher{}
 	mutations := &recordingMutations{applied: application.MutationOutcome{Changes: []string{"a.md"}}}
@@ -82,6 +84,8 @@ func TestMutationGateAppliesToTheIndexOnPreCommit(t *testing.T) {
 // surface replays the candidate revision through verify-clean with the
 // reviewed changed paths, never the apply-index boundary.
 func TestMutationGateVerifiesTheRevisionOnPullRequest(t *testing.T) {
+	t.Parallel()
+
 	tree := mutationTree()
 	mutations := &recordingMutations{}
 	outcome := runMutationGate(tree, mutations, &stubLauncher{},
@@ -101,6 +105,8 @@ func TestMutationGateVerifiesTheRevisionOnPullRequest(t *testing.T) {
 // TestMutationGateFindingExitsOne proves a mutator that exits nonzero is a
 // finding, not a refusal: the run exits 1 and names the surface.
 func TestMutationGateFindingExitsOne(t *testing.T) {
+	t.Parallel()
+
 	tree := mutationTree()
 	mutations := &recordingMutations{applied: application.MutationOutcome{Code: 3}}
 	outcome := runMutationGate(tree, mutations, &stubLauncher{}, "--surface", "pre-commit")
@@ -116,6 +122,8 @@ func TestMutationGateFindingExitsOne(t *testing.T) {
 // TestMutationGateReportsPreservedUnstagedEdits proves a path whose working
 // tree held unstaged edits is named as preserved, and the gate still passes.
 func TestMutationGateReportsPreservedUnstagedEdits(t *testing.T) {
+	t.Parallel()
+
 	tree := mutationTree()
 	mutations := &recordingMutations{applied: application.MutationOutcome{
 		Changes:     []string{"a.md"},
@@ -130,6 +138,8 @@ func TestMutationGateReportsPreservedUnstagedEdits(t *testing.T) {
 // TestMutationGateRunnerRefusalKeepsProgress proves a boundary refusal exits 2
 // with the reason, and keeps completed progress on stderr in text mode only.
 func TestMutationGateRunnerRefusalKeepsProgress(t *testing.T) {
+	t.Parallel()
+
 	tree := mutationTree()
 	mutations := &recordingMutations{err: errors.New("mutator changed `x.md` outside its selected index paths")}
 	outcome := runMutationGate(tree, mutations, &stubLauncher{}, "--surface", "pre-commit")
@@ -149,6 +159,8 @@ func TestMutationGateRunnerRefusalKeepsProgress(t *testing.T) {
 // TestMutationGateSkipsAnEmptyRegularFileSelection proves a regular-files
 // mutation with nothing selected passes without calling any boundary.
 func TestMutationGateSkipsAnEmptyRegularFileSelection(t *testing.T) {
+	t.Parallel()
+
 	tree := gateTree(strings.Replace(mutationGateConfig, "kind: files", "kind: regular-files", 1))
 	tree.setIndexedRegularFiles()
 	mutations := &recordingMutations{}
@@ -165,6 +177,8 @@ func TestMutationGateSkipsAnEmptyRegularFileSelection(t *testing.T) {
 // that wires no mutation boundary refuses in the oracle's words, and starts no
 // child.
 func TestMutationGateWithoutABoundaryRefusesBeforeAnyWrite(t *testing.T) {
+	t.Parallel()
+
 	tree := mutationTree()
 	launcher := &stubLauncher{}
 	outcome := application.ExecuteWithLauncher(tree, args("gate", "run", "--surface", "pre-commit"), nil, launcher)
@@ -185,6 +199,8 @@ func TestMutationGateWithoutABoundaryRefusesBeforeAnyWrite(t *testing.T) {
 // projection reaches the boundary, so a mutator sees the same contract a
 // check child sees.
 func TestMutationGateProjectsItsEnvironment(t *testing.T) {
+	t.Parallel()
+
 	config := strings.Replace(mutationGateConfig, "        args:\n", "        environment:\n          FORMAT_MODE: { input: staged.paths }\n        args:\n", 1)
 	tree := gateTree(config)
 	tree.setIndexedFiles("only.md")
@@ -201,6 +217,8 @@ func TestMutationGateProjectsItsEnvironment(t *testing.T) {
 // TestMutationGateJSONCarriesChanges proves a clean mutation run names the
 // changed paths in the JSON document, under the documented `changes` field.
 func TestMutationGateJSONCarriesChanges(t *testing.T) {
+	t.Parallel()
+
 	tree := mutationTree()
 	mutations := &recordingMutations{applied: application.MutationOutcome{Changes: []string{"a.md"}}}
 	outcome := runMutationGate(tree, mutations, &stubLauncher{}, "--surface", "pre-commit", "--output", "json")
@@ -214,6 +232,8 @@ func TestMutationGateJSONCarriesChanges(t *testing.T) {
 // reports one document and one stderr line that names the gate once, as the
 // JSON reference documents.
 func TestMutationGateJSONFindingNamesTheGateOnce(t *testing.T) {
+	t.Parallel()
+
 	tree := mutationTree()
 	mutations := &recordingMutations{applied: application.MutationOutcome{Code: 3, Changes: []string{"a.md"}}}
 	outcome := runMutationGate(tree, mutations, &stubLauncher{}, "--surface", "pre-commit", "--output", "json")

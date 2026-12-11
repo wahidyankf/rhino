@@ -21,6 +21,8 @@ import (
 // mutation rewrites the staged blob and the matching working-tree file, and
 // leaves an unselected file alone.
 func TestDiskMutationApplyIndexFormatsOnlyTheSelectedBlob(t *testing.T) {
+	t.Parallel()
+
 	dir, run := gitRepo(t)
 	write(t, dir, "a.md", "draft\n")
 	write(t, dir, "b.md", "keep\n")
@@ -52,6 +54,8 @@ func TestDiskMutationApplyIndexFormatsOnlyTheSelectedBlob(t *testing.T) {
 // tree holds edits the index does not have is staged formatted but its
 // working-tree copy is preserved and reported as a divergence.
 func TestDiskMutationApplyIndexPreservesUnstagedEdits(t *testing.T) {
+	t.Parallel()
+
 	dir, run := gitRepo(t)
 	write(t, dir, "a.md", "draft\n")
 	run("add", "a.md")
@@ -78,6 +82,8 @@ func TestDiskMutationApplyIndexPreservesUnstagedEdits(t *testing.T) {
 // TestDiskMutationApplyIndexKeepsTheExecutableBit proves a formatted file keeps
 // the mode the index records, so a script is not silently made non-executable.
 func TestDiskMutationApplyIndexKeepsTheExecutableBit(t *testing.T) {
+	t.Parallel()
+
 	dir, run := gitRepo(t)
 	write(t, dir, "run.sh", "old\n")
 	if err := os.Chmod(filepath.Join(dir, "run.sh"), 0o755); err != nil {
@@ -107,6 +113,8 @@ func TestDiskMutationApplyIndexKeepsTheExecutableBit(t *testing.T) {
 // TestDiskMutationApplyIndexRemovesADeletedPath proves a selected path the
 // mutator deletes leaves the index and the working tree.
 func TestDiskMutationApplyIndexRemovesADeletedPath(t *testing.T) {
+	t.Parallel()
+
 	dir, run := gitRepo(t)
 	write(t, dir, "gone.md", "draft\n")
 	run("add", "gone.md")
@@ -128,6 +136,8 @@ func TestDiskMutationApplyIndexRemovesADeletedPath(t *testing.T) {
 // TestDiskMutationApplyIndexRefusesASelectedSymlinkBeforeTheMutator proves a
 // selected path that is a tracked link is refused before any child starts.
 func TestDiskMutationApplyIndexRefusesASelectedSymlinkBeforeTheMutator(t *testing.T) {
+	t.Parallel()
+
 	dir, run := gitRepo(t)
 	write(t, dir, "target.md", "target\n")
 	if err := os.Symlink("target.md", filepath.Join(dir, "link.md")); err != nil {
@@ -150,6 +160,8 @@ func TestDiskMutationApplyIndexRefusesASelectedSymlinkBeforeTheMutator(t *testin
 // TestDiskMutationApplyIndexRunsNothingForAnEmptySelection proves an empty
 // selection reports clean without starting the mutator.
 func TestDiskMutationApplyIndexRunsNothingForAnEmptySelection(t *testing.T) {
+	t.Parallel()
+
 	dir, run := gitRepo(t)
 	write(t, dir, "a.md", "a\n")
 	run("add", "a.md")
@@ -169,6 +181,8 @@ func TestDiskMutationApplyIndexRunsNothingForAnEmptySelection(t *testing.T) {
 // TestDiskMutationApplyIndexRefusesOutsideGit proves the local boundary refuses
 // a repository without Git, in the oracle's words.
 func TestDiskMutationApplyIndexRefusesOutsideGit(t *testing.T) {
+	t.Parallel()
+
 	dir := t.TempDir()
 	write(t, dir, "a.md", "a\n")
 	_, err := (runtime.DiskMutationRunner{}).ApplyIndex(mutationLaunch(writeFormatter, dir, "a.md"))
@@ -181,6 +195,8 @@ func TestDiskMutationApplyIndexRefusesOutsideGit(t *testing.T) {
 // pull-request replay runs in a disposable checkout of the candidate revision
 // and reports what that checkout changed.
 func TestDiskMutationVerifyCleanReportsTheReplayAgainstItsRevision(t *testing.T) {
+	t.Parallel()
+
 	dir, run := gitRepo(t)
 	write(t, dir, "a.md", "draft\n")
 	run("add", "a.md")
@@ -206,6 +222,8 @@ func TestDiskMutationVerifyCleanReportsTheReplayAgainstItsRevision(t *testing.T)
 // that lives in the original repository's node_modules, or under a relative
 // PATH segment, is found by the mutator from its disposable directory.
 func TestDiskMutationRelativePathSegmentsResolveFromTheRepository(t *testing.T) {
+	t.Parallel()
+
 	dir, run := gitRepo(t)
 	write(t, dir, "a.md", "a\n")
 	run("add", "a.md")
@@ -240,6 +258,8 @@ func TestDiskMutationRelativePathSegmentsResolveFromTheRepository(t *testing.T) 
 // disposable directory the mutator runs in. The repository has no node_modules,
 // so the only way the tool is found is through the relative segment.
 func TestDiskMutationRelativePathSegmentResolvesFromTheRepository(t *testing.T) {
+	t.Parallel()
+
 	dir, run := gitRepo(t)
 	write(t, dir, "a.md", "a\n")
 	run("add", "a.md")
@@ -262,6 +282,8 @@ func TestDiskMutationRelativePathSegmentResolvesFromTheRepository(t *testing.T) 
 // TestDiskMutationApplyIndexHandlesAwkwardNames proves a selected name holding a
 // comma is recorded exactly, not split as an update-index argument.
 func TestDiskMutationApplyIndexHandlesAwkwardNames(t *testing.T) {
+	t.Parallel()
+
 	dir, run := gitRepo(t)
 	write(t, dir, "x,y.md", "draft\n")
 	run("add", "x,y.md")
@@ -281,6 +303,8 @@ func TestDiskMutationApplyIndexHandlesAwkwardNames(t *testing.T) {
 // TestDiskMutationApplyIndexRefusesEscapingSelections proves a selected path
 // that leaves the repository is refused before anything is snapshotted.
 func TestDiskMutationApplyIndexRefusesEscapingSelections(t *testing.T) {
+	t.Parallel()
+
 	dir, run := gitRepo(t)
 	write(t, dir, "a.md", "a\n")
 	run("add", "a.md")
@@ -298,6 +322,8 @@ func TestDiskMutationApplyIndexRefusesEscapingSelections(t *testing.T) {
 // TestDiskMutationApplyIndexRefusesAnUnselectedChange proves a mutator that
 // changes a file outside the selection is refused, and nothing is written.
 func TestDiskMutationApplyIndexRefusesAnUnselectedChange(t *testing.T) {
+	t.Parallel()
+
 	dir, run := gitRepo(t)
 	write(t, dir, "a.md", "draft\n")
 	write(t, dir, "b.md", "other\n")
@@ -319,6 +345,8 @@ func TestDiskMutationApplyIndexRefusesAnUnselectedChange(t *testing.T) {
 // TestDiskMutationApplyIndexReportsTheMutatorStatus proves a mutator that exits
 // nonzero is reported by its status and writes nothing.
 func TestDiskMutationApplyIndexReportsTheMutatorStatus(t *testing.T) {
+	t.Parallel()
+
 	dir, run := gitRepo(t)
 	write(t, dir, "a.md", "draft\n")
 	run("add", "a.md")
@@ -340,6 +368,8 @@ func TestDiskMutationApplyIndexReportsTheMutatorStatus(t *testing.T) {
 // nothing in the candidate revision passes, even when the ordinary working tree
 // is dirty: the replay reads the revision, never the working tree.
 func TestDiskMutationVerifyCleanPassesACleanReplay(t *testing.T) {
+	t.Parallel()
+
 	dir, run := gitRepo(t)
 	write(t, dir, "a.md", "clean\n")
 	run("add", "a.md")
@@ -359,6 +389,8 @@ func TestDiskMutationVerifyCleanPassesACleanReplay(t *testing.T) {
 // TestDiskMutationVerifyCleanCountsNewFiles proves a path the mutator creates
 // in the replay is a change, not invisible because it is untracked.
 func TestDiskMutationVerifyCleanCountsNewFiles(t *testing.T) {
+	t.Parallel()
+
 	dir, run := gitRepo(t)
 	write(t, dir, "a.md", "a\n")
 	run("add", "a.md")
@@ -377,6 +409,8 @@ func TestDiskMutationVerifyCleanCountsNewFiles(t *testing.T) {
 // TestDiskMutationVerifyCleanRequiresARevision proves a replay without a
 // candidate commit refuses before it creates anything.
 func TestDiskMutationVerifyCleanRequiresARevision(t *testing.T) {
+	t.Parallel()
+
 	dir, run := gitRepo(t)
 	write(t, dir, "a.md", "a\n")
 	run("add", "a.md")
@@ -390,6 +424,8 @@ func TestDiskMutationVerifyCleanRequiresARevision(t *testing.T) {
 // TestDiskMutationWithoutAToolReportsItsStatus is the control for the PATH
 // test: with no tool anywhere, the probe fails and the status says so.
 func TestDiskMutationWithoutAToolReportsItsStatus(t *testing.T) {
+	t.Parallel()
+
 	dir, run := gitRepo(t)
 	write(t, dir, "a.md", "a\n")
 	run("add", "a.md")
@@ -407,6 +443,8 @@ func TestDiskMutationWithoutAToolReportsItsStatus(t *testing.T) {
 // TestDiskMutationProjectsItsEnvironment proves the declared environment is
 // visible to the mutator, as it is to a check child.
 func TestDiskMutationProjectsItsEnvironment(t *testing.T) {
+	t.Parallel()
+
 	dir, run := gitRepo(t)
 	write(t, dir, "a.md", "a\n")
 	run("add", "a.md")
@@ -425,6 +463,8 @@ func TestDiskMutationProjectsItsEnvironment(t *testing.T) {
 // TestDiskMutationExposesTheSelectingSurface proves a mutator sees the same
 // RHINO_GATE_SURFACE a check child sees, so one script can serve both kinds.
 func TestDiskMutationExposesTheSelectingSurface(t *testing.T) {
+	t.Parallel()
+
 	dir, run := gitRepo(t)
 	write(t, dir, "a.md", "a\n")
 	run("add", "a.md")

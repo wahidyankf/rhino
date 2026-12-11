@@ -11,6 +11,8 @@ import (
 // refuses rather than reporting a clean count when its exclusion list is
 // malformed, or when a declared surface reaches a link that leaves the root.
 func TestWordBudgetRefusesABrokenScanOrAnEscapingSurface(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name   string
 		config string
@@ -31,6 +33,8 @@ func TestWordBudgetRefusesABrokenScanOrAnEscapingSurface(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			tree := newMemoryTree("/root")
 			tree.files["repo-config.yml"] = tc.config
 			tree.files["docs/a.md"] = "one two three\n"

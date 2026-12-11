@@ -28,6 +28,8 @@ const traceabilityLinked = traceabilityBase +
 	"          to: target\n"
 
 func TestExecuteTraceabilityCleanAndFindings(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name     string
 		config   string
@@ -145,6 +147,8 @@ func TestExecuteTraceabilityCleanAndFindings(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			tree := traceabilityTree(tc.config, tc.files)
 			outcome := application.Execute(tree, args("governance", "traceability", "validate"), nil)
 			if outcome.ExitCode != tc.exitCode {
@@ -165,6 +169,8 @@ func TestExecuteTraceabilityCleanAndFindings(t *testing.T) {
 }
 
 func TestExecuteTraceabilityFindingsJSON(t *testing.T) {
+	t.Parallel()
+
 	tree := traceabilityTree(traceabilityLinked, map[string]string{
 		"docs/a.md": "# Source\n\nNo links here.\n",
 		"docs/b.md": "# Target\n",
@@ -193,6 +199,8 @@ func TestExecuteTraceabilityFindingsJSON(t *testing.T) {
 }
 
 func TestExecuteTraceabilityCleanJSON(t *testing.T) {
+	t.Parallel()
+
 	tree := traceabilityTree(traceabilityLinked, map[string]string{
 		"docs/a.md": "# Source\n\nSee [target](b.md).\n",
 		"docs/b.md": "# Target\n",
@@ -214,6 +222,8 @@ func TestExecuteTraceabilityCleanJSON(t *testing.T) {
 }
 
 func TestExecuteTraceabilityRefusals(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name     string
 		config   string
@@ -336,6 +346,8 @@ func TestExecuteTraceabilityRefusals(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			tree := traceabilityTree(tc.config, tc.files)
 			for _, path := range tc.unread {
 				tree.unreadable[path] = true

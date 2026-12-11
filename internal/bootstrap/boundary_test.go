@@ -62,6 +62,8 @@ func importsOf(t *testing.T, name string, source any) []string {
 }
 
 func TestImportRulesClassifyEachPathAsDeclared(t *testing.T) {
+	t.Parallel()
+
 	// Positive control for every rule the tests below apply.
 	cases := []struct {
 		path string
@@ -87,6 +89,8 @@ func TestImportRulesClassifyEachPathAsDeclared(t *testing.T) {
 }
 
 func TestSourceFinderFindsBannedImportsInASyntheticFile(t *testing.T) {
+	t.Parallel()
+
 	source := "package p\n\nimport (\n\t\"net/http\"\n\t\"os/exec\"\n\t\"strings\"\n)\n"
 	got := banned(importsOf(t, "synthetic.go", source), isNetwork)
 	if len(got) != 1 || got[0] != "net/http" {

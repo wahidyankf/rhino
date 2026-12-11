@@ -18,6 +18,8 @@ func namingTree(config string, files map[string]string) *memoryTree {
 const namingConfig = "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    naming:\n      surfaces:\n        - glob: \"docs/**/*.md\"\n          style: kebab-case\n      exempt: []\n"
 
 func TestExecuteNamingFindingsAndClean(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name     string
 		files    map[string]string
@@ -95,6 +97,8 @@ func TestExecuteNamingFindingsAndClean(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			outcome := application.Execute(namingTree(namingConfig, tc.files),
 				args("md", "naming", "validate"), nil)
 			if outcome.ExitCode != tc.exitCode {
@@ -115,6 +119,8 @@ func TestExecuteNamingFindingsAndClean(t *testing.T) {
 }
 
 func TestExecuteNamingExemptionAndLastSurfaceWins(t *testing.T) {
+	t.Parallel()
+
 	config := "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    naming:\n      surfaces:\n        - glob: \"docs/**/*.md\"\n          style: kebab-case\n        - glob: \"docs/loose/**\"\n          style: kebab-case\n      exempt:\n        - docs/exempt-name.md\n"
 	tree := namingTree(config, map[string]string{
 		"docs/Bad_Name.md":       "# file\n",
@@ -142,6 +148,8 @@ func TestExecuteNamingExemptionAndLastSurfaceWins(t *testing.T) {
 }
 
 func TestExecuteNamingKindsInJSON(t *testing.T) {
+	t.Parallel()
+
 	tree := namingTree(namingConfig, map[string]string{
 		"docs/Bad_Name.md":     "# file\n",
 		"docs/guide-part-2.md": "# fragment\n",
@@ -159,6 +167,8 @@ func TestExecuteNamingKindsInJSON(t *testing.T) {
 }
 
 func TestExecuteNamingPathPrefixed(t *testing.T) {
+	t.Parallel()
+
 	config := "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    naming:\n      surfaces:\n        - glob: \"areas/**/*.md\"\n          style: path-prefixed\n          separator: \"--\"\n      exempt: []\n"
 	valid := application.Execute(namingTree(config, map[string]string{
 		"areas/f-sharp/guides/f_sh-gu--topic.md": "# valid\n",
@@ -188,6 +198,8 @@ func TestExecuteNamingPathPrefixed(t *testing.T) {
 }
 
 func TestExecuteNamingRefusals(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name   string
 		config string
@@ -261,6 +273,8 @@ func TestExecuteNamingRefusals(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			outcome := application.Execute(namingTree(tc.config, nil),
 				args("md", "naming", "validate"), nil)
 			if outcome.ExitCode != 2 {

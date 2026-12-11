@@ -11,6 +11,8 @@ import (
 // entry or provision refuses the run with the reason its decoder names, before
 // any tool is probed.
 func TestToolchainRefusesAMalformedEntryOrProvision(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name   string
 		entry  string
@@ -34,6 +36,8 @@ func TestToolchainRefusesAMalformedEntryOrProvision(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			runner := &recordingToolchainRunner{}
 			tree := toolchainTree("toolchains:\n  entries:\n    - " + tc.entry + "\n")
 			outcome := runToolchain(tree, runner, "toolchain", "validate")
@@ -51,6 +55,8 @@ func TestToolchainRefusesAMalformedEntryOrProvision(t *testing.T) {
 // may hold hyphens and digits as well as lowercase letters, so a clean entry
 // validates.
 func TestToolchainAcceptsAHyphenatedProvisionPlatform(t *testing.T) {
+	t.Parallel()
+
 	runner := &recordingToolchainRunner{outcomes: []toolchainAnswer{okProbe("1.2.3")}}
 	body := "toolchains:\n  entries:\n    - id: formatter\n      executable: formatter\n      probe: [--version]\n" +
 		"      parser: first-token\n      version: 1.2.3\n      provision: [{platform: linux-x64, executable: installer}]\n"
@@ -64,6 +70,8 @@ func TestToolchainAcceptsAHyphenatedProvisionPlatform(t *testing.T) {
 // reads an output with no line break as one line, so a version printed alone
 // still matches.
 func TestToolchainFirstLineVersionReadsTheWholeOutput(t *testing.T) {
+	t.Parallel()
+
 	runner := &recordingToolchainRunner{outcomes: []toolchainAnswer{{stdout: "1.2.3"}}}
 	body := "toolchains:\n  entries:\n    - id: formatter\n      executable: formatter\n      probe: [--version]\n" +
 		"      parser: first-line\n      version: 1.2.3\n      required: true\n"
@@ -77,6 +85,8 @@ func TestToolchainFirstLineVersionReadsTheWholeOutput(t *testing.T) {
 // without a runner treats every tool as unavailable, so a required tool is a
 // finding rather than a silent pass.
 func TestToolchainValidateWithoutARunnerProbesNothing(t *testing.T) {
+	t.Parallel()
+
 	tree := toolchainTree(toolchainEntry)
 	outcome := application.Execute(tree, args("toolchain", "validate"), nil)
 	if outcome.ExitCode != 1 || !strings.Contains(outcome.Stderr, "formatter: unavailable") {

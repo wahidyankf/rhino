@@ -16,6 +16,8 @@ const corpus = "../../../specs/behaviours/environment-vault-validation.feature"
 // every scenario in the corpus has exactly one binding, and every binding is
 // used. A failure names each unbound scenario.
 func TestCorpusIsBoundByTheSharedRegistry(t *testing.T) {
+	t.Parallel()
+
 	problems, err := vault.Unbound(corpus, vault.Bindings())
 	if err != nil {
 		t.Fatal(err)
@@ -66,6 +68,8 @@ func boundOnly() []vault.Binding {
 // TestUnboundNamesEachUnboundScenario proves the check fires on a scenario
 // step no binding matches, and names that scenario.
 func TestUnboundNamesEachUnboundScenario(t *testing.T) {
+	t.Parallel()
+
 	problems, err := vault.Unbound(writeFeature(t, twoScenarios), boundOnly())
 	if err != nil {
 		t.Fatal(err)
@@ -79,6 +83,8 @@ func TestUnboundNamesEachUnboundScenario(t *testing.T) {
 // undefined and ambiguous steps only. A binding no corpus uses is Unused's
 // concern, which TestUnusedRejectsABindingNoCorpusUses covers across corpora.
 func TestUnboundIgnoresAnUnusedBinding(t *testing.T) {
+	t.Parallel()
+
 	bindings := append(boundOnly(), vault.Binding{Pattern: `^never used$`, Handler: func() {}})
 	feature := "Feature: Fixture\n\n  Scenario: Bound\n    When I run environment validation\n    Then the command exits 0\n"
 	problems, err := vault.Unbound(writeFeature(t, feature), bindings)
@@ -92,6 +98,8 @@ func TestUnboundIgnoresAnUnusedBinding(t *testing.T) {
 
 // TestUnboundRejectsAnAmbiguousStep proves a step matching two bindings is named.
 func TestUnboundRejectsAnAmbiguousStep(t *testing.T) {
+	t.Parallel()
+
 	bindings := append(boundOnly(), vault.Binding{Pattern: `^I run environment validation$`, Handler: func() {}})
 	feature := "Feature: Fixture\n\n  Scenario: Ambiguous\n    When I run environment validation\n    Then the command exits 0\n"
 	problems, err := vault.Unbound(writeFeature(t, feature), bindings)
@@ -110,6 +118,8 @@ func TestUnboundRejectsAnAmbiguousStep(t *testing.T) {
 // TestUnboundRefusesACorpusThatDoesNotParse proves a corpus that fails to parse
 // is an error, never an empty problem list.
 func TestUnboundRefusesACorpusThatDoesNotParse(t *testing.T) {
+	t.Parallel()
+
 	if _, err := vault.Unbound(writeFeature(t, "this line is not Gherkin at all\n"), vault.Bindings()); err == nil {
 		t.Fatal("a corpus that does not parse was accepted")
 	}
@@ -118,6 +128,8 @@ func TestUnboundRefusesACorpusThatDoesNotParse(t *testing.T) {
 // TestUnboundRefusesAnInvalidPattern proves a binding whose pattern does not
 // compile is an error.
 func TestUnboundRefusesAnInvalidPattern(t *testing.T) {
+	t.Parallel()
+
 	bindings := []vault.Binding{{Pattern: "(", Handler: func() {}}}
 	if _, err := vault.Unbound(corpus, bindings); err == nil {
 		t.Fatal("an invalid binding pattern was accepted")
@@ -127,6 +139,8 @@ func TestUnboundRefusesAnInvalidPattern(t *testing.T) {
 // TestUnboundAcceptsACompleteCorpus proves a corpus whose every step is bound
 // reports nothing.
 func TestUnboundAcceptsACompleteCorpus(t *testing.T) {
+	t.Parallel()
+
 	clean := "Feature: Fixture\n\n  Scenario: Bound\n    When I run environment validation\n    Then the command exits 0\n"
 	problems, err := vault.Unbound(writeFeature(t, clean), boundOnly())
 	if err != nil {

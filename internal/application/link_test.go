@@ -18,6 +18,8 @@ func linkTree(config string, files map[string]string) *memoryTree {
 const linkConfig = "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    internal-link:\n      exclude-sources: []\n"
 
 func TestExecuteInternalLinkFindings(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name     string
 		files    map[string]string
@@ -101,6 +103,8 @@ func TestExecuteInternalLinkFindings(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			tree := linkTree(linkConfig, tc.files)
 			for _, link := range tc.links {
 				tree.links[link] = true
@@ -124,6 +128,8 @@ func TestExecuteInternalLinkFindings(t *testing.T) {
 }
 
 func TestExecuteInternalLinkCountsInspectedLinks(t *testing.T) {
+	t.Parallel()
+
 	tree := linkTree(linkConfig, map[string]string{
 		"docs/a.md":     "[good](guide.md) [missing](missing.md)\n",
 		"docs/guide.md": "# guide\n",
@@ -142,6 +148,8 @@ func TestExecuteInternalLinkCountsInspectedLinks(t *testing.T) {
 }
 
 func TestExecuteInternalLinkExcludesSourcesButKeepsTargets(t *testing.T) {
+	t.Parallel()
+
 	config := "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    internal-link:\n      exclude-sources:\n        - generated/**\n"
 	tree := linkTree(config, map[string]string{
 		"generated/a.md": "[ignored](missing.md)\n",
@@ -163,6 +171,8 @@ func TestExecuteInternalLinkExcludesSourcesButKeepsTargets(t *testing.T) {
 }
 
 func TestExecuteInternalLinkKindsInJSON(t *testing.T) {
+	t.Parallel()
+
 	tree := linkTree(linkConfig, map[string]string{
 		"docs/a.md": "[missing](missing.md) [outside](../../outside) [bad](\x00)\n",
 	})
@@ -181,6 +191,8 @@ func TestExecuteInternalLinkKindsInJSON(t *testing.T) {
 }
 
 func TestExecuteInternalLinkUnreadableFiles(t *testing.T) {
+	t.Parallel()
+
 	tree := linkTree(linkConfig, map[string]string{"docs/a.md": "[x](y.md)\n"})
 	tree.unreadable["docs/a.md"] = true
 	if outcome := application.Execute(tree, args("md", "internal-link", "validate"), nil); outcome.ExitCode != 2 {
@@ -194,6 +206,8 @@ func TestExecuteInternalLinkUnreadableFiles(t *testing.T) {
 }
 
 func TestExecuteInternalLinkRefusals(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name   string
 		config string
@@ -227,6 +241,8 @@ func TestExecuteInternalLinkRefusals(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			outcome := application.Execute(linkTree(tc.config, nil),
 				args("md", "internal-link", "validate"), nil)
 			if outcome.ExitCode != 2 {

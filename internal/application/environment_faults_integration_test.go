@@ -16,6 +16,8 @@ import (
 // rules and several files are listed in one fixed order: by rule first, then by
 // path, then by key, so two runs produce identical output.
 func TestEnvironmentFindingsOrderByRuleThenPathThenKey(t *testing.T) {
+	t.Parallel()
+
 	tree := envConfig("environment:\n  contracts:\n    - path: cfg\n      keys: [DECLARED]\n" +
 		"  detectors:\n    - language: rust\n      paths: [src/a.rs, src/b.rs]\n    - language: go\n      paths: [src/c.go]\n")
 	tree.files["cfg"] = "declared\n"

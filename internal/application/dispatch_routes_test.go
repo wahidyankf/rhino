@@ -39,8 +39,12 @@ func leafFlags(accepts []application.Accepts) []string {
 // does not route panics, so this test names that leaf and fails when a leaf is
 // added to the table without a case.
 func TestEveryLeafInTheCommandTableRoutesToItsCore(t *testing.T) {
+	t.Parallel()
+
 	for _, leaf := range application.Leaves {
 		t.Run(strings.Join(leaf.Path, " "), func(t *testing.T) {
+			t.Parallel()
+
 			argv := append(append([]string(nil), leaf.Path...), leafFlags(leaf.Accepts)...)
 			if _, refusal := application.Parse(argv); refusal != nil {
 				t.Fatalf("leaf refused at parse, so it never reaches dispatch: %s", refusal.Message)

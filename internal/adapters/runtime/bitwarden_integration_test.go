@@ -185,6 +185,8 @@ func fakeVault(t *testing.T, configure func(*fakebw.Vault)) string {
 
 // TestBitwardenVaultStatusHoldsTheDeclaredServerAndSession proves a locked
 // vault and another server are each refused, and the matching vault passes.
+//
+//nolint:paralleltest // The test sets a process environment variable, which a parallel test may not do.
 func TestBitwardenVaultStatusHoldsTheDeclaredServerAndSession(t *testing.T) {
 	cases := []struct {
 		name      string
@@ -194,6 +196,7 @@ func TestBitwardenVaultStatusHoldsTheDeclaredServerAndSession(t *testing.T) {
 		{"locked", func(v *fakebw.Vault) { v.Status = "locked" }, "not unlocked"},
 		{"another server", func(v *fakebw.Vault) { v.ServerURL = "https://other.example.com" }, "another server"},
 	}
+	//nolint:paralleltest // Each case sets a process environment variable, which a parallel test may not do.
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			fakeVault(t, c.configure)
@@ -213,6 +216,8 @@ func TestBitwardenVaultStatusHoldsTheDeclaredServerAndSession(t *testing.T) {
 
 // TestBitwardenVaultKeepsValuesOutOfArgumentsAndSync proves every call is argv
 // only with --nointeraction, that no call is sync, and that no password appears in argv.
+//
+//nolint:paralleltest // The test sets a process environment variable, which a parallel test may not do.
 func TestBitwardenVaultKeepsValuesOutOfArgumentsAndSync(t *testing.T) {
 	logPath := fakeVault(t, nil)
 	vault := runtime.BitwardenVault{}
@@ -246,6 +251,8 @@ func TestBitwardenVaultKeepsValuesOutOfArgumentsAndSync(t *testing.T) {
 
 // TestBitwardenVaultFindsOnlyTheExactName proves the provider's substring search
 // is narrowed to the full name the adapter asked for.
+//
+//nolint:paralleltest // The test sets a process environment variable, which a parallel test may not do.
 func TestBitwardenVaultFindsOnlyTheExactName(t *testing.T) {
 	fakeVault(t, func(v *fakebw.Vault) {
 		password := "marker-one"
@@ -261,6 +268,8 @@ func TestBitwardenVaultFindsOnlyTheExactName(t *testing.T) {
 // TestBitwardenVaultMovesAttachmentsAndNotes proves the attachment and note calls
 // round-trip: a note takes an attachment, the bytes read back equal the bytes stored,
 // and a deleted attachment is gone.
+//
+//nolint:paralleltest // The test sets a process environment variable, which a parallel test may not do.
 func TestBitwardenVaultMovesAttachmentsAndNotes(t *testing.T) {
 	fakeVault(t, nil)
 	vault := runtime.BitwardenVault{}
@@ -287,6 +296,8 @@ func TestBitwardenVaultMovesAttachmentsAndNotes(t *testing.T) {
 
 // TestBitwardenVaultRefusesWhatItCannotStage proves an attachment name that is a
 // path is refused before any call, and an unknown item is unavailable.
+//
+//nolint:paralleltest // The test sets a process environment variable, which a parallel test may not do.
 func TestBitwardenVaultRefusesWhatItCannotStage(t *testing.T) {
 	logPath := fakeVault(t, nil)
 	vault := runtime.BitwardenVault{}

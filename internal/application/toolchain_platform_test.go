@@ -77,6 +77,8 @@ func parseProvisionFixture(t *testing.T, text string) *config.Document {
 }
 
 func TestPlatformNameUsesTheContractSpelling(t *testing.T) {
+	t.Parallel()
+
 	for goos, want := range map[string]string{
 		"darwin":    "macos",
 		"linux":     "linux",
@@ -102,6 +104,8 @@ func TestPlatformNameUsesTheContractSpelling(t *testing.T) {
 }
 
 func TestProvisionPlansTheMacosVectorOnADarwinHost(t *testing.T) {
+	t.Parallel()
+
 	document := parseProvisionFixture(t, scenarioPlatformToolchain)
 	outcome := provisionToolchains(document, nil, "darwin", false, JSON)
 	if outcome.ExitCode != 0 || !strings.Contains(outcome.Stdout, `"count":1`) ||
@@ -111,6 +115,8 @@ func TestProvisionPlansTheMacosVectorOnADarwinHost(t *testing.T) {
 }
 
 func TestProvisionAppliesTheMacosVectorOnADarwinHost(t *testing.T) {
+	t.Parallel()
+
 	document := parseProvisionFixture(t, platformSpecificToolchain)
 	recorder := &darwinRecorder{}
 	outcome := provisionToolchains(document, recorder, "darwin", true, Text)
@@ -120,6 +126,8 @@ func TestProvisionAppliesTheMacosVectorOnADarwinHost(t *testing.T) {
 }
 
 func TestProvisionRefusesALinuxOnlyDeclarationOnADarwinHostNamingMacos(t *testing.T) {
+	t.Parallel()
+
 	document := parseProvisionFixture(t, linuxOnlyToolchain)
 	outcome := provisionToolchains(document, nil, "darwin", false, Text)
 	if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "has no provision declaration for `macos`") ||
@@ -129,6 +137,8 @@ func TestProvisionRefusesALinuxOnlyDeclarationOnADarwinHostNamingMacos(t *testin
 }
 
 func TestProvisionOnALinuxHostKeepsItsVectors(t *testing.T) {
+	t.Parallel()
+
 	document := parseProvisionFixture(t, scenarioPlatformToolchain)
 	outcome := provisionToolchains(document, nil, "linux", false, Text)
 	if outcome.ExitCode != 0 || !strings.Contains(outcome.Stdout, "planned 1 declared toolchains") {

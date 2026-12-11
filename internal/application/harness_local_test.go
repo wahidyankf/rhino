@@ -71,6 +71,8 @@ var (
 )
 
 func TestHarnessLocalDeclarationRefusals(t *testing.T) {
+	t.Parallel()
+
 	adapter := func(extra string) string {
 		return `    - id: alpha
       agent-adapter: {path: ".alpha/agents/{name}.md", format: front-matter, route-field: body, route: "Read {path}.", ` + extra + "}\n"
@@ -100,6 +102,8 @@ func TestHarnessLocalDeclarationRefusals(t *testing.T) {
 }
 
 func TestHarnessKeysThatNeedTheLocalDeclarationStayUnknownWithoutIt(t *testing.T) {
+	t.Parallel()
+
 	head := strings.Replace(overlayHead, "  machine-local: {file: local.yml, example: example.yml}\n", "", 1)
 	adapter := `    - id: alpha
       agent-adapter: {path: ".alpha/agents/{name}.md", format: front-matter, route-field: body, route: "Read {path}.", `
@@ -116,6 +120,8 @@ func TestHarnessKeysThatNeedTheLocalDeclarationStayUnknownWithoutIt(t *testing.T
 }
 
 func TestHarnessLocalBindingRefusalsAndNotes(t *testing.T) {
+	t.Parallel()
+
 	profiles := overlayProfile + `    - id: plain
       instruction-adapter: {path: PLAIN.md, route: "@{path}"}
     - id: narrow
@@ -135,6 +141,8 @@ func TestHarnessLocalBindingRefusalsAndNotes(t *testing.T) {
 }
 
 func TestHarnessLocalAgentWithoutATierTakesItsOwnBinding(t *testing.T) {
+	t.Parallel()
+
 	configuration := strings.Replace(overlayHead, " tier: tier,", "", 1) + overlayProfile
 	tree := overlayRepository(configuration)
 	tree.files[".agents/agents/builder.md"] = "---\nname: builder\ndescription: Build\n---\nBody"
@@ -147,6 +155,8 @@ func TestHarnessLocalAgentWithoutATierTakesItsOwnBinding(t *testing.T) {
 }
 
 func TestHarnessLocalBoundaryFailures(t *testing.T) {
+	t.Parallel()
+
 	configuration := overlayHead + overlayProfile
 	check := func(name string, outcome application.Outcome, want string) {
 		t.Helper()
@@ -179,6 +189,8 @@ func TestHarnessLocalBoundaryFailures(t *testing.T) {
 }
 
 func TestHarnessLocalModelResolution(t *testing.T) {
+	t.Parallel()
+
 	configuration := overlayHead + `    - id: alpha
       agent-adapter: {path: ".alpha/agents/{name}.md", format: front-matter, route-field: body, route: "Read {path}.", tier-fields: {model: model, effort: effort}}
       tiers: {fast: {model-resolve: {command: [./models], pattern: "model-*", fallback: model-1}, effort: low}}
@@ -195,6 +207,8 @@ func TestHarnessLocalModelResolution(t *testing.T) {
 }
 
 func TestHarnessLocalPruningTrustsOnlyAReadableCatalog(t *testing.T) {
+	t.Parallel()
+
 	configuration := overlayHead + `    - id: nested
       agent-adapter: {path: ".agents/agents/{name}/AGENT.md", format: front-matter, route-field: body, route: "Read {path}."}
 `
@@ -236,6 +250,8 @@ func TestHarnessLocalPruningTrustsOnlyAReadableCatalog(t *testing.T) {
 // Every local model reaches a harness as one front-matter scalar, so a YAML parser must read back the same text,
 // not a comment, a mapping, a tag, a boolean, or a number.
 func TestHarnessLocalModelsReadBackThroughAYAMLParser(t *testing.T) {
+	t.Parallel()
+
 	models := []string{
 		"example-provider/example-model", "example-provider/example-model#high", "example-model:high",
 		"example-provider/example-model:off", "a: b", "a #b", "x:", "[x]", "{x}", "*x", "&x", "!x", "%x", "@x", "|x", ">x",
@@ -269,6 +285,8 @@ func TestHarnessLocalModelsReadBackThroughAYAMLParser(t *testing.T) {
 }
 
 func TestHarnessLocalMarkerSurfacesSkipMachineLocalPaths(t *testing.T) {
+	t.Parallel()
+
 	tree := overlayRepository(overlayHead + overlayProfile + "  marker-surfaces: [\".alpha/**\"]\n")
 	tree.files[".alpha/agents/removed.md"] = "<!-- rhino generated -->\n"
 	outcome := runOverlay(overlayTree{memoryTree: tree}, nil, nil, overlayValidate...)
@@ -278,6 +296,8 @@ func TestHarnessLocalMarkerSurfacesSkipMachineLocalPaths(t *testing.T) {
 }
 
 func TestHarnessRefusesAnUnusableLocalDeclaration(t *testing.T) {
+	t.Parallel()
+
 	tree := overlayRepository("schema: rhino/repo-config/v2\nharness:\n  machine-local: {file: a/b, example: example.yml}\n  profiles: []\n")
 	outcome := runOverlay(overlayTree{memoryTree: tree}, nil, nil, overlayValidate...)
 	if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "harness.machine-local.file") {
@@ -286,6 +306,8 @@ func TestHarnessRefusesAnUnusableLocalDeclaration(t *testing.T) {
 }
 
 func TestHarnessLocalStoreFailureIsRefused(t *testing.T) {
+	t.Parallel()
+
 	tree := overlayRepository(overlayHead + overlayProfile)
 	store := &memoryHarnessStore{tree: tree, replaceError: errors.New("disk full")}
 	outcome := runOverlay(overlayTree{memoryTree: tree}, store, nil, overlayGenerate...)
@@ -296,6 +318,8 @@ func TestHarnessLocalStoreFailureIsRefused(t *testing.T) {
 
 // --local promises to touch no tracked file, so a run that cannot ask Git refuses before it writes.
 func TestHarnessLocalGenerationRefusesWhenItCannotAskGit(t *testing.T) {
+	t.Parallel()
+
 	localOnly := append(append([]string(nil), overlayGenerate...), "--local")
 	tree := overlayRepository(overlayHead + overlayProfile)
 	for name, tc := range map[string]struct {
@@ -316,6 +340,8 @@ func TestHarnessLocalGenerationRefusesWhenItCannotAskGit(t *testing.T) {
 
 // The marker scan must know which files are machine-local, so an unusable context declaration stops both commands.
 func TestHarnessRefusesAnUnusableContextDeclaration(t *testing.T) {
+	t.Parallel()
+
 	tree := overlayRepository(overlayHead + overlayProfile + "context: {file: a/b, example: example.yml}\n")
 	for _, words := range [][]string{overlayGenerate, overlayValidate} {
 		outcome := runOverlay(overlayTree{memoryTree: tree}, nil, nil, words...)
@@ -328,6 +354,8 @@ func TestHarnessRefusesAnUnusableContextDeclaration(t *testing.T) {
 // When every dispatched agent is left out, a translation that already wrote the dispatch field keeps its value, and
 // an allow map nobody else wrote still denies every agent.
 func TestHarnessEmptiedAllowMapKeepsATranslatedField(t *testing.T) {
+	t.Parallel()
+
 	head := strings.Replace(overlayHead, "constraints: constraints}", "constraints: constraints, dispatches: dispatches}", 1) +
 		"    - id: alpha\n      unsupported: {grants: [network]}\n      agent-adapter:\n" +
 		"        path: \".alpha/agents/{name}.md\"\n        format: front-matter\n        route-field: body\n" +

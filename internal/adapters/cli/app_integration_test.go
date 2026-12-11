@@ -41,6 +41,7 @@ func runArgs(t *testing.T, dir string, args []string) (int, string, string) {
 	return code, app.Stdout.(*bytes.Buffer).String(), app.Stderr.(*bytes.Buffer).String()
 }
 
+//nolint:paralleltest // The test changes the process working directory, which every test shares.
 func TestRunArgsCoversHelpVersionAndFindings(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "repo-config.yml"), "schema: rhino/repo-config/v2\npolicies:\n  conventions:\n    emoji:\n      prohibited:\n        - glob: \"**/*.json\"\n")
@@ -86,6 +87,7 @@ func TestRunArgsReadsStdinOnlyWhenSelected(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test changes the process working directory, which every test shares.
 func TestRunArgsRefusesMissingConfig(t *testing.T) {
 	dir := t.TempDir()
 	if code, _, stderr := runArgs(t, dir, []string{"repo-config", "validate"}); code != 2 || stderr == "" {
@@ -130,6 +132,8 @@ func TestRunArgsWritesDeclaredEnvironmentTargets(t *testing.T) {
 // `--root` names the repository, so a sibling directory outside the working
 // directory is accepted and read as that repository. A selection inside the
 // chosen root still refuses a path whose `..` climbs out of it.
+//
+//nolint:paralleltest // The test changes the process working directory, which every test shares.
 func TestRunArgsRootNamesAnyExistingDirectory(t *testing.T) {
 	parent := t.TempDir()
 	working := filepath.Join(parent, "repo")

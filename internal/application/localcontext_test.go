@@ -64,6 +64,8 @@ func parseLocalDocument(t *testing.T, text string) *config.Document {
 }
 
 func TestContextListRefusesAnUndeclaredContext(t *testing.T) {
+	t.Parallel()
+
 	document := parseLocalDocument(t, "schema: rhino/repo-config/v2\n")
 	out := contextList(document, localTreeWith(localFiles(nil), "example-desk"), false, Text)
 	if out.ExitCode != 2 || !strings.Contains(out.Stderr, "context is not declared") {
@@ -72,6 +74,8 @@ func TestContextListRefusesAnUndeclaredContext(t *testing.T) {
 }
 
 func TestContextListNeedsTheMachineLocalBoundary(t *testing.T) {
+	t.Parallel()
+
 	document := parseLocalDocument(t, localDeclared)
 	out := contextList(document, plainTree{}, false, Text)
 	if out.ExitCode != 2 || !strings.Contains(out.Stderr, "no machine-local file boundary") {
@@ -80,6 +84,8 @@ func TestContextListNeedsTheMachineLocalBoundary(t *testing.T) {
 }
 
 func TestContextListReportsNoneWhenTheFileIsAbsent(t *testing.T) {
+	t.Parallel()
+
 	document := parseLocalDocument(t, localDeclared)
 	text := contextList(document, localTreeWith(localFiles(nil), "example-desk"), false, Text)
 	if text.ExitCode != 0 || text.Stdout != "context: none\n" {
@@ -93,6 +99,8 @@ func TestContextListReportsNoneWhenTheFileIsAbsent(t *testing.T) {
 }
 
 func TestContextListRefusesEachReadFailureByFileName(t *testing.T) {
+	t.Parallel()
+
 	document := parseLocalDocument(t, localDeclared)
 	cases := []struct {
 		name string
@@ -106,6 +114,8 @@ func TestContextListRefusesEachReadFailureByFileName(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			read := func(string) ([]byte, error) { return nil, tc.err }
 			out := contextList(document, localTreeWith(read, "example-desk"), false, Text)
 			if out.ExitCode != 2 || !strings.Contains(out.Stderr, "agent-context.local.yml") || !strings.Contains(out.Stderr, tc.want) {
@@ -116,6 +126,8 @@ func TestContextListRefusesEachReadFailureByFileName(t *testing.T) {
 }
 
 func TestContextListRefusesAnInvalidFileWithoutPrintingItsValue(t *testing.T) {
+	t.Parallel()
+
 	document := parseLocalDocument(t, localDeclared)
 	tree := localTreeWith(localFiles(map[string]string{"agent-context.local.yml": "surprise: example-value-123\n"}), "example-desk")
 	out := contextList(document, tree, false, Text)
@@ -125,6 +137,8 @@ func TestContextListRefusesAnInvalidFileWithoutPrintingItsValue(t *testing.T) {
 }
 
 func TestContextListRefusesAnUnreadableHostname(t *testing.T) {
+	t.Parallel()
+
 	document := parseLocalDocument(t, localDeclared)
 	tree := localFileTree{read: localFiles(map[string]string{"agent-context.local.yml": "contexts: []\n"}), hostErr: errors.New("no hostname")}
 	out := contextList(document, tree, false, Text)
@@ -134,6 +148,8 @@ func TestContextListRefusesAnUnreadableHostname(t *testing.T) {
 }
 
 func TestContextListRendersTheTextListingForThisMachine(t *testing.T) {
+	t.Parallel()
+
 	document := parseLocalDocument(t, localDeclared)
 	tree := localTreeWith(localFiles(map[string]string{"agent-context.local.yml": localFullFile}), "This-Desk.example")
 	out := contextList(document, tree, false, Text)
@@ -156,6 +172,8 @@ func TestContextListRendersTheTextListingForThisMachine(t *testing.T) {
 }
 
 func TestContextListRendersTheJSONListingWithSchemaVersionOne(t *testing.T) {
+	t.Parallel()
+
 	document := parseLocalDocument(t, localDeclared)
 	tree := localTreeWith(localFiles(map[string]string{"agent-context.local.yml": localFullFile}), "this-desk")
 	out := contextList(document, tree, false, JSON)
@@ -187,6 +205,8 @@ func TestContextListRendersTheJSONListingWithSchemaVersionOne(t *testing.T) {
 }
 
 func TestContextListEmptyFileSaysNoneEverywhere(t *testing.T) {
+	t.Parallel()
+
 	document := parseLocalDocument(t, localDeclared)
 	tree := localTreeWith(localFiles(map[string]string{"agent-context.local.yml": "contexts: []\n"}), "example-desk")
 	text := contextList(document, tree, false, Text)
@@ -205,6 +225,8 @@ func TestContextListEmptyFileSaysNoneEverywhere(t *testing.T) {
 }
 
 func TestContextListReadsTheExampleWhenAsked(t *testing.T) {
+	t.Parallel()
+
 	document := parseLocalDocument(t, localDeclared)
 	var asked []string
 	read := func(name string) ([]byte, error) {
@@ -218,6 +240,8 @@ func TestContextListReadsTheExampleWhenAsked(t *testing.T) {
 }
 
 func TestLocalContextHelpersAgreeOnHostsAndEmptyValues(t *testing.T) {
+	t.Parallel()
+
 	if got := shortHostname("Box.Example.net"); got != "box" {
 		t.Fatalf("shortHostname = %q", got)
 	}
@@ -233,6 +257,8 @@ func TestLocalContextHelpersAgreeOnHostsAndEmptyValues(t *testing.T) {
 }
 
 func TestHelpListsTheExampleFlagForContextList(t *testing.T) {
+	t.Parallel()
+
 	text, ok := HelpFor([]string{"context", "list"})
 	if !ok || !strings.Contains(text, "--example") {
 		t.Fatalf("help for context list = %q, want the --example flag", text)
@@ -240,6 +266,8 @@ func TestHelpListsTheExampleFlagForContextList(t *testing.T) {
 }
 
 func TestContextListRefusesAMissingTrackedExample(t *testing.T) {
+	t.Parallel()
+
 	document := parseLocalDocument(t, localDeclared)
 	out := contextList(document, localTreeWith(localFiles(nil), "example-desk"), true, Text)
 	if out.ExitCode != 2 || !strings.Contains(out.Stderr, "agent-context.local.example.yml") || !strings.Contains(out.Stderr, "tracked example is absent") {
@@ -248,6 +276,8 @@ func TestContextListRefusesAMissingTrackedExample(t *testing.T) {
 }
 
 func TestContextListReadsThePrimaryCheckoutOnlyWhenTheWorktreeHasNoFile(t *testing.T) {
+	t.Parallel()
+
 	document := parseLocalDocument(t, localDeclared)
 	primary := localFiles(map[string]string{"agent-context.local.yml": "contexts: []\n"})
 	tree := localFileTree{read: localFiles(nil), primary: primary, hostname: "example-desk"}
@@ -265,6 +295,8 @@ func TestContextListReadsThePrimaryCheckoutOnlyWhenTheWorktreeHasNoFile(t *testi
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			refused := localFileTree{read: localFiles(nil), primary: func(string) ([]byte, error) { return nil, tc.err }, hostname: "example-desk"}
 			out := contextList(document, refused, false, Text)
 			if out.ExitCode != 2 || !strings.Contains(out.Stderr, tc.want) {
@@ -280,6 +312,8 @@ func linkedFiles(gitdir, common, back string) map[string]string {
 }
 
 func TestLinkedPrimaryRootResolvesOnlyALinkedWorktree(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name, gitFile string
 		files         map[string]string
@@ -304,6 +338,8 @@ func TestLinkedPrimaryRootResolvesOnlyALinkedWorktree(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			got, ok := LinkedPrimaryRoot("/work", tc.gitFile, func(file string) (string, bool) {
 				text, found := tc.files[file]
 				return text, found
@@ -316,6 +352,8 @@ func TestLinkedPrimaryRootResolvesOnlyALinkedWorktree(t *testing.T) {
 }
 
 func TestContextListNeverReadsThePrimaryCheckoutForTheExample(t *testing.T) {
+	t.Parallel()
+
 	document := parseLocalDocument(t, localDeclared)
 	primary := localFiles(map[string]string{"agent-context.local.example.yml": "contexts: []\n"})
 	tree := localFileTree{read: localFiles(nil), primary: primary, hostname: "example-desk"}

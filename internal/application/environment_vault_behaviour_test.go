@@ -343,6 +343,8 @@ func (s memoryFileStore) Write(_ string, file application.VaultFile) error {
 // TestEnvironmentVaultValidationAtUnitAdapter runs every scenario of the vault
 // validation corpus in process, against the in-memory tree.
 func TestEnvironmentVaultValidationAtUnitAdapter(t *testing.T) {
+	t.Parallel()
+
 	vault.RunSuite(t, environmentVaultCorpus, func() (vault.Driver, error) {
 		return newUnitVaultDriver(), nil
 	})
@@ -351,6 +353,8 @@ func TestEnvironmentVaultValidationAtUnitAdapter(t *testing.T) {
 // TestEnvironmentVaultCommandsAtUnitAdapter runs every scenario of the vault
 // command corpus in process, against the in-memory tree and vault.
 func TestEnvironmentVaultCommandsAtUnitAdapter(t *testing.T) {
+	t.Parallel()
+
 	vault.RunSuite(t, environmentVaultCommandsCorpus, func() (vault.Driver, error) {
 		return newUnitVaultDriver(), nil
 	})

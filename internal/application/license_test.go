@@ -24,6 +24,8 @@ func licenseDigest(text string) string {
 const licenseBase = "schema: rhino/repo-config/v2\npolicies:\n  conventions:\n    license:\n"
 
 func TestExecuteLicenseCleanAndFindings(t *testing.T) {
+	t.Parallel()
+
 	held := "SPDX: MIT\n"
 	cases := []struct {
 		name     string
@@ -96,6 +98,8 @@ func TestExecuteLicenseCleanAndFindings(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			tree := licenseTree(tc.config, tc.files)
 			outcome := application.Execute(tree, args("convention", "license", "validate"), nil)
 			if outcome.ExitCode != tc.exitCode {
@@ -116,6 +120,8 @@ func TestExecuteLicenseCleanAndFindings(t *testing.T) {
 }
 
 func TestExecuteLicenseJSONCarriesKinds(t *testing.T) {
+	t.Parallel()
+
 	held := "SPDX: MIT\n"
 	tree := licenseTree(
 		licenseBase+"      paths: [{path: missing}, {path: LICENSE, identifiers: [Apache], sha256: \""+strings.Repeat("0", 64)+"\"}]\n",
@@ -143,6 +149,8 @@ func TestExecuteLicenseJSONCarriesKinds(t *testing.T) {
 }
 
 func TestExecuteLicenseRefusals(t *testing.T) {
+	t.Parallel()
+
 	held := "SPDX: MIT\n"
 	cases := []struct {
 		name     string
@@ -225,6 +233,8 @@ func TestExecuteLicenseRefusals(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			tree := licenseTree(tc.config, tc.files)
 			for _, path := range tc.unread {
 				tree.unreadable[path] = true

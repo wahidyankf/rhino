@@ -29,6 +29,8 @@ func (o otherSignal) Signal()        {}
 func (o otherSignal) String() string { return string(o) }
 
 func TestSignalContextCancelsWithTheDeliveredSignal(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name      string
 		signal    os.Signal
@@ -40,6 +42,8 @@ func TestSignalContextCancelsWithTheDeliveredSignal(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			source := &fakeSignals{}
 			ctx, stop := signalContext(context.Background(), source)
 			source.channel <- test.signal
@@ -56,6 +60,8 @@ func TestSignalContextCancelsWithTheDeliveredSignal(t *testing.T) {
 }
 
 func TestSignalContextEndsWhenTheParentEnds(t *testing.T) {
+	t.Parallel()
+
 	source := &fakeSignals{}
 	parent, cancelParent := context.WithCancel(context.Background())
 	ctx, stop := signalContext(parent, source)
@@ -71,6 +77,8 @@ func TestSignalContextEndsWhenTheParentEnds(t *testing.T) {
 }
 
 func TestOrDefaultKeepsTheCallersValueOrTheFallback(t *testing.T) {
+	t.Parallel()
+
 	var nilWriter io.Writer
 	if got := orDefault(nilWriter, io.Writer(io.Discard)); got != io.Discard {
 		t.Fatalf("orDefault(nil) = %v, want the fallback", got)
@@ -86,6 +94,8 @@ func refusingTree() (application.Tree, error) {
 }
 
 func TestRunArgsRefusesWhenTheRepositoryCannotBeEstablished(t *testing.T) {
+	t.Parallel()
+
 	var stdout, stderr strings.Builder
 	app := Application{Stdout: &stdout, Stderr: &stderr, Repository: refusingTree}
 	if code := app.RunArgs(context.Background(), []string{"version"}); code == 0 {
@@ -97,6 +107,8 @@ func TestRunArgsRefusesWhenTheRepositoryCannotBeEstablished(t *testing.T) {
 }
 
 func TestRunArgsRefusesWhenNoRepositoryIsWired(t *testing.T) {
+	t.Parallel()
+
 	var stdout, stderr strings.Builder
 	app := Application{Stdout: &stdout, Stderr: &stderr}
 	if code := app.RunArgs(context.Background(), []string{"version"}); code != 2 {
@@ -120,6 +132,8 @@ func (unreadable) Read([]byte) (int, error) { return 0, errInjected }
 var errInjected = errors.New("injected read failure")
 
 func TestRunArgsRefusesAnUnreadableStandardInput(t *testing.T) {
+	t.Parallel()
+
 	var stdout, stderr strings.Builder
 	app := Application{Stdin: unreadable{}, Stdout: &stdout, Stderr: &stderr, Repository: refusingTree}
 	code := app.RunArgs(context.Background(), []string{"gate", "run", "--surface", "pre-push", "--push-updates-stdin"})
@@ -133,6 +147,8 @@ func TestRunArgsRefusesAnUnreadableStandardInput(t *testing.T) {
 }
 
 func TestRunArgsReadsStandardInputBeforeTheRepository(t *testing.T) {
+	t.Parallel()
+
 	var stdout, stderr strings.Builder
 	app := Application{
 		Stdin:      strings.NewReader("ref\n"),
@@ -147,6 +163,8 @@ func TestRunArgsReadsStandardInputBeforeTheRepository(t *testing.T) {
 }
 
 func TestRunArgsUsesTheProcessStreamsWhenNoneAreGiven(t *testing.T) {
+	t.Parallel()
+
 	code := Application{Repository: refusingTree}.RunArgs(context.Background(), []string{"version"})
 	if code == 0 {
 		t.Fatal("a run with no repository and no stream exited 0")
@@ -154,6 +172,8 @@ func TestRunArgsUsesTheProcessStreamsWhenNoneAreGiven(t *testing.T) {
 }
 
 func TestRunArgsRecordsTheVersionAndCommit(t *testing.T) {
+	t.Parallel()
+
 	savedVersion, savedCommit := application.Version, application.Commit
 	t.Cleanup(func() {
 		application.Version, application.Commit = savedVersion, savedCommit
@@ -166,6 +186,8 @@ func TestRunArgsRecordsTheVersionAndCommit(t *testing.T) {
 }
 
 func TestRunRunsWithTheProcessArguments(t *testing.T) {
+	t.Parallel()
+
 	app := Application{Stdout: io.Discard, Stderr: io.Discard, Repository: refusingTree}
 	if got, want := app.Run(context.Background()), app.RunArgs(context.Background(), os.Args[1:]); got != want {
 		t.Fatalf("Run = %d, RunArgs(os.Args) = %d", got, want)
@@ -178,6 +200,8 @@ type failingWriter struct{ err error }
 func (f failingWriter) Write([]byte) (int, error) { return 0, f.err }
 
 func TestEmitMapsWriteFailuresToTheirStatuses(t *testing.T) {
+	t.Parallel()
+
 	outcome := application.Outcome{ExitCode: 0, Stdout: "out\n", Stderr: "err\n"}
 	tests := []struct {
 		name   string
@@ -193,6 +217,8 @@ func TestEmitMapsWriteFailuresToTheirStatuses(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			if got := emit(test.stdout, test.stderr, outcome); got != test.want {
 				t.Fatalf("emit = %d, want %d", got, test.want)
 			}

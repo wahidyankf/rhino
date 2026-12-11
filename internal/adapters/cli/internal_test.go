@@ -5,6 +5,7 @@ import (
 	"testing"
 )
 
+//nolint:paralleltest // The test installs or sends process-wide signals that a parallel test would receive.
 func TestSignalContextCancels(t *testing.T) {
 	ctx, stop := SignalContext(context.Background())
 	if ctx == nil {

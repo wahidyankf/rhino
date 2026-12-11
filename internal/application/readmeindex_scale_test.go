@@ -65,6 +65,8 @@ func wideReadmeTree(areas, pages int) *walkCountingTree {
 // repository on every shape query, so a validator that asks per directory and
 // per link costs the number of queries times the size of the repository.
 func TestReadmeIndexWalksTheRepositoryOnceNotPerQuery(t *testing.T) {
+	t.Parallel()
+
 	tree := wideReadmeTree(400, 3)
 	outcome := application.Execute(tree, []string{"md", "readme-index", "validate"}, nil)
 	if outcome.ExitCode != 0 {
@@ -81,6 +83,8 @@ func TestReadmeIndexWalksTheRepositoryOnceNotPerQuery(t *testing.T) {
 // TestReadmeIndexDirectChildrenWalksTheRepositoryOnce proves the direct-child
 // mode shares the single snapshot too.
 func TestReadmeIndexDirectChildrenWalksTheRepositoryOnce(t *testing.T) {
+	t.Parallel()
+
 	tree := &walkCountingTree{memoryTree: newMemoryTree("/root")}
 	tree.files["repo-config.yml"] = readmeStrictConfig
 	index := &strings.Builder{}

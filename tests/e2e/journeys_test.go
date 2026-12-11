@@ -13,6 +13,8 @@ import (
 // TestVersionJourney asks the built binary for its version as JSON, and reads
 // one schema-versioned object from standard output.
 func TestVersionJourney(t *testing.T) {
+	t.Parallel()
+
 	status, stdout, stderr := runRhino(t, t.TempDir(), "version", "--json")
 	if status != 0 {
 		t.Fatalf("exit %d; want 0; stderr: %s", status, stderr)
@@ -31,6 +33,8 @@ func TestVersionJourney(t *testing.T) {
 // TestEmojiFindingJourney runs the emoji check in a repository whose JSON file
 // holds a prohibited emoji, and expects the finding exit status.
 func TestEmojiFindingJourney(t *testing.T) {
+	t.Parallel()
+
 	repo := t.TempDir()
 	writeFile(t, filepath.Join(repo, "repo-config.yml"),
 		"schema: rhino/repo-config/v2\npolicies:\n  conventions:\n    emoji:\n      prohibited:\n        - glob: \"**/*.json\"\n")

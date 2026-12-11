@@ -30,6 +30,8 @@ const harnessPinnedTier = "      tiers: {fast: {model: model-a-1.0, effort: low}
 // translation, or an entry written onto a field another writer already holds
 // refuses the run with the reason its rendering step names.
 func TestHarnessRenderRefusesATierFieldThatCollides(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name    string
 		agent   string
@@ -75,6 +77,8 @@ func TestHarnessRenderRefusesATierFieldThatCollides(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			tree := harnessRenderTree(tc.agent, tc.profile)
 			outcome := runHarnessValidate(tree, "harness", "adapters", "validate")
 			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, tc.reason) {
@@ -88,6 +92,8 @@ func TestHarnessRenderRefusesATierFieldThatCollides(t *testing.T) {
 // declared as an empty mapping renders the profile's empty-tier model, since
 // the tier pins nothing of its own.
 func TestHarnessRenderFillsAnUnpinnedTierFromTheEmptyTierValues(t *testing.T) {
+	t.Parallel()
+
 	tree := harnessRenderTree("        tier-fields: {model: model, effort: effort}\n        empty-tier: {model: session}\n", "      tiers: {fast: {}}\n")
 	store := &memoryHarnessStore{tree: tree}
 	outcome := runHarnessGenerate(tree, store, &stubModelResolver{}, "harness", "adapters", "generate")
@@ -104,6 +110,8 @@ func TestHarnessRenderFillsAnUnpinnedTierFromTheEmptyTierValues(t *testing.T) {
 // that each add entries to one field both land in that field, so neither entry
 // is dropped.
 func TestHarnessRenderMergesEntryTranslationsOnOneField(t *testing.T) {
+	t.Parallel()
+
 	agent := "        translations:\n" +
 		"          - {when: requires, capability: read, field: access, entries: {alpha: one}}\n" +
 		"          - {when: denies, capability: net, field: access, entries: {beta: two}}\n"

@@ -24,6 +24,8 @@ func wiringFilesWith(replace map[string]string) map[string]string {
 // TestGateWiringSuppressedCallsAreReported proves W05: each way of hiding a failed
 // gate call is a finding at the line that hides it.
 func TestGateWiringSuppressedCallsAreReported(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name  string
 		files map[string]string
@@ -52,6 +54,8 @@ func TestGateWiringSuppressedCallsAreReported(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			result := runGateWiring(t, wiringConfig, tc.files, "--output", "json")
 			if result.exit != 1 || !wiringHasKind(result.kinds, "W05") {
 				t.Fatalf("exit %d kinds %v; want exit 1 with W05\nstdout: %s", result.exit, result.kinds, result.stdout)
@@ -64,6 +68,8 @@ func TestGateWiringSuppressedCallsAreReported(t *testing.T) {
 // the lock file's version, and a line that only reads the lock file is not a
 // release statement.
 func TestGateWiringReleaseLockRule(t *testing.T) {
+	t.Parallel()
+
 	lock := map[string]string{"hippo.lock": "version=v0.13.4\n"}
 	mismatch := runGateWiring(t, wiringConfig, wiringFilesWith(mergeFiles(lock, map[string]string{
 		".github/workflows/pr-quality-gate.yml": wiringWorkflowWith(
@@ -132,6 +138,8 @@ const wiringTriggerSteps = "      - run: go run ./cmd/rhino gate run --surface m
 // push branches, a schedule, and a manual dispatch passes, while a trigger that is
 // missing or names another branch leaves its surface uncalled.
 func TestGateWiringTriggerShapes(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name string
 		on   string
@@ -161,6 +169,8 @@ func TestGateWiringTriggerShapes(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			workflow := tc.on + "jobs:\n  run:\n    steps:\n" + wiringTriggerSteps
 			files := map[string]string{".github/workflows/triggers.yml": workflow}
 			result := runGateWiring(t, wiringTriggerConfig, files, "--output", "json")
@@ -177,6 +187,8 @@ func TestGateWiringTriggerShapes(t *testing.T) {
 // TestGateWiringRefusesUnreadableFiles proves a hook, a workflow, or a lock file
 // the rules cannot read refuses the run with its closed code.
 func TestGateWiringRefusesUnreadableFiles(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name    string
 		mutate  func(*memoryTree)
@@ -204,6 +216,8 @@ func TestGateWiringRefusesUnreadableFiles(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			tree := newMemoryTree("/root")
 			tree.files["repo-config.yml"] = wiringConfig
 			maps.Copy(tree.files, wiringFiles())
@@ -224,6 +238,8 @@ func TestGateWiringRefusesUnreadableFiles(t *testing.T) {
 // of the wrong kind, a step with no run text, and a hook whose gate call is only
 // in a comment, which makes no call at all.
 func TestGateWiringReadsEveryWorkflowShape(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name  string
 		files map[string]string
@@ -254,6 +270,8 @@ func TestGateWiringReadsEveryWorkflowShape(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			result := runGateWiring(t, wiringConfig, tc.files, "--output", "json")
 			if result.exit != tc.exit || !wiringHasKind(result.kinds, tc.kind) {
 				t.Fatalf("exit %d kinds %v; want exit %d with %s\nstdout: %s\nstderr: %s",
@@ -266,6 +284,8 @@ func TestGateWiringReadsEveryWorkflowShape(t *testing.T) {
 // TestGateWiringHookCallIsNotAWorkflowCall proves W03 counts only a workflow step as
 // the pull-request caller: a hook that calls the surface does not satisfy it.
 func TestGateWiringHookCallIsNotAWorkflowCall(t *testing.T) {
+	t.Parallel()
+
 	files := wiringFilesWith(map[string]string{
 		".husky/pre-commit":                     "exec go run ./cmd/rhino gate run --surface pull-request\n",
 		".github/workflows/pr-quality-gate.yml": wiringWorkflowWith("      - run: echo no gate here\n"),
@@ -279,6 +299,8 @@ func TestGateWiringHookCallIsNotAWorkflowCall(t *testing.T) {
 // TestGateWiringTextSortsFindings proves the text rendering names every finding on
 // its own line, in the contract's order, when a run holds more than one.
 func TestGateWiringTextSortsFindings(t *testing.T) {
+	t.Parallel()
+
 	tree := newMemoryTree("/root")
 	tree.files["repo-config.yml"] = wiringConfig
 	maps.Copy(tree.files, wiringFilesWith(map[string]string{

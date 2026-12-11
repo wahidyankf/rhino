@@ -18,6 +18,8 @@ func headingTree(config string, files map[string]string) *memoryTree {
 const headingConfig = "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    heading-hierarchy:\n      surfaces:\n        - glob: \"docs/*.md\"\n      single-h1: true\n      max-level-jump: 1\n"
 
 func TestExecuteHeadingHierarchyFindings(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name     string
 		files    map[string]string
@@ -81,6 +83,8 @@ func TestExecuteHeadingHierarchyFindings(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			outcome := application.Execute(headingTree(headingConfig, tc.files),
 				args("md", "heading-hierarchy", "validate"), nil)
 			if outcome.ExitCode != tc.exitCode {
@@ -96,6 +100,8 @@ func TestExecuteHeadingHierarchyFindings(t *testing.T) {
 }
 
 func TestExecuteHeadingHierarchyJumpAllowance(t *testing.T) {
+	t.Parallel()
+
 	config := "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    heading-hierarchy:\n      surfaces:\n        - glob: \"docs/*.md\"\n      single-h1: false\n      max-level-jump: 2\n"
 	outcome := application.Execute(
 		headingTree(config, map[string]string{"docs/a.md": "### deep start\n##### drop of two\n"}),
@@ -106,6 +112,8 @@ func TestExecuteHeadingHierarchyJumpAllowance(t *testing.T) {
 }
 
 func TestExecuteHeadingHierarchyUnreadableFiles(t *testing.T) {
+	t.Parallel()
+
 	tree := headingTree(headingConfig, map[string]string{"docs/a.md": "# top\n"})
 	tree.unreadable["docs/a.md"] = true
 	if outcome := application.Execute(tree, args("md", "heading-hierarchy", "validate"), nil); outcome.ExitCode != 2 {
@@ -119,6 +127,8 @@ func TestExecuteHeadingHierarchyUnreadableFiles(t *testing.T) {
 }
 
 func TestExecuteHeadingHierarchyKindsInJSON(t *testing.T) {
+	t.Parallel()
+
 	tree := headingTree(headingConfig, map[string]string{"docs/a.md": "# first\n# second\n#### skip\n"})
 	outcome := application.Execute(tree, args("md", "heading-hierarchy", "validate", "--output", "json"), nil)
 	if outcome.ExitCode != 1 {
@@ -132,6 +142,8 @@ func TestExecuteHeadingHierarchyKindsInJSON(t *testing.T) {
 }
 
 func TestExecuteHeadingHierarchyRefusals(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name   string
 		config string
@@ -200,6 +212,8 @@ func TestExecuteHeadingHierarchyRefusals(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			outcome := application.Execute(headingTree(tc.config, nil),
 				args("md", "heading-hierarchy", "validate"), nil)
 			if outcome.ExitCode != 2 {

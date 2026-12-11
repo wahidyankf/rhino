@@ -68,6 +68,7 @@ func withOpener(t *testing.T, opener localOpener) {
 	t.Cleanup(func() { hostLocalFiles = saved })
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestReadLocalFileClassifiesEveryOpenAndStatAnswer(t *testing.T) {
 	tree := &DiskTree{Dir: "/repo"}
 	cases := []struct {
@@ -87,6 +88,7 @@ func TestReadLocalFileClassifiesEveryOpenAndStatAnswer(t *testing.T) {
 		{"bytes past the limit are too large", fakeOpener{handle: fakeHandle{info: fakeInfo{mode: 0o644}, body: strings.NewReader(strings.Repeat("a", application.LocalFileLimit+1))}}, application.ErrLocalFileTooLarge, ""},
 		{"regular file reads its bytes", fakeOpener{handle: regular("contexts: []\n")}, nil, "contexts: []\n"},
 	}
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			withOpener(t, tc.opener)
@@ -101,6 +103,7 @@ func TestReadLocalFileClassifiesEveryOpenAndStatAnswer(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestMachineHostnameReportsTheHostnameOrItsError(t *testing.T) {
 	tree := &DiskTree{Dir: "/repo"}
 	saved := hostMachineName
@@ -139,6 +142,7 @@ func linkedTree(primary map[string]fakeHandle) mapOpener {
 
 func owned() uint32 { return uint32(os.Geteuid()) }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestReadPrimaryLocalFileFollowsOnlyALinkedWorktreeWithAConfig(t *testing.T) {
 	tree := &DiskTree{Dir: "/work"}
 	cases := []struct {
@@ -214,6 +218,7 @@ func TestReadPrimaryLocalFileFollowsOnlyALinkedWorktreeWithAConfig(t *testing.T)
 			want: application.ErrLocalFileMissing,
 		},
 	}
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			withOpener(t, tc.files)
@@ -228,6 +233,7 @@ func TestReadPrimaryLocalFileFollowsOnlyALinkedWorktreeWithAConfig(t *testing.T)
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestReadPrimaryLocalFileChecksRepoConfigForPresenceNotSize(t *testing.T) {
 	large := strings.Repeat("#", int(application.LocalFileLimit)+1)
 	withOpener(t, linkedTree(map[string]fakeHandle{
@@ -240,6 +246,7 @@ func TestReadPrimaryLocalFileChecksRepoConfigForPresenceNotSize(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestReadPrimaryLocalFileRefusesAWorktreeThatIsNotLinkedBack(t *testing.T) {
 	files := linkedTree(map[string]fakeHandle{
 		"/primary/repo-config.yml":         regular("schema: x\n"),

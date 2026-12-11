@@ -11,6 +11,8 @@ import (
 // text the file wrote. YAML would read it as a number and lose the zeros, which
 // the oracle's string field never does.
 func TestLicenseDigestKeepsItsWrittenText(t *testing.T) {
+	t.Parallel()
+
 	digest := strings.Repeat("0", 64)
 	document, err := config.Parse("schema: rhino/repo-config/v2\npolicies:\n  conventions:\n    license:\n      paths:\n        - path: LICENSE\n          sha256: " + digest + "\n")
 	if err != nil {

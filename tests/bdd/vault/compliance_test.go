@@ -16,6 +16,8 @@ var corpora = []string{
 // TestEveryBindingServesACorpus fails when the shared registry holds a step no
 // scenario of either corpus uses, naming it.
 func TestEveryBindingServesACorpus(t *testing.T) {
+	t.Parallel()
+
 	problems, err := vault.Unused(corpora, vault.Bindings())
 	if err != nil {
 		t.Fatal(err)
@@ -28,6 +30,8 @@ func TestEveryBindingServesACorpus(t *testing.T) {
 // TestUnusedRejectsABindingNoCorpusUses proves the check fires, using a
 // registry with one step no corpus uses.
 func TestUnusedRejectsABindingNoCorpusUses(t *testing.T) {
+	t.Parallel()
+
 	bindings := []vault.Binding{
 		{Pattern: `^the command exits (\d+)$`, Handler: nil},
 		{Pattern: `^a step no scenario writes$`, Handler: nil},

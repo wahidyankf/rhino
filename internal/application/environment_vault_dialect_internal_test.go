@@ -10,6 +10,8 @@ import (
 // and the forms push and diff accept: bare, single-quoted, double-quoted, and the
 // close-quote, backslash-quote, open-quote run the single-quoted form writes for a quote.
 func TestEnvDialectReadsEachForm(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name  string
 		value string
@@ -25,6 +27,8 @@ func TestEnvDialectReadsEachForm(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+
 			got, ok := decodeEnvValue(c.value)
 			if !ok || got != c.want {
 				t.Fatalf("decodeEnvValue(%q) = %q, %t; want %q", c.value, got, ok, c.want)
@@ -36,6 +40,8 @@ func TestEnvDialectReadsEachForm(t *testing.T) {
 // TestEnvDialectRefusesWhatItCannotRead proves each malformed value is refused,
 // so push and diff never read a value they cannot reproduce.
 func TestEnvDialectRefusesWhatItCannotRead(t *testing.T) {
+	t.Parallel()
+
 	for _, value := range []string{
 		`'unterminated`,
 		`"unterminated`,
@@ -55,6 +61,8 @@ func TestEnvDialectRefusesWhatItCannotRead(t *testing.T) {
 // TestEnvDialectLinesAndKeys proves the line rules: blank lines and comments are
 // skipped, an export prefix is read, and a bad or repeated line is numbered.
 func TestEnvDialectLinesAndKeys(t *testing.T) {
+	t.Parallel()
+
 	values, bad := parseEnvDialect("\n# comment\n  export ALPHA_KEY=marker-alpha\nBETA_KEY='marker beta'\r\n")
 	if bad != 0 || values["ALPHA_KEY"] != "marker-alpha" || values["BETA_KEY"] != "marker beta" {
 		t.Fatalf("values = %v, bad = %d", values, bad)
@@ -77,6 +85,8 @@ func TestEnvDialectLinesAndKeys(t *testing.T) {
 // TestEnvDialectWritesWhatItReads proves encoding and decoding agree on every
 // value pull can receive, including the quote and the space.
 func TestEnvDialectWritesWhatItReads(t *testing.T) {
+	t.Parallel()
+
 	for _, value := range []string{"", "plain", "a b", "it's", "'", "x\"y", `a\b`, "$HOME"} {
 		encoded := encodeEnvValue(value)
 		decoded, ok := decodeEnvValue(encoded)
@@ -92,6 +102,8 @@ func TestEnvDialectWritesWhatItReads(t *testing.T) {
 // TestGenerationNamesAreReadAndCounted proves only base.gNNNN names count as
 // generations, that generation zero never does, and that the newest is found.
 func TestGenerationNamesAreReadAndCounted(t *testing.T) {
+	t.Parallel()
+
 	attachments := []VaultAttachment{
 		{ID: "a", FileName: "service.json.g0001"},
 		{ID: "b", FileName: "service.json.g0003"},
@@ -115,6 +127,8 @@ func TestGenerationNamesAreReadAndCounted(t *testing.T) {
 // TestEntryModeReadsTheDeclaredOrDefault proves a declared octal mode is read
 // and an undeclared one takes the default.
 func TestEntryModeReadsTheDeclaredOrDefault(t *testing.T) {
+	t.Parallel()
+
 	if got := entryMode(config.VaultEntry{}); got != 0o600 {
 		t.Fatalf("default mode = %o", got)
 	}
@@ -127,6 +141,8 @@ func TestEntryModeReadsTheDeclaredOrDefault(t *testing.T) {
 // thousand is still counted, and a name that is not canonical, or whose number
 // does not fit a number, is never a generation.
 func TestGenerationNamesAcceptAnyCanonicalWidth(t *testing.T) {
+	t.Parallel()
+
 	attachments := []VaultAttachment{
 		{ID: "a", FileName: "service.json.g9999"},
 		{ID: "b", FileName: "service.json.g10000"},

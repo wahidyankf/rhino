@@ -20,6 +20,7 @@ func adapterTransaction() application.AdapterTransaction {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestDiskAdapterStoreReplaceInstallsTheTransactionAndLeavesNoStage(t *testing.T) {
 	m := repository(&callLog{}, map[string]string{"README.md": "r"})
 	useDoubles(t, m, nil, nil)
@@ -39,6 +40,7 @@ func TestDiskAdapterStoreReplaceInstallsTheTransactionAndLeavesNoStage(t *testin
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestDiskAdapterStoreReplaceReplacesPriorFamiliesAndFiles(t *testing.T) {
 	m := repository(&callLog{}, map[string]string{
 		"config/agents/old.md": "old",
@@ -56,6 +58,7 @@ func TestDiskAdapterStoreReplaceReplacesPriorFamiliesAndFiles(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestDiskAdapterStoreReplaceRefusesEachUnsafeTransaction(t *testing.T) {
 	cases := map[string]struct {
 		root   string
@@ -112,6 +115,7 @@ func TestDiskAdapterStoreReplaceRefusesEachUnsafeTransaction(t *testing.T) {
 			Roots: []string{"empty"},
 		}},
 	}
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			m := repository(&callLog{}, map[string]string{"README.md": "r", "elsewhere/keep": "k"})
@@ -126,6 +130,7 @@ func TestDiskAdapterStoreReplaceRefusesEachUnsafeTransaction(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestDiskAdapterStoreReplaceRollsBackEveryFailedFault(t *testing.T) {
 	prior := func(log *callLog) *memFS {
 		return repository(log, map[string]string{"config/agents/old.md": "old", "AGENTS.md": "prior"})
@@ -137,6 +142,8 @@ func TestDiskAdapterStoreReplaceRollsBackEveryFailedFault(t *testing.T) {
 }
 
 func TestBoundedCaptureKeepsOnePastItsLimitAndCountsTheRest(t *testing.T) {
+	t.Parallel()
+
 	capture := boundedCapture{limit: 4}
 	if n, err := capture.Write([]byte("abcdefgh")); n != 8 || err != nil {
 		t.Fatalf("Write = %d, %v; want 8, nil", n, err)
@@ -150,6 +157,8 @@ func TestBoundedCaptureKeepsOnePastItsLimitAndCountsTheRest(t *testing.T) {
 }
 
 func TestFinishModelRefusesOversizedAndSignalledOutput(t *testing.T) {
+	t.Parallel()
+
 	oversized := boundedCapture{limit: maxModelOutput, total: maxModelOutput + 1}
 	if _, err := finishModel(&hostCommand{}, &oversized); err == nil || !strings.Contains(err.Error(), "too much output") {
 		t.Fatalf("finishModel(oversized) = %v, want too much output", err)
@@ -161,6 +170,8 @@ func TestFinishModelRefusesOversizedAndSignalledOutput(t *testing.T) {
 }
 
 func TestDiskModelResolverRefusesInvalidVectors(t *testing.T) {
+	t.Parallel()
+
 	for name, launch := range map[string]application.ModelLaunch{
 		"no executable":  {},
 		"blank program":  {Arguments: []string{"  "}},

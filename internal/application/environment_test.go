@@ -196,6 +196,8 @@ func runEnv(tree *envTree, store *memoryEnvStore, words ...string) application.O
 }
 
 func TestEnvironmentInitPlansThenAppliesDeclaredTargets(t *testing.T) {
+	t.Parallel()
+
 	tree := envConfig("environment:\n  examples:\n    - source: .env.example\n      target: .env.generated\n")
 	tree.files[".env.example"] = "EXAMPLE_KEY=placeholder\n"
 	store := &memoryEnvStore{tree: tree}
@@ -231,6 +233,8 @@ func TestEnvironmentInitPlansThenAppliesDeclaredTargets(t *testing.T) {
 }
 
 func TestEnvironmentInitRefusesUnusablePolicy(t *testing.T) {
+	t.Parallel()
+
 	for _, tc := range []struct {
 		name   string
 		config string
@@ -262,6 +266,8 @@ func TestEnvironmentInitRefusesUnusablePolicy(t *testing.T) {
 }
 
 func TestEnvironmentBackupRequiresExplicitDirAndCopiesTargets(t *testing.T) {
+	t.Parallel()
+
 	configured := func() (*envTree, *memoryEnvStore) {
 		tree := envConfig("environment:\n  examples:\n    - source: .env.example\n      target: .env.saved\n")
 		tree.files[".env.saved"] = "SAVED_KEY=placeholder\n"
@@ -310,6 +316,8 @@ func TestEnvironmentBackupRequiresExplicitDirAndCopiesTargets(t *testing.T) {
 }
 
 func TestEnvironmentRestoreReplacesOnlyWithForce(t *testing.T) {
+	t.Parallel()
+
 	configured := func() (*envTree, *memoryEnvStore) {
 		tree := envConfig("environment:\n  examples:\n    - source: .env.example\n      target: .env.fixture\n")
 		tree.files["saved/.env.fixture"] = "SYNTHETIC=restored\n"
@@ -357,6 +365,8 @@ func TestEnvironmentRestoreReplacesOnlyWithForce(t *testing.T) {
 }
 
 func TestEnvironmentStagingGuardReadsOnlyTheIndex(t *testing.T) {
+	t.Parallel()
+
 	tree := envConfig("environment:\n  staged:\n    forbidden: [\".env*\"]\n    allowed: [\".env.example\"]\n")
 	tree.indexed = []string{".env.example", ".env.fixture", "notes/ordinary.md"}
 	tree.hasIndex = true
@@ -386,6 +396,8 @@ func TestEnvironmentStagingGuardReadsOnlyTheIndex(t *testing.T) {
 }
 
 func TestEnvironmentRefusesWithoutAWriteBoundary(t *testing.T) {
+	t.Parallel()
+
 	tree := envConfig("environment:\n  examples:\n    - source: .env.example\n      target: .env.generated\n")
 	tree.files[".env.example"] = "EXAMPLE_KEY=placeholder\n"
 
@@ -414,6 +426,8 @@ func TestEnvironmentRefusesWithoutAWriteBoundary(t *testing.T) {
 }
 
 func TestEnvironmentPolicyValidationCoversDeclaredShapes(t *testing.T) {
+	t.Parallel()
+
 	for _, tc := range []struct {
 		name   string
 		config string
@@ -451,6 +465,8 @@ func TestEnvironmentPolicyValidationCoversDeclaredShapes(t *testing.T) {
 }
 
 func TestEnvironmentFindingsOrderBreaksKeyTies(t *testing.T) {
+	t.Parallel()
+
 	tree := envConfig("environment:\n  detectors:\n    - language: rust\n      paths: [src/app.rs]\n")
 	tree.files["src/app.rs"] = "std::env::var(\"BETA\"); std::env::var(\"ALPHA\");\n"
 	outcome := runEnv(tree, &memoryEnvStore{tree: tree}, "env", "validate")
@@ -471,6 +487,8 @@ func TestEnvironmentFindingsOrderBreaksKeyTies(t *testing.T) {
 }
 
 func TestEnvironmentDecodeRefusesEveryMalformedShape(t *testing.T) {
+	t.Parallel()
+
 	for _, tc := range []struct {
 		name   string
 		config string
@@ -509,6 +527,8 @@ func TestEnvironmentDecodeRefusesEveryMalformedShape(t *testing.T) {
 }
 
 func TestEnvironmentValidateRefusesUnreadableDetectorSources(t *testing.T) {
+	t.Parallel()
+
 	config := "environment:\n  detectors:\n    - language: rust\n      paths: [src/app.rs]\n"
 	unreadable := envConfig(config)
 	unreadable.files["src/app.rs"] = "std::env::var(\"K\")\n"
@@ -538,6 +558,8 @@ func TestEnvironmentValidateRefusesUnreadableDetectorSources(t *testing.T) {
 }
 
 func TestEnvironmentWriteBoundariesRefuseHonestly(t *testing.T) {
+	t.Parallel()
+
 	tree := envConfig("environment:\n  examples:\n    - source: ex\n      target: gen\n")
 	tree.files["ex"] = "x\n"
 	if outcome := runEnv(tree, &memoryEnvStore{tree: tree, refuse: "boom"}, "env", "init", "--apply"); outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "environment initialization refused: boom") {

@@ -12,6 +12,8 @@ import (
 // of the argument list refuses as incomplete, naming the flag, rather than
 // reading the next argument or a missing one.
 func TestParseRefusesAValueFlagWithNoValue(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name  string
 		words []string
@@ -23,6 +25,8 @@ func TestParseRefusesAValueFlagWithNoValue(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			_, refusal := application.Parse(args(tc.words...))
 			if refusal == nil || refusal.Code != domain.ArgsIncomplete || !strings.Contains(refusal.Message, "`"+tc.flag+"` needs a value") {
 				t.Fatalf("expected incomplete refusal for %s: %+v", tc.flag, refusal)

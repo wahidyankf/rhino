@@ -11,6 +11,7 @@ func vaultFile(name, contents string, replace bool) application.VaultFile {
 	return application.VaultFile{Path: name, Contents: []byte(contents), Mode: 0o600, Replace: replace}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestDiskVaultFileStoreWritesThroughATemporaryFile(t *testing.T) {
 	m := repository(&callLog{}, map[string]string{"keep": "old", "dir/x": "x"})
 	useDoubles(t, m, nil, nil)
@@ -34,6 +35,7 @@ func TestDiskVaultFileStoreWritesThroughATemporaryFile(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestDiskVaultFileStoreRefusesEachUnsafeWrite(t *testing.T) {
 	cases := map[string]struct {
 		root   string
@@ -47,6 +49,7 @@ func TestDiskVaultFileStoreRefusesEachUnsafeWrite(t *testing.T) {
 		"target exists":    {root: "/repo", file: vaultFile("keep", "x", false), before: func(m *memFS) { m.nodes["/repo/keep"] = &memNode{perm: 0o644} }},
 		"parent is a file": {root: "/repo", file: vaultFile("keep/x", "x", false), before: func(m *memFS) { m.nodes["/repo/keep"] = &memNode{perm: 0o644} }},
 	}
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			m := repository(&callLog{}, map[string]string{"README.md": "r"})
@@ -61,8 +64,10 @@ func TestDiskVaultFileStoreRefusesEachUnsafeWrite(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestDiskVaultFileStoreLeavesTheTargetWhenAnyStepFails(t *testing.T) {
 	steps := []string{stepStage, stepWrite, stepChmod, stepSync, stepClose, stepRename, stepSyncDirectory}
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	for _, step := range steps {
 		t.Run(step, func(t *testing.T) {
 			m := repository(&callLog{}, map[string]string{"keep": "old"})
@@ -87,6 +92,7 @@ func TestDiskVaultFileStoreLeavesTheTargetWhenAnyStepFails(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestDiskVaultFileStoreSweepsEveryCall(t *testing.T) {
 	faultSweep(t, func(t *testing.T, log *callLog) func() error {
 		useDoubles(t, repository(log, map[string]string{"keep": "old"}), nil, nil)

@@ -67,6 +67,7 @@ func vaultScenario(status string, run func(v BitwardenVault, m *memFS) error) fu
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestBitwardenVaultStatusRefusesEveryUnfitVault(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -90,6 +91,7 @@ func TestBitwardenVaultStatusRefusesEveryUnfitVault(t *testing.T) {
 		},
 		{name: "matching server", env: fakeEnv{"BW_SESSION": "s", "PATH": "/usr/bin"}, status: "unlocked", server: "https://vault.example/", allowed: true},
 	}
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			m := repository(&callLog{}, nil)
@@ -115,6 +117,7 @@ func TestBitwardenVaultStatusRefusesEveryUnfitVault(t *testing.T) {
 	}))
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestBitwardenVaultLocatesTheExecutableOrSaysWhy(t *testing.T) {
 	cases := []struct {
 		name   string
@@ -131,6 +134,7 @@ func TestBitwardenVaultLocatesTheExecutableOrSaysWhy(t *testing.T) {
 		}, statusChildNotExecutable, reasonNotExecutable},
 		{"lookup broke", func(file string) (string, error) { return "", errInjected }, 0, reasonNoExecutable},
 	}
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			m := repository(&callLog{}, nil)
@@ -144,6 +148,7 @@ func TestBitwardenVaultLocatesTheExecutableOrSaysWhy(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestBitwardenVaultFindsItemsByExactName(t *testing.T) {
 	m := repository(&callLog{}, nil)
 	useDoubles(t, m, &fakeCommands{log: &callLog{}, respond: bwAnswers(m, "unlocked")}, fakeEnv{"BW_SESSION": "s", "PATH": "/usr/bin"})
@@ -160,6 +165,7 @@ func TestBitwardenVaultFindsItemsByExactName(t *testing.T) {
 	}))
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestBitwardenVaultWritesItemsAndAttachments(t *testing.T) {
 	m := repository(&callLog{}, nil)
 	useDoubles(t, m, &fakeCommands{log: &callLog{}, respond: bwAnswers(m, "unlocked")}, fakeEnv{"BW_SESSION": "s", "PATH": "/usr/bin"})
@@ -205,6 +211,7 @@ func TestBitwardenVaultWritesItemsAndAttachments(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestBitwardenVaultEveryCallCanFail(t *testing.T) {
 	calls := map[string]func(v BitwardenVault, m *memFS) error{
 		"CreateLogin": func(v BitwardenVault, _ *memFS) error {
@@ -230,6 +237,7 @@ func TestBitwardenVaultEveryCallCanFail(t *testing.T) {
 			return faultError(v.DeleteAttachment("1", "a1"))
 		},
 	}
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	for name, call := range calls {
 		t.Run(name, func(t *testing.T) {
 			faultSweep(t, vaultScenario("unlocked", call))
@@ -238,6 +246,8 @@ func TestBitwardenVaultEveryCallCanFail(t *testing.T) {
 }
 
 func TestBitwardenChildEnvironmentKeepsOnlyTheAllowlist(t *testing.T) {
+	t.Parallel()
+
 	kept := childEnvironment([]string{
 		"BW_SESSION=s", "PATH=/bin", "LC_ALL=C", "XDG_CONFIG_HOME=/c", "HTTPS_PROXY=p",
 		"GITHUB_TOKEN=secret", "AWS_SECRET=x", "BW_CLEANEXIT=1",
@@ -256,6 +266,8 @@ func TestBitwardenChildEnvironmentKeepsOnlyTheAllowlist(t *testing.T) {
 }
 
 func TestBitwardenDecodeStrictRefusesTrailingContent(t *testing.T) {
+	t.Parallel()
+
 	var value map[string]any
 	if err := decodeStrict([]byte(`{"a":1}`), &value); err != nil {
 		t.Fatalf("decodeStrict(one value) = %v", err)

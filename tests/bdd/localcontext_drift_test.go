@@ -14,6 +14,8 @@ import (
 // context list uses. It runs in the default suite, so the full gate catches a drift between the example and the
 // reader.
 func TestTrackedSchemaExampleStaysValid(t *testing.T) {
+	t.Parallel()
+
 	text, err := os.ReadFile(filepath.FromSlash("../../schemas/repo-config/agent-context.local.example.yml"))
 	if err != nil {
 		t.Fatal(err)
@@ -30,6 +32,8 @@ func TestTrackedSchemaExampleStaysValid(t *testing.T) {
 // TestSchemaContextAcceptsNullAsTheReaderDoes pins the schema's context property to the reader: the reader
 // treats an absent or null context group as undeclared, so the schema must accept null too.
 func TestSchemaContextAcceptsNullAsTheReaderDoes(t *testing.T) {
+	t.Parallel()
+
 	text, err := os.ReadFile(filepath.FromSlash("../../schemas/repo-config/v2.schema.json"))
 	if err != nil {
 		t.Fatal(err)

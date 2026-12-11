@@ -19,6 +19,8 @@ func vaultDocument(t *testing.T, vault string) *config.Document {
 }
 
 func TestVaultIsUndeclaredWithoutTheKey(t *testing.T) {
+	t.Parallel()
+
 	cases := map[string]string{
 		"no environment group": "schema: rhino/repo-config/v2\n",
 		"empty environment":    "schema: rhino/repo-config/v2\nenvironment: {}\n",
@@ -27,6 +29,8 @@ func TestVaultIsUndeclaredWithoutTheKey(t *testing.T) {
 	}
 	for name, text := range cases {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
 			document, err := config.Parse(text)
 			if err != nil {
 				t.Fatalf("configuration refused: %v", err)
@@ -40,6 +44,8 @@ func TestVaultIsUndeclaredWithoutTheKey(t *testing.T) {
 }
 
 func TestVaultDecodesEveryContractField(t *testing.T) {
+	t.Parallel()
+
 	document := vaultDocument(t, `
           provider: bitwarden
           server: https://vault.example.com
@@ -124,6 +130,8 @@ func TestVaultDecodesEveryContractField(t *testing.T) {
 }
 
 func TestVaultReadsAnEmptyGitHubGroupAsDeclared(t *testing.T) {
+	t.Parallel()
+
 	manifest, err := vaultDocument(t, "          provider: bitwarden\n          github: {}\n").Vault()
 	if err != nil {
 		t.Fatalf("Vault() refused: %v", err)
@@ -134,6 +142,8 @@ func TestVaultReadsAnEmptyGitHubGroupAsDeclared(t *testing.T) {
 }
 
 func TestVaultReadsAMissingFieldAsEmpty(t *testing.T) {
+	t.Parallel()
+
 	manifest, err := vaultDocument(t, "          provider:\n          entries:\n            - class: vault\n              form: env\n              keys: [A]\n").Vault()
 	if err != nil {
 		t.Fatalf("Vault() refused: %v", err)
@@ -146,6 +156,8 @@ func TestVaultReadsAMissingFieldAsEmpty(t *testing.T) {
 // TestVaultRefusesAScalarInPlaceOfTheMapping proves a vault written as text is
 // refused as a mapping, and the refusal does not print the text.
 func TestVaultRefusesAScalarInPlaceOfTheMapping(t *testing.T) {
+	t.Parallel()
+
 	document, err := config.Parse("schema: rhino/repo-config/v2\nenvironment:\n  vault: marker-7f3a\n")
 	if err != nil {
 		t.Fatalf("configuration refused before the vault decode: %v", err)
@@ -162,6 +174,8 @@ func TestVaultRefusesAScalarInPlaceOfTheMapping(t *testing.T) {
 // TestVaultRefusesWrongShapes proves each shape a decode cannot read is a
 // refusal, and that the refusal names the field and never a value.
 func TestVaultRefusesWrongShapes(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name  string
 		vault string
@@ -201,6 +215,8 @@ func TestVaultRefusesWrongShapes(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			document, err := config.Parse("schema: rhino/repo-config/v2\nenvironment:\n  vault:\n" + tc.vault)
 			if err != nil {
 				t.Fatalf("configuration refused before the vault decode: %v", err)

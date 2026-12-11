@@ -11,6 +11,8 @@ import (
 // that is not a mapping, or that names a key the decoder does not read, refuses
 // the run with the reason for its own list, so no partial graph is checked.
 func TestTraceabilityRefusesAnUnshapedEntry(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name   string
 		config string
@@ -40,6 +42,8 @@ func TestTraceabilityRefusesAnUnshapedEntry(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			tree := newMemoryTree("/root")
 			tree.files["repo-config.yml"] = tc.config
 			tree.files["docs/a.md"] = "# Source\n"

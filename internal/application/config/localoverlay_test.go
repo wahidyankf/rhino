@@ -6,6 +6,8 @@ import (
 )
 
 func TestDecodeLocalOverlayReadsEveryField(t *testing.T) {
+	t.Parallel()
+
 	overlay, err := DecodeLocalOverlay("repo-config.local.yml", []byte(`agent_tiers:
   fast:
     alpha: {model: one, effort: low}
@@ -29,6 +31,8 @@ agents:
 }
 
 func TestDecodeLocalOverlayAcceptsAnEmptyFile(t *testing.T) {
+	t.Parallel()
+
 	for _, text := range []string{"", "# nothing yet\n", "agent_tiers:\nagents: {}\n"} {
 		overlay, err := DecodeLocalOverlay("repo-config.local.yml", []byte(text))
 		if err != nil || len(overlay.Tiers) != 0 || len(overlay.Agents) != 0 {
@@ -38,6 +42,8 @@ func TestDecodeLocalOverlayAcceptsAnEmptyFile(t *testing.T) {
 }
 
 func TestDecodeLocalOverlayRefusesByKeyNeverByValue(t *testing.T) {
+	t.Parallel()
+
 	for text, want := range map[string]string{
 		"- secret-item":                                       "is not a YAML mapping at line 1",
 		"agents: {}\n---\nagents: {}":                         "exactly one YAML document",
@@ -66,6 +72,8 @@ func TestDecodeLocalOverlayRefusesByKeyNeverByValue(t *testing.T) {
 }
 
 func TestHarnessLocalFilesReadsTheDeclaredNames(t *testing.T) {
+	t.Parallel()
+
 	document, err := Parse("schema: rhino/repo-config/v2\nharness:\n  machine-local: {file: a.local.yml, example: a.example.yml}\n")
 	if err != nil {
 		t.Fatal(err)

@@ -26,6 +26,8 @@ func writeGateChild(t *testing.T, mode os.FileMode) string {
 }
 
 func TestLaunchMapsNonExecutableChild(t *testing.T) {
+	t.Parallel()
+
 	child := writeGateChild(t, 0o644)
 	launched := runtime.OSLauncher{}.Launch(application.GateLaunch{Argv: []string{child}, Directory: t.TempDir()})
 	if !launched.NotExecutable {
@@ -37,6 +39,8 @@ func TestLaunchMapsNonExecutableChild(t *testing.T) {
 }
 
 func TestLaunchMapsMissingChild(t *testing.T) {
+	t.Parallel()
+
 	missing := filepath.Join(t.TempDir(), "does-not-exist")
 	launched := runtime.OSLauncher{}.Launch(application.GateLaunch{Argv: []string{missing}, Directory: t.TempDir()})
 	if !launched.NotFound {
@@ -44,6 +48,7 @@ func TestLaunchMapsMissingChild(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestLaunchKillsChildOnCancellation(t *testing.T) {
 	child := func() string {
 		t.Helper()

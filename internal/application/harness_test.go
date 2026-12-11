@@ -107,6 +107,8 @@ const harnessInstructionConfig = `harness:
 const harnessRootInstruction = "---\nname: root\n---\nRoot.\n"
 
 func TestHarnessLeavesAcceptNoFlags(t *testing.T) {
+	t.Parallel()
+
 	for _, words := range [][]string{
 		{"harness", "adapters", "validate", "--file", "a.md"},
 		{"harness", "adapters", "generate", "--file", "a.md"},
@@ -120,6 +122,8 @@ func TestHarnessLeavesAcceptNoFlags(t *testing.T) {
 }
 
 func TestHarnessUndeclaredGroup(t *testing.T) {
+	t.Parallel()
+
 	rows := []struct {
 		name    string
 		words   []string
@@ -149,6 +153,8 @@ func TestHarnessUndeclaredGroup(t *testing.T) {
 	}
 	for _, row := range rows {
 		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
+
 			tree := harnessTree("policies: {}\n")
 			outcome := runHarnessValidate(tree, row.words...)
 			if outcome.ExitCode != 2 {
@@ -197,6 +203,8 @@ denials:
 `
 
 func TestHarnessPlannerRefusesBeforeAnyWrite(t *testing.T) {
+	t.Parallel()
+
 	rows := []struct {
 		name   string
 		config string
@@ -359,6 +367,8 @@ func TestHarnessPlannerRefusesBeforeAnyWrite(t *testing.T) {
 	}
 	for _, row := range rows {
 		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
+
 			for _, leaf := range [][]string{{"harness", "adapters", "validate"}, {"harness", "adapters", "generate"}} {
 				tree := harnessTree(row.config)
 				if row.files == nil {
@@ -381,6 +391,8 @@ func TestHarnessPlannerRefusesBeforeAnyWrite(t *testing.T) {
 }
 
 func TestHarnessDiscoveryAndRenderRefusals(t *testing.T) {
+	t.Parallel()
+
 	rows := []struct {
 		name    string
 		profile string
@@ -471,6 +483,8 @@ func TestHarnessDiscoveryAndRenderRefusals(t *testing.T) {
 	prefix := "harness:\n  canonical:\n    agents: {name: name, description: description, grants: grants, denials: denials, constraints: constraints, tier: tier, dispatches: dispatches}\n  profiles:\n    - id: alpha\n"
 	for _, row := range rows {
 		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
+
 			for _, leaf := range [][]string{{"harness", "adapters", "validate"}, {"harness", "adapters", "generate"}} {
 				tree := harnessTree(prefix + row.profile)
 				tree.files["AGENTS.md"] = harnessRootInstruction
@@ -492,6 +506,8 @@ func TestHarnessDiscoveryAndRenderRefusals(t *testing.T) {
 }
 
 func TestHarnessValidateFindingsAndClean(t *testing.T) {
+	t.Parallel()
+
 	rows := []struct {
 		name   string
 		extra  map[string]string
@@ -525,6 +541,8 @@ func TestHarnessValidateFindingsAndClean(t *testing.T) {
 	}
 	for _, row := range rows {
 		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
+
 			tree := harnessTree(harnessInstructionConfig)
 			tree.files["AGENTS.md"] = harnessRootInstruction
 			maps.Copy(tree.files, row.extra)
@@ -547,6 +565,8 @@ func TestHarnessValidateFindingsAndClean(t *testing.T) {
 }
 
 func TestHarnessPlanRefusalJSONCarriesHarnessCode(t *testing.T) {
+	t.Parallel()
+
 	tree := harnessTree("harness:\n  profiles: []\n")
 	tree.files["AGENTS.md"] = harnessRootInstruction
 	for _, leaf := range [][]string{{"harness", "adapters", "validate"}, {"harness", "adapters", "generate"}} {
@@ -563,6 +583,8 @@ func TestHarnessPlanRefusalJSONCarriesHarnessCode(t *testing.T) {
 }
 
 func TestHarnessGenerateWritesThenValidatesClean(t *testing.T) {
+	t.Parallel()
+
 	tree := harnessTree(harnessInstructionConfig)
 	tree.files["AGENTS.md"] = harnessRootInstruction
 	store := &memoryHarnessStore{tree: tree}
@@ -592,6 +614,8 @@ func TestHarnessGenerateWritesThenValidatesClean(t *testing.T) {
 }
 
 func TestHarnessGenerateRendersFrontMatterAndCatalog(t *testing.T) {
+	t.Parallel()
+
 	config := `harness:
   canonical:
     agents: {name: name, description: description, grants: grants, denials: denials, constraints: constraints, tier: tier}
@@ -670,6 +694,8 @@ Read .agents/agents/reviewer.md.
 }
 
 func TestHarnessValidateReportsStaleFamilyFiles(t *testing.T) {
+	t.Parallel()
+
 	tree := harnessTree(harnessAgentProfile(harnessFrontMatterAdapter))
 	tree.files["AGENTS.md"] = harnessRootInstruction
 	tree.files[".agents/agents/reviewer.md"] = harnessReviewerAgent
@@ -689,6 +715,8 @@ func TestHarnessValidateReportsStaleFamilyFiles(t *testing.T) {
 }
 
 func TestHarnessGenerateWithoutAStoreRefusesClosed(t *testing.T) {
+	t.Parallel()
+
 	tree := harnessTree(harnessInstructionConfig)
 	tree.files["AGENTS.md"] = harnessRootInstruction
 	outcome := runHarnessGenerate(tree, nil, &stubModelResolver{}, "harness", "adapters", "generate")
@@ -702,6 +730,8 @@ func TestHarnessGenerateWithoutAStoreRefusesClosed(t *testing.T) {
 }
 
 func TestHarnessGenerateResolvesNewestModelAndWarnsOnFallback(t *testing.T) {
+	t.Parallel()
+
 	canonical := "harness:\n  canonical:\n    agents: {name: name, description: description, grants: grants, denials: denials, constraints: constraints, tier: tier}\n  profiles:\n    - id: alpha\n      agent-adapter: {path: 'adapters/alpha/{name}.md', format: front-matter, route-field: body, route: 'See {path}.', tier-fields: {model: model, effort: effort}}\n      tiers: {fast: {model-resolve: {command: [list-models], pattern: 'model-*', fallback: model-0.9}, effort: low}}\n"
 	tree := harnessTree(canonical)
 	tree.files["AGENTS.md"] = harnessRootInstruction
@@ -754,6 +784,8 @@ func TestHarnessGenerateResolvesNewestModelAndWarnsOnFallback(t *testing.T) {
 }
 
 func TestHarnessReadsBlockScalarsAndLiteralDashes(t *testing.T) {
+	t.Parallel()
+
 	config := `harness:
   canonical:
     agents: {name: name, description: description, grants: grants, denials: denials, constraints: constraints}
@@ -784,6 +816,8 @@ func TestHarnessReadsBlockScalarsAndLiteralDashes(t *testing.T) {
 }
 
 func TestHarnessRendersQuotedMultilineTOML(t *testing.T) {
+	t.Parallel()
+
 	config := "harness:\n  canonical:\n    agents: {name: name, description: description, grants: grants, denials: denials, constraints: constraints}\n  profiles:\n    - id: alpha\n      agent-adapter: {path: 'adapters/alpha/{name}.toml', format: toml, route-field: source, route: 'See {path}.', fixed: {dash: '-lead', mixed: \"a\\u0001b\\nc\", quotes3: 'a\"\"\"b', squote: \"it'\\\\s\", both: \"a\\\"b'c\"}}\n"
 	tree := harnessTree(config)
 	tree.files["AGENTS.md"] = harnessRootInstruction
@@ -801,6 +835,8 @@ func TestHarnessRendersQuotedMultilineTOML(t *testing.T) {
 }
 
 func TestHarnessResolvingTiersNeedNoAdapter(t *testing.T) {
+	t.Parallel()
+
 	config := "harness:\n  profiles:\n    - id: alpha\n      instruction-adapter: {path: OUT.md, route: 'See {path}.'}\n      tiers: {fast: {model: model-a-1.0, effort: low}}\n"
 	tree := harnessTree(config)
 	tree.files["AGENTS.md"] = harnessRootInstruction
@@ -814,7 +850,11 @@ func TestHarnessResolvingTiersNeedNoAdapter(t *testing.T) {
 }
 
 func TestHarnessUnreadableAndForeignBytesRefuse(t *testing.T) {
+	t.Parallel()
+
 	t.Run("non-text canonical source", func(t *testing.T) {
+		t.Parallel()
+
 		tree := harnessTree(harnessAgentProfile(harnessFrontMatterAdapter))
 		tree.files["AGENTS.md"] = harnessRootInstruction
 		tree.files[".agents/agents/reviewer.md"] = "x"
@@ -825,6 +865,8 @@ func TestHarnessUnreadableAndForeignBytesRefuse(t *testing.T) {
 		}
 	})
 	t.Run("unreadable marker", func(t *testing.T) {
+		t.Parallel()
+
 		config := harnessInstructionConfig + "  marker-surfaces: ['docs/*.md']\n"
 		tree := harnessTree(config)
 		tree.files["AGENTS.md"] = harnessRootInstruction
@@ -841,6 +883,8 @@ func TestHarnessUnreadableAndForeignBytesRefuse(t *testing.T) {
 		}
 	})
 	t.Run("malformed provenance resolves the fallback", func(t *testing.T) {
+		t.Parallel()
+
 		config := "harness:\n  canonical:\n    agents: {name: name, description: description, grants: grants, denials: denials, constraints: constraints, tier: tier}\n  profiles:\n    - id: alpha\n      agent-adapter: {path: 'adapters/alpha/{name}.md', format: front-matter, route-field: body, route: 'See {path}.', tier-fields: {model: model, effort: effort}}\n      tiers: {fast: {model-resolve: {command: [list-models], pattern: 'model-*', fallback: model-0.9}, effort: low}}\n"
 		tree := harnessTree(config)
 		tree.files["AGENTS.md"] = harnessRootInstruction
@@ -860,6 +904,8 @@ func TestHarnessUnreadableAndForeignBytesRefuse(t *testing.T) {
 }
 
 func TestHarnessAppendsTranslationMembersInOrder(t *testing.T) {
+	t.Parallel()
+
 	config := "harness:\n  canonical:\n    agents: {name: name, description: description, grants: grants, denials: denials, constraints: constraints}\n  profiles:\n    - id: alpha\n      agent-adapter: {path: 'adapters/alpha/{name}.md', format: front-matter, route-field: body, route: 'See {path}.', translations: [{when: requires, capability: read, field: access, members: [a]}, {when: requires, capability: write, field: access, members: [b]}]}\n"
 	tree := harnessTree(config)
 	tree.files["AGENTS.md"] = harnessRootInstruction
@@ -876,6 +922,8 @@ func TestHarnessAppendsTranslationMembersInOrder(t *testing.T) {
 }
 
 func TestHarnessReadsSingleQuotedNames(t *testing.T) {
+	t.Parallel()
+
 	tree := harnessTree(harnessAgentProfile(harnessFrontMatterAdapter))
 	tree.files["AGENTS.md"] = harnessRootInstruction
 	tree.files[".agents/agents/reviewer.md"] = "---\nname: 'reviewer'\ndescription: Review changes.\ngrants:\n  - read\ndenials:\n  - net\n---\n"
@@ -885,6 +933,8 @@ func TestHarnessReadsSingleQuotedNames(t *testing.T) {
 }
 
 func TestHarnessRefusesUnportableGeneratedPaths(t *testing.T) {
+	t.Parallel()
+
 	config := "harness:\n  canonical:\n    agents: {name: name, description: description, grants: grants, denials: denials, constraints: constraints}\n  profiles:\n    - id: alpha\n      agent-adapter: {path: 'adapters/alpha/{name}.md', format: front-matter, route-field: body, route: 'See {path}.'}\n"
 	tree := harnessTree(config)
 	tree.files["AGENTS.md"] = harnessRootInstruction
@@ -897,6 +947,8 @@ func TestHarnessRefusesUnportableGeneratedPaths(t *testing.T) {
 }
 
 func TestHarnessRendersDispatchShapesExactly(t *testing.T) {
+	t.Parallel()
+
 	config := `harness:
   canonical:
     agents: {name: name, description: description, grants: grants, denials: denials, constraints: constraints, dispatches: dispatches}
@@ -935,6 +987,8 @@ func TestHarnessRendersDispatchShapesExactly(t *testing.T) {
 }
 
 func TestHarnessValidationKeepsRecordedFallbacks(t *testing.T) {
+	t.Parallel()
+
 	config := "harness:\n  canonical:\n    agents: {name: name, description: description, grants: grants, denials: denials, constraints: constraints, tier: tier}\n  profiles:\n    - id: alpha\n      agent-adapter: {path: 'adapters/alpha/{name}.md', format: front-matter, route-field: body, route: 'See {path}.', tier-fields: {model: model, effort: effort}}\n      tiers: {fast: {model-resolve: {command: [list-models], pattern: 'model-*', fallback: model-0.9}, effort: low}}\n"
 	tree := harnessTree(config)
 	tree.files["AGENTS.md"] = harnessRootInstruction
@@ -952,6 +1006,8 @@ func TestHarnessValidationKeepsRecordedFallbacks(t *testing.T) {
 }
 
 func TestHarnessSkipsBlankFrontMatterLines(t *testing.T) {
+	t.Parallel()
+
 	tree := harnessTree(harnessAgentProfile(harnessFrontMatterAdapter))
 	tree.files["AGENTS.md"] = harnessRootInstruction
 	tree.files[".agents/agents/reviewer.md"] = "---\nname: reviewer\n\ndescription: Review changes.\ngrants:\n  - read\ndenials:\n  - net\n---\n"
@@ -961,6 +1017,8 @@ func TestHarnessSkipsBlankFrontMatterLines(t *testing.T) {
 }
 
 func TestHarnessOwnedFamilyFilesAreNeverStaleMarkers(t *testing.T) {
+	t.Parallel()
+
 	config := "harness:\n  canonical:\n    agents: {name: name, description: description, grants: grants, denials: denials, constraints: constraints}\n  profiles:\n    - id: alpha\n" + harnessFrontMatterAdapter + "  marker-surfaces: ['adapters/**']\n"
 	tree := harnessTree(config)
 	tree.files["AGENTS.md"] = harnessRootInstruction
@@ -981,6 +1039,8 @@ func TestHarnessOwnedFamilyFilesAreNeverStaleMarkers(t *testing.T) {
 }
 
 func TestHarnessRendersNestedDispatchTables(t *testing.T) {
+	t.Parallel()
+
 	config := `harness:
   agents-root: canon/agents
   canonical:
@@ -1012,6 +1072,8 @@ func TestHarnessRendersNestedDispatchTables(t *testing.T) {
 }
 
 func TestHarnessMarkerScanHonoursExcludes(t *testing.T) {
+	t.Parallel()
+
 	config := "scan:\n  exclude-directories: [gen]\n" + harnessInstructionConfig + "  marker-surfaces: ['**']\n"
 	tree := harnessTree(config)
 	tree.files["AGENTS.md"] = harnessRootInstruction
@@ -1025,6 +1087,8 @@ func TestHarnessMarkerScanHonoursExcludes(t *testing.T) {
 }
 
 func TestHarnessGenerateFallsBackWithoutARecord(t *testing.T) {
+	t.Parallel()
+
 	canonical := "harness:\n  canonical:\n    agents: {name: name, description: description, grants: grants, denials: denials, constraints: constraints, tier: tier}\n  profiles:\n    - id: alpha\n      agent-adapter: {path: 'adapters/alpha/{name}.md', format: front-matter, route-field: body, route: 'See {path}.', tier-fields: {model: model, effort: effort}}\n      tiers: {fast: {model-resolve: {command: [list-models], pattern: 'model-*', fallback: model-0.9}, effort: low}}\n"
 	tree := harnessTree(canonical)
 	tree.files["AGENTS.md"] = harnessRootInstruction
@@ -1051,6 +1115,8 @@ func TestHarnessGenerateFallsBackWithoutARecord(t *testing.T) {
 }
 
 func TestHarnessMarkerSurfaces(t *testing.T) {
+	t.Parallel()
+
 	config := harnessInstructionConfig + "  marker-surfaces: ['docs/*.md']\n"
 	newTree := func() *memoryTree {
 		tree := harnessTree(config)
@@ -1059,6 +1125,8 @@ func TestHarnessMarkerSurfaces(t *testing.T) {
 		return tree
 	}
 	t.Run("unowned marker is stale", func(t *testing.T) {
+		t.Parallel()
+
 		tree := newTree()
 		tree.files["docs/notes.md"] = "# Notes\n<!-- rhino generated -->\n"
 		outcome := runHarnessValidate(tree, "harness", "adapters", "validate")
@@ -1072,6 +1140,8 @@ func TestHarnessMarkerSurfaces(t *testing.T) {
 		}
 	})
 	t.Run("owned marker is not stale", func(t *testing.T) {
+		t.Parallel()
+
 		config := "harness:\n  canonical:\n    agents: {name: name, description: description, grants: grants, denials: denials, constraints: constraints}\n  profiles:\n    - id: alpha\n" + harnessFrontMatterAdapter + "  marker-surfaces: ['adapters/**']\n"
 		tree := harnessTree(config)
 		tree.files["AGENTS.md"] = harnessRootInstruction
@@ -1091,6 +1161,8 @@ func TestHarnessMarkerSurfaces(t *testing.T) {
 		}
 	})
 	t.Run("generate reports markers after writing", func(t *testing.T) {
+		t.Parallel()
+
 		tree := newTree()
 		delete(tree.files, "CLAUDE.md")
 		tree.files["docs/notes.md"] = "rhino generated\n"
@@ -1108,6 +1180,8 @@ func TestHarnessMarkerSurfaces(t *testing.T) {
 		}
 	})
 	t.Run("climbing marker surface refuses", func(t *testing.T) {
+		t.Parallel()
+
 		tree := harnessTree(harnessInstructionConfig + "  marker-surfaces: ['../docs/*.md']\n")
 		tree.files["AGENTS.md"] = harnessRootInstruction
 		outcome := runHarnessValidate(tree, "harness", "adapters", "validate")
@@ -1121,6 +1195,8 @@ func TestHarnessMarkerSurfaces(t *testing.T) {
 }
 
 func TestHarnessExactAgentPatternRoundTrip(t *testing.T) {
+	t.Parallel()
+
 	config := `harness:
   canonical:
     agents: {name: name, description: description, grants: grants, denials: denials, constraints: constraints}
@@ -1151,6 +1227,8 @@ func TestHarnessExactAgentPatternRoundTrip(t *testing.T) {
 }
 
 func TestHarnessDecodeRefusesMalformedGroups(t *testing.T) {
+	t.Parallel()
+
 	rows := []struct {
 		name     string
 		fragment string
@@ -1354,6 +1432,8 @@ func TestHarnessDecodeRefusesMalformedGroups(t *testing.T) {
 	}
 	for _, row := range rows {
 		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
+
 			tree := harnessTree("harness:\n  " + strings.ReplaceAll(row.fragment, "\n", "\n  ") + "\n")
 			tree.files["AGENTS.md"] = harnessRootInstruction
 			outcome := runHarnessValidate(tree, "harness", "adapters", "validate")
@@ -1368,6 +1448,8 @@ func TestHarnessDecodeRefusesMalformedGroups(t *testing.T) {
 }
 
 func TestHarnessRendersNativeFormatsExactly(t *testing.T) {
+	t.Parallel()
+
 	config := `harness:
   agents-root: canon/agents
   canonical:
@@ -1468,6 +1550,8 @@ Read canon/agents/reviewer.md ` + "\u2014" + ` follow it.
 }
 
 func TestHarnessSelectsDeclaredAgents(t *testing.T) {
+	t.Parallel()
+
 	config := `harness:
   canonical:
     agents: {name: name, description: description, grants: grants, denials: denials, constraints: constraints}
@@ -1513,6 +1597,8 @@ func fileNames(tree *memoryTree) []string {
 }
 
 func TestHarnessGenerateWithoutModelsWarnsAndFallsBack(t *testing.T) {
+	t.Parallel()
+
 	config := "harness:\n  canonical:\n    agents: {name: name, description: description, grants: grants, denials: denials, constraints: constraints, tier: tier}\n  profiles:\n    - id: alpha\n      agent-adapter: {path: 'adapters/alpha/{name}.md', format: front-matter, route-field: body, route: 'See {path}.', tier-fields: {model: model, effort: effort}}\n      tiers: {fast: {model-resolve: {command: [list-models], pattern: 'model-*', fallback: model-0.9}, effort: low}}\n"
 	tree := harnessTree(config)
 	tree.files["AGENTS.md"] = harnessRootInstruction
@@ -1532,6 +1618,8 @@ func TestHarnessGenerateWithoutModelsWarnsAndFallsBack(t *testing.T) {
 }
 
 func TestHarnessFrontMatterEdgeCases(t *testing.T) {
+	t.Parallel()
+
 	rows := []struct {
 		name     string
 		contents string
@@ -1557,6 +1645,8 @@ func TestHarnessFrontMatterEdgeCases(t *testing.T) {
 	prefix := "harness:\n  canonical:\n    agents: {name: name, description: description, grants: grants, denials: denials, constraints: constraints}\n  profiles:\n    - id: alpha\n" + harnessFrontMatterAdapter
 	for _, row := range rows {
 		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
+
 			tree := harnessTree(prefix)
 			tree.files["AGENTS.md"] = harnessRootInstruction
 			tree.files[".agents/agents/reviewer.md"] = row.contents
@@ -1578,6 +1668,8 @@ func TestHarnessFrontMatterEdgeCases(t *testing.T) {
 }
 
 func TestHarnessTOMLControlEscapes(t *testing.T) {
+	t.Parallel()
+
 	config := "harness:\n  canonical:\n    agents: {name: name, description: description, grants: grants, denials: denials, constraints: constraints}\n  profiles:\n    - id: alpha\n      agent-adapter: {path: 'adapters/alpha/{name}.toml', format: toml, route-field: source, route: 'See {path}.', fixed: {tabbed: \"a\\tb\", rung: \"a\\rb\", chimed: \"a\\bb\", fed: \"a\\fb\", unit: \"a\\u0001b\"}}\n"
 	tree := harnessTree(config)
 	tree.files["AGENTS.md"] = harnessRootInstruction
@@ -1593,6 +1685,8 @@ func TestHarnessTOMLControlEscapes(t *testing.T) {
 }
 
 func TestHarnessTierModelAndEffortTravelTogether(t *testing.T) {
+	t.Parallel()
+
 	rows := []struct {
 		name  string
 		tier  string
@@ -1635,6 +1729,8 @@ func TestHarnessTierModelAndEffortTravelTogether(t *testing.T) {
 	}
 	for _, row := range rows {
 		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
+
 			for _, leaf := range [][]string{{"harness", "adapters", "validate"}, {"harness", "adapters", "generate"}} {
 				tree := harnessTree("harness:\n  profiles:\n    - id: alpha\n      tiers:\n        fast:\n          " + strings.ReplaceAll(row.tier, "\n", "\n          ") + "\n")
 				tree.files["AGENTS.md"] = harnessRootInstruction

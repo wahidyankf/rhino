@@ -12,6 +12,8 @@ import (
 
 // fakeSignals is a signalSource whose deliveries the test makes by hand.
 func TestCancelledExitNamesTheSignalOrDefaultsToInterrupt(t *testing.T) {
+	t.Parallel()
+
 	signalled, cancelSignalled := context.WithCancelCause(context.Background())
 	cancelSignalled(signalCause(syscall.SIGTERM))
 	if got := cancelledExit(signalled); got != 143 {

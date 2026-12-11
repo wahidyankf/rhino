@@ -15,6 +15,8 @@ func mermaidDiagram(line string) string {
 // TestMermaidRefusesAMalformedPalette proves a palette that is not a list of
 // colour names refuses the run, naming the declaration it cannot read.
 func TestMermaidRefusesAMalformedPalette(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name   string
 		config string
@@ -33,6 +35,8 @@ func TestMermaidRefusesAMalformedPalette(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			tree := mermaidTree(tc.config, map[string]string{"docs/a.md": mermaidDiagram("A --> B")})
 			outcome := application.Execute(tree, args("md", "mermaid", "validate"), nil)
 			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, tc.reason) {
@@ -46,6 +50,8 @@ func TestMermaidRefusesAMalformedPalette(t *testing.T) {
 // sets must be a declared one, and a class that sets only a text colour is
 // flagged as having no shape to make legible.
 func TestMermaidFlagsAClassDefThatLeavesThePalette(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name     string
 		line     string
@@ -58,6 +64,8 @@ func TestMermaidFlagsAClassDefThatLeavesThePalette(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			tree := mermaidTree(mermaidRendered, map[string]string{"docs/a.md": mermaidDiagram(tc.line)})
 			outcome := application.Execute(tree, args("md", "mermaid", "validate"), nil)
 			if outcome.ExitCode != 1 || !strings.Contains(outcome.Stdout+outcome.Stderr, tc.contains) {
@@ -71,6 +79,8 @@ func TestMermaidFlagsAClassDefThatLeavesThePalette(t *testing.T) {
 // colour that is not a six-digit hex value, or one whose digits do not parse, is
 // flagged as not comparable and never measured for contrast.
 func TestMermaidDoesNotMeasureContrastForAColorItCannotRead(t *testing.T) {
+	t.Parallel()
+
 	config := strings.Replace(mermaidRendered,
 		"fill-colors: [\"#FFFFFF\", \"#000000\"]",
 		"fill-colors: [\"red\", \"#FFF\", \"#GGGGGG\", \"#00GG00\", \"#0000GG\"]", 1)
@@ -99,6 +109,8 @@ func TestMermaidDoesNotMeasureContrastForAColorItCannotRead(t *testing.T) {
 // TestMermaidRefusesAnUnreadableDiagramFile proves a Markdown file the scan
 // cannot read refuses the run, rather than being skipped as clean.
 func TestMermaidRefusesAnUnreadableDiagramFile(t *testing.T) {
+	t.Parallel()
+
 	tree := mermaidTree(mermaidRendered, map[string]string{"docs/a.md": mermaidDiagram("A --> B")})
 	tree.unreadable["docs/a.md"] = true
 	outcome := application.Execute(tree, args("md", "mermaid", "validate"), nil)

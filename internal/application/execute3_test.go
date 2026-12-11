@@ -9,6 +9,8 @@ import (
 )
 
 func TestCountDetailRenders(t *testing.T) {
+	t.Parallel()
+
 	report := application.NewReport("word-budget", "file")
 	finding := application.NewFinding("over-budget", "docs/a.md", "too long")
 	finding.Details = append(finding.Details, application.CountDetail("words", 42))
@@ -27,6 +29,8 @@ func TestCountDetailRenders(t *testing.T) {
 }
 
 func TestErrorStrings(t *testing.T) {
+	t.Parallel()
+
 	parsed, refusal := application.Parse(args("nope"))
 	if refusal == nil || parsed.Run != nil {
 		t.Fatal("expected refusal")
@@ -44,6 +48,8 @@ func TestErrorStrings(t *testing.T) {
 }
 
 func TestMatchBracketEdges(t *testing.T) {
+	t.Parallel()
+
 	for _, pattern := range []string{"[!]a]", "[]a]", "[a-]"} {
 		if _, err := application.Match(pattern, "a"); err != nil {
 			t.Fatalf("valid class refused: %q: %v", pattern, err)

@@ -11,6 +11,8 @@ import (
 // refuses the run, and a surface glob that reaches an escaping link refuses
 // too, rather than governing a partial set of files.
 func TestFrontmatterRefusesABrokenSurfaceDeclaration(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name   string
 		config string
@@ -36,6 +38,8 @@ func TestFrontmatterRefusesABrokenSurfaceDeclaration(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			tree := newMemoryTree("/root")
 			tree.files["repo-config.yml"] = tc.config
 			tree.files["notes/a.md"] = "---\ntitle: a\n---\n"
@@ -51,6 +55,8 @@ func TestFrontmatterRefusesABrokenSurfaceDeclaration(t *testing.T) {
 // TestFrontmatterSkipsAFileThatVanishedAfterListing proves a surface file the
 // walk listed and the read found gone is skipped, neither accused nor refused.
 func TestFrontmatterSkipsAFileThatVanishedAfterListing(t *testing.T) {
+	t.Parallel()
+
 	tree := frontmatterTree(frontmatterConfig, map[string]string{"notes/gone.md": "---\n---\n"})
 	tree.vanished["notes/gone.md"] = true
 	outcome := application.Execute(tree, args("md", "frontmatter", "validate"), nil)
@@ -63,6 +69,8 @@ func TestFrontmatterSkipsAFileThatVanishedAfterListing(t *testing.T) {
 // only when it names a day the calendar has, including every month length and
 // the leap-year rule, and that a blank line inside the block is ignored.
 func TestFrontmatterIsoDatesFollowTheCalendar(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name     string
 		date     string
@@ -81,6 +89,8 @@ func TestFrontmatterIsoDatesFollowTheCalendar(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			text := "---\ntitle: a\nstatus: draft\n\ndate: " + tc.date + "\n---\n"
 			tree := frontmatterTree(frontmatterConfig, map[string]string{"notes/a.md": text})
 			outcome := application.Execute(tree, args("md", "frontmatter", "validate"), nil)

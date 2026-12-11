@@ -116,6 +116,8 @@ func namesOf(values map[string][]string) []string {
 }
 
 func TestTreeAdapterScannerFindsWritesAndGitVerbsInASyntheticFile(t *testing.T) {
+	t.Parallel()
+
 	source := `package p
 
 import (
@@ -143,6 +145,8 @@ func (t *DiskTree) Bad() {
 // disk.go that can change the disk. Only the environment store's transaction
 // writes; the tree reads. A new writer must be added here deliberately.
 func TestTreeAdapterWritesOnlyInTheEnvironmentTransaction(t *testing.T) {
+	t.Parallel()
+
 	scan := scanAdapter(t, "disk.go", nil)
 	// Positive control: the environment transaction really writes.
 	if len(scan.writes) == 0 {
@@ -173,6 +177,8 @@ func TestTreeAdapterWritesOnlyInTheEnvironmentTransaction(t *testing.T) {
 // TestTreeAdapterStartsOnlyReadOnlyGitQueries pins the child processes disk.go
 // starts: Git queries that read the index, a range, a ref, or a message.
 func TestTreeAdapterStartsOnlyReadOnlyGitQueries(t *testing.T) {
+	t.Parallel()
+
 	scan := scanAdapter(t, "disk.go", nil)
 	// Positive control: the tree adapter does start Git queries.
 	if len(scan.gitVerbs) == 0 {

@@ -5,6 +5,8 @@ import "testing"
 // TestDiskTreeChildrenAndDirectoryQueriesReadTheTreeFiles proves the directory
 // queries answer from the tree's own files: a directory holding a file is a
 // child and a directory, and a file is neither.
+//
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestDiskTreeChildrenAndDirectoryQueriesReadTheTreeFiles(t *testing.T) {
 	useDoubles(t, repository(&callLog{}, map[string]string{"a.txt": "a", "dir/b.txt": "b"}), nil, nil)
 	tree := DiskTree{Dir: "/repo"}

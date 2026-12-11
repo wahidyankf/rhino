@@ -21,6 +21,8 @@ const mutationRunOn = "      run-on:\n        pre-commit: {}\n        pull-reque
 // TestMutationGateDecodesItsPairedContract proves a complete mutation gate
 // parses, keeps its kind, and exposes both halves of its contract.
 func TestMutationGateDecodesItsPairedContract(t *testing.T) {
+	t.Parallel()
+
 	text := mutationGate("      type: mutation\n      mutation:\n        local: apply-index\n        ci: verify-clean\n" +
 		mutationCommand + mutationRunOn)
 	document, err := config.Parse(text)
@@ -40,6 +42,8 @@ func TestMutationGateDecodesItsPairedContract(t *testing.T) {
 // half, naming an unknown variant, or carrying an unknown field is refused in
 // the serde wording the oracle uses.
 func TestMutationGateRefusesMalformedContractShapes(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name string
 		text string
@@ -59,6 +63,8 @@ func TestMutationGateRefusesMalformedContractShapes(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			_, err := config.Parse(tc.text)
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("got %v, want %q", err, tc.want)
@@ -71,6 +77,8 @@ func TestMutationGateRefusesMalformedContractShapes(t *testing.T) {
 // a mutation contract, a mutation needs one, and a mutation runs only on its
 // closed pre-commit and pull-request lifecycle.
 func TestMutationGateRefusesAMismatchedKindOrLifecycle(t *testing.T) {
+	t.Parallel()
+
 	contract := "      mutation:\n        local: apply-index\n        ci: verify-clean\n"
 	cases := []struct {
 		name string
@@ -99,6 +107,8 @@ func TestMutationGateRefusesAMismatchedKindOrLifecycle(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			_, err := config.Parse(tc.text)
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("got %v, want %q", err, tc.want)

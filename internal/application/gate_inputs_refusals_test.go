@@ -29,6 +29,8 @@ const mutationMessageConfig = "schema: rhino/repo-config/v2\ngates:\n  entries:\
 // reads an explicit range refuses before any child starts when the range is
 // missing a side or names something that is not a commit ID.
 func TestGateRunRefusesAnIncompleteOrNonCommitRange(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name   string
 		config string
@@ -80,6 +82,8 @@ func TestGateRunRefusesAnIncompleteOrNonCommitRange(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			tree := gateTree(tc.config)
 			launcher := &stubLauncher{}
 			outcome := application.ExecuteWithLauncher(tree, args(append([]string{"gate", "run"}, tc.flags...)...), nil, launcher)
@@ -96,6 +100,8 @@ func TestGateRunRefusesAnIncompleteOrNonCommitRange(t *testing.T) {
 // TestGateRunProjectsLiteralArguments proves a literal argument travels into
 // argv untouched, the one argument form no input reference supplies.
 func TestGateRunProjectsLiteralArguments(t *testing.T) {
+	t.Parallel()
+
 	tree := gateTree(literalGateConfig)
 	launcher := &stubLauncher{}
 	outcome := application.ExecuteWithLauncher(tree, args("gate", "run", "--surface", "pre-commit"), nil, launcher)
@@ -110,6 +116,8 @@ func TestGateRunProjectsLiteralArguments(t *testing.T) {
 // TestGateRunProjectsEveryFileFromACheckoutBinding proves a files input bound
 // to the checkout expands to every file the tree holds, sorted.
 func TestGateRunProjectsEveryFileFromACheckoutBinding(t *testing.T) {
+	t.Parallel()
+
 	tree := gateTree(checkoutTreeGateConfig)
 	tree.files["docs/a.md"] = "# A\n"
 	launcher := &stubLauncher{}
@@ -126,6 +134,8 @@ func TestGateRunProjectsEveryFileFromACheckoutBinding(t *testing.T) {
 // come from the checkout cannot widen its write set: argv may name the tree,
 // but the boundary is handed an empty selection to write.
 func TestMutationWriteSetIgnoresCheckoutBindings(t *testing.T) {
+	t.Parallel()
+
 	tree := gateTree(mutationCheckoutConfig)
 	tree.files["a.md"] = "# A\n"
 	mutations := &recordingMutations{}
@@ -145,6 +155,8 @@ func TestMutationWriteSetIgnoresCheckoutBindings(t *testing.T) {
 // bound to an explicit range contributes no paths to the replay's write set,
 // while the file range it sits beside still does.
 func TestMutationWriteSetIgnoresCommitMessageBindings(t *testing.T) {
+	t.Parallel()
+
 	tree := gateTree(mutationMessageConfig)
 	tree.setChangedFiles("aaaaaaa", "bbbbbbb", "c.md")
 	tree.setCommitMessages("aaaaaaa", "bbbbbbb", "feat: a message\n")

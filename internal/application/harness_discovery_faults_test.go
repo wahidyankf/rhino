@@ -31,6 +31,8 @@ func harnessDiscoveryTree(config string) *memoryTree {
 // that cannot be read, cannot be parsed, or names something other than its path
 // refuses the generation, so no adapter is written from a partial canonical set.
 func TestHarnessDiscoveryRefusesABrokenCanonicalSource(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name   string
 		setup  func(*memoryTree)
@@ -60,6 +62,8 @@ func TestHarnessDiscoveryRefusesABrokenCanonicalSource(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			tree := harnessDiscoveryTree(harnessDiscoveryConfig)
 			tc.setup(tree)
 			store := &memoryHarnessStore{tree: tree}
@@ -78,6 +82,8 @@ func TestHarnessDiscoveryRefusesABrokenCanonicalSource(t *testing.T) {
 // two directories below the skill root is not a canonical skill, so a malformed
 // one there does not refuse the generation.
 func TestHarnessDiscoveryIgnoresASkillFileNestedBelowASkill(t *testing.T) {
+	t.Parallel()
+
 	tree := harnessDiscoveryTree(harnessDiscoveryConfig)
 	tree.files[".agents/skills/tidy/extra/SKILL.md"] = "not a canonical skill\n"
 	store := &memoryHarnessStore{tree: tree}
@@ -97,6 +103,8 @@ func TestHarnessDiscoveryIgnoresASkillFileNestedBelowASkill(t *testing.T) {
 // adapter family whose canonical field declaration is absent refuses, naming the
 // declaration it needs.
 func TestHarnessDiscoveryRefusesAFamilyWithoutItsCanonicalDeclaration(t *testing.T) {
+	t.Parallel()
+
 	agentsGone := strings.Replace(harnessDiscoveryConfig,
 		"    agents: {name: name, description: description, grants: grants, denials: denials, constraints: constraints, tier: tier}\n", "", 1)
 	skillsGone := strings.Replace(harnessDiscoveryConfig,
@@ -110,6 +118,8 @@ func TestHarnessDiscoveryRefusesAFamilyWithoutItsCanonicalDeclaration(t *testing
 		{"a skill adapter with no canonical skills refuses", skillsGone, "skill adapters require a canonical skill field declaration"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			tree := harnessDiscoveryTree(tc.config)
 			outcome := runHarnessValidate(tree, "harness", "adapters", "validate")
 			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, tc.reason) {

@@ -23,6 +23,8 @@ const readmeStrictConfig = "schema: rhino/repo-config/v2\npolicies:\n  markdown:
 const readmeCompleteConfig = "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    readme-index:\n      trees:\n        - path: docs\n          require-direct-children: every-directory\n"
 
 func TestExecuteReadmeIndexFindings(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name     string
 		config   string
@@ -209,6 +211,8 @@ func TestExecuteReadmeIndexFindings(t *testing.T) {
 
 	for _, row := range cases {
 		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
+
 			tree := readmeTree(row.config, row.files)
 			outcome := application.Execute(tree, args("md", "readme-index", "validate"), nil)
 			if outcome.ExitCode != row.exitCode {
@@ -229,6 +233,8 @@ func TestExecuteReadmeIndexFindings(t *testing.T) {
 }
 
 func TestExecuteReadmeIndexDecodeRefusals(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name     string
 		config   string
@@ -283,6 +289,8 @@ func TestExecuteReadmeIndexDecodeRefusals(t *testing.T) {
 
 	for _, row := range cases {
 		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
+
 			tree := readmeTree(row.config, map[string]string{})
 			outcome := application.Execute(tree, args("md", "readme-index", "validate"), nil)
 			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, row.contains) {
@@ -293,6 +301,8 @@ func TestExecuteReadmeIndexDecodeRefusals(t *testing.T) {
 }
 
 func TestExecuteReadmeIndexRefusals(t *testing.T) {
+	t.Parallel()
+
 	undeclared := newMemoryTree("/root")
 	undeclared.files["repo-config.yml"] = "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    naming:\n      surfaces: []\n"
 	outcome := application.Execute(undeclared, args("md", "readme-index", "validate"), nil)

@@ -15,6 +15,8 @@ const readmeEveryConfig = "schema: rhino/repo-config/v2\npolicies:\n  markdown:\
 // TestReadmeIndexRefusesAMalformedDeclaration proves each malformed readme-index
 // shape refuses the run with the reason its decoder names.
 func TestReadmeIndexRefusesAMalformedDeclaration(t *testing.T) {
+	t.Parallel()
+
 	const head = "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    readme-index:\n"
 	cases := []struct {
 		name   string
@@ -59,6 +61,8 @@ func TestReadmeIndexRefusesAMalformedDeclaration(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			tree := newMemoryTree("/root")
 			tree.files["repo-config.yml"] = head + tc.body
 			outcome := application.Execute(tree, args("md", "readme-index", "validate"), nil)
@@ -73,7 +77,11 @@ func TestReadmeIndexRefusesAMalformedDeclaration(t *testing.T) {
 // trees checks nothing, and an exclusion keeps its subtree out of the check
 // without hiding a sibling directory that is not excluded.
 func TestReadmeIndexReadsOnlyWhatItsTreesDeclare(t *testing.T) {
+	t.Parallel()
+
 	t.Run("an index policy with no trees checks nothing", func(t *testing.T) {
+		t.Parallel()
+
 		tree := newMemoryTree("/root")
 		tree.files["repo-config.yml"] = "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    readme-index: {}\n"
 		outcome := application.Execute(tree, args("md", "readme-index", "validate"), nil)
@@ -82,6 +90,8 @@ func TestReadmeIndexReadsOnlyWhatItsTreesDeclare(t *testing.T) {
 		}
 	})
 	t.Run("an exclusion does not hide a sibling directory without an index", func(t *testing.T) {
+		t.Parallel()
+
 		config := readmeEveryConfig + "          exclusions:\n            - generated\n"
 		tree := newMemoryTree("/root")
 		tree.files["repo-config.yml"] = config
@@ -98,6 +108,8 @@ func TestReadmeIndexReadsOnlyWhatItsTreesDeclare(t *testing.T) {
 // annotation the walk cannot read refuses the run, naming the file it could not
 // read.
 func TestReadmeIndexRefusesAnUnreadableFile(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name   string
 		config string
@@ -126,6 +138,8 @@ func TestReadmeIndexRefusesAnUnreadableFile(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			tree := newMemoryTree("/root")
 			tree.files["repo-config.yml"] = tc.config
 			maps.Copy(tree.files, tc.files)
@@ -143,6 +157,8 @@ func TestReadmeIndexRefusesAnUnreadableFile(t *testing.T) {
 // the root are not targets, and a link that climbs one level resolves against
 // its parent and is checked there.
 func TestReadmeIndexLinkTargets(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name     string
 		config   string
@@ -178,6 +194,8 @@ func TestReadmeIndexLinkTargets(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			tree := newMemoryTree("/root")
 			tree.files["repo-config.yml"] = tc.config
 			maps.Copy(tree.files, tc.files)
@@ -198,6 +216,8 @@ func TestReadmeIndexLinkTargets(t *testing.T) {
 // lists each file and each directory once, sorted, and a nested directory
 // contributes only its own first segment.
 func TestChildrenOfListsTheTopLevelEntriesOfTheRoot(t *testing.T) {
+	t.Parallel()
+
 	files := []string{"README.md", "docs/a.md", "docs/sub/b.md"}
 	want := []string{"README.md", "docs"}
 	for _, root := range []string{"", "."} {

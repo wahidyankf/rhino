@@ -76,6 +76,8 @@ func corpusProblems(parsed corpus, featureFiles int, bound []binding) []error {
 // exactly once. It never runs a scenario, so a failure here names the defect
 // without a scenario failure hiding it.
 func TestFeatureCompliance(t *testing.T) {
+	t.Parallel()
+
 	parsed, err := loadCorpus(behavioursCorpus)
 	if err != nil {
 		t.Fatal(err)
@@ -92,6 +94,8 @@ func TestFeatureCompliance(t *testing.T) {
 // TestCorpusProblemsRejectDefects proves each rejection path fires, so the
 // compliance check cannot pass by accident.
 func TestCorpusProblemsRejectDefects(t *testing.T) {
+	t.Parallel()
+
 	known := binding{pattern: `^known$`, handler: func() {}}
 	other := binding{pattern: `^other$`, handler: func() {}}
 	tests := []struct {
@@ -110,6 +114,8 @@ func TestCorpusProblemsRejectDefects(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			problems := corpusProblems(test.parsed, test.files, test.bound)
 			for _, problem := range problems {
 				if strings.Contains(problem.Error(), test.message) {
@@ -123,6 +129,8 @@ func TestCorpusProblemsRejectDefects(t *testing.T) {
 
 // TestCorpusProblemsAcceptCleanCorpus proves a complete, bound corpus passes.
 func TestCorpusProblemsAcceptCleanCorpus(t *testing.T) {
+	t.Parallel()
+
 	clean := corpus{features: 2, scenarios: 2, steps: []string{"known", "other"}}
 	bound := []binding{{pattern: `^known$`, handler: func() {}}, {pattern: `^other$`, handler: func() {}}}
 	if problems := corpusProblems(clean, 2, bound); len(problems) != 0 {

@@ -10,6 +10,8 @@ import (
 // TestQualityGatesRefusesAMalformedPropagationHeadingList proves a propagation
 // heading list that is not a list of names refuses the run, naming the field.
 func TestQualityGatesRefusesAMalformedPropagationHeadingList(t *testing.T) {
+	t.Parallel()
+
 	tree := conformingQualityTree()
 	tree.files["repo-config.yml"] = mutateQualityConfig("      propagation-headings: [Contract, Scope]\n", "      propagation-headings: x\n")
 	outcome := application.Execute(tree, args("governance", "quality-gates", "validate"), nil)
@@ -22,6 +24,8 @@ func TestQualityGatesRefusesAMalformedPropagationHeadingList(t *testing.T) {
 // cycle ceiling is above three refuses, because a gate never runs more than three
 // cycles.
 func TestQualityGatesRefusesAMaxCyclesOutsideItsRange(t *testing.T) {
+	t.Parallel()
+
 	tree := conformingQualityTree()
 	tree.files["repo-config.yml"] = mutateQualityConfig("      gates: [{family: plan}]\n",
 		"      defaults: {max-cycles: 4}\n      gates: [{family: plan}]\n")
@@ -35,6 +39,8 @@ func TestQualityGatesRefusesAMaxCyclesOutsideItsRange(t *testing.T) {
 // that names no glob string refuses the run rather than governing a file by
 // accident.
 func TestQualityGatesRefusesAWordBudgetSurfaceWithoutAGlob(t *testing.T) {
+	t.Parallel()
+
 	tree := conformingQualityTree()
 	tree.files["repo-config.yml"] = qualityGateBase + "    word-budget:\n      count: whitespace-separated\n      surfaces: [{glob: 1, fail: 3}]\n"
 	outcome := application.Execute(tree, args("governance", "quality-gates", "validate"), nil)
@@ -47,6 +53,8 @@ func TestQualityGatesRefusesAWordBudgetSurfaceWithoutAGlob(t *testing.T) {
 // list declares no family, so a gate file in the gate group is reported as one
 // no declaration names.
 func TestQualityGatesWithNoDeclaredFamilyFlagsEveryGateFile(t *testing.T) {
+	t.Parallel()
+
 	tree := conformingQualityTree()
 	tree.files["repo-config.yml"] = mutateQualityConfig("      gates: [{family: plan}]\n", "")
 	outcome := application.Execute(tree, args("governance", "quality-gates", "validate"), nil)
@@ -59,6 +67,8 @@ func TestQualityGatesWithNoDeclaredFamilyFlagsEveryGateFile(t *testing.T) {
 // one of which has lost its propagation file, report that file by name, so every
 // family is checked, not only the first.
 func TestQualityGatesChecksEachDeclaredFamilyInOrder(t *testing.T) {
+	t.Parallel()
+
 	tree := conformingQualityTree()
 	tree.files["repo-config.yml"] = mutateQualityConfig("      gates: [{family: plan}]\n", "      gates: [{family: plan}, {family: alpha}]\n")
 	tree.files["flows/quality/alpha-quality-gate.md"] = qualityGateFile
@@ -74,6 +84,8 @@ func TestQualityGatesChecksEachDeclaredFamilyInOrder(t *testing.T) {
 // gate file with no verdict heading has its absence reported as a missing gate
 // heading, and no verdict is read from it.
 func TestQualityGatesGateWithoutAVerdictHeadingIsReportedOnlyForItsHeading(t *testing.T) {
+	t.Parallel()
+
 	tree := conformingQualityTree()
 	tree.files["flows/quality/plan-quality-gate.md"] = strings.Replace(qualityGateFile, "## Verdict\n\n`PASS`\n", "", 1)
 	outcome := application.Execute(tree, args("governance", "quality-gates", "validate"), nil)
@@ -86,6 +98,8 @@ func TestQualityGatesGateWithoutAVerdictHeadingIsReportedOnlyForItsHeading(t *te
 // read once the budget decides whether the workflow should split, refuses the run
 // when it cannot be read.
 func TestQualityGatesReportsAModuleFileThatCannotBeRead(t *testing.T) {
+	t.Parallel()
+
 	tree := conformingQualityTree()
 	tree.files["flows/plan/run.md"] = "# Run\n"
 	tree.files["flows/plan/run/README.md"] = "- [One](001-one.md)\n"

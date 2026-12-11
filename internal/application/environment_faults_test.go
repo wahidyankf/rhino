@@ -10,6 +10,8 @@ import (
 // TestEnvironmentCleanJSONNamesTheCommand proves a clean validation in JSON
 // names its command, its exit code, and how many sources it inspected.
 func TestEnvironmentCleanJSONNamesTheCommand(t *testing.T) {
+	t.Parallel()
+
 	tree := envConfig("environment:\n  contracts:\n    - path: cfg\n      keys: [DECLARED]\n" +
 		"  detectors:\n    - language: rust\n      paths: [src/a.rs]\n")
 	tree.files["cfg"] = "declared\n"
@@ -24,7 +26,11 @@ func TestEnvironmentCleanJSONNamesTheCommand(t *testing.T) {
 // that would leave the repository, or that has no write boundary, refuses before
 // it reads or writes any target.
 func TestEnvironmentRestoreRefusesAnEscapingOrUnwritableRequest(t *testing.T) {
+	t.Parallel()
+
 	t.Run("a backup directory that climbs out of the root refuses", func(t *testing.T) {
+		t.Parallel()
+
 		tree := envConfig("environment:\n  examples:\n    - source: .env.example\n      target: .env.fixture\n")
 		outcome := runEnv(tree, &memoryEnvStore{tree: tree}, "env", "restore", "--dir", "../escape")
 		if outcome.ExitCode == 0 || !strings.Contains(outcome.Stderr, "backup destination leaves the repository root") {
@@ -32,6 +38,8 @@ func TestEnvironmentRestoreRefusesAnEscapingOrUnwritableRequest(t *testing.T) {
 		}
 	})
 	t.Run("a restore without a write boundary refuses", func(t *testing.T) {
+		t.Parallel()
+
 		tree := envConfig("environment:\n  examples:\n    - source: .env.example\n      target: .env.fixture\n")
 		tree.files["saved/.env.fixture"] = "SYNTHETIC=restored\n"
 		outcome := application.Execute(tree, args("env", "restore", "--dir", "saved"), nil)

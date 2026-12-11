@@ -26,6 +26,8 @@ machines:
 `
 
 func TestDecodeLocalContextReadsEveryField(t *testing.T) {
+	t.Parallel()
+
 	local, err := DecodeLocalContext("agent-context.local.yml", []byte(validLocal))
 	if err != nil {
 		t.Fatalf("valid file refused: %v", err)
@@ -47,6 +49,8 @@ func TestDecodeLocalContextReadsEveryField(t *testing.T) {
 }
 
 func TestDecodeLocalContextAcceptsAnEmptyFile(t *testing.T) {
+	t.Parallel()
+
 	for _, text := range []string{"", "projects_root: \"\"\n", "contexts:\nmachines:\n", "contexts: []\nmachines: []\n"} {
 		local, err := DecodeLocalContext("agent-context.local.yml", []byte(text))
 		if err != nil {
@@ -59,6 +63,8 @@ func TestDecodeLocalContextAcceptsAnEmptyFile(t *testing.T) {
 }
 
 func TestDecodeLocalContextRefusesEachShapeByFieldNeverByValue(t *testing.T) {
+	t.Parallel()
+
 	entry := func(extra string) string {
 		return "contexts:\n  - name: example-vault\n    when_to_use: When a task needs notes.\n    path: ~/vaults/a\n    access: read_only\n" + extra
 	}
@@ -107,6 +113,8 @@ func TestDecodeLocalContextRefusesEachShapeByFieldNeverByValue(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			_, err := DecodeLocalContext("agent-context.local.yml", []byte(tc.text))
 			if err == nil {
 				t.Fatalf("accepted %q", tc.text)
@@ -122,6 +130,8 @@ func TestDecodeLocalContextRefusesEachShapeByFieldNeverByValue(t *testing.T) {
 }
 
 func TestDecodeLocalContextNeverPrintsAValue(t *testing.T) {
+	t.Parallel()
+
 	_, err := DecodeLocalContext("agent-context.local.yml", []byte("machines:\n  - name: a\n    when_to_use: x\n    ssh: example-value-123\n    path: /srv/private-path\n"))
 	if err == nil {
 		t.Fatal("unsafe path accepted")
@@ -134,6 +144,8 @@ func TestDecodeLocalContextNeverPrintsAValue(t *testing.T) {
 }
 
 func TestYAMLLineNamesALineOrSaysUnknown(t *testing.T) {
+	t.Parallel()
+
 	if got := yamlLine(errors.New("yaml: line 7: did not find")); got != "line 7" {
 		t.Fatalf("yamlLine = %q", got)
 	}
@@ -143,6 +155,8 @@ func TestYAMLLineNamesALineOrSaysUnknown(t *testing.T) {
 }
 
 func TestLocalContextFilesReadsTheDeclaredNames(t *testing.T) {
+	t.Parallel()
+
 	doc, err := Parse("schema: rhino/repo-config/v2\ncontext:\n  file: agent-context.local.yml\n  example: agent-context.local.example.yml\n")
 	if err != nil {
 		t.Fatal(err)
@@ -154,6 +168,8 @@ func TestLocalContextFilesReadsTheDeclaredNames(t *testing.T) {
 }
 
 func TestLocalContextFilesRefusesEachBadDeclaration(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name, group, want string
 	}{
@@ -168,6 +184,8 @@ func TestLocalContextFilesRefusesEachBadDeclaration(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			doc, err := Parse("schema: rhino/repo-config/v2\n" + tc.group)
 			if err != nil {
 				t.Fatal(err)
@@ -187,6 +205,8 @@ func TestLocalContextFilesRefusesEachBadDeclaration(t *testing.T) {
 }
 
 func TestDecodeLocalContextRefusesASecondYAMLDocument(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct{ name, text, want string }{
 		{"second document with content", "contexts: []\n---\ncontexts: []\n", "more than one YAML document"},
 		{"second empty document", "contexts: []\n---\n", "more than one YAML document"},
@@ -194,6 +214,8 @@ func TestDecodeLocalContextRefusesASecondYAMLDocument(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			_, err := DecodeLocalContext("agent-context.local.yml", []byte(tc.text))
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("error = %v, want it to contain %q", err, tc.want)
@@ -203,6 +225,8 @@ func TestDecodeLocalContextRefusesASecondYAMLDocument(t *testing.T) {
 }
 
 func TestDecodeLocalContextNeverEchoesAnUnknownKey(t *testing.T) {
+	t.Parallel()
+
 	for _, text := range []string{"surprise: example-value-123\n", "\"surprise\\ax\": example-value-123\n"} {
 		_, err := DecodeLocalContext("agent-context.local.yml", []byte(text))
 		if err == nil || !strings.Contains(err.Error(), "unknown field") {
@@ -217,6 +241,8 @@ func TestDecodeLocalContextNeverEchoesAnUnknownKey(t *testing.T) {
 }
 
 func TestOneLineRefusesSeparatorsAndControlCharacters(t *testing.T) {
+	t.Parallel()
+
 	values := map[string]string{
 		"line separator":      `"a\Lb"`,
 		"paragraph separator": `"a\Pb"`,
@@ -226,6 +252,8 @@ func TestOneLineRefusesSeparatorsAndControlCharacters(t *testing.T) {
 	}
 	for name, quoted := range values {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
 			text := "contexts:\n  - name: example-vault\n    when_to_use: " + quoted + "\n    path: ~/vaults/a\n    access: read_only\n"
 			_, err := DecodeLocalContext("agent-context.local.yml", []byte(text))
 			if err == nil || !strings.Contains(err.Error(), "must be one line") {
@@ -236,6 +264,8 @@ func TestOneLineRefusesSeparatorsAndControlCharacters(t *testing.T) {
 }
 
 func TestSSHAliasRefusesEveryNumericAddressForm(t *testing.T) {
+	t.Parallel()
+
 	for _, alias := range []string{"192.0.2.", "0x7f.0.0.1", "2130706433", "010.0.0.1", "0x7f000001", "192.0.2"} {
 		text := "machines:\n  - name: example-server\n    when_to_use: x\n    ssh: \"" + alias + "\"\n    path: ~/example-projects\n"
 		_, err := DecodeLocalContext("agent-context.local.yml", []byte(text))
@@ -246,6 +276,8 @@ func TestSSHAliasRefusesEveryNumericAddressForm(t *testing.T) {
 }
 
 func TestHostsRefusesAnEmptyList(t *testing.T) {
+	t.Parallel()
+
 	texts := []string{
 		"contexts:\n  - name: example-vault\n    when_to_use: x\n    path: ~/vaults/a\n    access: read_only\n    hosts: []\n",
 		"machines:\n  - name: example-server\n    when_to_use: x\n    ssh: example-server\n    path: ~/example-projects\n    hosts: []\n",

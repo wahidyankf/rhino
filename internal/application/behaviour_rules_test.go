@@ -27,6 +27,8 @@ var exemptionBlock = integrationExemption + e2eExemption
 // Rule or Background that carries an exemption tag, and every malformed exemption
 // comment.
 func TestBehaviourCoverageRulesOnEachShape(t *testing.T) {
+	t.Parallel()
+
 	const statusRef = "specs/behaviours/status.feature.md: Status shows queued work"
 	cases := []struct {
 		name  string
@@ -126,6 +128,8 @@ func TestBehaviourCoverageRulesOnEachShape(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			result := runBehaviour(t, behaviourConfig, tc.files)
 			if result.exit != tc.exit {
 				t.Fatalf("exit %d; want %d\nstdout: %s\nstderr: %s", result.exit, tc.exit, result.stdout, result.stderr)
@@ -141,6 +145,8 @@ func TestBehaviourCoverageRulesOnEachShape(t *testing.T) {
 // a feature that is not in the corpus, a reference with no scenario, and a
 // whole-file reference to a feature that is not in the corpus.
 func TestBehaviourCoverageReferenceProblems(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name  string
 		files map[string]string
@@ -157,6 +163,8 @@ func TestBehaviourCoverageReferenceProblems(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			result := runBehaviour(t, behaviourConfig, tc.files)
 			if result.exit != 1 || !wiringHasKind(result.kinds, "B05") {
 				t.Fatalf("exit %d kinds %v; want exit 1 with B05", result.exit, result.kinds)
@@ -168,6 +176,8 @@ func TestBehaviourCoverageReferenceProblems(t *testing.T) {
 // TestBehaviourCoverageRefusesInvalidInputs proves each input the rules cannot
 // read refuses the run with the closed code its cause carries.
 func TestBehaviourCoverageRefusesInvalidInputs(t *testing.T) {
+	t.Parallel()
+
 	const invalidGlobConfig = `schema: rhino/repo-config/v2
 policies:
   behaviour:
@@ -215,6 +225,8 @@ policies:
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			tree := newMemoryTree("/root")
 			tree.files["repo-config.yml"] = tc.config
 			maps.Copy(tree.files, tc.files)
@@ -232,6 +244,8 @@ policies:
 // TestBehaviourCoverageRulesFlagRefusesAnEmptyName proves an empty --rules value is
 // not a rule, so it refuses the run rather than running no rule at all.
 func TestBehaviourCoverageRulesFlagRefusesAnEmptyName(t *testing.T) {
+	t.Parallel()
+
 	result := runBehaviour(t, behaviourConfig, behaviourFiles(), "--rules", "")
 	if result.exit != 2 || result.code != domain.ArgsUnrecognized.String() {
 		t.Fatalf("exit %d code %q; want exit 2 with %s", result.exit, result.code, domain.ArgsUnrecognized.String())
@@ -244,6 +258,8 @@ func TestBehaviourCoverageRulesFlagRefusesAnEmptyName(t *testing.T) {
 // TestBehaviourCoverageNamesAnEmptyLevelAndRoot proves B09 reports a corpus root
 // that holds no scenario and a level whose list is empty, each on its own finding.
 func TestBehaviourCoverageNamesAnEmptyLevelAndRoot(t *testing.T) {
+	t.Parallel()
+
 	const emptyRootConfig = `schema: rhino/repo-config/v2
 policies:
   behaviour:

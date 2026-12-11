@@ -11,6 +11,8 @@ import (
 // the walk listed and the read found gone is skipped, while a file that is still
 // present is still judged.
 func TestMermaidSelectionSkipsAFileThatVanishedAfterListing(t *testing.T) {
+	t.Parallel()
+
 	tree := mermaidTree(mermaidBase, map[string]string{
 		"docs/gone.md":  mermaidDiagram("classDef x fill:#123456"),
 		"docs/clean.md": mermaidDiagram("A --> B"),
@@ -25,6 +27,8 @@ func TestMermaidSelectionSkipsAFileThatVanishedAfterListing(t *testing.T) {
 // TestMermaidFileArgumentThatCannotBeReadRefuses proves a file named on the
 // command line that exists but cannot be read refuses the run by name.
 func TestMermaidFileArgumentThatCannotBeReadRefuses(t *testing.T) {
+	t.Parallel()
+
 	tree := mermaidTree(mermaidRendered, map[string]string{"docs/a.md": mermaidDiagram("A --> B")})
 	tree.unreadable["docs/a.md"] = true
 	outcome := application.Execute(tree, args("md", "mermaid", "validate", "--file", "docs/a.md"), nil)
@@ -37,6 +41,8 @@ func TestMermaidFileArgumentThatCannotBeReadRefuses(t *testing.T) {
 // other language is never judged as a diagram, even when its text would be a
 // finding if it were.
 func TestMermaidIgnoresAFencedBlockThatIsNotMermaid(t *testing.T) {
+	t.Parallel()
+
 	document := "```text\nclassDef x fill:#123456\n```\n" + mermaidDiagram("A --> B")
 	tree := mermaidTree(mermaidBase, map[string]string{"docs/a.md": document})
 	outcome := application.Execute(tree, args("md", "mermaid", "validate"), nil)
@@ -48,6 +54,8 @@ func TestMermaidIgnoresAFencedBlockThatIsNotMermaid(t *testing.T) {
 // TestMermaidBlockWithOnlyCommentsDeclaresNoDiagram proves a mermaid block with
 // no declaration is declined, not read as a diagram whose colours can be judged.
 func TestMermaidBlockWithOnlyCommentsDeclaresNoDiagram(t *testing.T) {
+	t.Parallel()
+
 	document := "```mermaid\n%% fill:#123456 is only a note\n```\n"
 	tree := mermaidTree(mermaidRendered, map[string]string{"docs/a.md": document})
 	outcome := application.Execute(tree, args("md", "mermaid", "validate"), nil)
@@ -59,6 +67,8 @@ func TestMermaidBlockWithOnlyCommentsDeclaresNoDiagram(t *testing.T) {
 // TestMermaidPlainCommentIsNotAColorFinding proves a plain comment naming a
 // colour is prose about the palette, never a finding.
 func TestMermaidPlainCommentIsNotAColorFinding(t *testing.T) {
+	t.Parallel()
+
 	document := "```mermaid\nflowchart LR\nA[x] --> B[y]\n%% fill:#123456 is a note about the palette\n```\n"
 	tree := mermaidTree(mermaidBase, map[string]string{"docs/a.md": document})
 	outcome := application.Execute(tree, args("md", "mermaid", "validate"), nil)
@@ -70,6 +80,8 @@ func TestMermaidPlainCommentIsNotAColorFinding(t *testing.T) {
 // TestMermaidStateLabelLongerThanItsLimitIsFlagged proves a quoted state label
 // is read as a node label and measured against its limit.
 func TestMermaidStateLabelLongerThanItsLimitIsFlagged(t *testing.T) {
+	t.Parallel()
+
 	document := "```mermaid\nstateDiagram-v2\n    state \"a long state label\" as S1\n```\n"
 	tree := mermaidTree(mermaidBase, map[string]string{"docs/a.md": document})
 	outcome := application.Execute(tree, args("md", "mermaid", "validate"), nil)
@@ -83,6 +95,8 @@ func TestMermaidStateLabelLongerThanItsLimitIsFlagged(t *testing.T) {
 // limit is 7 so the declaration line, which reads as a class named `Diagram`,
 // is not what decides the result.
 func TestMermaidClassLineThatNamesNoClassHasNoLabel(t *testing.T) {
+	t.Parallel()
+
 	document := "```mermaid\nclassDiagram\n    Animal <|-- LongerNameDog\n```\n"
 	config := strings.Replace(mermaidBase, "node-label-graphemes: 4", "node-label-graphemes: 7", 1)
 	tree := mermaidTree(config, map[string]string{"docs/a.md": document})
@@ -96,6 +110,8 @@ func TestMermaidClassLineThatNamesNoClassHasNoLabel(t *testing.T) {
 // declared type this build cannot grammar is read, and its text is not measured
 // as labels, since no grammar says what a label is.
 func TestMermaidUndeclaredKindOfADeclaredTypeHasNoLabels(t *testing.T) {
+	t.Parallel()
+
 	document := "```mermaid\npie title a title that is far longer than four graphemes\n\"Dogs\" : 386\n```\n"
 	tree := mermaidTree(mermaidBase+"      allowed-types: [pie]\n", map[string]string{"docs/a.md": document})
 	outcome := application.Execute(tree, args("md", "mermaid", "validate"), nil)
@@ -109,6 +125,8 @@ func TestMermaidUndeclaredKindOfADeclaredTypeHasNoLabels(t *testing.T) {
 // reference that does not decode, such as a surrogate or a signed number, is
 // measured as the literal text it is.
 func TestMermaidEntitiesDecodeBeforeLabelsAreMeasured(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name     string
 		label    string
@@ -120,6 +138,8 @@ func TestMermaidEntitiesDecodeBeforeLabelsAreMeasured(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			document := "```mermaid\nflowchart LR\nA[\"" + tc.label + "\"] --> B[y]\n```\n"
 			tree := mermaidTree(mermaidBase, map[string]string{"docs/a.md": document})
 			outcome := application.Execute(tree, args("md", "mermaid", "validate"), nil)
@@ -134,6 +154,8 @@ func TestMermaidEntitiesDecodeBeforeLabelsAreMeasured(t *testing.T) {
 // declared type list a `#` digit run is read as a colour only when a colour
 // property assigns it, so a note that ends in a colon and a hash is prose.
 func TestMermaidStrictColorIgnoresAHashThatAssignsNoColor(t *testing.T) {
+	t.Parallel()
+
 	document := "```mermaid\nflowchart LR\nA[x] --> B[y]\nnote:#123456\n```\n"
 	tree := mermaidTree(mermaidBase+"      allowed-types: [flowchart]\n", map[string]string{"docs/a.md": document})
 	outcome := application.Execute(tree, args("md", "mermaid", "validate"), nil)
@@ -146,6 +168,8 @@ func TestMermaidStrictColorIgnoresAHashThatAssignsNoColor(t *testing.T) {
 // run that falls back to the shared scan exclusions refuses a malformed scan
 // section instead of reading it as an empty list.
 func TestMermaidScanExclusionsThatAreMalformedRefuseTheSelection(t *testing.T) {
+	t.Parallel()
+
 	config := mermaidRendered + "scan:\n  exclude-directories: x\n"
 	tree := mermaidTree(config, map[string]string{"docs/a.md": mermaidDiagram("A --> B")})
 	outcome := application.Execute(tree, args("md", "mermaid", "validate"), nil)

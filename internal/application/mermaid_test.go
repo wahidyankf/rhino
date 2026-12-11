@@ -25,6 +25,8 @@ const mermaidBase = "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    m
 const mermaidRendered = mermaidBase + "      authoring-rule: rendered\n"
 
 func TestExecuteMermaidCleanRenderedDiagram(t *testing.T) {
+	t.Parallel()
+
 	tree := mermaidTree(mermaidRendered, map[string]string{
 		"docs/a.md": "```mermaid\nflowchart LR\naccTitle: short\naccDescr: short\nA[x] --> B[y]\nclassDef good fill:#FFFFFF,stroke:#000000,color:#000000\n```\n",
 	})
@@ -38,6 +40,8 @@ func TestExecuteMermaidCleanRenderedDiagram(t *testing.T) {
 }
 
 func TestExecuteMermaidFindings(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name     string
 		config   string
@@ -243,6 +247,8 @@ func TestExecuteMermaidFindings(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			tree := mermaidTree(tc.config, tc.files)
 			outcome := application.Execute(tree, args("md", "mermaid", "validate"), nil)
 			if outcome.ExitCode != tc.exitCode {
@@ -263,6 +269,8 @@ func TestExecuteMermaidFindings(t *testing.T) {
 }
 
 func TestExecuteMermaidParserHelpers(t *testing.T) {
+	t.Parallel()
+
 	flow := "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    mermaid:\n" +
 		"      node-label-graphemes: 4\n" +
 		"      edge-label-graphemes: 3\n" +
@@ -461,6 +469,8 @@ func TestExecuteMermaidParserHelpers(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			fileArgs := args("md", "mermaid", "validate")
 			if tc.name == "a narrowed non-markdown file is still inspected" {
 				fileArgs = args("md", "mermaid", "validate", "--file", "plain.txt")
@@ -485,6 +495,8 @@ func TestExecuteMermaidParserHelpers(t *testing.T) {
 }
 
 func TestExecuteMermaidDecodeRefusals(t *testing.T) {
+	t.Parallel()
+
 	base := func(body string) string {
 		return "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    mermaid:\n" + body
 	}
@@ -509,6 +521,8 @@ func TestExecuteMermaidDecodeRefusals(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			outcome := application.Execute(mermaidTree(tc.config, nil),
 				args("md", "mermaid", "validate"), nil)
 			if outcome.ExitCode != 2 {
@@ -524,6 +538,8 @@ func TestExecuteMermaidDecodeRefusals(t *testing.T) {
 }
 
 func TestExecuteMermaidPlainTextCountsUnknown(t *testing.T) {
+	t.Parallel()
+
 	tree := mermaidTree(mermaidBase+"      authoring-rule: plain-text\n", map[string]string{
 		"docs/a.md": "```mermaid\nsequenceDiagram\nA->>B: hi\n```\n\n```mermaid\nmindmap\n  root\n```\n",
 	})
@@ -537,6 +553,8 @@ func TestExecuteMermaidPlainTextCountsUnknown(t *testing.T) {
 }
 
 func TestExecuteMermaidCountsDiagramsNotFiles(t *testing.T) {
+	t.Parallel()
+
 	tree := mermaidTree(mermaidBase, map[string]string{
 		"docs/a.md": "```mermaid\nflowchart LR\nA[x]\n```\n\n```mermaid\nflowchart LR\nB[y]\n```\n",
 		"plain.txt": "```mermaid\nflowchart LR\nC[long node]\n```\n",
@@ -555,6 +573,8 @@ func TestExecuteMermaidCountsDiagramsNotFiles(t *testing.T) {
 }
 
 func TestExecuteMermaidKindsInJSON(t *testing.T) {
+	t.Parallel()
+
 	tree := mermaidTree(mermaidRendered, map[string]string{
 		"docs/a.md": "```mermaid\nflowchart LR\nA[long node] --> B[y]\n```\n",
 	})
@@ -580,6 +600,8 @@ func TestExecuteMermaidKindsInJSON(t *testing.T) {
 }
 
 func TestExecuteMermaidUnreadableFiles(t *testing.T) {
+	t.Parallel()
+
 	tree := mermaidTree(mermaidBase, map[string]string{"docs/a.md": "```mermaid\nflowchart LR\nA[x]\n```\n"})
 	tree.unreadable["docs/a.md"] = true
 	if outcome := application.Execute(tree, args("md", "mermaid", "validate"), nil); outcome.ExitCode != 2 {
@@ -593,6 +615,8 @@ func TestExecuteMermaidUnreadableFiles(t *testing.T) {
 }
 
 func TestExecuteMermaidSelection(t *testing.T) {
+	t.Parallel()
+
 	files := map[string]string{
 		"docs/a.md": "```mermaid\nflowchart LR\nA[long node]\n```\n",
 		"docs/b.md": "```mermaid\nflowchart LR\nB[x]\n```\n",
@@ -634,6 +658,8 @@ func TestExecuteMermaidSelection(t *testing.T) {
 }
 
 func TestExecuteMermaidRefusals(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name   string
 		config string
@@ -682,6 +708,8 @@ func TestExecuteMermaidRefusals(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			if tc.name == "invisible class on a declared canvas reports ratio and canvas" {
 				tree := mermaidTree(tc.config, map[string]string{
 					"docs/a.md": "```mermaid\nflowchart LR\naccTitle: t\naccDescr: d\nA[x]\nclassDef shy fill:#000000,stroke:#000000,color:#FFFFFF\n```\n",

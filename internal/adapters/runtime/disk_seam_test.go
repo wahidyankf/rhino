@@ -46,6 +46,7 @@ func answering(out []byte, err error) func(*hostCommand) ([]byte, error) {
 	return func(*hostCommand) ([]byte, error) { return out, err }
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestDiskTreeAtCurrentDirectoryReadsTheWorkingDirectory(t *testing.T) {
 	faultSweep(t, func(t *testing.T, log *callLog) func() error {
 		useDoubles(t, newMemFS(log), nil, nil)
@@ -59,6 +60,7 @@ func TestDiskTreeAtCurrentDirectoryReadsTheWorkingDirectory(t *testing.T) {
 	})
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestDiskTreeRootedAtAcceptsOnlyAUsableDirectory(t *testing.T) {
 	cases := []struct {
 		name  string
@@ -73,6 +75,7 @@ func TestDiskTreeRootedAtAcceptsOnlyAUsableDirectory(t *testing.T) {
 		{name: "absolute directory", path: "/repo/dir", want: "/repo/dir"},
 		{name: "link to a directory", path: "dirlink", want: "/repo/dir"},
 	}
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			useDoubles(t, linkedRepository(&callLog{}), nil, nil)
@@ -98,6 +101,7 @@ func TestDiskTreeRootedAtAcceptsOnlyAUsableDirectory(t *testing.T) {
 	})
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestDiskTreeFilesListsRegularFilesOnly(t *testing.T) {
 	useDoubles(t, linkedRepository(&callLog{}), nil, nil)
 	got := (&DiskTree{Dir: "/repo"}).Files()
@@ -111,6 +115,7 @@ func TestDiskTreeFilesListsRegularFilesOnly(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestDiskTreeReadClassifiesEachAnswer(t *testing.T) {
 	cases := []struct {
 		name string
@@ -124,6 +129,7 @@ func TestDiskTreeReadClassifiesEachAnswer(t *testing.T) {
 		{name: "missing", path: "nothing.txt", kind: "missing"},
 		{name: "directory", path: "dir", kind: "unreadable"},
 	}
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			useDoubles(t, linkedRepository(&callLog{}), nil, nil)
@@ -156,6 +162,7 @@ func TestDiskTreeReadClassifiesEachAnswer(t *testing.T) {
 	}, "Lstat")
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestDiskTreeFileModeReportsPermissionBits(t *testing.T) {
 	useDoubles(t, linkedRepository(&callLog{}), nil, nil)
 	if mode, err := (&DiskTree{Dir: "/repo"}).FileMode("a.txt"); err != nil || mode != 0o644 {
@@ -179,6 +186,7 @@ func TestDiskTreeFileModeReportsPermissionBits(t *testing.T) {
 	}, "Lstat")
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestDiskTreeLinksClassifiesEachLink(t *testing.T) {
 	useDoubles(t, linkedRepository(&callLog{}), nil, nil)
 	got := (&DiskTree{Dir: "/repo"}).Links()
@@ -207,6 +215,7 @@ func TestDiskTreeLinksClassifiesEachLink(t *testing.T) {
 	}, "Lstat", "Readlink", "EvalSymlinks", "WalkDir")
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestDiskTreeExistsAndLinkPassage(t *testing.T) {
 	useDoubles(t, linkedRepository(&callLog{}), nil, nil)
 	tree := DiskTree{Dir: "/repo"}
@@ -242,6 +251,7 @@ func gitRepository(log *callLog) *memFS {
 	return m
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestDiskTreeGitQueriesRefuseEachFailure(t *testing.T) {
 	queries := []struct {
 		name string
@@ -291,6 +301,7 @@ func TestDiskTreeGitQueriesRefuseEachFailure(t *testing.T) {
 			return err
 		}},
 	}
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	for _, query := range queries {
 		t.Run(query.name, func(t *testing.T) {
 			faultSweep(t, func(t *testing.T, log *callLog) func() error {
@@ -307,6 +318,7 @@ func rawRecord(mode, name string) []byte {
 	return []byte(":000000 " + mode + " 0000000000000000000000000000000000000000 abcdef0 A\x00" + name + "\x00")
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestDiskTreeGitQueriesClassifyFailuresAndBadOutput(t *testing.T) {
 	type call func(tree DiskTree) error
 	cases := []struct {
@@ -358,6 +370,7 @@ func TestDiskTreeGitQueriesClassifyFailuresAndBadOutput(t *testing.T) {
 		{"messages unreadable", nil, errInjected, func(tree DiskTree) error { _, err := tree.CommitMessages("a", "b"); return err }, true},
 		{"messages not UTF-8", []byte("\xff"), nil, func(tree DiskTree) error { _, err := tree.CommitMessages("a", "b"); return err }, true},
 	}
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			commands := &fakeCommands{log: &callLog{}, respond: answering(tc.output, tc.err)}
@@ -370,6 +383,7 @@ func TestDiskTreeGitQueriesClassifyFailuresAndBadOutput(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestDiskTreeHookMessageFileReadsOnlyGitsCanonicalFile(t *testing.T) {
 	const canonical = "/repo/.git/COMMIT_EDITMSG\n"
 	rev := func(out []byte, err error) *fakeCommands {
@@ -390,6 +404,7 @@ func TestDiskTreeHookMessageFileReadsOnlyGitsCanonicalFile(t *testing.T) {
 		{name: "relative git path", commands: rev([]byte("COMMIT_EDITMSG\n"), nil), file: ".git/COMMIT_EDITMSG", kind: "unreadable"},
 		{name: "other path", commands: rev([]byte(canonical), nil), file: ".git/other", kind: "unreadable"},
 	}
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			useDoubles(t, gitRepository(&callLog{}), tc.commands, nil)
@@ -422,6 +437,7 @@ func envTarget(name, contents string) application.EnvironmentFile {
 	return application.EnvironmentFile{Path: name, Contents: contents}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestDiskEnvironmentStoreCreateInstallsNewTargetsOnly(t *testing.T) {
 	m := repository(&callLog{}, map[string]string{"keep": "old"})
 	useDoubles(t, m, nil, nil)
@@ -441,6 +457,7 @@ func TestDiskEnvironmentStoreCreateInstallsNewTargetsOnly(t *testing.T) {
 		"existing target":  {"/repo", []application.EnvironmentFile{envTarget("keep", "new")}},
 		"linked directory": {"/repo", []application.EnvironmentFile{envTarget("linkdir/x", "1")}},
 	}
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			fixture := repository(&callLog{}, map[string]string{"keep": "old", "dir/keep2": "k"})
@@ -459,6 +476,7 @@ func TestDiskEnvironmentStoreCreateInstallsNewTargetsOnly(t *testing.T) {
 	}, "Lstat")
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestDiskEnvironmentStoreRestoreReplacesOnlyWhenAuthorized(t *testing.T) {
 	restore := func(replace bool) []application.EnvironmentRestoreFile {
 		return []application.EnvironmentRestoreFile{{Path: "keep", Contents: "new", Replace: replace}, {Path: "fresh/x", Contents: "F"}}
@@ -485,6 +503,7 @@ func TestDiskEnvironmentStoreRestoreReplacesOnlyWhenAuthorized(t *testing.T) {
 		"a duplicate":         nil,
 		"an escaping restore": nil,
 	}
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	for name, shape := range bad {
 		t.Run(name, func(t *testing.T) {
 			fixture := repository(&callLog{}, map[string]string{"keep": "old"})

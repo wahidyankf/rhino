@@ -21,6 +21,8 @@ import (
 // or network function. A test must assert that, because the spec makes it the
 // one property a reviewer cannot see in the output.
 func TestBehaviourCoverageIsStatic(t *testing.T) {
+	t.Parallel()
+
 	forbiddenImports := map[string]bool{
 		"os/exec": true, "syscall": true, "net": true, "net/http": true, "plugin": true,
 	}

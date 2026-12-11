@@ -12,6 +12,8 @@ import (
 // surface is not a mapping or a glob that cannot compile, or a surface reaches
 // a link that leaves the root.
 func TestNamingRefusesABrokenPolicyOrAnEscapingSurface(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name   string
 		config string
@@ -42,6 +44,8 @@ func TestNamingRefusesABrokenPolicyOrAnEscapingSurface(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			tree := newMemoryTree("/root")
 			tree.files["repo-config.yml"] = tc.config
 			tree.files["docs/good-name.md"] = "# Good\n"
@@ -57,6 +61,8 @@ func TestNamingRefusesABrokenPolicyOrAnEscapingSurface(t *testing.T) {
 // TestNamingGovernsAFileAtTheRepositoryRoot proves a surface glob that names a
 // root-level file governs it, and a name that breaks the style is a finding.
 func TestNamingGovernsAFileAtTheRepositoryRoot(t *testing.T) {
+	t.Parallel()
+
 	tree := newMemoryTree("/root")
 	tree.files["repo-config.yml"] = "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    naming:\n      surfaces:\n        - glob: \"*.md\"\n          style: kebab-case\n      exempt: []\n"
 	tree.files["Bad_Name.md"] = "# Bad\n"
@@ -70,6 +76,8 @@ func TestNamingGovernsAFileAtTheRepositoryRoot(t *testing.T) {
 // run refuses when its scan section is malformed or a surface reaches a link
 // that leaves the root, and skips a surface file that vanished before its read.
 func TestHeadingHierarchyRefusesABrokenPolicyOrAnEscapingSurface(t *testing.T) {
+	t.Parallel()
+
 	const linkedConfig = "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    heading-hierarchy:\n      surfaces:\n        - glob: \"linked/*.md\"\n      single-h1: true\n      max-level-jump: 1\n"
 	cases := []struct {
 		name   string
@@ -91,6 +99,8 @@ func TestHeadingHierarchyRefusesABrokenPolicyOrAnEscapingSurface(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			tree := newMemoryTree("/root")
 			tree.files["repo-config.yml"] = tc.config
 			tree.files["docs/a.md"] = "# A\n"
@@ -106,6 +116,8 @@ func TestHeadingHierarchyRefusesABrokenPolicyOrAnEscapingSurface(t *testing.T) {
 // TestHeadingHierarchySkipsAFileThatVanishedAfterListing proves a surface file
 // listed by the walk and gone by the read is skipped, not refused or accused.
 func TestHeadingHierarchySkipsAFileThatVanishedAfterListing(t *testing.T) {
+	t.Parallel()
+
 	tree := newMemoryTree("/root")
 	tree.files["repo-config.yml"] = headingConfig
 	tree.files["docs/gone.md"] = "# Gone\n\n### Skipped level\n"

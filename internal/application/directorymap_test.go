@@ -25,6 +25,8 @@ func directoryMapArgs(directory string) []string {
 }
 
 func TestExecuteDirectoryMapCleanAndFindings(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name      string
 		config    string
@@ -175,6 +177,8 @@ func TestExecuteDirectoryMapCleanAndFindings(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			tree := directoryMapTree(tc.config, tc.files)
 			outcome := application.Execute(tree, directoryMapArgs(tc.directory), nil)
 			if outcome.ExitCode != tc.exitCode {
@@ -195,6 +199,8 @@ func TestExecuteDirectoryMapCleanAndFindings(t *testing.T) {
 }
 
 func TestExecuteDirectoryMapJSON(t *testing.T) {
+	t.Parallel()
+
 	tree := directoryMapTree(
 		directoryMapBase+"      trees:\n        - path: docs\n        - path: other\n",
 		map[string]string{
@@ -231,6 +237,8 @@ func TestExecuteDirectoryMapJSON(t *testing.T) {
 }
 
 func TestExecuteDirectoryMapCleanJSON(t *testing.T) {
+	t.Parallel()
+
 	tree := directoryMapTree(
 		directoryMapBase+"      trees:\n        - path: docs\n",
 		map[string]string{
@@ -255,6 +263,8 @@ func TestExecuteDirectoryMapCleanJSON(t *testing.T) {
 }
 
 func TestExecuteDirectoryMapRefusals(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name      string
 		config    string
@@ -366,6 +376,8 @@ func TestExecuteDirectoryMapRefusals(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			tree := directoryMapTree(tc.config, tc.files)
 			for _, path := range tc.unread {
 				tree.unreadable[path] = true
@@ -390,6 +402,8 @@ func TestExecuteDirectoryMapRefusals(t *testing.T) {
 }
 
 func TestExecuteDirectoryMapRefusalCodes(t *testing.T) {
+	t.Parallel()
+
 	missing := directoryMapTree(
 		directoryMapBase+"      trees:\n        - path: docs\n",
 		map[string]string{"docs/README.md": "# Docs\n\n## Directory Map\n"},

@@ -11,6 +11,8 @@ import (
 // a gate that runs only on pull-request, and an at-least composition accepts it
 // only with its own reason.
 func TestGateCompositionRefusesPullRequestExtras(t *testing.T) {
+	t.Parallel()
+
 	const template = "schema: rhino/repo-config/v2\ngates:\n  entries:\n    - id: local-check\n      type: check\n      run-on:\n        pre-commit: {}\n        pull-request: {}\n    - id: replay-only\n      type: check\n      run-on:\n        pull-request: %s\n  composition:\n    pull-request:\n      relation: %s\n"
 	tests := []struct {
 		name       string
@@ -24,6 +26,8 @@ func TestGateCompositionRefusesPullRequestExtras(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			text := strings.Replace(strings.Replace(template, "%s", test.membership, 1), "%s", test.relation, 1)
 			_, err := config.Parse(text)
 			switch {
@@ -41,6 +45,8 @@ func TestGateCompositionRefusesPullRequestExtras(t *testing.T) {
 // commit-msg, and pre-push, and never to a gate that runs only on manual,
 // main, or scheduled. The oracle's LOCAL set is exactly those three surfaces.
 func TestGateCompositionRequiresLocalSurfacesOnly(t *testing.T) {
+	t.Parallel()
+
 	const refusal = "must declare the pull-request relation when local or pull-request gates exist"
 	tests := []struct {
 		name    string
@@ -56,6 +62,8 @@ func TestGateCompositionRequiresLocalSurfacesOnly(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			text := "schema: rhino/repo-config/v2\ngates:\n  entries:\n    - id: only-here\n      type: check\n      run-on:\n        " + test.surface + ": {}\n"
 			_, err := config.Parse(text)
 			switch {

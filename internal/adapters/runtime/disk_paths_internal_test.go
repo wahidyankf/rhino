@@ -5,6 +5,8 @@ import "testing"
 // The path predicates answer for the inputs a policy decoder never lets reach
 // a run: an absolute path, a bare root, and a plain path that stays inside the
 // tree. Each runs with the file system double, so no host path is read.
+//
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestPathPredicatesAnswerForRootedAndPlainInputs(t *testing.T) {
 	if !leavesRoot("/absolute") {
 		t.Fatal("an absolute path is not reported as leaving the root")

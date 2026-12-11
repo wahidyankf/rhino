@@ -18,6 +18,8 @@ func scanExclusionTree(config string, files map[string]string) *memoryTree {
 const scanExcluded = "schema: rhino/repo-config/v2\nscan:\n  exclude-directories: [generated]\n"
 
 func TestScanExcludedDirectoryIsNotScanned(t *testing.T) {
+	t.Parallel()
+
 	cleanInternalLink := scanExcluded + "policies:\n  markdown:\n    internal-link:\n      exclude-sources: []\n"
 	broken := map[string]string{"generated/broken.md": "[missing](missing.md)\n"}
 	if outcome := application.Execute(
@@ -89,6 +91,8 @@ func TestScanExcludedDirectoryIsNotScanned(t *testing.T) {
 }
 
 func TestScanExcludedDirectoryIsNeverRead(t *testing.T) {
+	t.Parallel()
+
 	config := scanExcluded + "policies:\n  markdown:\n    internal-link:\n      exclude-sources: []\n"
 	tree := scanExclusionTree(config, map[string]string{
 		"docs/a.md":         "# clean\n",
@@ -101,6 +105,8 @@ func TestScanExcludedDirectoryIsNeverRead(t *testing.T) {
 }
 
 func TestScanExclusionMatchesDirectoryNamesOnly(t *testing.T) {
+	t.Parallel()
+
 	config := scanExcluded + "policies:\n  markdown:\n    internal-link:\n      exclude-sources: []\n"
 	// A file merely named like the directory, a sibling with a shared
 	// prefix, and a differently-cased directory are all still scanned:
@@ -126,6 +132,8 @@ func TestScanExclusionMatchesDirectoryNamesOnly(t *testing.T) {
 }
 
 func TestMermaidDeclaredExcludeReplacesSharedExclusions(t *testing.T) {
+	t.Parallel()
+
 	config := scanExcluded + "policies:\n  markdown:\n    mermaid:\n      node-label-graphemes: 4\n      edge-label-graphemes: 3\n      fill-colors: [\"#FFFFFF\"]\n      edge-colors: [\"#000000\"]\n      text-colors: [\"#000000\"]\n      authoring-rule: plain-text\n      exclude: [\"other/**\"]\n"
 	// The validator list replaces the shared one: a diagram under the
 	// shared-excluded directory is inspected again, while the declared

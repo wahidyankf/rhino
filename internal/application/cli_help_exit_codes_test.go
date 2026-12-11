@@ -10,6 +10,8 @@ import (
 // TestHelpNamesEveryKindOfExitOne pins the exit-1 line of the help text to the
 // three things that may report 1, the vault commands among them.
 func TestHelpNamesEveryKindOfExitOne(t *testing.T) {
+	t.Parallel()
+
 	text, ok := application.HelpFor(nil)
 	if !ok {
 		t.Fatal("the top-level help is missing")
@@ -24,6 +26,8 @@ func TestHelpNamesEveryKindOfExitOne(t *testing.T) {
 // text to the three kinds of child RHINO starts and requires: a gate child, the
 // Bitwarden CLI an env command starts, and a toolchain provision child.
 func TestHelpNamesEveryRequiredChildStatus(t *testing.T) {
+	t.Parallel()
+
 	text, ok := application.HelpFor(nil)
 	if !ok {
 		t.Fatal("the top-level help is missing")

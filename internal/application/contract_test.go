@@ -288,6 +288,8 @@ func (e testError) Error() string { return string(e) }
 func args(words ...string) []string { return words }
 
 func TestParseCoversEveryLeaf(t *testing.T) {
+	t.Parallel()
+
 	commands := [][]string{
 		{"repo-config", "validate"},
 		{"gate", "run", "--surface", "pre-commit"},
@@ -330,6 +332,8 @@ func TestParseCoversEveryLeaf(t *testing.T) {
 }
 
 func TestParseRefusesUnknownCommandFlagAndLeafFlag(t *testing.T) {
+	t.Parallel()
+
 	if _, refusal := application.Parse(args("nope", "validate")); refusal == nil || refusal.Code != domain.ArgsUnrecognized {
 		t.Fatalf("unknown command was not refused as unrecognized: %+v", refusal)
 	}
@@ -343,6 +347,8 @@ func TestParseRefusesUnknownCommandFlagAndLeafFlag(t *testing.T) {
 }
 
 func TestParseRefusesContradictionsAndIncompleteRanges(t *testing.T) {
+	t.Parallel()
+
 	if _, refusal := application.Parse(args("--json", "--output", "text", "version")); refusal == nil || refusal.Code != domain.ArgsIncomplete {
 		t.Fatalf("json contradiction was not refused: %+v", refusal)
 	}
@@ -355,6 +361,8 @@ func TestParseRefusesContradictionsAndIncompleteRanges(t *testing.T) {
 }
 
 func TestParseRetiredLeavesAreUnknown(t *testing.T) {
+	t.Parallel()
+
 	for _, command := range [][]string{
 		{"governance", "roots", "validate"},
 		{"governance", "companions", "validate"},
@@ -372,6 +380,8 @@ func TestParseRetiredLeavesAreUnknown(t *testing.T) {
 }
 
 func TestHelpAnswersEverySpelling(t *testing.T) {
+	t.Parallel()
+
 	for _, command := range [][]string{{"--help"}, {"-h"}, {"help"}, {"md", "--help"}, {"--version"}} {
 		parsed, refusal := application.Parse(args(command...))
 		if refusal != nil {
@@ -390,6 +400,8 @@ func TestHelpAnswersEverySpelling(t *testing.T) {
 }
 
 func TestExecuteVersionShapes(t *testing.T) {
+	t.Parallel()
+
 	tree := newMemoryTree("/root")
 	text := application.Execute(tree, args("version"), nil)
 	if text.ExitCode != 0 || !strings.HasPrefix(text.Stdout, "v") {
@@ -402,6 +414,8 @@ func TestExecuteVersionShapes(t *testing.T) {
 }
 
 func TestExecuteGroupedContracts(t *testing.T) {
+	t.Parallel()
+
 	grouped := func(text string) *memoryTree {
 		tree := newMemoryTree("/root")
 		tree.files["repo-config.yml"] = text
@@ -438,6 +452,8 @@ func TestExecuteGroupedContracts(t *testing.T) {
 }
 
 func TestExecuteGateViews(t *testing.T) {
+	t.Parallel()
+
 	tree := newMemoryTree("/root")
 	tree.files["repo-config.yml"] = "schema: rhino/repo-config/v2\ngates:\n  entries:\n    - id: lifecycle-check\n      run-on:\n        pre-commit: {}\n        commit-msg: {}\n        pre-push: {}\n        pull-request: {}\n        main: {}\n        scheduled: {}\n        manual: {}\n  composition:\n    pull-request:\n      relation: exact\n"
 	list := application.Execute(tree, args("gate", "list"), nil)
@@ -456,6 +472,8 @@ func TestExecuteGateViews(t *testing.T) {
 }
 
 func TestExecuteEmojiFindingsAndFaults(t *testing.T) {
+	t.Parallel()
+
 	tree := newMemoryTree("/root")
 	tree.files["repo-config.yml"] = "schema: rhino/repo-config/v2\npolicies:\n  conventions:\n    emoji:\n      prohibited:\n        - glob: \"**/*.json\"\n"
 	tree.files["config/a.json"] = "held \U0001F98F\n"
@@ -483,6 +501,8 @@ func TestExecuteEmojiFindingsAndFaults(t *testing.T) {
 }
 
 func TestExecuteMissingConfigAndBadGlob(t *testing.T) {
+	t.Parallel()
+
 	empty := newMemoryTree("/root")
 	if outcome := application.Execute(empty, args("repo-config", "validate"), nil); outcome.ExitCode != 2 {
 		t.Fatalf("missing config did not refuse: %+v", outcome)
@@ -496,6 +516,8 @@ func TestExecuteMissingConfigAndBadGlob(t *testing.T) {
 }
 
 func TestMatchGlob(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		pattern string
 		path    string

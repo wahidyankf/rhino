@@ -11,6 +11,8 @@ import (
 // TestExecuteAnswersHelpFromTheCommandTable proves --help is answered with the
 // help text and a clean exit, whatever the tree holds.
 func TestExecuteAnswersHelpFromTheCommandTable(t *testing.T) {
+	t.Parallel()
+
 	outcome := application.Execute(newMemoryTree("/root"), args("--help"), nil)
 	if outcome.ExitCode != 0 || !strings.Contains(outcome.Stdout, "Commands:") {
 		t.Fatalf("help was not answered cleanly: %+v", outcome)
@@ -36,6 +38,8 @@ func (r rootedTree) RootedAt(path string) (application.Tree, error) {
 // is entered: the configuration is read from that root, so a run that ignores the
 // root, and reads the empty tree it was given, is refused for want of a config.
 func TestExecuteEntersARootThatItNames(t *testing.T) {
+	t.Parallel()
+
 	sub := newMemoryTree("/root/sub")
 	sub.files["repo-config.yml"] = metadataAgentConfig
 	tree := rootedTree{memoryTree: newMemoryTree("/root"), sub: sub}
@@ -49,6 +53,8 @@ func TestExecuteEntersARootThatItNames(t *testing.T) {
 // value after it refuses the invocation, naming the flag, rather than inspecting
 // an empty path.
 func TestParseRefusesADirectoryFlagWithNoValue(t *testing.T) {
+	t.Parallel()
+
 	_, refusal := application.Parse(args("governance", "directory-map", "validate", "--directory"))
 	if refusal == nil {
 		t.Fatal("a directory flag with no value was accepted")
@@ -62,6 +68,8 @@ func TestParseRefusesADirectoryFlagWithNoValue(t *testing.T) {
 // glob the matcher cannot read refuses the run by its key, rather than governing
 // no file quietly.
 func TestNamingRefusesASurfaceGlobThatDoesNotCompile(t *testing.T) {
+	t.Parallel()
+
 	tree := newMemoryTree("/root")
 	tree.files["repo-config.yml"] = "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    naming:\n" +
 		"      surfaces:\n        - glob: \"docs/[a\"\n          style: kebab-case\n      exempt: []\n"
@@ -75,6 +83,8 @@ func TestNamingRefusesASurfaceGlobThatDoesNotCompile(t *testing.T) {
 // shared scan exclusions refuses a malformed section instead of reading it as an
 // empty list.
 func TestMetadataRefusesAMalformedScanExclusion(t *testing.T) {
+	t.Parallel()
+
 	tree := newMemoryTree("/root")
 	tree.files["repo-config.yml"] = metadataAgentConfig + "scan:\n  exclude-directories: x\n"
 	outcome := application.Execute(tree, args("metadata", "validate"), nil)
@@ -86,6 +96,8 @@ func TestMetadataRefusesAMalformedScanExclusion(t *testing.T) {
 // TestToolchainRefusesAnEntryThatIsNotAMapping proves a toolchain entry written
 // as a bare scalar refuses the declaration.
 func TestToolchainRefusesAnEntryThatIsNotAMapping(t *testing.T) {
+	t.Parallel()
+
 	tree := toolchainTree("toolchains:\n  entries:\n    - formatter\n")
 	outcome := runToolchain(tree, &recordingToolchainRunner{}, "toolchain", "validate")
 	if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, "toolchains.entries names no entries") {
@@ -96,6 +108,8 @@ func TestToolchainRefusesAnEntryThatIsNotAMapping(t *testing.T) {
 // TestToolchainRefusesAnUnknownParser proves a parser name the build does not know
 // refuses the entry, naming the parser it was given.
 func TestToolchainRefusesAnUnknownParser(t *testing.T) {
+	t.Parallel()
+
 	tree := toolchainTree("toolchains:\n  entries:\n    - id: formatter\n      executable: formatter\n      probe: [--version]\n" +
 		"      parser: nope\n      version: 1.2.3\n")
 	outcome := runToolchain(tree, &recordingToolchainRunner{}, "toolchain", "validate")

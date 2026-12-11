@@ -40,6 +40,8 @@ func (unclassifiedStartRunner) Run(ToolchainLaunch) (ToolchainResult, error) {
 // provision whose child is not found ends with 127, and one that cannot be executed
 // ends with 126, both under the toolchain code.
 func TestProvisionExitsWithTheChildStatusWhenItsExecutableCannotStart(t *testing.T) {
+	t.Parallel()
+
 	document := parseProvisionFixture(t, childStartToolchain)
 	for _, status := range []int{127, 126} {
 		outcome := provisionToolchains(document, childStartRunner{status: status}, "linux", true, JSON)
@@ -52,6 +54,8 @@ func TestProvisionExitsWithTheChildStatusWhenItsExecutableCannotStart(t *testing
 // TestProvisionKeepsExitTwoForAStartFailureItCannotClassify proves a start failure
 // with no 127 or 126 classification still refuses with exit 2.
 func TestProvisionKeepsExitTwoForAStartFailureItCannotClassify(t *testing.T) {
+	t.Parallel()
+
 	document := parseProvisionFixture(t, childStartToolchain)
 	outcome := provisionToolchains(document, unclassifiedStartRunner{}, "linux", true, JSON)
 	if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, `"code":"rhino.toolchain.failed"`) {

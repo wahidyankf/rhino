@@ -6,6 +6,8 @@ import "testing"
 // directly: a declared version with no parser never matches, and no declared
 // version matches anything.
 func TestToolchainVersionMatchesNeedsAParserForAVersion(t *testing.T) {
+	t.Parallel()
+
 	version := "1.2.3"
 	if toolchainVersionMatches(toolchain{version: &version}, "1.2.3") {
 		t.Fatal("a version with no parser matched")
