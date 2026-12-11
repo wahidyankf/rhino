@@ -7,7 +7,6 @@
 package application
 
 import (
-	"errors"
 	"fmt"
 	"strings"
 
@@ -85,7 +84,7 @@ func directoryMapValidate(document *config.Document, tree Tree, format Format, d
 func decodeDirectoryMap(mapping map[string]any) ([]string, error) {
 	for key := range mapping {
 		if key != "trees" {
-			return nil, fmt.Errorf("policies.governance.directory-map names unknown key `%s`", key)
+			return nil, fmt.Errorf("%w `%s`", errPoliciesGovernanceDirectoryMapNames, key)
 		}
 	}
 	raw, present := mapping["trees"]
@@ -94,17 +93,17 @@ func decodeDirectoryMap(mapping map[string]any) ([]string, error) {
 	}
 	items, ok := raw.([]any)
 	if !ok {
-		return nil, errors.New("directory-map.trees names no trees")
+		return nil, errDirectoryMapTreesNamesNo
 	}
 	trees := make([]string, 0, len(items))
 	for _, item := range items {
 		entry, ok := item.(map[string]any)
 		if !ok {
-			return nil, errors.New("directory-map.trees names no trees")
+			return nil, errDirectoryMapTreesNamesNo
 		}
 		for key := range entry {
 			if key != "path" {
-				return nil, fmt.Errorf("directory-map.trees name unknown key `%s`", key)
+				return nil, fmt.Errorf("%w `%s`", errDirectoryMapTreesNameUnknown, key)
 			}
 		}
 		path, _ := entry["path"].(string)
@@ -165,9 +164,9 @@ func directoryMapInspect(tree Tree, directory string, report *Report) error {
 				"missing README: a mapped directory has to document its own contents"))
 			return nil
 		case "not-text":
-			return fmt.Errorf("%s: holds no text", readme)
+			return fmt.Errorf("%s: %w", readme, errHoldsNoText)
 		default:
-			return fmt.Errorf("%s: %s", readme, readErr.Reason)
+			return reasonError(readme + ": " + readErr.Reason)
 		}
 	}
 	entries, present := directoryMapEntries(text)

@@ -8,7 +8,6 @@
 package application
 
 import (
-	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -162,27 +161,27 @@ func metadataValidate(document *config.Document, tree Tree, format Format) Outco
 func decodeMetadata(mapping map[string]any) ([]metadataSurface, error) {
 	for key := range mapping {
 		if key != "surfaces" {
-			return nil, fmt.Errorf("policies.markdown.metadata names unknown key `%s`", key)
+			return nil, fmt.Errorf("%w `%s`", errPoliciesMarkdownMetadataNamesUnknown, key)
 		}
 	}
 	rawSurfaces, ok := mapping["surfaces"].([]any)
 	if !ok {
-		return nil, errors.New("metadata.surfaces names no surfaces")
+		return nil, errMetadataSurfacesNamesNoSurfaces
 	}
 	surfaces := make([]metadataSurface, 0, len(rawSurfaces))
 	for _, item := range rawSurfaces {
 		entry, ok := item.(map[string]any)
 		if !ok {
-			return nil, errors.New("metadata.surfaces names no surface")
+			return nil, errMetadataSurfacesNamesNoSurface
 		}
 		for key := range entry {
 			if key != "glob" && key != "schema" {
-				return nil, fmt.Errorf("metadata.surfaces names unknown key `%s`", key)
+				return nil, fmt.Errorf("%w `%s`", errMetadataSurfacesNamesUnknownKey, key)
 			}
 		}
 		glob, _ := entry["glob"].(string)
 		if strings.TrimSpace(glob) == "" {
-			return nil, errors.New("metadata.surfaces names no glob")
+			return nil, errMetadataSurfacesNamesNoGlob
 		}
 		rawSchema, _ := entry["schema"].(string)
 		schema := metadataSchema(rawSchema)
@@ -190,9 +189,9 @@ func decodeMetadata(mapping map[string]any) ([]metadataSurface, error) {
 		case schemaGovernance, schemaWorkflow, schemaSkill, schemaAgent:
 		default:
 			if strings.TrimSpace(rawSchema) == "" {
-				return nil, errors.New("metadata.surfaces names no schema")
+				return nil, errMetadataSurfacesNamesNoSchema
 			}
-			return nil, fmt.Errorf("metadata.surfaces names unknown schema `%s`: expected `governance`, `workflow`, `skill`, or `agent`", rawSchema)
+			return nil, fmt.Errorf("metadata.surfaces names unknown schema `%s`: %w`", rawSchema, errExpectedGovernanceWorkflowSkillOr)
 		}
 		surfaces = append(surfaces, metadataSurface{glob: glob, schema: schema})
 	}

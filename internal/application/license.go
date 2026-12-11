@@ -8,7 +8,6 @@ package application
 
 import (
 	"crypto/sha256"
-	"errors"
 	"fmt"
 	"strings"
 
@@ -109,7 +108,7 @@ func licenseValidate(document *config.Document, tree Tree, format Format) Outcom
 func decodeLicense(mapping map[string]any) ([]licensePath, []string, error) {
 	for key := range mapping {
 		if key != "paths" && key != "exclusions" {
-			return nil, nil, fmt.Errorf("policies.conventions.license names unknown key `%s`", key)
+			return nil, nil, fmt.Errorf("%w `%s`", errPoliciesConventionsLicenseNamesUnknown, key)
 		}
 	}
 	var rawPaths []any
@@ -117,12 +116,12 @@ func decodeLicense(mapping map[string]any) ([]licensePath, []string, error) {
 		var ok bool
 		rawPaths, ok = mapping["paths"].([]any)
 		if !ok {
-			return nil, nil, errors.New("policies.conventions.license.paths names no license paths")
+			return nil, nil, errLicensePathsNoLicensePaths
 		}
 	}
 	rawExclusions, ok := mapping["exclusions"].([]any)
 	if mapping["exclusions"] != nil && !ok {
-		return nil, nil, errors.New("policies.conventions.license.exclusions names no exclusions")
+		return nil, nil, errLicenseExclusionsNoExclusions
 	}
 	_ = rawExclusions
 	var exclusions []string
@@ -130,7 +129,7 @@ func decodeLicense(mapping map[string]any) ([]licensePath, []string, error) {
 		for _, item := range rawExclusions {
 			path, ok := item.(string)
 			if !ok || strings.TrimSpace(path) == "" {
-				return nil, nil, errors.New("policies.conventions.license.exclusions names no exclusion")
+				return nil, nil, errLicenseExclusionsNoExclusion
 			}
 			exclusions = append(exclusions, path)
 		}
@@ -139,27 +138,27 @@ func decodeLicense(mapping map[string]any) ([]licensePath, []string, error) {
 	for _, item := range rawPaths {
 		entry, ok := item.(map[string]any)
 		if !ok {
-			return nil, nil, errors.New("policies.conventions.license.paths names no license path")
+			return nil, nil, errLicensePathsNoLicensePath
 		}
 		for key := range entry {
 			if key != "path" && key != "identifiers" && key != "sha256" {
-				return nil, nil, fmt.Errorf("policies.conventions.license.paths names unknown key `%s`", key)
+				return nil, nil, fmt.Errorf("%w `%s`", errLicensePathsUnknownKey, key)
 			}
 		}
 		path, _ := entry["path"].(string)
 		if strings.TrimSpace(path) == "" {
-			return nil, nil, errors.New("policies.conventions.license.paths names no license path")
+			return nil, nil, errLicensePathsNoLicensePath
 		}
 		var identifiers []string
 		if entry["identifiers"] != nil {
 			rawIdentifiers, ok := entry["identifiers"].([]any)
 			if !ok {
-				return nil, nil, errors.New("policies.conventions.license.paths names no license identifiers")
+				return nil, nil, errLicensePathsNoLicenseIdentifiers
 			}
 			for _, raw := range rawIdentifiers {
 				identifier, ok := raw.(string)
 				if !ok || identifier == "" {
-					return nil, nil, errors.New("policies.conventions.license.paths names no license identifier")
+					return nil, nil, errLicensePathsNoLicenseIdentifier
 				}
 				identifiers = append(identifiers, identifier)
 			}
@@ -169,7 +168,7 @@ func decodeLicense(mapping map[string]any) ([]licensePath, []string, error) {
 		if entry["sha256"] != nil {
 			text, ok := entry["sha256"].(string)
 			if !ok {
-				return nil, nil, errors.New("policies.conventions.license.paths names no license digest")
+				return nil, nil, errLicensePathsNoLicenseDigest
 			}
 			digest = &text
 			hasDigest = true

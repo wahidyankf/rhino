@@ -8,7 +8,6 @@
 package application
 
 import (
-	"errors"
 	"fmt"
 	"sort"
 
@@ -117,7 +116,7 @@ func traceabilityValidate(document *config.Document, tree Tree, format Format) O
 func decodeTraceability(mapping map[string]any) ([]traceabilityArtifact, []traceabilityRelationship, error) {
 	for key := range mapping {
 		if key != "artifacts" && key != "relationships" {
-			return nil, nil, fmt.Errorf("policies.governance.traceability names unknown key `%s`", key)
+			return nil, nil, fmt.Errorf("%w `%s`", errPoliciesGovernanceTraceabilityNamesUnknown, key)
 		}
 	}
 	artifacts, err := decodeTraceabilityArtifacts(mapping)
@@ -142,7 +141,7 @@ func decodeTraceabilityArtifacts(mapping map[string]any) ([]traceabilityArtifact
 	}
 	items, ok := raw.([]any)
 	if !ok {
-		return nil, errors.New("traceability.artifacts names no artifacts")
+		return nil, errTraceabilityArtifactsNamesNoArtifacts
 	}
 	artifacts := make([]traceabilityArtifact, 0, len(items))
 	for _, item := range items {
@@ -153,7 +152,7 @@ func decodeTraceabilityArtifacts(mapping map[string]any) ([]traceabilityArtifact
 		}
 		for key := range entry {
 			if key != "id" && key != "path" {
-				return nil, fmt.Errorf("traceability.artifacts name unknown key `%s`", key)
+				return nil, fmt.Errorf("%w `%s`", errTraceabilityArtifactsNameUnknownKey, key)
 			}
 		}
 		id, _ := entry["id"].(string)
@@ -173,7 +172,7 @@ func decodeTraceabilityRelationships(mapping map[string]any) ([]traceabilityRela
 	}
 	items, ok := raw.([]any)
 	if !ok {
-		return nil, errors.New("traceability.relationships names no relationships")
+		return nil, errTraceabilityRelationshipsNamesNoRelationships
 	}
 	relationships := make([]traceabilityRelationship, 0, len(items))
 	for _, item := range items {
@@ -184,7 +183,7 @@ func decodeTraceabilityRelationships(mapping map[string]any) ([]traceabilityRela
 		}
 		for key := range entry {
 			if key != "from" && key != "to" {
-				return nil, fmt.Errorf("traceability.relationships name unknown key `%s`", key)
+				return nil, fmt.Errorf("%w `%s`", errTraceabilityRelationshipsNameUnknownKey, key)
 			}
 		}
 		from, _ := entry["from"].(string)

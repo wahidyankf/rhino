@@ -10,7 +10,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -80,7 +79,7 @@ type ModelResolver interface {
 type closedAdapterStore struct{}
 
 func (closedAdapterStore) Replace(string, AdapterTransaction) error {
-	return errors.New("this entry point has no canonical-adapter write boundary")
+	return errNoAdapterWriteBoundary
 }
 
 // closedModelResolver fails every resolution closed, the way the oracle's
@@ -89,7 +88,7 @@ func (closedAdapterStore) Replace(string, AdapterTransaction) error {
 type closedModelResolver struct{}
 
 func (closedModelResolver) Resolve(ModelLaunch) (string, error) {
-	return "", errors.New("this entry point has no model-resolution process boundary")
+	return "", errNoModelResolutionBoundary
 }
 
 // Harness vocabulary. The canonical bodies themselves are deliberately not
@@ -271,7 +270,7 @@ func decodeHarness(document *config.Document) (*harnessConfig, *Refusal) {
 // configuration file. The oracle pins every harness semantic refusal to
 // line 1, so this port does the same.
 func harnessSemanticError(format string, args ...any) error {
-	return fmt.Errorf(config.Path+": line 1: "+format, args...)
+	return reasonError(config.Path + ": line 1: " + fmt.Sprintf(format, args...))
 }
 
 // validateHarnessTiers pins a tier model and effort together or pins
@@ -376,25 +375,25 @@ func decodeHarnessCanonical(mapping map[string]any) (*harnessCanonical, error) {
 	}
 	entry, ok := raw.(map[string]any)
 	if !ok {
-		return nil, errors.New("harness canonical names no canonical declaration")
+		return nil, errHarnessCanonicalNamesNoCanonical
 	}
 	decoded := &harnessCanonical{}
 	for key := range entry {
 		if key != "agents" && key != "skills" {
-			return nil, fmt.Errorf("harness canonical names unknown key `%s`", key)
+			return nil, fmt.Errorf("%w `%s`", errHarnessCanonicalNamesUnknownKey, key)
 		}
 	}
 	if rawAgents, present := entry["agents"]; present && rawAgents != nil {
 		agents, ok := rawAgents.(map[string]any)
 		if !ok {
-			return nil, errors.New("harness canonical agents names no agent declaration")
+			return nil, errHarnessCanonicalAgentsNamesNo
 		}
 		decoded.agents = &harnessCanonicalAgent{}
 		for key := range agents {
 			switch key {
 			case "name", "description", "tier", "grants", "denials", "constraints", "dispatches":
 			default:
-				return nil, fmt.Errorf("harness canonical agents names unknown key `%s`", key)
+				return nil, fmt.Errorf("%w `%s`", errHarnessCanonicalAgentsNamesUnknown, key)
 			}
 		}
 		var err error
@@ -426,12 +425,12 @@ func decodeHarnessCanonical(mapping map[string]any) (*harnessCanonical, error) {
 	if rawSkills, present := entry["skills"]; present && rawSkills != nil {
 		skills, ok := rawSkills.(map[string]any)
 		if !ok {
-			return nil, errors.New("harness canonical skills names no skill declaration")
+			return nil, errHarnessCanonicalSkillsNamesNo
 		}
 		decoded.skills = &harnessCanonicalDocument{}
 		for key := range skills {
 			if key != "name" && key != "description" {
-				return nil, fmt.Errorf("harness canonical skills names unknown key `%s`", key)
+				return nil, fmt.Errorf("%w `%s`", errHarnessCanonicalSkillsNamesUnknown, key)
 			}
 		}
 		var err error
@@ -452,7 +451,7 @@ func decodeHarnessAgentsRoot(mapping map[string]any) (*string, error) {
 	}
 	root, ok := raw.(string)
 	if !ok {
-		return nil, errors.New("harness agents-root names no agents root")
+		return nil, errHarnessAgentsRootNamesNo
 	}
 	return &root, nil
 }
@@ -482,7 +481,7 @@ func decodeHarnessAxes(raw any, key string) (harnessRequirements, error) {
 	var decoded harnessRequirements
 	entry, ok := raw.(map[string]any)
 	if !ok {
-		return decoded, fmt.Errorf("%s names no requirement axes", key)
+		return decoded, fmt.Errorf("%s %w", key, errNamesNoRequirementAxes)
 	}
 	for _, axis := range []struct {
 		name   string
@@ -497,7 +496,7 @@ func decodeHarnessAxes(raw any, key string) (harnessRequirements, error) {
 	} {
 		values, err := decodeHarnessAxis(entry, axis.name)
 		if err != nil {
-			return decoded, fmt.Errorf("%s %s", key, err.Error())
+			return decoded, fmt.Errorf("%s %w", key, err)
 		}
 		*axis.target = values
 	}
@@ -505,7 +504,7 @@ func decodeHarnessAxes(raw any, key string) (harnessRequirements, error) {
 		switch name {
 		case "capabilities", "grants", "denials", "constraints", "routes", "identities":
 		default:
-			return decoded, fmt.Errorf("%s names unknown key `%s`", key, name)
+			return decoded, fmt.Errorf("%s %w `%s`", key, errNamesUnknownKey, name)
 		}
 	}
 	return decoded, nil
@@ -520,13 +519,13 @@ func decodeHarnessAxis(entry map[string]any, axis string) ([]string, error) {
 	}
 	items, ok := raw.([]any)
 	if !ok {
-		return nil, fmt.Errorf("%s names no %s", axis, axis)
+		return nil, fmt.Errorf("%s %w %s", axis, errNamesNo, axis)
 	}
 	values := make([]string, 0, len(items))
 	for _, item := range items {
 		value, ok := item.(string)
 		if !ok {
-			return nil, fmt.Errorf("%s names no %s", axis, axis)
+			return nil, fmt.Errorf("%s %w %s", axis, errNamesNo, axis)
 		}
 		values = append(values, value)
 	}
@@ -542,13 +541,13 @@ func decodeHarnessStringList(mapping map[string]any, key, what string) ([]string
 	}
 	items, ok := raw.([]any)
 	if !ok {
-		return nil, fmt.Errorf("harness %s names no %s", key, what)
+		return nil, fmt.Errorf("harness %s %w %s", key, errNamesNo, what)
 	}
 	values := make([]string, 0, len(items))
 	for _, item := range items {
 		value, ok := item.(string)
 		if !ok {
-			return nil, fmt.Errorf("harness %s names no %s", key, what)
+			return nil, fmt.Errorf("harness %s %w %s", key, errNamesNo, what)
 		}
 		values = append(values, value)
 	}
@@ -560,11 +559,11 @@ func decodeHarnessStringList(mapping map[string]any, key, what string) ([]string
 func harnessRequiredString(mapping map[string]any, key, reason string) (string, error) {
 	raw, present := mapping[key]
 	if !present || raw == nil {
-		return "", fmt.Errorf("%s", reason)
+		return "", reasonError(reason)
 	}
 	value, ok := raw.(string)
 	if !ok {
-		return "", fmt.Errorf("%s", reason)
+		return "", reasonError(reason)
 	}
 	return value, nil
 }
@@ -578,7 +577,7 @@ func harnessOptionalString(mapping map[string]any, key, reason string) (*string,
 	}
 	value, ok := raw.(string)
 	if !ok {
-		return nil, fmt.Errorf("%s", reason)
+		return nil, reasonError(reason)
 	}
 	return &value, nil
 }
@@ -592,13 +591,13 @@ func decodeHarnessProfiles(mapping map[string]any, machineLocal bool) ([]harness
 	}
 	items, ok := raw.([]any)
 	if !ok {
-		return nil, errors.New("harness profiles names no adapter profiles")
+		return nil, errHarnessNoAdapterProfiles
 	}
 	profiles := make([]harnessProfile, 0, len(items))
 	for _, item := range items {
 		entry, ok := item.(map[string]any)
 		if !ok {
-			return nil, errors.New("harness profiles names no adapter profile")
+			return nil, errHarnessNoAdapterProfile
 		}
 		profile, err := decodeHarnessProfile(entry, machineLocal)
 		if err != nil {
@@ -617,7 +616,7 @@ func decodeHarnessProfile(entry map[string]any, machineLocal bool) (harnessProfi
 			key == "skill-adapter", key == "tiers":
 		case key == "unsupported" && machineLocal:
 		default:
-			return profile, fmt.Errorf("harness profiles names unknown key `%s`", key)
+			return profile, fmt.Errorf("%w `%s`", errHarnessProfilesNamesUnknownKey, key)
 		}
 	}
 	var err error
@@ -658,7 +657,7 @@ func decodeHarnessUnsupported(entry map[string]any) (*harnessRequirements, error
 		return nil, err
 	}
 	if len(decoded.capabilities)+len(decoded.routes)+len(decoded.identities) != 0 {
-		return nil, fmt.Errorf("%s accepts only grants, denials, and constraints", key)
+		return nil, fmt.Errorf("%s %w", key, errAcceptsOnlyGrantsDenialsAnd)
 	}
 	return &decoded, nil
 }
@@ -670,12 +669,12 @@ func decodeHarnessInstructionAdapter(entry map[string]any) (*harnessInstructionA
 	}
 	mapping, ok := raw.(map[string]any)
 	if !ok {
-		return nil, errors.New("harness profiles instruction-adapter names no instruction adapter")
+		return nil, errInstructionAdapterMissing
 	}
 	decoded := &harnessInstructionAdapter{}
 	for key := range mapping {
 		if key != "path" && key != "route" {
-			return nil, fmt.Errorf("harness profiles instruction-adapter names unknown key `%s`", key)
+			return nil, fmt.Errorf("%w `%s`", errInstructionAdapterUnknownKey, key)
 		}
 	}
 	var err error
@@ -699,7 +698,7 @@ func decodeHarnessAdapter(entry map[string]any, key string, machineLocal bool) (
 	}
 	mapping, ok := raw.(map[string]any)
 	if !ok {
-		return nil, fmt.Errorf("harness profiles %s names no adapter", key)
+		return nil, fmt.Errorf("%w %s names no adapter", errHarnessProfiles, key)
 	}
 	decoded := &harnessAdapter{
 		identity: map[string]string{},
@@ -713,7 +712,7 @@ func decodeHarnessAdapter(entry map[string]any, key string, machineLocal bool) (
 			name == "fixed", name == "tier-fields", name == "empty-tier", name == "lists", name == "dispatches",
 			name == "agents", name == "absent", name == "translations":
 		default:
-			return nil, fmt.Errorf("harness profiles %s names unknown key `%s`", key, name)
+			return nil, fmt.Errorf("harness profiles %s %w `%s`", key, errNamesUnknownKey, name)
 		}
 	}
 	var err error
@@ -725,7 +724,7 @@ func decodeHarnessAdapter(entry map[string]any, key string, machineLocal bool) (
 		return nil, err
 	}
 	if format != "front-matter" && format != "toml" {
-		return nil, fmt.Errorf("harness profiles %s names unknown format `%s`: expected `front-matter` or `toml`", key, format)
+		return nil, fmt.Errorf("harness profiles %s names unknown format `%s`: %w`", key, format, errExpectedFrontMatterOrToml)
 	}
 	decoded.format = format
 	if decoded.routeField, err = harnessRequiredString(mapping, "route-field", fmt.Sprintf("harness profiles %s names no route field", key)); err != nil {
@@ -770,7 +769,7 @@ func decodeHarnessAdapter(entry map[string]any, key string, machineLocal bool) (
 func decodeHarnessIdentity(raw any) (string, error) {
 	value, ok := raw.(string)
 	if !ok || (value != "name" && value != "description") {
-		return "", fmt.Errorf("harness profiles identity names unknown identity `%v`: expected `name` or `description`", raw)
+		return "", fmt.Errorf("%w `%v`: expected `name` or `description`", errHarnessProfilesIdentityNamesUnknown, raw)
 	}
 	return value, nil
 }
@@ -778,7 +777,7 @@ func decodeHarnessIdentity(raw any) (string, error) {
 func decodeHarnessFixedValue(raw any) (string, error) {
 	value, ok := raw.(string)
 	if !ok {
-		return "", errors.New("harness profiles fixed names no fixed value")
+		return "", errHarnessProfilesFixedNamesNo
 	}
 	return value, nil
 }
@@ -786,7 +785,7 @@ func decodeHarnessFixedValue(raw any) (string, error) {
 func decodeHarnessListName(raw any) (string, error) {
 	value, ok := raw.(string)
 	if !ok || value != "skills" {
-		return "", fmt.Errorf("harness profiles lists: unknown variant `%v`, expected `skills`", raw)
+		return "", fmt.Errorf("%w `%v`, expected `skills`", errHarnessProfilesListsUnknownVariant, raw)
 	}
 	return value, nil
 }
@@ -800,7 +799,7 @@ func decodeHarnessStringMap(mapping map[string]any, key, adapter string, value f
 	}
 	entry, ok := raw.(map[string]any)
 	if !ok {
-		return nil, fmt.Errorf("harness profiles %s %s names no %s", adapter, key, key)
+		return nil, fmt.Errorf("%w %s %s names no %s", errHarnessProfiles, adapter, key, key)
 	}
 	decoded := make(map[string]string, len(entry))
 	for name, item := range entry {
@@ -820,12 +819,12 @@ func decodeHarnessTierFields(mapping map[string]any, adapter string, machineLoca
 	}
 	entry, ok := raw.(map[string]any)
 	if !ok {
-		return nil, fmt.Errorf("harness profiles %s tier-fields names no tier fields", adapter)
+		return nil, fmt.Errorf("harness profiles %s %w", adapter, errTierFieldsNamesNoTier)
 	}
 	decoded := &harnessTierFields{}
 	for name := range entry {
 		if name != "model" && name != "effort" && (name != "effort-suffix" || !machineLocal) {
-			return nil, fmt.Errorf("harness profiles %s tier-fields names unknown key `%s`", adapter, name)
+			return nil, fmt.Errorf("harness profiles %s %w `%s`", adapter, errTierFieldsNamesUnknownKey, name)
 		}
 	}
 	var err error
@@ -839,7 +838,7 @@ func decodeHarnessTierFields(mapping map[string]any, adapter string, machineLoca
 	}
 	// Only a machine-local family may lack an effort field.
 	if effort == nil && !machineLocal {
-		return nil, errors.New(noEffort)
+		return nil, reasonError(noEffort)
 	}
 	if effort != nil {
 		decoded.effort, decoded.hasEffort = *effort, true
@@ -850,10 +849,10 @@ func decodeHarnessTierFields(mapping map[string]any, adapter string, machineLoca
 	}
 	if suffix != nil {
 		if *suffix == "" || strings.ContainsAny(*suffix, "\r\n") {
-			return nil, fmt.Errorf("harness profiles %s tier-fields effort-suffix must be non-empty text on one line", adapter)
+			return nil, fmt.Errorf("harness profiles %s %w", adapter, errTierFieldsEffortSuffixMust)
 		}
 		if decoded.hasEffort {
-			return nil, fmt.Errorf("harness profiles %s tier-fields names both an effort field and an effort-suffix", adapter)
+			return nil, fmt.Errorf("harness profiles %s %w", adapter, errTierFieldsNamesBothAn)
 		}
 		decoded.effortSuffix = *suffix
 	}
@@ -868,7 +867,7 @@ func decodeHarnessEffortValues(mapping map[string]any, adapter string) ([]string
 		return nil, err
 	}
 	if values != nil && (len(values) == 0 || containsHarnessString(values, "")) {
-		return nil, fmt.Errorf("harness profiles %s effort-values must list at least one non-empty effort", adapter)
+		return nil, fmt.Errorf("harness profiles %s %w", adapter, errEffortValuesMustListAt)
 	}
 	return values, nil
 }
@@ -880,12 +879,12 @@ func decodeHarnessEmptyTier(mapping map[string]any, adapter string) (*harnessEmp
 	}
 	entry, ok := raw.(map[string]any)
 	if !ok {
-		return nil, fmt.Errorf("harness profiles %s empty-tier names no empty tier", adapter)
+		return nil, fmt.Errorf("harness profiles %s %w", adapter, errEmptyTierNamesNoEmpty)
 	}
 	decoded := &harnessEmptyTier{}
 	for name := range entry {
 		if name != "model" && name != "effort" {
-			return nil, fmt.Errorf("harness profiles %s empty-tier names unknown key `%s`", adapter, name)
+			return nil, fmt.Errorf("harness profiles %s %w `%s`", adapter, errEmptyTierNamesUnknownKey, name)
 		}
 	}
 	var err error
@@ -905,12 +904,12 @@ func decodeHarnessDispatches(mapping map[string]any, adapter string) (*harnessDi
 	}
 	entry, ok := raw.(map[string]any)
 	if !ok {
-		return nil, fmt.Errorf("harness profiles %s dispatches names no dispatches", adapter)
+		return nil, fmt.Errorf("harness profiles %s %w", adapter, errDispatchesNamesNoDispatches)
 	}
 	decoded := &harnessDispatches{}
 	for name := range entry {
 		if name != "field" && name != "format" {
-			return nil, fmt.Errorf("harness profiles %s dispatches names unknown key `%s`", adapter, name)
+			return nil, fmt.Errorf("harness profiles %s %w `%s`", adapter, errDispatchesNamesUnknownKey, name)
 		}
 	}
 	var err error
@@ -930,13 +929,13 @@ func decodeHarnessAgentSelection(mapping map[string]any, adapter string) (*[]str
 	}
 	items, ok := raw.([]any)
 	if !ok {
-		return nil, fmt.Errorf("harness profiles %s agents names no agents", adapter)
+		return nil, fmt.Errorf("harness profiles %s %w", adapter, errAgentsNamesNoAgents)
 	}
 	selected := make([]string, 0, len(items))
 	for _, item := range items {
 		name, ok := item.(string)
 		if !ok {
-			return nil, fmt.Errorf("harness profiles %s agents names no agents", adapter)
+			return nil, fmt.Errorf("harness profiles %s %w", adapter, errAgentsNamesNoAgents)
 		}
 		selected = append(selected, name)
 	}
@@ -950,13 +949,13 @@ func decodeHarnessTranslations(mapping map[string]any, adapter string) ([]harnes
 	}
 	items, ok := raw.([]any)
 	if !ok {
-		return nil, fmt.Errorf("harness profiles %s translations names no translations", adapter)
+		return nil, fmt.Errorf("harness profiles %s %w", adapter, errTranslationsNamesNoTranslations)
 	}
 	translations := make([]harnessTranslation, 0, len(items))
 	for _, item := range items {
 		entry, ok := item.(map[string]any)
 		if !ok {
-			return nil, fmt.Errorf("harness profiles %s translations names no translation", adapter)
+			return nil, fmt.Errorf("harness profiles %s %w", adapter, errTranslationsNamesNoTranslation)
 		}
 		translation, err := decodeHarnessTranslation(entry, adapter)
 		if err != nil {
@@ -973,7 +972,7 @@ func decodeHarnessTranslation(entry map[string]any, adapter string) (harnessTran
 		switch name {
 		case "when", "capability", "field", "members", "absent-members", "entries":
 		default:
-			return translation, fmt.Errorf("harness profiles %s translations names unknown key `%s`", adapter, name)
+			return translation, fmt.Errorf("harness profiles %s %w `%s`", adapter, errTranslationsNamesUnknownKey, name)
 		}
 	}
 	when, err := harnessRequiredString(entry, "when", fmt.Sprintf("harness profiles %s translations names no occasion", adapter))
@@ -984,7 +983,7 @@ func decodeHarnessTranslation(entry map[string]any, adapter string) (harnessTran
 	case "always", "requires", "denies", "constrains", "no-dispatches":
 		translation.when = when
 	default:
-		return translation, fmt.Errorf("harness profiles %s translations names unknown occasion `%s`: expected `always`, `requires`, `denies`, `constrains`, or `no-dispatches`", adapter, when)
+		return translation, fmt.Errorf("harness profiles %s translations names unknown occasion `%s`: %w`", adapter, when, errExpectedAlwaysRequiresDeniesConstrains)
 	}
 	if translation.capability, err = harnessOptionalString(entry, "capability", fmt.Sprintf("harness profiles %s translations capability names no capability", adapter)); err != nil {
 		return translation, err
@@ -1002,12 +1001,12 @@ func decodeHarnessTranslation(entry map[string]any, adapter string) (harnessTran
 	if present && rawEntries != nil {
 		mapping, ok := rawEntries.(map[string]any)
 		if !ok {
-			return translation, fmt.Errorf("harness profiles %s translations entries names no entries", adapter)
+			return translation, fmt.Errorf("harness profiles %s %w", adapter, errTranslationsEntriesNamesNoEntries)
 		}
 		for name, item := range mapping {
 			value, ok := item.(string)
 			if !ok {
-				return translation, fmt.Errorf("harness profiles %s translations entries names no entry", adapter)
+				return translation, fmt.Errorf("harness profiles %s %w", adapter, errTranslationsEntriesNamesNoEntry)
 			}
 			translation.entries[name] = value
 		}
@@ -1022,13 +1021,13 @@ func decodeHarnessTiers(entry map[string]any) (map[string]harnessTier, error) {
 	}
 	mapping, ok := raw.(map[string]any)
 	if !ok {
-		return nil, errors.New("harness profiles tiers names no tiers")
+		return nil, errHarnessNoTiers
 	}
 	tiers := make(map[string]harnessTier, len(mapping))
 	for name, item := range mapping {
 		declared, ok := item.(map[string]any)
 		if !ok {
-			return nil, errors.New("harness profiles tiers names no tier")
+			return nil, errHarnessNoTier
 		}
 		tier, err := decodeHarnessTier(declared)
 		if err != nil {
@@ -1045,7 +1044,7 @@ func decodeHarnessTier(declared map[string]any) (harnessTier, error) {
 		switch name {
 		case "model", "model-resolve", "effort":
 		default:
-			return tier, fmt.Errorf("harness profiles tiers names unknown key `%s`", name)
+			return tier, fmt.Errorf("%w `%s`", errHarnessProfilesTiersNamesUnknown, name)
 		}
 	}
 	var err error
@@ -1059,29 +1058,29 @@ func decodeHarnessTier(declared map[string]any) (harnessTier, error) {
 	if present && raw != nil {
 		mapping, ok := raw.(map[string]any)
 		if !ok {
-			return tier, errors.New("harness profiles tiers model-resolve names no model resolution")
+			return tier, errModelResolveMissing
 		}
 		resolve := &harnessModelResolve{}
 		for name := range mapping {
 			switch name {
 			case "command", "pattern", "fallback":
 			default:
-				return tier, fmt.Errorf("harness profiles tiers model-resolve names unknown key `%s`", name)
+				return tier, fmt.Errorf("%w `%s`", errModelResolveUnknownKey, name)
 			}
 		}
 		rawCommand, present := mapping["command"]
 		if !present || rawCommand == nil {
-			return tier, errors.New("harness profiles tiers model-resolve names no command")
+			return tier, errModelResolveNoCommand
 		}
 		argv, ok := rawCommand.([]any)
 		if !ok {
-			return tier, errors.New("harness profiles tiers model-resolve names no command")
+			return tier, errModelResolveNoCommand
 		}
 		resolve.command = make([]string, 0, len(argv))
 		for _, argument := range argv {
 			text, ok := argument.(string)
 			if !ok {
-				return tier, errors.New("harness profiles tiers model-resolve names no command")
+				return tier, errModelResolveNoCommand
 			}
 			resolve.command = append(resolve.command, text)
 		}
@@ -1790,7 +1789,7 @@ func harnessAdapterRoots(roots []string) ([]string, error) {
 	for _, root := range roots {
 		path, ok := normalHarnessPath(root)
 		if !ok {
-			return nil, fmt.Errorf("invalid adapter root `%s`", root)
+			return nil, fmt.Errorf("%w `%s`", errInvalidAdapterRoot, root)
 		}
 		normalized = append(normalized, path)
 	}
@@ -1803,11 +1802,11 @@ func harnessAdapterRoots(roots []string) ([]string, error) {
 	}
 	normalized = deduped
 	if len(normalized) != len(roots) {
-		return nil, errors.New("adapter roots must be distinct, non-overlapping repository paths")
+		return nil, errAdapterRootsMustBeDistinct
 	}
 	for i := 1; i < len(normalized); i++ {
 		if underHarnessRoot(normalized[i], normalized[i-1]) {
-			return nil, errors.New("adapter roots must be distinct, non-overlapping repository paths")
+			return nil, errAdapterRootsMustBeDistinct
 		}
 	}
 	return normalized, nil
@@ -2306,7 +2305,7 @@ func harnessExactPaths(roots, exact []string) ([]string, error) {
 	for _, path := range exact {
 		clean, ok := normalHarnessPath(path)
 		if !ok {
-			return nil, fmt.Errorf("invalid exact adapter path `%s`", path)
+			return nil, fmt.Errorf("%w `%s`", errInvalidExactAdapterPath, path)
 		}
 		normalized = append(normalized, clean)
 	}
@@ -2319,12 +2318,12 @@ func harnessExactPaths(roots, exact []string) ([]string, error) {
 	}
 	normalized = deduped
 	if len(normalized) != len(exact) {
-		return nil, errors.New("exact adapter paths must be distinct and outside every adapter root")
+		return nil, errExactAdapterPathsMustBe
 	}
 	for _, path := range normalized {
 		for _, root := range roots {
 			if underHarnessRoot(path, root) {
-				return nil, errors.New("exact adapter paths must be distinct and outside every adapter root")
+				return nil, errExactAdapterPathsMustBe
 			}
 		}
 	}

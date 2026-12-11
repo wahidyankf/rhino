@@ -38,10 +38,10 @@ type DiskAdapterStore struct{}
 func (DiskAdapterStore) Replace(root string, transaction application.AdapterTransaction) error {
 	info, err := hostFiles.Lstat(root)
 	if err != nil {
-		return fmt.Errorf("cannot inspect adapter root: %s", err.Error())
+		return fmt.Errorf("%w: %s", errCannotInspectAdapterRoot, err.Error())
 	}
 	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
-		return errors.New("the repository root is not a non-link directory")
+		return errTheRepositoryRootIsNot
 	}
 	roots, err := adapterRoots(transaction.Roots)
 	if err != nil {
@@ -77,7 +77,7 @@ func (DiskAdapterStore) Replace(root string, transaction application.AdapterTran
 	ordinal := adapterTransactionOrdinal.Add(1) - 1
 	stage := filepath.Join(root, fmt.Sprintf(".rhino-adapter-transaction-%d-%d", hostEnv.Getpid(), ordinal))
 	if err := hostFiles.Mkdir(stage, 0o755); err != nil {
-		return fmt.Errorf("cannot create adapter transaction: %s", err.Error())
+		return fmt.Errorf("%w: %s", errCannotCreateAdapterTransaction, err.Error())
 	}
 	return finishStage(replaceAdapterEntries(root, stage, roots, exactPaths, removals, desired), stage)
 }
@@ -99,7 +99,7 @@ type movedAdapter struct {
 func replaceAdapterEntries(root, stage string, roots, exactPaths, removals []string, desired map[string]string) (err error) {
 	staged := filepath.Join(stage, "desired")
 	if err := hostFiles.Mkdir(staged, 0o755); err != nil {
-		return fmt.Errorf("cannot stage adapter bytes: %s", err.Error())
+		return fmt.Errorf("%w: %s", errCannotStageAdapterBytes, err.Error())
 	}
 	ordered := make([]string, 0, len(desired))
 	for path := range desired {
@@ -109,25 +109,25 @@ func replaceAdapterEntries(root, stage string, roots, exactPaths, removals []str
 	for _, path := range ordered {
 		target := filepath.Join(staged, filepath.FromSlash(path))
 		if err := hostFiles.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-			return fmt.Errorf("cannot create adapter stage path: %s", err.Error())
+			return fmt.Errorf("%w: %s", errCannotCreateAdapterStagePath, err.Error())
 		}
 		file, err := hostFiles.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o666)
 		if err != nil {
-			return fmt.Errorf("cannot stage adapter file: %s", err.Error())
+			return fmt.Errorf("%w: %s", errCannotStageAdapterFile, err.Error())
 		}
 		if _, err := file.WriteString(desired[path]); err != nil {
-			return errors.Join(fmt.Errorf("cannot write adapter stage file: %s", err.Error()), file.Close())
+			return errors.Join(fmt.Errorf("%w: %s", errCannotWriteAdapterStageFile, err.Error()), file.Close())
 		}
 		if err := file.Sync(); err != nil {
-			return errors.Join(fmt.Errorf("cannot sync adapter stage file: %s", err.Error()), file.Close())
+			return errors.Join(fmt.Errorf("%w: %s", errCannotSyncAdapterStageFile, err.Error()), file.Close())
 		}
 		if err := file.Close(); err != nil {
-			return fmt.Errorf("cannot sync adapter stage file: %s", err.Error())
+			return fmt.Errorf("%w: %s", errCannotSyncAdapterStageFile, err.Error())
 		}
 	}
 	backups := filepath.Join(stage, "backups")
 	if err := hostFiles.Mkdir(backups, 0o755); err != nil {
-		return fmt.Errorf("cannot prepare adapter rollback: %s", err.Error())
+		return fmt.Errorf("%w: %s", errCannotPrepareAdapterRollback, err.Error())
 	}
 	var moved []movedAdapter
 	// Every failure after this point rolls the family and file moves back. A
@@ -141,27 +141,27 @@ func replaceAdapterEntries(root, stage string, roots, exactPaths, removals []str
 		target := filepath.Join(root, filepath.FromSlash(managed))
 		stagedFamily := filepath.Join(staged, filepath.FromSlash(managed))
 		if info, err := hostFiles.Stat(stagedFamily); err != nil || !info.IsDir() {
-			return fmt.Errorf("adapter transaction has no generated family for `%s`", managed)
+			return fmt.Errorf("%w `%s`", errAdapterTransactionGeneratedFamily, managed)
 		}
 		if err := hostFiles.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-			return fmt.Errorf("cannot create parent for adapter family `%s`: %s", managed, err.Error())
+			return fmt.Errorf("%w `%s`: %s", errCannotCreateParentForAdapter, managed, err.Error())
 		}
 		backup := filepath.Join(backups, strconv.Itoa(index))
 		if _, err := hostFiles.Stat(target); err == nil {
 			metadata, err := hostFiles.Lstat(target)
 			if err != nil {
-				return fmt.Errorf("cannot inspect current adapter family `%s`: %s", managed, err.Error())
+				return fmt.Errorf("%w `%s`: %s", errCannotInspectCurrentAdapterFamily, managed, err.Error())
 			}
 			if metadata.Mode()&os.ModeSymlink != 0 || !metadata.IsDir() {
-				return fmt.Errorf("adapter family `%s` is not a non-link directory", managed)
+				return fmt.Errorf("adapter family `%s` %w", managed, errIsNotANonLink)
 			}
 			if err := hostFiles.Rename(target, backup); err != nil {
-				return fmt.Errorf("cannot move current adapter family `%s` aside: %s", managed, err.Error())
+				return fmt.Errorf("%w `%s` aside: %s", errCannotMoveCurrentAdapterFamily, managed, err.Error())
 			}
 		}
 		moved = append(moved, movedAdapter{target: target, backup: backup, kind: managedFamily})
 		if err := hostFiles.Rename(stagedFamily, target); err != nil {
-			return fmt.Errorf("cannot install adapter family `%s`: %s", managed, err.Error())
+			return fmt.Errorf("%w `%s`: %s", errCannotInstallAdapterFamily, managed, err.Error())
 		}
 		moved[len(moved)-1].installed = true
 	}
@@ -174,14 +174,14 @@ func replaceAdapterEntries(root, stage string, roots, exactPaths, removals []str
 			continue
 		}
 		if err != nil {
-			return fmt.Errorf("cannot inspect stale exact adapter `%s`: %s", path, err.Error())
+			return fmt.Errorf("%w `%s`: %s", errCannotInspectStaleExactAdapter, path, err.Error())
 		}
 		if !metadata.Mode().IsRegular() {
-			return fmt.Errorf("stale exact adapter `%s` is not a regular non-link file", path)
+			return fmt.Errorf("stale exact adapter `%s` %w", path, errIsNotARegularNon)
 		}
 		backup := filepath.Join(backups, fmt.Sprintf("removed-%d", index))
 		if err := hostFiles.Rename(target, backup); err != nil {
-			return fmt.Errorf("cannot remove stale exact adapter `%s`: %s", path, err.Error())
+			return fmt.Errorf("%w `%s`: %s", errCannotRemoveStaleExactAdapter, path, err.Error())
 		}
 		moved = append(moved, movedAdapter{target: target, backup: backup, kind: managedFile})
 		emptied = append(emptied, filepath.Dir(target))
@@ -190,27 +190,27 @@ func replaceAdapterEntries(root, stage string, roots, exactPaths, removals []str
 		target := filepath.Join(root, filepath.FromSlash(path))
 		stagedFile := filepath.Join(staged, filepath.FromSlash(path))
 		if info, err := hostFiles.Stat(stagedFile); err != nil || info.IsDir() {
-			return fmt.Errorf("adapter transaction has no generated file for `%s`", path)
+			return fmt.Errorf("%w `%s`", errAdapterTransactionGeneratedFile, path)
 		}
 		if err := hostFiles.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-			return fmt.Errorf("cannot create parent for exact adapter `%s`: %s", path, err.Error())
+			return fmt.Errorf("%w `%s`: %s", errCannotCreateParentForExact, path, err.Error())
 		}
 		backup := filepath.Join(backups, fmt.Sprintf("exact-%d", index))
 		if _, err := hostFiles.Stat(target); err == nil {
 			metadata, err := hostFiles.Lstat(target)
 			if err != nil {
-				return fmt.Errorf("cannot inspect current exact adapter `%s`: %s", path, err.Error())
+				return fmt.Errorf("%w `%s`: %s", errCannotInspectCurrentExactAdapter, path, err.Error())
 			}
 			if metadata.Mode()&os.ModeSymlink != 0 || !metadata.Mode().IsRegular() {
-				return fmt.Errorf("exact adapter `%s` is not a regular non-link file", path)
+				return fmt.Errorf("exact adapter `%s` %w", path, errIsNotARegularNon)
 			}
 			if err := hostFiles.Rename(target, backup); err != nil {
-				return fmt.Errorf("cannot move current exact adapter `%s` aside: %s", path, err.Error())
+				return fmt.Errorf("%w `%s` aside: %s", errCannotMoveCurrentExactAdapter, path, err.Error())
 			}
 		}
 		moved = append(moved, movedAdapter{target: target, backup: backup, kind: managedFile})
 		if err := hostFiles.Rename(stagedFile, target); err != nil {
-			return fmt.Errorf("cannot install exact adapter `%s`: %s", path, err.Error())
+			return fmt.Errorf("%w `%s`: %s", errCannotInstallExactAdapter, path, err.Error())
 		}
 		moved[len(moved)-1].installed = true
 	}
@@ -229,14 +229,14 @@ func adapterRemovals(roots []string, desired map[string]string, removals []strin
 	for _, path := range removals {
 		clean, ok := normalAdapterPath(path)
 		if !ok {
-			return nil, fmt.Errorf("invalid stale adapter path `%s`", path)
+			return nil, fmt.Errorf("%w `%s`", errInvalidStaleAdapterPath, path)
 		}
 		if _, written := desired[clean]; written {
-			return nil, fmt.Errorf("stale adapter path `%s` is also generated", clean)
+			return nil, fmt.Errorf("%w `%s` is also generated", errStaleAdapterPath, clean)
 		}
 		for _, root := range roots {
 			if underAdapterRoot(clean, root) {
-				return nil, fmt.Errorf("stale adapter path `%s` is inside a replaced family", clean)
+				return nil, fmt.Errorf("stale adapter path `%s` %w", clean, errIsInsideAReplacedFamily)
 			}
 		}
 		normalized = append(normalized, clean)
@@ -285,10 +285,10 @@ func ensureNoAdapterLinks(root, relative string) error {
 			if os.IsNotExist(err) {
 				break
 			}
-			return fmt.Errorf("cannot inspect adapter path `%s`: %s", relative, err.Error())
+			return fmt.Errorf("%w `%s`: %s", errCannotInspectAdapterPath, relative, err.Error())
 		}
 		if info.Mode()&os.ModeSymlink != 0 {
-			return fmt.Errorf("adapter path `%s` crosses a symbolic link", relative)
+			return fmt.Errorf("adapter path `%s` %w", relative, errCrossesASymbolicLink)
 		}
 	}
 	return nil
@@ -316,19 +316,19 @@ func adapterRoots(roots []string) ([]string, error) {
 	for _, root := range roots {
 		path, ok := normalAdapterPath(root)
 		if !ok {
-			return nil, fmt.Errorf("invalid adapter root `%s`", root)
+			return nil, fmt.Errorf("%w `%s`", errInvalidAdapterRoot, root)
 		}
 		normalized = append(normalized, path)
 	}
 	sort.Strings(normalized)
 	for i := 1; i < len(normalized); i++ {
 		if normalized[i] == normalized[i-1] {
-			return nil, errors.New("adapter roots must be distinct, non-overlapping repository paths")
+			return nil, errAdapterRootsMustBeDistinct
 		}
 	}
 	for i := 1; i < len(normalized); i++ {
 		if underAdapterRoot(normalized[i], normalized[i-1]) {
-			return nil, errors.New("adapter roots must be distinct, non-overlapping repository paths")
+			return nil, errAdapterRootsMustBeDistinct
 		}
 	}
 	return normalized, nil
@@ -339,20 +339,20 @@ func adapterExactPaths(roots, exact []string) ([]string, error) {
 	for _, path := range exact {
 		clean, ok := normalAdapterPath(path)
 		if !ok {
-			return nil, fmt.Errorf("invalid exact adapter path `%s`", path)
+			return nil, fmt.Errorf("%w `%s`", errInvalidExactAdapterPath, path)
 		}
 		normalized = append(normalized, clean)
 	}
 	sort.Strings(normalized)
 	for i := 1; i < len(normalized); i++ {
 		if normalized[i] == normalized[i-1] {
-			return nil, errors.New("exact adapter paths must be distinct and outside every adapter root")
+			return nil, errExactAdapterPathsMustBe
 		}
 	}
 	for _, path := range normalized {
 		for _, root := range roots {
 			if underAdapterRoot(path, root) {
-				return nil, errors.New("exact adapter paths must be distinct and outside every adapter root")
+				return nil, errExactAdapterPathsMustBe
 			}
 		}
 	}
@@ -364,7 +364,7 @@ func adapterFiles(roots, exactPaths []string, files []application.AdapterFile) (
 	for _, file := range files {
 		path, ok := normalAdapterPath(file.Path)
 		if !ok {
-			return nil, fmt.Errorf("invalid generated adapter path `%s`", file.Path)
+			return nil, fmt.Errorf("%w `%s`", errInvalidGeneratedAdapterPath, file.Path)
 		}
 		under := false
 		for _, root := range roots {
@@ -374,16 +374,16 @@ func adapterFiles(roots, exactPaths []string, files []application.AdapterFile) (
 			}
 		}
 		if !under && !containsAdapterPath(exactPaths, path) {
-			return nil, fmt.Errorf("generated adapter path `%s` is outside every declared adapter family or exact path", path)
+			return nil, fmt.Errorf("generated adapter path `%s` %w", path, errIsOutsideEveryDeclaredAdapter)
 		}
 		if _, present := desired[path]; present {
-			return nil, fmt.Errorf("duplicate generated adapter path `%s`", path)
+			return nil, fmt.Errorf("%w `%s`", errDuplicateGeneratedAdapterPath, path)
 		}
 		desired[path] = file.Contents
 	}
 	for _, path := range exactPaths {
 		if _, present := desired[path]; !present {
-			return nil, errors.New("every exact adapter path must have generated bytes")
+			return nil, errEveryExactAdapterPathMust
 		}
 	}
 	return desired, nil
@@ -422,11 +422,11 @@ type DiskModelResolver struct{}
 // Resolve starts one declared model vector and reports its standard output.
 func (DiskModelResolver) Resolve(launch application.ModelLaunch) (string, error) {
 	if len(launch.Arguments) == 0 {
-		return "", errors.New("the model command declares no executable")
+		return "", errTheModelCommandDeclaresNo
 	}
 	program := launch.Arguments[0]
 	if strings.TrimSpace(program) == "" || strings.HasPrefix(program, "-") {
-		return "", errors.New("the model command's executable is invalid")
+		return "", errTheModelCommandSExecutable
 	}
 	command := hostCommands.Command(program, launch.Arguments[1:]...)
 	command.Dir = launch.Directory
@@ -436,7 +436,7 @@ func (DiskModelResolver) Resolve(launch application.ModelLaunch) (string, error)
 	captured := boundedCapture{limit: maxModelOutput}
 	command.Stdout = &captured
 	if err := hostCommands.Start(command); err != nil {
-		return "", fmt.Errorf("could not start model command: %s", err.Error())
+		return "", fmt.Errorf("%w: %s", errCouldNotStartModelCommand, err.Error())
 	}
 	// The wait error is discarded on purpose: the exit below is read from the
 	// reaped process state, which reports a signal death and a nonzero status
@@ -450,11 +450,11 @@ func (DiskModelResolver) Resolve(launch application.ModelLaunch) (string, error)
 		if err := killFailure(command.Process.Kill()); err != nil {
 			// A child that still runs cannot be reaped here, so the failure is
 			// reported without waiting for it.
-			return "", errors.Join(errors.New("the model command exceeded its timeout"), err)
+			return "", errors.Join(errTheModelCommandExceededIts, err)
 		}
 		// The timeout is the reported failure, so only the reap is awaited.
 		<-waited
-		return "", errors.New("the model command exceeded its timeout")
+		return "", errTheModelCommandExceededIts
 	case <-waited:
 		return finishModel(command, &captured)
 	}
@@ -472,17 +472,17 @@ func killFailure(err error) error {
 
 func finishModel(command *exec.Cmd, captured *boundedCapture) (string, error) {
 	if captured.total > maxModelOutput {
-		return "", errors.New("the model command emitted too much output")
+		return "", errTheModelCommandEmittedToo
 	}
 	state := command.ProcessState
 	if state == nil || state.ExitCode() == -1 {
-		return "", errors.New("the model command ended by signal")
+		return "", errTheModelCommandEndedBy
 	}
 	if state.ExitCode() != 0 {
-		return "", fmt.Errorf("the model command exited with status %d", state.ExitCode())
+		return "", fmt.Errorf("%w %d", errTheModelCommandExitedWith, state.ExitCode())
 	}
 	if !utf8.Valid(captured.kept) {
-		return "", errors.New("the model command emitted non-text output")
+		return "", errTheModelCommandEmittedNon
 	}
 	return string(captured.kept), nil
 }

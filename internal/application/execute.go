@@ -2,7 +2,6 @@
 package application
 
 import (
-	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -363,7 +362,7 @@ func gateRun(document *config.Document, invocation *Invocation, tree Tree, stdin
 			case "pull-request":
 				mutated, mutateErr = mutations.VerifyClean(mutation)
 			default:
-				mutateErr = errors.New("a grouped mutation may run only at pre-commit or pull-request")
+				mutateErr = errAGroupedMutationMayRun
 			}
 			if mutateErr != nil {
 				report.WriteString("[gate] " + gate.ID + " could not run\n")

@@ -10,7 +10,6 @@
 package application
 
 import (
-	"errors"
 	"fmt"
 	"math"
 	"slices"
@@ -276,7 +275,7 @@ func decodeMermaid(mapping map[string]any) (mermaidRules, error) {
 			"require-default-class", "allowed-types", "forbid-theme-overrides",
 			"canvas-colors":
 		default:
-			return rules, fmt.Errorf("policies.markdown.mermaid names unknown key `%s`", key)
+			return rules, fmt.Errorf("%w `%s`", errPoliciesMarkdownMermaidNamesUnknown, key)
 		}
 	}
 	if raw, present := mapping["authoring-rule"]; present {
@@ -284,9 +283,9 @@ func decodeMermaid(mapping map[string]any) (mermaidRules, error) {
 		if !ok || (rule != "rendered" && rule != "plain-text") {
 			name := fmt.Sprintf("%v", raw)
 			if !ok {
-				return rules, errors.New("policies.markdown.mermaid names no authoring-rule")
+				return rules, errMermaidNoAuthoringRule
 			}
-			return rules, fmt.Errorf("md-mermaid.authoring-rule: unrecognized rule `%s`: expected `rendered` or `plain-text`", name)
+			return rules, fmt.Errorf("%w `%s`: expected `rendered` or `plain-text`", errMdMermaidAuthoringRuleUnrecognized, name)
 		}
 		rules.authoring = rule
 	}
@@ -310,12 +309,12 @@ func decodeMermaid(mapping map[string]any) (mermaidRules, error) {
 		rules.hasExclude = true
 		items, ok := raw.([]any)
 		if !ok {
-			return rules, errors.New("md-mermaid.exclude names no glob")
+			return rules, errMdMermaidExcludeNamesNo
 		}
 		for _, item := range items {
 			pattern, ok := item.(string)
 			if !ok {
-				return rules, errors.New("md-mermaid.exclude names no glob")
+				return rules, errMdMermaidExcludeNamesNo
 			}
 			rules.exclude = append(rules.exclude, pattern)
 		}
@@ -323,20 +322,20 @@ func decodeMermaid(mapping map[string]any) (mermaidRules, error) {
 	if raw, present := mapping["require-default-class"]; present {
 		required, ok := raw.(bool)
 		if !ok {
-			return rules, errors.New("policies.markdown.mermaid names no require-default-class")
+			return rules, errMermaidNoRequireDefaultClass
 		}
 		rules.requireDefaultClass = required
 	}
 	if raw, present := mapping["allowed-types"]; present {
 		items, ok := raw.([]any)
 		if !ok {
-			return rules, errors.New("md-mermaid.allowed-types names no type")
+			return rules, errMdMermaidAllowedTypesNames
 		}
 		declared := []string{}
 		for _, item := range items {
 			name, ok := item.(string)
 			if !ok {
-				return rules, errors.New("md-mermaid.allowed-types names no type")
+				return rules, errMdMermaidAllowedTypesNames
 			}
 			declared = append(declared, name)
 		}
@@ -345,19 +344,19 @@ func decodeMermaid(mapping map[string]any) (mermaidRules, error) {
 	if raw, present := mapping["forbid-theme-overrides"]; present {
 		forbid, ok := raw.(bool)
 		if !ok {
-			return rules, errors.New("policies.markdown.mermaid names no forbid-theme-overrides")
+			return rules, errMermaidNoForbidThemeOverrides
 		}
 		rules.forbidThemeOverrides = forbid
 	}
 	if raw, present := mapping["canvas-colors"]; present {
 		items, ok := raw.([]any)
 		if !ok {
-			return rules, errors.New("md-mermaid.canvas-colors names no color")
+			return rules, errMdMermaidCanvasColorsNames
 		}
 		for _, item := range items {
 			color, ok := item.(string)
 			if !ok {
-				return rules, errors.New("md-mermaid.canvas-colors names no color")
+				return rules, errMdMermaidCanvasColorsNames
 			}
 			rules.canvasColors = append(rules.canvasColors, color)
 		}
@@ -368,7 +367,7 @@ func decodeMermaid(mapping map[string]any) (mermaidRules, error) {
 func mermaidCount(mapping map[string]any, key string) (int, error) {
 	raw, ok := mapping[key].(int)
 	if !ok || raw < 0 {
-		return 0, fmt.Errorf("policies.markdown.mermaid names no %s", key)
+		return 0, fmt.Errorf("%w %s", errMermaidNamesNo, key)
 	}
 	return raw, nil
 }
@@ -376,13 +375,13 @@ func mermaidCount(mapping map[string]any, key string) (int, error) {
 func mermaidColors(mapping map[string]any, key string) ([]string, error) {
 	raw, ok := mapping[key].([]any)
 	if !ok {
-		return nil, fmt.Errorf("md-mermaid.%s names no color", key)
+		return nil, fmt.Errorf("md-mermaid.%s %w", key, errNamesNoColor)
 	}
 	colors := make([]string, 0, len(raw))
 	for _, item := range raw {
 		color, ok := item.(string)
 		if !ok {
-			return nil, fmt.Errorf("md-mermaid.%s names no color", key)
+			return nil, fmt.Errorf("md-mermaid.%s %w", key, errNamesNoColor)
 		}
 		colors = append(colors, color)
 	}

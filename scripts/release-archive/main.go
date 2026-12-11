@@ -63,6 +63,10 @@ func execute(arguments []string, stderr io.Writer) int {
 	return 0
 }
 
+// errUsage is the refusal for a malformed invocation; it names the one
+// form the tool accepts.
+var errUsage = errors.New("usage: release-archive -binary <path> -mtime <unix-seconds> -output <path>")
+
 func run(arguments []string, stderr io.Writer) error {
 	flags := flag.NewFlagSet("release-archive", flag.ContinueOnError)
 	flags.SetOutput(stderr)
@@ -73,7 +77,7 @@ func run(arguments []string, stderr io.Writer) error {
 		return err
 	}
 	if *binary == "" || *output == "" || *modified < 0 || flags.NArg() != 0 {
-		return errors.New("usage: release-archive -binary <path> -mtime <unix-seconds> -output <path>")
+		return errUsage
 	}
 
 	return write(*binary, time.Unix(*modified, 0), *output)

@@ -1,7 +1,6 @@
 package runtime
 
 import (
-	"errors"
 	"fmt"
 	"slices"
 	"sort"
@@ -18,17 +17,17 @@ func regularFilePaths(raw []byte) ([]string, error) {
 		return nil, nil
 	}
 	if len(raw) < 1 || raw[len(raw)-1] != 0 || len(raw) >= 2 && raw[len(raw)-1] == 0 && raw[len(raw)-2] == 0 {
-		return nil, errors.New("git returned a truncated raw path record")
+		return nil, errGitReturnedATruncatedRaw
 	}
 	fields := strings.Split(string(raw[:len(raw)-1]), "\x00")
 	var paths []string
 	for i := 0; i < len(fields); i += 2 {
 		header := fields[i]
 		if header == "" {
-			return nil, errors.New("git returned an empty raw path header")
+			return nil, errGitReturnedAnEmptyRaw
 		}
 		if i+1 >= len(fields) || fields[i+1] == "" {
-			return nil, errors.New("git returned a raw record without a pathname")
+			return nil, errGitReturnedARawRecord
 		}
 		path := fields[i+1]
 		destinationMode, status, err := parseRawHeader(header)
@@ -36,10 +35,10 @@ func regularFilePaths(raw []byte) ([]string, error) {
 			return nil, err
 		}
 		if !utf8.ValidString(path) {
-			return nil, errors.New("git returned a non-UTF-8 raw pathname")
+			return nil, errGitUtf8RawPathname
 		}
 		if !gitRepositoryPath(path) {
-			return nil, fmt.Errorf("git returned an unsafe repository path `%s`", path)
+			return nil, fmt.Errorf("%w `%s`", errGitReturnedAnUnsafeRepository, path)
 		}
 		if (destinationMode == "100644" || destinationMode == "100755") && status != 'D' {
 			paths = append(paths, path)
@@ -59,30 +58,30 @@ func regularFilePaths(raw []byte) ([]string, error) {
 // the destination mode with the change status.
 func parseRawHeader(header string) (string, byte, error) {
 	if !strings.HasPrefix(header, ":") {
-		return "", 0, errors.New("git returned a malformed raw path header")
+		return "", 0, errGitReturnedAMalformedRaw
 	}
 	parts := strings.Split(header[1:], " ")
 	if len(parts) != 5 {
-		return "", 0, errors.New("git returned a malformed raw path header")
+		return "", 0, errGitReturnedAMalformedRaw
 	}
 	if slices.Contains(parts, "") {
-		return "", 0, errors.New("git returned a malformed raw path header")
+		return "", 0, errGitReturnedAMalformedRaw
 	}
 	sourceMode, destinationMode, sourceID, destinationID, status := parts[0], parts[1], parts[2], parts[3], parts[4]
 	if !validRawMode(sourceMode) || !validRawMode(destinationMode) {
-		return "", 0, errors.New("git returned an unsupported raw file mode")
+		return "", 0, errGitRawFileMode
 	}
 	if !validRawID(sourceID) || !validRawID(destinationID) ||
 		(sourceMode == "000000") != allZero(sourceID) ||
 		(destinationMode == "000000") != allZero(destinationID) {
-		return "", 0, errors.New("git returned malformed raw object IDs")
+		return "", 0, errGitReturnedMalformedRawObject
 	}
 	if len(status) != 1 {
-		return "", 0, errors.New("git returned an unsupported raw change status")
+		return "", 0, errGitRawChangeStatus
 	}
 	code := status[0]
 	if code >= '0' && code <= '9' || code != 'A' && code != 'D' && code != 'M' && code != 'T' {
-		return "", 0, errors.New("git returned an unsupported raw change status")
+		return "", 0, errGitRawChangeStatus
 	}
 	sourceMissing := sourceMode == "000000"
 	destinationMissing := destinationMode == "000000"
@@ -96,7 +95,7 @@ func parseRawHeader(header string) (string, byte, error) {
 		inconsistent = sourceMissing || destinationMissing
 	}
 	if inconsistent {
-		return "", 0, errors.New("git returned inconsistent raw status and file modes")
+		return "", 0, errGitReturnedInconsistentRawStatus
 	}
 	return destinationMode, code, nil
 }

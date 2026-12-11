@@ -412,7 +412,7 @@ func decodeStrict(data []byte, target any) error {
 	}
 	var extra json.RawMessage
 	if err := decoder.Decode(&extra); !errors.Is(err, io.EOF) {
-		return errors.New("trailing content after the JSON value")
+		return errTrailingContentAfterTheJson
 	}
 	return nil
 }

@@ -1,7 +1,6 @@
 package application
 
 import (
-	"errors"
 	"sort"
 	"strings"
 
@@ -38,27 +37,27 @@ func gateInputsOf(tree Tree) gateInputTree {
 type noGitTree struct{}
 
 func (noGitTree) IndexedFiles() ([]string, error) {
-	return nil, errors.New("this tree has no Git index snapshot boundary")
+	return nil, errNoIndexSnapshotBoundary
 }
 
 func (noGitTree) IndexedRegularFiles() ([]string, error) {
-	return nil, errors.New("this tree has no regular-file Git index snapshot boundary")
+	return nil, errNoRegularIndexSnapshotBoundary
 }
 
 func (noGitTree) ChangedFiles(_, _ string) ([]string, error) {
-	return nil, errors.New("this tree has no changed-file range boundary")
+	return nil, errThisTreeHasNoChanged
 }
 
 func (noGitTree) ChangedRegularFiles(_, _ string) ([]string, error) {
-	return nil, errors.New("this tree has no regular-file changed-file range boundary")
+	return nil, errNoRegularRangeBoundary
 }
 
 func (noGitTree) ResolveGitRef(string) (string, error) {
-	return "", errors.New("this tree has no Git ref-resolution boundary")
+	return "", errNoRefResolutionBoundary
 }
 
 func (noGitTree) CommitMessages(_, _ string) (string, error) {
-	return "", errors.New("this tree has no commit-message range boundary")
+	return "", errThisTreeHasNoCommit
 }
 
 func (noGitTree) HookMessageFile(_ string) (string, *ReadError) {

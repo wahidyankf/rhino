@@ -50,16 +50,16 @@ func DecodeLocalOverlay(file string, text []byte) (*LocalOverlay, error) {
 	var raw map[string]any
 	decoder := yaml.NewDecoder(bytes.NewReader(text))
 	if err := decoder.Decode(&raw); err != nil && !errors.Is(err, io.EOF) {
-		return nil, fmt.Errorf("%s: is not a YAML mapping at %s", file, yamlLine(err))
+		return nil, fmt.Errorf("%s: %w %s", file, errIsNotAYamlMapping, yamlLine(err))
 	}
 	var extra any
 	if err := decoder.Decode(&extra); !errors.Is(err, io.EOF) {
-		return nil, fmt.Errorf("%s: must hold exactly one YAML document", file)
+		return nil, fmt.Errorf("%s: %w", file, errMustHoldExactlyOneYaml)
 	}
 	overlay := &LocalOverlay{Tiers: map[string]map[string]LocalBinding{}, Agents: map[string]LocalAgentChoice{}}
 	for _, key := range sortedKeys(raw) {
 		if key != "agent_tiers" && key != "agents" {
-			return nil, fmt.Errorf("%s: %s: unknown key", file, OverlayKey(key))
+			return nil, fmt.Errorf("%s: %s: %w", file, OverlayKey(key), errUnknownKey)
 		}
 	}
 	tiers, err := overlayMapping(file, "agent_tiers", raw["agent_tiers"], true)
@@ -120,7 +120,7 @@ func overlayMapping(file, where string, value any, optional bool) (map[string]an
 	}
 	mapping, ok := value.(map[string]any)
 	if !ok {
-		return nil, fmt.Errorf("%s: %s: expected a mapping", file, where)
+		return nil, fmt.Errorf("%s: %s: %w", file, where, errExpectedAMapping)
 	}
 	return mapping, nil
 }
@@ -133,7 +133,7 @@ func overlayBinding(file, where string, value any) (LocalBinding, error) {
 	}
 	for _, key := range sortedKeys(entry) {
 		if key != "model" && key != "effort" {
-			return LocalBinding{}, fmt.Errorf("%s: %s.%s: unknown key", file, where, OverlayKey(key))
+			return LocalBinding{}, fmt.Errorf("%s: %s.%s: %w", file, where, OverlayKey(key), errUnknownKey)
 		}
 	}
 	model, err := overlayText(file, where+".model", entry["model"])
@@ -154,17 +154,17 @@ func overlayBinding(file, where string, value any) (LocalBinding, error) {
 // overlayText reads one required, non-empty, one-line text.
 func overlayText(file, where string, value any) (string, error) {
 	if value == nil {
-		return "", fmt.Errorf("%s: %s: is required", file, where)
+		return "", fmt.Errorf("%s: %s: %w", file, where, errIsRequired)
 	}
 	text, ok := value.(string)
 	if !ok {
-		return "", fmt.Errorf("%s: %s: expected text", file, where)
+		return "", fmt.Errorf("%s: %s: %w", file, where, errExpectedText)
 	}
 	if strings.TrimSpace(text) == "" {
-		return "", fmt.Errorf("%s: %s: must not be empty", file, where)
+		return "", fmt.Errorf("%s: %s: %w", file, where, errMustNotBeEmpty)
 	}
 	if reason := oneLineReason(text); reason != "" {
-		return "", fmt.Errorf("%s: %s: %s", file, where, reason)
+		return "", reasonError(file + ": " + where + ": " + reason)
 	}
 	return text, nil
 }

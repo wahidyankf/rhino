@@ -28,7 +28,7 @@ type DiskToolchainRunner struct{}
 // Run starts one declared vector and reports its status.
 func (DiskToolchainRunner) Run(launch application.ToolchainLaunch) (application.ToolchainResult, error) {
 	if strings.TrimSpace(launch.Executable) == "" || strings.HasPrefix(launch.Executable, "-") {
-		return application.ToolchainResult{}, errors.New("the declared executable is invalid")
+		return application.ToolchainResult{}, errTheDeclaredExecutableIsInvalid
 	}
 	command := hostCommands.Command(launch.Executable, launch.Arguments...)
 	command.Stdin = nil
@@ -62,11 +62,11 @@ func (DiskToolchainRunner) Run(launch application.ToolchainLaunch) (application.
 		if err := killFailure(command.Process.Kill()); err != nil {
 			// A child that still runs cannot be reaped here, so the failure is
 			// reported without waiting for it.
-			return application.ToolchainResult{}, errors.Join(errors.New("the declared toolchain exceeded its timeout"), err)
+			return application.ToolchainResult{}, errors.Join(errTheDeclaredToolchainExceededIts, err)
 		}
 		// The timeout is the reported failure, so only the reap is awaited.
 		<-waited
-		return application.ToolchainResult{}, errors.New("the declared toolchain exceeded its timeout")
+		return application.ToolchainResult{}, errTheDeclaredToolchainExceededIts
 	case <-waited:
 		return finishToolchain(command, &captured)
 	}
@@ -74,14 +74,14 @@ func (DiskToolchainRunner) Run(launch application.ToolchainLaunch) (application.
 
 func finishToolchain(command *exec.Cmd, captured *boundedCapture) (application.ToolchainResult, error) {
 	if captured.total > maxToolchainOutput {
-		return application.ToolchainResult{}, errors.New("the declared toolchain emitted too much output")
+		return application.ToolchainResult{}, errTheDeclaredToolchainEmittedToo
 	}
 	state := command.ProcessState
 	if state == nil || state.ExitCode() == -1 {
-		return application.ToolchainResult{}, errors.New("the declared toolchain ended by signal")
+		return application.ToolchainResult{}, errTheDeclaredToolchainEndedBy
 	}
 	if !utf8.Valid(captured.kept) {
-		return application.ToolchainResult{}, errors.New("the declared toolchain emitted non-text output")
+		return application.ToolchainResult{}, errTheDeclaredToolchainEmittedNon
 	}
 	return application.ToolchainResult{Code: state.ExitCode(), Stdout: string(captured.kept)}, nil
 }

@@ -340,7 +340,7 @@ func harnessExampleFindings(decoded *harnessConfig, tree Tree, sources []harness
 		data, readable, err := readDeclaredLocalFile(tree, name, false)
 		switch {
 		case !readable:
-			return errors.New("this tree has no machine-local file boundary")
+			return errThisTreeHasNoMachine
 		case errors.Is(err, ErrLocalFileMissing):
 			findings = append(findings, name+": missing-example")
 		case err != nil:
@@ -457,7 +457,7 @@ func (m machineLocalPaths) inFolder(path string) bool {
 func harnessTrackedFindings(decoded *harnessConfig, tree Tree, contextFile string) ([]string, error) {
 	names, ok := tree.(trackedNameTree)
 	if !ok {
-		return nil, errors.New("this tree cannot say which files Git tracks")
+		return nil, errThisTreeCannotSayWhich
 	}
 	tracked, err := names.TrackedFiles()
 	if err != nil {

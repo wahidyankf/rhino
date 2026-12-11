@@ -58,7 +58,7 @@ func inputHasField(kind, field string) bool {
 // named. It runs after the gate's membership, inputs, and command are decoded.
 func validateGateInputs(gate Gate) error {
 	fail := func(subject, reason string) error {
-		return fmt.Errorf("%s: line 1: %s: %s", Path, subject, reason)
+		return fmt.Errorf("%s: %w: %s: %s", Path, errLine1, subject, reason)
 	}
 	inputNames := sortedKeys(gate.Inputs)
 	for _, name := range inputNames {
@@ -66,7 +66,7 @@ func validateGateInputs(gate Gate) error {
 			return fail(name, "is not a portable input name; expected lowercase kebab-case")
 		}
 		if kind := gate.Inputs[name].Kind; !containsString(gateInputKinds, kind) {
-			return fmt.Errorf("%s: line 1: %s: unknown variant `%s`, expected one of %s", Path, name, kind, quoteList(gateInputKinds))
+			return fmt.Errorf("%s: line 1: %s: %w `%s`, expected one of %s", Path, name, errUnknownVariant, kind, quoteList(gateInputKinds))
 		}
 	}
 	for _, surface := range sortedSurfaces(gate.RunOn) {
@@ -77,7 +77,7 @@ func validateGateInputs(gate Gate) error {
 				return fail(name, fmt.Sprintf("binds an input not declared by `%s` at %s", gate.ID, surface))
 			}
 			if !containsString(gateInputSources, binding.Source) {
-				return fmt.Errorf("%s: line 1: %s: unknown variant `%s`, expected one of %s", Path, name, binding.Source, quoteList(gateInputSources))
+				return fmt.Errorf("%s: line 1: %s: %w `%s`, expected one of %s", Path, name, errUnknownVariant, binding.Source, quoteList(gateInputSources))
 			}
 		}
 		for _, name := range inputNames {
@@ -117,7 +117,7 @@ func validateGateInputs(gate Gate) error {
 // input is projected somewhere.
 func validateGateCommand(gate Gate) error {
 	fail := func(subject, reason string) error {
-		return fmt.Errorf("%s: line 1: %s: %s", Path, subject, reason)
+		return fmt.Errorf("%s: %w: %s: %s", Path, errLine1, subject, reason)
 	}
 	if gate.Executable == "" {
 		if len(gate.Inputs) > 0 {
@@ -138,7 +138,7 @@ func validateGateCommand(gate Gate) error {
 			return fail("args", "omits the closed expansion mode from an input argv item")
 		case arg.HasInput && !arg.HasLiteral:
 			if !containsString(gateExpansions, arg.Expand) {
-				return fmt.Errorf("%s: line 1: %s: unknown variant `%s`, expected one of %s", Path, gate.ID, arg.Expand, quoteList(gateExpansions))
+				return fmt.Errorf("%s: line 1: %s: %w `%s`, expected one of %s", Path, gate.ID, errUnknownVariant, arg.Expand, quoteList(gateExpansions))
 			}
 			name, kind, field, err := resolveGateReference(gate, arg.Input)
 			if err != nil {
@@ -175,14 +175,14 @@ func validateGateCommand(gate Gate) error {
 func resolveGateReference(gate Gate, reference string) (string, string, string, error) {
 	name, field, found := strings.Cut(reference, ".")
 	if !found || name == "" || field == "" || strings.Contains(field, ".") {
-		return "", "", "", fmt.Errorf("%s: line 1: %s: is not an `input.field` reference", Path, reference)
+		return "", "", "", fmt.Errorf("%s: line 1: %s: %w", Path, reference, errIsNotAnInputField)
 	}
 	input, declared := gate.Inputs[name]
 	if !declared {
-		return "", "", "", fmt.Errorf("%s: line 1: %s: names an input this gate does not declare", Path, reference)
+		return "", "", "", fmt.Errorf("%s: line 1: %s: %w", Path, reference, errNamesAnInputThisGate)
 	}
 	if !inputHasField(input.Kind, field) {
-		return "", "", "", fmt.Errorf("%s: line 1: %s: does not name a field available on a %s input", Path, reference, input.Kind)
+		return "", "", "", fmt.Errorf("%s: line 1: %s: %w %s input", Path, reference, errDoesNotNameAField, input.Kind)
 	}
 	return name, input.Kind, field, nil
 }

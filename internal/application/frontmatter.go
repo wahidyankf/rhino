@@ -2,7 +2,6 @@
 package application
 
 import (
-	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -100,37 +99,37 @@ func frontmatterValidate(document *config.Document, tree Tree, format Format) Ou
 func decodeFrontmatter(mapping map[string]any) ([]frontmatterSurface, error) {
 	for key := range mapping {
 		if key != "surfaces" {
-			return nil, fmt.Errorf("policies.markdown.frontmatter names unknown key `%s`", key)
+			return nil, fmt.Errorf("%w `%s`", errPoliciesMarkdownFrontmatterNamesUnknown, key)
 		}
 	}
 	rawSurfaces, ok := mapping["surfaces"].([]any)
 	if !ok {
-		return nil, errors.New("md-frontmatter.surfaces names no surfaces")
+		return nil, errFrontmatterSurfacesNoSurfaces
 	}
 	surfaces := make([]frontmatterSurface, 0, len(rawSurfaces))
 	for _, item := range rawSurfaces {
 		entry, ok := item.(map[string]any)
 		if !ok {
-			return nil, errors.New("md-frontmatter.surfaces names no surface")
+			return nil, errFrontmatterSurfacesNoSurface
 		}
 		for key := range entry {
 			if key != "glob" && key != "require" && key != "enum" && key != "iso-date" && key != "forbid" {
-				return nil, fmt.Errorf("md-frontmatter.surfaces names unknown key `%s`", key)
+				return nil, fmt.Errorf("%w `%s`", errMdFrontmatterSurfacesNamesUnknown, key)
 			}
 		}
 		glob, _ := entry["glob"].(string)
 		if strings.TrimSpace(glob) == "" {
-			return nil, errors.New("md-frontmatter.surfaces names no glob")
+			return nil, errFrontmatterSurfacesNoGlob
 		}
 		rawRequire, ok := entry["require"].([]any)
 		if !ok {
-			return nil, errors.New("md-frontmatter.surfaces names no require")
+			return nil, errFrontmatterSurfacesNoRequire
 		}
 		require := make([]string, 0, len(rawRequire))
 		for _, key := range rawRequire {
 			name, ok := key.(string)
 			if !ok {
-				return nil, errors.New("md-frontmatter.surfaces names no require")
+				return nil, errFrontmatterSurfacesNoRequire
 			}
 			require = append(require, name)
 		}
@@ -138,18 +137,18 @@ func decodeFrontmatter(mapping map[string]any) ([]frontmatterSurface, error) {
 		if rawEnum, present := entry["enum"]; present {
 			mapping, ok := rawEnum.(map[string]any)
 			if !ok {
-				return nil, errors.New("md-frontmatter.surfaces names no enum")
+				return nil, errFrontmatterSurfacesNoEnum
 			}
 			for key, raw := range mapping {
 				rawPermitted, ok := raw.([]any)
 				if !ok {
-					return nil, errors.New("md-frontmatter.surfaces names no enum")
+					return nil, errFrontmatterSurfacesNoEnum
 				}
 				var permitted []string
 				for _, value := range rawPermitted {
 					text, ok := value.(string)
 					if !ok {
-						return nil, errors.New("md-frontmatter.surfaces names no enum")
+						return nil, errFrontmatterSurfacesNoEnum
 					}
 					permitted = append(permitted, text)
 				}
@@ -178,13 +177,13 @@ func stringList(entry map[string]any, key string) ([]string, error) {
 	}
 	items, ok := raw.([]any)
 	if !ok {
-		return nil, fmt.Errorf("md-frontmatter.surfaces names no %s", key)
+		return nil, fmt.Errorf("%w %s", errFrontmatterSurfacesNamesNo, key)
 	}
 	out := make([]string, 0, len(items))
 	for _, item := range items {
 		text, ok := item.(string)
 		if !ok {
-			return nil, fmt.Errorf("md-frontmatter.surfaces names no %s", key)
+			return nil, fmt.Errorf("%w %s", errFrontmatterSurfacesNamesNo, key)
 		}
 		out = append(out, text)
 	}

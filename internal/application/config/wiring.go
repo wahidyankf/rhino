@@ -30,15 +30,15 @@ func (d *Document) Wiring() (*Wiring, bool, error) {
 	}
 	section, ok := raw.(map[string]any)
 	if !ok {
-		return nil, true, fmt.Errorf("%s: gates.wiring must be a mapping", Path)
+		return nil, true, fmt.Errorf("%s: %w", Path, errGatesWiringMustBeA)
 	}
 	if unknown := unknownKeys(section, "hooks", "ci", "local-surfaces"); unknown != "" {
-		return nil, true, fmt.Errorf("%s: gates.wiring names unknown key `%s`", Path, unknown)
+		return nil, true, fmt.Errorf("%s: %w `%s`", Path, errGatesWiringNamesUnknownKey, unknown)
 	}
 	hooks, _ := section["hooks"].(map[string]any)
 	hookDirectory, ok := repositoryDirectory(hooks, "directory")
 	if !ok {
-		return nil, true, fmt.Errorf("%s: gates.wiring.hooks.directory names no repository directory", Path)
+		return nil, true, fmt.Errorf("%s: %w", Path, errGatesWiringHooksDirectoryNames)
 	}
 	wiring := &Wiring{HookDirectory: hookDirectory, LocalAllowed: map[string][]string{}}
 	if err := decodeCI(wiring, section["ci"]); err != nil {
@@ -56,33 +56,33 @@ func (d *Document) Wiring() (*Wiring, bool, error) {
 func decodeCI(wiring *Wiring, raw any) error {
 	ci, ok := raw.(map[string]any)
 	if !ok {
-		return fmt.Errorf("%s: gates.wiring.ci declares neither directory nor none", Path)
+		return fmt.Errorf("%s: %w", Path, errGatesWiringCiDeclaresNeither)
 	}
 	if unknown := unknownKeys(ci, "directory", "none"); unknown != "" {
-		return fmt.Errorf("%s: gates.wiring.ci names unknown key `%s`", Path, unknown)
+		return fmt.Errorf("%s: %w `%s`", Path, errGatesWiringCiNamesUnknown, unknown)
 	}
 	_, hasDirectory := ci["directory"]
 	_, hasNone := ci["none"]
 	switch {
 	case hasDirectory && hasNone:
-		return fmt.Errorf("%s: gates.wiring.ci declares both directory and none; a repository declares one of them", Path)
+		return fmt.Errorf("%s: %w", Path, errGatesWiringCiDeclaresBoth)
 	case hasNone:
 		reason, _ := ci["none"].(string)
 		if strings.TrimSpace(reason) == "" {
-			return fmt.Errorf("%s: gates.wiring.ci.none needs a reason that says why the repository hosts no workflows", Path)
+			return fmt.Errorf("%s: %w", Path, errGatesWiringCiNoneNeeds)
 		}
 		wiring.NoWorkflowsReason = reason
 		return nil
 	case hasDirectory:
 		directory, ok := repositoryDirectory(ci, "directory")
 		if !ok {
-			return fmt.Errorf("%s: gates.wiring.ci.directory names no repository directory", Path)
+			return fmt.Errorf("%s: %w", Path, errGatesWiringCiDirectoryNames)
 		}
 		wiring.Workflows = true
 		wiring.WorkflowDirectory = directory
 		return nil
 	default:
-		return fmt.Errorf("%s: gates.wiring.ci declares neither directory nor none", Path)
+		return fmt.Errorf("%s: %w", Path, errGatesWiringCiDeclaresNeither)
 	}
 }
 
@@ -95,21 +95,21 @@ func decodeLocalSurfaces(wiring *Wiring, raw any) error {
 	}
 	lists, ok := raw.(map[string]any)
 	if !ok {
-		return fmt.Errorf("%s: gates.wiring.local-surfaces must be a mapping of local surfaces", Path)
+		return fmt.Errorf("%s: %w", Path, errGatesWiringLocalSurfacesMust)
 	}
 	for _, surface := range sortedKeys(lists) {
 		if !containsString(LocalSurfaces, surface) {
-			return fmt.Errorf("%s: gates.wiring.local-surfaces names `%s`, which is not a local surface", Path, surface)
+			return fmt.Errorf("%s: %w `%s`, which is not a local surface", Path, errGatesWiringLocalSurfacesNames, surface)
 		}
 		items, ok := lists[surface].([]any)
 		if !ok {
-			return fmt.Errorf("%s: gates.wiring.local-surfaces.%s names no entry or kind", Path, surface)
+			return fmt.Errorf("%s: %w.%s names no entry or kind", Path, errGatesWiringLocalSurfaces, surface)
 		}
 		allowed := []string{}
 		for _, item := range items {
 			name, ok := item.(string)
 			if !ok || strings.TrimSpace(name) == "" {
-				return fmt.Errorf("%s: gates.wiring.local-surfaces.%s names no entry or kind", Path, surface)
+				return fmt.Errorf("%s: %w.%s names no entry or kind", Path, errGatesWiringLocalSurfaces, surface)
 			}
 			allowed = append(allowed, name)
 		}

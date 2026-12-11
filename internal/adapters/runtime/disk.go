@@ -44,7 +44,7 @@ func (t *DiskTree) Root() string { return t.Dir }
 // path. A path that names nothing, or names a file, is refused.
 func (t *DiskTree) RootedAt(path string) (application.Tree, error) {
 	if strings.TrimSpace(path) == "" {
-		return nil, errors.New("`--root` names nothing")
+		return nil, errRootNamesNothing
 	}
 	candidate := path
 	if !filepath.IsAbs(candidate) {
@@ -55,13 +55,13 @@ func (t *DiskTree) RootedAt(path string) (application.Tree, error) {
 	}
 	info, err := hostFiles.Stat(candidate)
 	if err != nil || !info.IsDir() {
-		return nil, fmt.Errorf("`--root %s` names nothing usable", path)
+		return nil, fmt.Errorf("`--root %s` %w", path, errNamesNothingUsable)
 	}
 	// The resolved directory is the repository the run reads, so every later
 	// path is relative to it, whatever link or spelling named it.
 	resolved, err := hostFiles.EvalSymlinks(candidate)
 	if err != nil {
-		return nil, fmt.Errorf("`--root %s` names nothing usable", path)
+		return nil, fmt.Errorf("`--root %s` %w", path, errNamesNothingUsable)
 	}
 	return &DiskTree{Dir: resolved}, nil
 }
@@ -293,12 +293,12 @@ func (t *DiskTree) IndexedPresentFiles() ([]string, error) {
 func indexedNamePaths(output []byte, err error) ([]string, error) {
 	if err != nil {
 		if exit, ok := errors.AsType[*exec.ExitError](err); ok {
-			return nil, fmt.Errorf("git refused the index query with status %d", exit.ExitCode())
+			return nil, fmt.Errorf("%w %d", errGitRefusedTheIndexQuery, exit.ExitCode())
 		}
-		return nil, fmt.Errorf("could not read the Git index: %s", err.Error())
+		return nil, fmt.Errorf("%w: %s", errCouldNotReadTheGit, err.Error())
 	}
 	if !utf8.Valid(output) {
-		return nil, errors.New("the Git index contains a non-UTF-8 path")
+		return nil, errTheGitIndexContainsA
 	}
 	var paths []string
 	for raw := range strings.SplitSeq(string(output), "\x00") {
@@ -306,7 +306,7 @@ func indexedNamePaths(output []byte, err error) ([]string, error) {
 			continue
 		}
 		if !isRepositoryPath(raw) {
-			return nil, fmt.Errorf("the Git index returned an escaping path `%s`", raw)
+			return nil, fmt.Errorf("%w `%s`", errTheGitIndexReturnedAn, raw)
 		}
 		paths = append(paths, raw)
 	}
@@ -343,16 +343,16 @@ func (t *DiskTree) IgnoredFiles() ([]string, error) {
 // gitNameQueryError names a failed name query without printing its output.
 func gitNameQueryError(what string, err error) error {
 	if exit, ok := errors.AsType[*exec.ExitError](err); ok {
-		return fmt.Errorf("git refused the %s name query with status %d", what, exit.ExitCode())
+		return fmt.Errorf("git refused the %s %w %d", what, errNameQueryWithStatus, exit.ExitCode())
 	}
-	return fmt.Errorf("could not read the %s names from Git: %s", what, err.Error())
+	return fmt.Errorf("%w %s names from Git: %s", errCouldNotReadThe, what, err.Error())
 }
 
 // gitNamePaths parses a NUL-separated name list into sorted, unique
 // repository-relative paths. A path that escapes the repository is refused.
 func gitNamePaths(what string, output []byte) ([]string, error) {
 	if !utf8.Valid(output) {
-		return nil, fmt.Errorf("the %s names from Git contain a non-UTF-8 path", what)
+		return nil, fmt.Errorf("the %s %w", what, errNamesFromGitContainA)
 	}
 	var paths []string
 	for raw := range strings.SplitSeq(string(output), "\x00") {
@@ -360,7 +360,7 @@ func gitNamePaths(what string, output []byte) ([]string, error) {
 			continue
 		}
 		if !isRepositoryPath(raw) {
-			return nil, fmt.Errorf("the %s names from Git return an escaping path `%s`", what, raw)
+			return nil, fmt.Errorf("the %s %w `%s`", what, errNamesFromGitReturnAn, raw)
 		}
 		paths = append(paths, raw)
 	}
@@ -382,9 +382,9 @@ func (t *DiskTree) IndexedRegularFiles() ([]string, error) {
 		"-z", "--no-renames", "--no-ext-diff", "--no-textconv", "--"))
 	if err != nil {
 		if exit, ok := errors.AsType[*exec.ExitError](err); ok {
-			return nil, fmt.Errorf("git refused the regular-file index query with status %d", exit.ExitCode())
+			return nil, fmt.Errorf("%w %d", errGitRefusedTheRegularFile, exit.ExitCode())
 		}
-		return nil, fmt.Errorf("could not read regular files from the Git index: %s", err.Error())
+		return nil, fmt.Errorf("%w: %s", errReadIndexedRegularFiles, err.Error())
 	}
 	return regularFilePaths(output)
 }
@@ -397,12 +397,12 @@ func (t *DiskTree) ChangedFiles(base, head string) ([]string, error) {
 		"--no-renames", "--end-of-options", base+".."+head))
 	if err != nil {
 		if _, ok := err.(*exec.ExitError); ok {
-			return nil, errors.New("git refused the declared changed-file range")
+			return nil, errGitRefusedTheDeclaredChanged
 		}
-		return nil, fmt.Errorf("could not read changed files for the declared range: %s", err.Error())
+		return nil, fmt.Errorf("%w: %s", errCouldNotReadChangedFiles, err.Error())
 	}
 	if !utf8.Valid(output) {
-		return nil, errors.New("git returned a non-UTF-8 changed path")
+		return nil, errGitUtf8ChangedPath
 	}
 	var paths []string
 	for raw := range strings.SplitSeq(string(output), "\x00") {
@@ -410,7 +410,7 @@ func (t *DiskTree) ChangedFiles(base, head string) ([]string, error) {
 			continue
 		}
 		if !gitRepositoryPath(raw) {
-			return nil, fmt.Errorf("git returned an escaping changed path `%s`", raw)
+			return nil, fmt.Errorf("%w `%s`", errGitReturnedAnEscapingChanged, raw)
 		}
 		paths = append(paths, raw)
 	}
@@ -433,9 +433,9 @@ func (t *DiskTree) ChangedRegularFiles(base, head string) ([]string, error) {
 		"--end-of-options", base+".."+head, "--"))
 	if err != nil {
 		if _, ok := err.(*exec.ExitError); ok {
-			return nil, errors.New("git refused the declared regular-file range")
+			return nil, errGitRefusedTheDeclaredRegular
 		}
-		return nil, fmt.Errorf("could not read regular files for the declared Git range: %s", err.Error())
+		return nil, fmt.Errorf("%w: %s", errReadRangeRegularFiles, err.Error())
 	}
 	return regularFilePaths(output)
 }
@@ -447,18 +447,18 @@ func (t *DiskTree) ResolveGitRef(reference string) (string, error) {
 	if reference == "" || strings.HasPrefix(reference, "-") || strings.ContainsFunc(reference, func(r rune) bool {
 		return r == ' ' || r == '\t' || r == '\n' || r == '\r' || r == '\v' || r == '\f'
 	}) {
-		return "", errors.New("the declared fallback ref is invalid")
+		return "", errTheDeclaredFallbackRefIs
 	}
 	output, err := hostCommands.Output(hostCommands.Command("git", "-C", t.Dir, "rev-parse", "--verify",
 		"--end-of-options", reference+"^{commit}"))
 	if err != nil {
 		if _, ok := err.(*exec.ExitError); ok {
-			return "", errors.New("the declared fallback ref does not resolve to a commit")
+			return "", errTheDeclaredFallbackRefDoes
 		}
-		return "", fmt.Errorf("could not resolve the declared fallback ref: %s", err.Error())
+		return "", fmt.Errorf("%w: %s", errCouldNotResolveTheDeclared, err.Error())
 	}
 	if !utf8.Valid(output) {
-		return "", errors.New("git returned a non-UTF-8 fallback commit")
+		return "", errGitUtf8FallbackCommit
 	}
 	commit := strings.TrimSpace(string(output))
 	for i := range len(commit) {
@@ -466,7 +466,7 @@ func (t *DiskTree) ResolveGitRef(reference string) (string, error) {
 		if character >= '0' && character <= '9' || character >= 'a' && character <= 'f' || character >= 'A' && character <= 'F' {
 			continue
 		}
-		return "", errors.New("git returned an invalid fallback commit")
+		return "", errGitReturnedAnInvalidFallback
 	}
 	return commit, nil
 }
@@ -479,12 +479,12 @@ func (t *DiskTree) CommitMessages(base, head string) (string, error) {
 		"--no-merges", "--end-of-options", base+".."+head))
 	if err != nil {
 		if _, ok := err.(*exec.ExitError); ok {
-			return "", errors.New("git refused the declared commit-message range")
+			return "", errGitRefusedTheDeclaredCommit
 		}
-		return "", fmt.Errorf("could not read commit messages for the declared range: %s", err.Error())
+		return "", fmt.Errorf("%w: %s", errCouldNotReadCommitMessages, err.Error())
 	}
 	if !utf8.Valid(output) {
-		return "", errors.New("git returned non-UTF-8 commit-message text")
+		return "", errGitReturnedNonUtf8
 	}
 	return string(output), nil
 }
@@ -555,7 +555,7 @@ func (DiskEnvironmentStore) Create(root string, files []application.EnvironmentF
 	contents := make(map[string]string, len(files))
 	for _, file := range files {
 		if seen[file.Path] {
-			return fmt.Errorf("duplicate environment target `%s`", file.Path)
+			return fmt.Errorf("%w `%s`", errDuplicateEnvironmentTarget, file.Path)
 		}
 		seen[file.Path] = true
 		contents[file.Path] = file.Contents
@@ -569,7 +569,7 @@ func (DiskEnvironmentStore) Restore(root string, files []application.Environment
 	desired := make(map[string]restoreDesired, len(files))
 	for _, file := range files {
 		if _, ok := desired[file.Path]; ok {
-			return fmt.Errorf("duplicate environment target `%s`", file.Path)
+			return fmt.Errorf("%w `%s`", errDuplicateEnvironmentTarget, file.Path)
 		}
 		desired[file.Path] = restoreDesired{contents: file.Contents, replace: file.Replace}
 	}
@@ -586,10 +586,10 @@ type restoreDesired struct {
 func environmentRoot(root string) (string, error) {
 	info, err := hostFiles.Lstat(root)
 	if err != nil {
-		return "", fmt.Errorf("cannot inspect environment root: %s", err.Error())
+		return "", fmt.Errorf("%w: %s", errCannotInspectEnvironmentRoot, err.Error())
 	}
 	if !info.IsDir() || info.Mode()&fs.ModeSymlink != 0 {
-		return "", errors.New("the repository root is not a non-link directory")
+		return "", errTheRepositoryRootIsNot
 	}
 	return root, nil
 }
@@ -605,12 +605,12 @@ func installEnvironmentFiles(root string, files map[string]string) (err error) {
 	sort.Strings(ordered)
 	for _, path := range ordered {
 		if !isNormalPath(path) {
-			return fmt.Errorf("invalid environment target `%s`", path)
+			return fmt.Errorf("%w `%s`", errInvalidEnvironmentTarget, path)
 		}
 	}
 	stage, err := hostFiles.MkdirTemp(root, ".rhino-environment-transaction-*")
 	if err != nil {
-		return fmt.Errorf("cannot stage environment transaction: %s", err.Error())
+		return fmt.Errorf("%w: %s", errCannotStageEnvironmentTransaction, err.Error())
 	}
 	defer func() { err = finishStage(err, stage) }()
 	for _, path := range ordered {
@@ -622,18 +622,18 @@ func installEnvironmentFiles(root string, files map[string]string) (err error) {
 	for _, path := range ordered {
 		target := filepath.Join(root, filepath.FromSlash(path))
 		if err := hostFiles.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-			return failWithRollback(fmt.Errorf("cannot create environment parent `%s`: %s", path, err.Error()),
+			return failWithRollback(fmt.Errorf("%w `%s`: %s", errCannotCreateEnvironmentParent, path, err.Error()),
 				removeEnvironmentFiles(root, installed))
 		}
 		if err := ensureEnvironmentPathIsSafe(root, path); err != nil {
 			return failWithRollback(err, removeEnvironmentFiles(root, installed))
 		}
 		if _, err := hostFiles.Lstat(target); err == nil {
-			return failWithRollback(fmt.Errorf("environment target `%s` already exists", path),
+			return failWithRollback(fmt.Errorf("%w `%s` already exists", errEnvironmentTarget, path),
 				removeEnvironmentFiles(root, installed))
 		}
 		if err := hostFiles.Rename(filepath.Join(stage, filepath.FromSlash(path)), target); err != nil {
-			return failWithRollback(fmt.Errorf("cannot install environment target `%s`: %s", path, err.Error()),
+			return failWithRollback(fmt.Errorf("%w `%s`: %s", errCannotInstallEnvironmentTarget, path, err.Error()),
 				removeEnvironmentFiles(root, installed))
 		}
 		installed = append(installed, path)
@@ -682,17 +682,17 @@ func restoreEnvironmentFiles(root string, files map[string]restoreDesired) (err 
 	sort.Strings(ordered)
 	for _, path := range ordered {
 		if !isNormalPath(path) {
-			return fmt.Errorf("invalid environment target `%s`", path)
+			return fmt.Errorf("%w `%s`", errInvalidEnvironmentTarget, path)
 		}
 	}
 	stage, err := hostFiles.MkdirTemp(root, ".rhino-environment-transaction-*")
 	if err != nil {
-		return fmt.Errorf("cannot stage environment transaction: %s", err.Error())
+		return fmt.Errorf("%w: %s", errCannotStageEnvironmentTransaction, err.Error())
 	}
 	defer func() { err = finishStage(err, stage) }()
 	desired := filepath.Join(stage, "desired")
 	if err := hostFiles.Mkdir(desired, 0o755); err != nil {
-		return fmt.Errorf("cannot stage environment restore: %s", err.Error())
+		return fmt.Errorf("%w: %s", errCannotStageEnvironmentRestore, err.Error())
 	}
 	for _, path := range ordered {
 		if err := stageEnvironmentFile(desired, path, files[path].contents); err != nil {
@@ -701,7 +701,7 @@ func restoreEnvironmentFiles(root string, files map[string]restoreDesired) (err 
 	}
 	backups := filepath.Join(stage, "backups")
 	if err := hostFiles.Mkdir(backups, 0o755); err != nil {
-		return fmt.Errorf("cannot prepare environment rollback: %s", err.Error())
+		return fmt.Errorf("%w: %s", errCannotPrepareEnvironmentRollback, err.Error())
 	}
 	type installed struct {
 		target string
@@ -726,7 +726,7 @@ func restoreEnvironmentFiles(root string, files map[string]restoreDesired) (err 
 		target := filepath.Join(root, filepath.FromSlash(path))
 		parent := filepath.Dir(target)
 		if err := hostFiles.MkdirAll(parent, 0o755); err != nil {
-			return failWithRollback(fmt.Errorf("cannot create environment parent `%s`: %s", path, err.Error()), rollback())
+			return failWithRollback(fmt.Errorf("%w `%s`: %s", errCannotCreateEnvironmentParent, path, err.Error()), rollback())
 		}
 		if err := ensureEnvironmentPathIsSafe(root, path); err != nil {
 			return failWithRollback(err, rollback())
@@ -735,14 +735,14 @@ func restoreEnvironmentFiles(root string, files map[string]restoreDesired) (err 
 		if _, err := hostFiles.Lstat(target); err == nil {
 			info, err := hostFiles.Lstat(target)
 			if err == nil && (info.Mode()&fs.ModeSymlink != 0 || info.IsDir()) {
-				return failWithRollback(fmt.Errorf("environment target `%s` is not a regular non-link file", path), rollback())
+				return failWithRollback(fmt.Errorf("environment target `%s` %w", path, errIsNotARegularNon), rollback())
 			}
 			if !files[path].replace {
-				return failWithRollback(fmt.Errorf("environment target `%s` already exists", path), rollback())
+				return failWithRollback(fmt.Errorf("%w `%s` already exists", errEnvironmentTarget, path), rollback())
 			}
 			backup = filepath.Join(backups, strconv.Itoa(index))
 			if err := hostFiles.Rename(target, backup); err != nil {
-				return failWithRollback(fmt.Errorf("cannot preserve environment target `%s`: %s", path, err.Error()), rollback())
+				return failWithRollback(fmt.Errorf("%w `%s`: %s", errCannotPreserveEnvironmentTarget, path, err.Error()), rollback())
 			}
 		}
 		if err := hostFiles.Rename(filepath.Join(desired, filepath.FromSlash(path)), target); err != nil {
@@ -750,7 +750,7 @@ func restoreEnvironmentFiles(root string, files map[string]restoreDesired) (err 
 			if backup != "" {
 				undo = hostFiles.Rename(backup, target)
 			}
-			return failWithRollback(fmt.Errorf("cannot restore environment target `%s`: %s", path, err.Error()),
+			return failWithRollback(fmt.Errorf("%w `%s`: %s", errCannotRestoreEnvironmentTarget, path, err.Error()),
 				errors.Join(undo, rollback()))
 		}
 		done = append(done, installed{target: target, backup: backup})
@@ -761,17 +761,17 @@ func restoreEnvironmentFiles(root string, files map[string]restoreDesired) (err 
 func stageEnvironmentFile(stage, path, contents string) error {
 	staged := filepath.Join(stage, filepath.FromSlash(path))
 	if err := hostFiles.MkdirAll(filepath.Dir(staged), 0o755); err != nil {
-		return fmt.Errorf("cannot stage environment target `%s`: %s", path, err.Error())
+		return fmt.Errorf("%w `%s`: %s", errCannotStageEnvironmentTarget, path, err.Error())
 	}
 	file, err := hostFiles.OpenFile(staged, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
-		return fmt.Errorf("cannot create environment stage `%s`: %s", path, err.Error())
+		return fmt.Errorf("%w `%s`: %s", errCannotCreateEnvironmentStage, path, err.Error())
 	}
 	if _, err := file.WriteString(contents); err != nil {
-		return errors.Join(fmt.Errorf("cannot write environment stage `%s`: %s", path, err.Error()), file.Close())
+		return errors.Join(fmt.Errorf("%w `%s`: %s", errCannotWriteEnvironmentStage, path, err.Error()), file.Close())
 	}
 	if err := file.Sync(); err != nil {
-		return errors.Join(fmt.Errorf("cannot sync environment stage `%s`: %s", path, err.Error()), file.Close())
+		return errors.Join(fmt.Errorf("%w `%s`: %s", errCannotSyncEnvironmentStage, path, err.Error()), file.Close())
 	}
 	return file.Close()
 }
@@ -793,7 +793,7 @@ func ensureEnvironmentPathIsSafe(root, relative string) error {
 	for segment := range strings.SplitSeq(relative, "/") {
 		current = filepath.Join(current, segment)
 		if info, err := hostFiles.Lstat(current); err == nil && info.Mode()&fs.ModeSymlink != 0 {
-			return fmt.Errorf("environment target `%s` crosses a symbolic link", relative)
+			return fmt.Errorf("environment target `%s` %w", relative, errCrossesASymbolicLink)
 		}
 	}
 	return nil

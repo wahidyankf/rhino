@@ -15,7 +15,6 @@
 package application
 
 import (
-	"errors"
 	"fmt"
 	"regexp"
 	"slices"
@@ -133,7 +132,7 @@ const declarationKey = "policies.governance.quality-gates"
 // declarationRefusal prefixes a declaration reason the way a configuration
 // read error reads: file, line, key, then reason.
 func declarationRefusal(reason string) error {
-	return fmt.Errorf("%s: line 1: %s: %s", config.Path, declarationKey, reason)
+	return fmt.Errorf("%s: %w: %s: %s", config.Path, errLine1, declarationKey, reason)
 }
 
 // checkQualityGatesDeclaration applies the declaration rules `repo-config
@@ -157,7 +156,7 @@ func decodeQualityGates(mapping map[string]any) (qualityGatesPolicy, error) {
 			"verdict-heading", "verdicts", "retired-inputs",
 			"propagation-headings", "defaults", "gates":
 		default:
-			return qualityGatesPolicy{}, fmt.Errorf("policies.governance.quality-gates names unknown key `%s`", key)
+			return qualityGatesPolicy{}, fmt.Errorf("%w `%s`", errPoliciesGovernanceQualityGatesNames, key)
 		}
 	}
 	var err error
@@ -204,7 +203,7 @@ func decodeQualityGates(mapping map[string]any) (qualityGatesPolicy, error) {
 func qualityStringField(mapping map[string]any, key, what string) (string, error) {
 	value, ok := mapping[key].(string)
 	if !ok {
-		return "", fmt.Errorf("quality-gates.%s names no %s", key, what)
+		return "", fmt.Errorf("%w.%s names no %s", errQualityGates, key, what)
 	}
 	return value, nil
 }
@@ -213,13 +212,13 @@ func qualityStringField(mapping map[string]any, key, what string) (string, error
 func qualityStringList(mapping map[string]any, key, what string) ([]string, error) {
 	raw, ok := mapping[key].([]any)
 	if !ok {
-		return nil, fmt.Errorf("quality-gates.%s names no %s", key, what)
+		return nil, fmt.Errorf("%w.%s names no %s", errQualityGates, key, what)
 	}
 	var out []string
 	for _, item := range raw {
 		text, ok := item.(string)
 		if !ok {
-			return nil, fmt.Errorf("quality-gates.%s names no %s", key, what)
+			return nil, fmt.Errorf("%w.%s names no %s", errQualityGates, key, what)
 		}
 		out = append(out, text)
 	}
@@ -234,13 +233,13 @@ func qualityOptionalStringList(mapping map[string]any, key, what string) ([]stri
 	}
 	items, ok := raw.([]any)
 	if !ok {
-		return nil, fmt.Errorf("quality-gates.%s names no %s", key, what)
+		return nil, fmt.Errorf("%w.%s names no %s", errQualityGates, key, what)
 	}
 	var out []string
 	for _, item := range items {
 		text, ok := item.(string)
 		if !ok {
-			return nil, fmt.Errorf("quality-gates.%s names no %s", key, what)
+			return nil, fmt.Errorf("%w.%s names no %s", errQualityGates, key, what)
 		}
 		out = append(out, text)
 	}
@@ -256,25 +255,24 @@ func checkQualityDefaults(raw any) error {
 	}
 	mapping, ok := raw.(map[string]any)
 	if !ok {
-		return errors.New("quality-gates.defaults names no run defaults")
+		return errQualityGatesDefaultsNamesNo
 	}
 	for key := range mapping {
 		if key != "mode" && key != "max-cycles" {
-			return fmt.Errorf("quality-gates.defaults names unknown key `%s`", key)
+			return fmt.Errorf("%w `%s`", errQualityGatesDefaultsNamesUnknown, key)
 		}
 	}
 	if mode, present := mapping["mode"]; present && mode != nil {
 		switch mode {
 		case "lax", "normal", "strict", "all":
 		default:
-			return errors.New("quality-gates.defaults.mode names no gate mode")
+			return errQualityGatesDefaultsModeNames
 		}
 	}
 	if ceiling, present := mapping["max-cycles"]; present && ceiling != nil {
 		cycles, ok := ceiling.(int)
 		if !ok || cycles < qualityCycleFloor || cycles > qualityCycleCeilingMax {
-			return fmt.Errorf("%s: line 1: %s.defaults.max-cycles: must be 1, 2, or 3; a gate never runs more than three cycles",
-				config.Path, declarationKey)
+			return fmt.Errorf("%s: line 1: %s.%w", config.Path, declarationKey, errDefaultsMaxCyclesMustBe)
 		}
 	}
 	return nil
@@ -290,7 +288,7 @@ func decodeQualityFamilies(raw any) ([]qualityGateFamily, error) {
 	}
 	items, ok := raw.([]any)
 	if !ok {
-		return nil, errors.New("quality-gates.gates names no gate families")
+		return nil, errQualityGatesGatesNamesNo
 	}
 	families := make([]qualityGateFamily, 0, len(items))
 	for _, item := range items {
@@ -302,7 +300,7 @@ func decodeQualityFamilies(raw any) ([]qualityGateFamily, error) {
 		var family qualityGateFamily
 		for key := range entry {
 			if key != "family" && key != "subject" && key != "judge" && key != "repairer" {
-				return nil, fmt.Errorf("quality-gates.gates: unknown field `%s`, expected one of `family`, `subject`, `judge`, `repairer`", key)
+				return nil, fmt.Errorf("quality-gates.gates: unknown field `%s`, %w`", key, errExpectedOneOfFamilySubject)
 			}
 		}
 		family.family, _ = entry["family"].(string)
@@ -310,20 +308,20 @@ func decodeQualityFamilies(raw any) ([]qualityGateFamily, error) {
 		if judge, present := entry["judge"]; present && judge != nil {
 			text, ok := judge.(string)
 			if !ok {
-				return nil, errors.New("quality-gates.gates.judge names no agent")
+				return nil, errQualityGatesGatesJudgeNames
 			}
 			family.judge, family.hasJudge = text, true
 		}
 		if repairer, present := entry["repairer"]; present && repairer != nil {
 			text, ok := repairer.(string)
 			if !ok {
-				return nil, errors.New("quality-gates.gates.repairer names no agent")
+				return nil, errQualityGatesGatesRepairerNames
 			}
 			family.repairer, family.hasFixer = text, true
 		}
 		if subject, present := entry["subject"]; present && subject != nil {
 			if _, ok := subject.(string); !ok {
-				return nil, errors.New("quality-gates.gates.subject names no subject")
+				return nil, errQualityGatesGatesSubjectNames
 			}
 		}
 		families = append(families, family)
@@ -412,7 +410,7 @@ func hasBlank(values []string) bool {
 func decodeWordBudget(mapping map[string]any) (*wordBudget, error) {
 	for key := range mapping {
 		if key != "count" && key != "surfaces" {
-			return nil, fmt.Errorf("policies.governance.word-budget names unknown key `%s`", key)
+			return nil, fmt.Errorf("%w `%s`", errPoliciesGovernanceWordBudgetNames, key)
 		}
 	}
 	budget := &wordBudget{}
@@ -422,7 +420,7 @@ func decodeWordBudget(mapping map[string]any) (*wordBudget, error) {
 	case "whitespace-separated":
 		budget.rule = wordsWhitespace
 	default:
-		return nil, errors.New("word-budget.count names no word rule")
+		return nil, errWordBudgetCountNamesNo
 	}
 	raw, present := mapping["surfaces"]
 	if !present || raw == nil {
@@ -430,25 +428,25 @@ func decodeWordBudget(mapping map[string]any) (*wordBudget, error) {
 	}
 	items, ok := raw.([]any)
 	if !ok {
-		return nil, errors.New("word-budget.surfaces names no budget surfaces")
+		return nil, errWordBudgetSurfacesNamesNo
 	}
 	for _, item := range items {
 		entry, ok := item.(map[string]any)
 		if !ok {
-			return nil, errors.New("word-budget.surfaces names no budget surfaces")
+			return nil, errWordBudgetSurfacesNamesNo
 		}
 		for key := range entry {
 			if key != "glob" && key != "fail" && key != "warn" && key != "target" {
-				return nil, fmt.Errorf("word-budget.surfaces name unknown key `%s`", key)
+				return nil, fmt.Errorf("%w `%s`", errWordBudgetSurfacesNameUnknown, key)
 			}
 		}
 		glob, ok := entry["glob"].(string)
 		if !ok {
-			return nil, errors.New("word-budget.surfaces names no budget surfaces")
+			return nil, errWordBudgetSurfacesNamesNo
 		}
 		fail, ok := entry["fail"].(int)
 		if !ok {
-			return nil, errors.New("word-budget.surfaces names no budget surfaces")
+			return nil, errWordBudgetSurfacesNamesNo
 		}
 		budget.surfaces = append(budget.surfaces, wordBudgetSurface{glob: glob, fail: fail})
 	}
@@ -456,7 +454,7 @@ func decodeWordBudget(mapping map[string]any) (*wordBudget, error) {
 		// Validated against a probe path: a pattern this check cannot
 		// compile would otherwise quietly govern nothing.
 		if _, err := Match(surface.glob, "probe"); err != nil {
-			return nil, fmt.Errorf("governance-word-budget.surfaces: %s", err.Error())
+			return nil, fmt.Errorf("%w: %s", errGovernanceWordBudgetSurfaces, err.Error())
 		}
 	}
 	return budget, nil

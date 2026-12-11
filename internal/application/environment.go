@@ -7,7 +7,6 @@
 package application
 
 import (
-	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -258,10 +257,10 @@ func compileStaged(staged *stagedPolicy) (forbidden, allowed []string, err error
 	check := func(patterns []string) ([]string, error) {
 		for _, pattern := range patterns {
 			if leavesRootPattern(pattern) {
-				return nil, fmt.Errorf("path pattern `%s` must be relative to the repository root", pattern)
+				return nil, fmt.Errorf("path pattern `%s` %w", pattern, errMustBeRelativeToThe)
 			}
 			if _, err := Match(pattern, pattern); err != nil {
-				return nil, fmt.Errorf("invalid path pattern `%s`: %s", pattern, err.Error())
+				return nil, fmt.Errorf("%w `%s`: %s", errInvalidPathPattern, pattern, err.Error())
 			}
 		}
 		return patterns, nil
@@ -345,26 +344,26 @@ func decodeEnvironmentExamples(mapping map[string]any) ([]environmentExample, er
 	}
 	items, ok := raw.([]any)
 	if !ok {
-		return nil, errors.New("environment.examples names no examples")
+		return nil, errEnvironmentExamplesNamesNoExamples
 	}
 	examples := make([]environmentExample, 0, len(items))
 	for _, item := range items {
 		entry, ok := item.(map[string]any)
 		if !ok {
-			return nil, errors.New("environment.examples names no source and target")
+			return nil, errEnvironmentExamplesNamesNoSource
 		}
 		for key := range entry {
 			if key != "source" && key != "target" {
-				return nil, fmt.Errorf("environment.examples names unknown key `%s`", key)
+				return nil, fmt.Errorf("%w `%s`", errEnvironmentExamplesNamesUnknownKey, key)
 			}
 		}
 		source, ok := entry["source"].(string)
 		if !ok {
-			return nil, errors.New("environment.examples names no source and target")
+			return nil, errEnvironmentExamplesNamesNoSource
 		}
 		target, ok := entry["target"].(string)
 		if !ok {
-			return nil, errors.New("environment.examples names no source and target")
+			return nil, errEnvironmentExamplesNamesNoSource
 		}
 		examples = append(examples, environmentExample{source: source, target: target})
 	}
@@ -378,13 +377,13 @@ func decodeEnvironmentStrings(mapping map[string]any, key string) ([]string, err
 	}
 	items, ok := raw.([]any)
 	if !ok {
-		return nil, fmt.Errorf("environment.%s names no paths", key)
+		return nil, fmt.Errorf("environment.%s %w", key, errNamesNoPaths)
 	}
 	values := make([]string, 0, len(items))
 	for _, item := range items {
 		value, ok := environmentScalar(item)
 		if !ok {
-			return nil, fmt.Errorf("environment.%s names no paths", key)
+			return nil, fmt.Errorf("environment.%s %w", key, errNamesNoPaths)
 		}
 		values = append(values, value)
 	}
@@ -412,11 +411,11 @@ func decodeStagedPolicy(mapping map[string]any) (*stagedPolicy, error) {
 	}
 	entry, ok := raw.(map[string]any)
 	if !ok {
-		return nil, errors.New("environment.staged names no staged policy")
+		return nil, errEnvironmentStagedNamesNoStaged
 	}
 	for key := range entry {
 		if key != "forbidden" && key != "allowed" {
-			return nil, fmt.Errorf("environment.staged names unknown key `%s`", key)
+			return nil, fmt.Errorf("%w `%s`", errEnvironmentStagedNamesUnknownKey, key)
 		}
 	}
 	staged := &stagedPolicy{}
@@ -437,22 +436,22 @@ func decodeEnvironmentContracts(mapping map[string]any) ([]environmentContract, 
 	}
 	items, ok := raw.([]any)
 	if !ok {
-		return nil, errors.New("environment.contracts names no contracts")
+		return nil, errEnvironmentContractsNamesNoContracts
 	}
 	contracts := make([]environmentContract, 0, len(items))
 	for _, item := range items {
 		entry, ok := item.(map[string]any)
 		if !ok {
-			return nil, errors.New("environment.contracts names no contracts")
+			return nil, errEnvironmentContractsNamesNoContracts
 		}
 		for key := range entry {
 			if key != "path" && key != "keys" {
-				return nil, fmt.Errorf("environment.contracts names unknown key `%s`", key)
+				return nil, fmt.Errorf("%w `%s`", errEnvironmentContractsNamesUnknownKey, key)
 			}
 		}
 		path, ok := entry["path"].(string)
 		if !ok {
-			return nil, errors.New("environment.contracts names no path")
+			return nil, errEnvironmentContractsNamesNoPath
 		}
 		keys, err := decodeEnvironmentStrings(entry, "keys")
 		if err != nil {
@@ -470,27 +469,27 @@ func decodeEnvironmentDetectors(mapping map[string]any) ([]environmentDetector, 
 	}
 	items, ok := raw.([]any)
 	if !ok {
-		return nil, errors.New("environment.detectors names no detectors")
+		return nil, errEnvironmentDetectorsNamesNoDetectors
 	}
 	detectors := make([]environmentDetector, 0, len(items))
 	for _, item := range items {
 		entry, ok := item.(map[string]any)
 		if !ok {
-			return nil, errors.New("environment.detectors names no detectors")
+			return nil, errEnvironmentDetectorsNamesNoDetectors
 		}
 		for key := range entry {
 			if key != "language" && key != "paths" {
-				return nil, fmt.Errorf("environment.detectors names unknown key `%s`", key)
+				return nil, fmt.Errorf("%w `%s`", errEnvironmentDetectorsNamesUnknownKey, key)
 			}
 		}
 		language, ok := entry["language"].(string)
 		if !ok {
-			return nil, errors.New("environment.detectors names no language")
+			return nil, errEnvironmentDetectorsNamesNoLanguage
 		}
 		switch language {
 		case "rust", "type-script", "f-sharp", "go", "terraform", "ansible":
 		default:
-			return nil, fmt.Errorf("environment.detectors names unknown language `%s`", language)
+			return nil, fmt.Errorf("%w `%s`", errEnvironmentDetectorsNamesUnknownLanguage, language)
 		}
 		paths, err := decodeEnvironmentStrings(entry, "paths")
 		if err != nil {
@@ -508,19 +507,19 @@ func decodeEnvironmentAllowlists(mapping map[string]any) ([]environmentAllowlist
 	}
 	items, ok := raw.([]any)
 	if !ok {
-		return nil, errors.New("environment.allowlists names no allowlists")
+		return nil, errEnvironmentAllowlistsNamesNoAllowlists
 	}
 	allowlists := make([]environmentAllowlist, 0, len(items))
 	for _, item := range items {
 		entry, ok := item.(map[string]any)
 		if !ok {
-			return nil, errors.New("environment.allowlists names no allowlists")
+			return nil, errEnvironmentAllowlistsNamesNoAllowlists
 		}
 		for key := range entry {
 			switch key {
 			case "rule", "path", "key", "reason", "owner", "expiry":
 			default:
-				return nil, fmt.Errorf("environment.allowlists names unknown key `%s`", key)
+				return nil, fmt.Errorf("%w `%s`", errEnvironmentAllowlistsNamesUnknownKey, key)
 			}
 		}
 		allow := environmentAllowlist{}
@@ -532,7 +531,7 @@ func decodeEnvironmentAllowlists(mapping map[string]any) ([]environmentAllowlist
 		allow.owner, okOwner = entry["owner"].(string)
 		allow.expiry, okExpiry = environmentScalar(entry["expiry"])
 		if !okRule || !okPath || !okKey || !okReason || !okOwner || !okExpiry {
-			return nil, errors.New("environment.allowlists names no rule, path, key, reason, owner, and expiry")
+			return nil, errEnvironmentAllowlistsNamesNoRule
 		}
 		allowlists = append(allowlists, allow)
 	}
@@ -545,11 +544,11 @@ func validateDetectorPolicy(policy *environmentPolicy) error {
 	pairs := map[[2]string]bool{}
 	for _, contract := range policy.contracts {
 		if !isExactPath(contract.path) {
-			return errors.New("contract paths must be exact repository-relative files")
+			return errContractPathsMustBeExact
 		}
 		for _, key := range contract.keys {
 			if !isEnvironmentKey(key) || pairs[[2]string{contract.path, key}] {
-				return errors.New("contract keys must be unique valid environment names")
+				return errContractKeysMustBeUnique
 			}
 			pairs[[2]string{contract.path, key}] = true
 		}
@@ -557,11 +556,11 @@ func validateDetectorPolicy(policy *environmentPolicy) error {
 	seen := map[[2]string]bool{}
 	for _, detector := range policy.detectors {
 		if len(detector.paths) == 0 {
-			return errors.New("each detector requires one or more exact source paths")
+			return errEachDetectorRequiresOneOr
 		}
 		for _, path := range detector.paths {
 			if !isExactPath(path) || seen[[2]string{detector.language, path}] {
-				return errors.New("detector source paths must be exact and unique per language")
+				return errDetectorSourcePathsMustBe
 			}
 			seen[[2]string{detector.language, path}] = true
 		}
@@ -572,7 +571,7 @@ func validateDetectorPolicy(policy *environmentPolicy) error {
 			!isEnvironmentKey(allow.key) || strings.TrimSpace(allow.reason) == "" ||
 			strings.TrimSpace(allow.owner) == "" || !isISODate(allow.expiry) ||
 			rows[[3]string{allow.rule, allow.path, allow.key}] {
-			return errors.New("allowlists require unique exact rule, path, key, reason, owner, and ISO expiry")
+			return errAllowlistsRequireUniqueExactRule
 		}
 		rows[[3]string{allow.rule, allow.path, allow.key}] = true
 	}

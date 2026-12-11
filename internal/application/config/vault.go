@@ -173,7 +173,7 @@ func decodeVaultKeys(parent *vaultFields, path string) ([]VaultKey, error) {
 		}
 		keyPath := fmt.Sprintf("%s.keys[%d]", path, index)
 		if _, isMapping := item.(map[string]any); !isMapping {
-			return nil, fmt.Errorf("%s must be a key name or a mapping", keyPath)
+			return nil, fmt.Errorf("%s %w", keyPath, errMustBeAKeyName)
 		}
 		fields, err := newVaultFields(item, keyPath, "key", "app", "secret", "field", "env")
 		if err != nil {
@@ -298,7 +298,7 @@ type vaultFields struct {
 func newVaultFields(raw any, path string, allowed ...string) (*vaultFields, error) {
 	mapping, ok := raw.(map[string]any)
 	if !ok {
-		return nil, fmt.Errorf("%s must be a mapping", path)
+		return nil, fmt.Errorf("%s %w", path, errMustBeAMapping)
 	}
 	permitted := make(map[string]bool, len(allowed))
 	for _, key := range allowed {
@@ -312,7 +312,7 @@ func newVaultFields(raw any, path string, allowed ...string) (*vaultFields, erro
 	}
 	if len(unknown) > 0 {
 		sort.Strings(unknown)
-		return nil, fmt.Errorf("%s names unknown key `%s`", path, unknown[0])
+		return nil, fmt.Errorf("%s %w `%s`", path, errNamesUnknownKey, unknown[0])
 	}
 	return &vaultFields{path: path, mapping: mapping}, nil
 }
@@ -328,7 +328,7 @@ func (f *vaultFields) present(key string) (any, bool) {
 
 func (f *vaultFields) fail(key, shape string) {
 	if f.err == nil {
-		f.err = fmt.Errorf("%s.%s must be %s", f.path, key, shape)
+		f.err = fmt.Errorf("%s.%s %w %s", f.path, key, errMustBe, shape)
 	}
 }
 

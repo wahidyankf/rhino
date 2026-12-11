@@ -8,7 +8,6 @@
 package application
 
 import (
-	"errors"
 	"fmt"
 	"slices"
 	"sort"
@@ -136,25 +135,25 @@ func decodeLayers(mapping map[string]any) (layerPolicy, error) {
 	var policy layerPolicy
 	for key := range mapping {
 		if key != "root" && key != "order" && key != "categories" {
-			return layerPolicy{}, fmt.Errorf("policies.governance.layers names unknown key `%s`", key)
+			return layerPolicy{}, fmt.Errorf("%w `%s`", errPoliciesGovernanceLayersNamesUnknown, key)
 		}
 	}
 	if mapping["root"] != nil {
 		root, ok := mapping["root"].(string)
 		if !ok {
-			return layerPolicy{}, errors.New("layers.root names no layer root")
+			return layerPolicy{}, errLayersRootNamesNoLayer
 		}
 		policy.root = root
 	}
 	if mapping["order"] != nil {
 		raw, ok := mapping["order"].([]any)
 		if !ok {
-			return layerPolicy{}, errors.New("layers.order names no layer order")
+			return layerPolicy{}, errLayersOrderMissing
 		}
 		for _, item := range raw {
 			layer, ok := item.(string)
 			if !ok {
-				return layerPolicy{}, errors.New("layers.order names no layer")
+				return layerPolicy{}, errLayersOrderNoLayer
 			}
 			policy.order = append(policy.order, layer)
 		}
@@ -163,18 +162,18 @@ func decodeLayers(mapping map[string]any) (layerPolicy, error) {
 	if mapping["categories"] != nil {
 		raw, ok := mapping["categories"].(map[string]any)
 		if !ok {
-			return layerPolicy{}, errors.New("layers.categories names no categories")
+			return layerPolicy{}, errLayersCategoriesNamesNoCategories
 		}
 		for layer, value := range raw {
 			items, ok := value.([]any)
 			if value != nil && !ok {
-				return layerPolicy{}, errors.New("layers.categories names no categories")
+				return layerPolicy{}, errLayersCategoriesNamesNoCategories
 			}
 			var categories []string
 			for _, item := range items {
 				category, ok := item.(string)
 				if !ok {
-					return layerPolicy{}, errors.New("layers.categories names no category")
+					return layerPolicy{}, errLayersCategoriesNamesNoCategory
 				}
 				categories = append(categories, category)
 			}

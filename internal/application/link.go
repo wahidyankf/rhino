@@ -2,7 +2,6 @@
 package application
 
 import (
-	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -129,7 +128,7 @@ func internalLinkValidate(document *config.Document, tree Tree, format Format) O
 func decodeInternalLink(mapping map[string]any) ([]string, error) {
 	for key := range mapping {
 		if key != "exclude-sources" {
-			return nil, fmt.Errorf("policies.markdown.internal-link names unknown key `%s`", key)
+			return nil, fmt.Errorf("%w `%s`", errPoliciesMarkdownInternalLinkNames, key)
 		}
 	}
 	raw, present := mapping["exclude-sources"]
@@ -138,13 +137,13 @@ func decodeInternalLink(mapping map[string]any) ([]string, error) {
 	}
 	items, ok := raw.([]any)
 	if !ok {
-		return nil, errors.New("md-internal-link.exclude-sources names no glob")
+		return nil, errMdInternalLinkExcludeSources
 	}
 	var excluded []string
 	for _, item := range items {
 		pattern, ok := item.(string)
 		if !ok {
-			return nil, errors.New("md-internal-link.exclude-sources names no glob")
+			return nil, errMdInternalLinkExcludeSources
 		}
 		excluded = append(excluded, pattern)
 	}

@@ -2,7 +2,6 @@
 package application
 
 import (
-	"errors"
 	"fmt"
 	"strings"
 	"unicode"
@@ -85,37 +84,37 @@ func decodeHeading(mapping map[string]any) (headingRules, error) {
 	var rules headingRules
 	for key := range mapping {
 		if key != "surfaces" && key != "single-h1" && key != "max-level-jump" {
-			return rules, fmt.Errorf("policies.markdown.heading-hierarchy names unknown key `%s`", key)
+			return rules, fmt.Errorf("%w `%s`", errHeadingHierarchyUnknownKey, key)
 		}
 	}
 	rawSurfaces, ok := mapping["surfaces"].([]any)
 	if !ok {
-		return rules, errors.New("md-heading-hierarchy.surfaces names no surfaces")
+		return rules, errHierarchySurfacesNoSurfaces
 	}
 	for _, item := range rawSurfaces {
 		entry, ok := item.(map[string]any)
 		if !ok {
-			return rules, errors.New("md-heading-hierarchy.surfaces names no surface")
+			return rules, errHierarchySurfacesNoSurface
 		}
 		for key := range entry {
 			if key != "glob" {
-				return rules, fmt.Errorf("md-heading-hierarchy.surfaces names unknown key `%s`", key)
+				return rules, fmt.Errorf("%w `%s`", errHierarchySurfacesUnknownKey, key)
 			}
 		}
 		glob, _ := entry["glob"].(string)
 		if strings.TrimSpace(glob) == "" {
-			return rules, errors.New("md-heading-hierarchy.surfaces names no glob")
+			return rules, errHierarchySurfacesNoGlob
 		}
 		rules.surfaces = append(rules.surfaces, glob)
 	}
 	single, ok := mapping["single-h1"].(bool)
 	if !ok {
-		return rules, errors.New("policies.markdown.heading-hierarchy names no single-h1")
+		return rules, errHeadingHierarchyNoSingleH1
 	}
 	rules.singleH1 = single
 	jump, ok := mapping["max-level-jump"].(int)
 	if !ok || jump < 0 {
-		return rules, errors.New("policies.markdown.heading-hierarchy names no max-level-jump")
+		return rules, errHeadingHierarchyNoMaxLevelJump
 	}
 	rules.maxJump = jump
 	return rules, nil

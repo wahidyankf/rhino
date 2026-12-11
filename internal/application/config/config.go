@@ -90,7 +90,7 @@ var ownerPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]*$`)
 func Parse(text string) (*Document, error) {
 	var raw map[string]any
 	if err := yaml.Unmarshal([]byte(text), &raw); err != nil {
-		return nil, fmt.Errorf("%s: %s", Path, strings.TrimSpace(err.Error()))
+		return nil, reasonError(Path + ": " + strings.TrimSpace(err.Error()))
 	}
 	if raw == nil {
 		raw = map[string]any{}
@@ -99,12 +99,12 @@ func Parse(text string) (*Document, error) {
 	if strings.TrimSpace(schema) == "" {
 		lowered := strings.ToLower(text)
 		if strings.Contains(lowered, "rhino/repo-config/v1") || strings.Contains(lowered, "ose/repo-config") {
-			return nil, fmt.Errorf("%s: this stable build no longer accepts predecessor configuration", Path)
+			return nil, fmt.Errorf("%s: %w", Path, errThisStableBuildNoLonger)
 		}
-		return nil, fmt.Errorf("%s: line 1 declares no schema: expected `schema: rhino/repo-config/v2`", Path)
+		return nil, fmt.Errorf("%s: %w`", Path, errLine1DeclaresNoSchema)
 	}
 	if schema != "rhino/repo-config/v2" {
-		return nil, fmt.Errorf("%s: unrecognized schema `%s`: this stable build accepts only `rhino/repo-config/v2` and no longer accepts predecessor configuration", Path, schema)
+		return nil, fmt.Errorf("%s: unrecognized schema `%s`: %w", Path, schema, errThisStableBuildAcceptsOnly)
 	}
 	known := map[string]bool{
 		"schema": true, "repository": true, "scan": true, "harness": true,
@@ -119,7 +119,7 @@ func Parse(text string) (*Document, error) {
 	}
 	sort.Strings(unknown)
 	if len(unknown) > 0 {
-		return nil, fmt.Errorf("%s: unknown core key `%s`", Path, unknown[0])
+		return nil, fmt.Errorf("%s: %w `%s`", Path, errUnknownCoreKey, unknown[0])
 	}
 	if ext, ok := raw["extensions"].(map[string]any); ok {
 		var bad []string
@@ -130,7 +130,7 @@ func Parse(text string) (*Document, error) {
 		}
 		sort.Strings(bad)
 		if len(bad) > 0 {
-			return nil, fmt.Errorf("%s: extension owner `%s` is outside the portable namespace", Path, bad[0])
+			return nil, fmt.Errorf("%s: extension owner `%s` %w", Path, bad[0], errIsOutsideThePortableNamespace)
 		}
 	}
 	restoreDigestText(text, raw)
@@ -163,14 +163,14 @@ func (d *Document) decodeGates(gatesRaw map[string]any) error {
 	for index, item := range entries {
 		mapping, ok := item.(map[string]any)
 		if !ok {
-			return fmt.Errorf("%s: gate entry names no id", Path)
+			return fmt.Errorf("%s: %w", Path, errGateEntryNamesNoId)
 		}
 		id, _ := mapping["id"].(string)
 		if strings.TrimSpace(id) == "" {
-			return fmt.Errorf("%s: gate entry names no id", Path)
+			return fmt.Errorf("%s: %w", Path, errGateEntryNamesNoId)
 		}
 		if seen[id] {
-			return fmt.Errorf("%s: gate id `%s` is duplicated", Path, id)
+			return fmt.Errorf("%s: gate id `%s` %w", Path, id, errIsDuplicated)
 		}
 		seen[id] = true
 		gate := Gate{ID: id}
@@ -192,7 +192,7 @@ func (d *Document) decodeGates(gatesRaw map[string]any) error {
 		}
 		if runOn, ok := mapping["run-on"].(map[string]any); ok {
 			if _, ok := runOn["ci"]; ok {
-				return fmt.Errorf("%s: run-on surface `ci` is retired; declare a lifecycle surface", Path)
+				return fmt.Errorf("%s: %w", Path, errRunOnSurfaceCiIs)
 			}
 			gate.RunOn = decodeGateRunOn(runOn)
 		}
@@ -245,12 +245,12 @@ func (d *Document) decodeGates(gatesRaw map[string]any) error {
 	}
 	relation, declared := d.relation["pull-request"]
 	if (len(local) > 0 || len(onPR) > 0) && !declared {
-		return fmt.Errorf("%s: must declare the pull-request relation when local or pull-request gates exist", Path)
+		return fmt.Errorf("%s: %w", Path, errMustDeclareThePullRequest)
 	}
 	switch relation {
 	case "", "exact", "at-least":
 	default:
-		return fmt.Errorf("%s: pull-request relation `%s` is not exact or at-least", Path, relation)
+		return fmt.Errorf("%s: pull-request relation `%s` %w", Path, relation, errIsNotExactOrAt)
 	}
 	// Every local gate must compose into the pull-request replay. A
 	// pull-request gate that is not local is an extra: exact refuses it, and
@@ -263,7 +263,7 @@ func (d *Document) decodeGates(gatesRaw map[string]any) error {
 	}
 	sort.Strings(missing)
 	if len(missing) > 0 {
-		return fmt.Errorf("%s: gate `%s` is missing from pull-request composition", Path, missing[0])
+		return fmt.Errorf("%s: gate `%s` %w", Path, missing[0], errIsMissingFromPullRequest)
 	}
 	var extras []string
 	for id := range onPR {
@@ -274,10 +274,10 @@ func (d *Document) decodeGates(gatesRaw map[string]any) error {
 	sort.Strings(extras)
 	for _, id := range extras {
 		if relation == "exact" {
-			return fmt.Errorf("%s: gate `%s` is an extra pull-request gate under the exact composition relation", Path, id)
+			return fmt.Errorf("%s: gate `%s` %w", Path, id, errExtraUnderExactComposition)
 		}
 		if !reasoned[id] {
-			return fmt.Errorf("%s: gate `%s` is an extra pull-request gate and needs its own non-empty reason", Path, id)
+			return fmt.Errorf("%s: gate `%s` %w", Path, id, errExtraNeedsReason)
 		}
 	}
 	return nil
@@ -290,7 +290,7 @@ func checkGateKind(kind string) error {
 	case "", "check", "mutation":
 		return nil
 	}
-	return fmt.Errorf("%s: unknown variant `%s`, expected one of `check`, `mutation`", Path, kind)
+	return fmt.Errorf("%s: unknown variant `%s`, %w`", Path, kind, errExpectedOneOfCheckMutation)
 }
 
 // Mutation contract operations: the one local index operation and the one
@@ -307,7 +307,7 @@ func decodeMutationContract(index int, raw any) (*MutationContract, error) {
 	where := fmt.Sprintf("%s: gates.entries[%d].mutation", Path, index)
 	mapping, ok := raw.(map[string]any)
 	if !ok {
-		return nil, fmt.Errorf("%s: invalid type: expected struct MutationContract", where)
+		return nil, fmt.Errorf("%s: %w", where, errInvalidTypeExpectedStructMutationcontract)
 	}
 	var unknown []string
 	for key := range mapping {
@@ -317,7 +317,7 @@ func decodeMutationContract(index int, raw any) (*MutationContract, error) {
 	}
 	sort.Strings(unknown)
 	if len(unknown) > 0 {
-		return nil, fmt.Errorf("%s: unknown field `%s`, expected one of `local`, `ci`", where, unknown[0])
+		return nil, fmt.Errorf("%s: unknown field `%s`, %w`", where, unknown[0], errExpectedOneOfLocalCi)
 	}
 	local, err := mutationOperation(where, mapping, "local", mutationLocalOperation)
 	if err != nil {
@@ -333,11 +333,11 @@ func decodeMutationContract(index int, raw any) (*MutationContract, error) {
 func mutationOperation(where string, mapping map[string]any, key, expected string) (string, error) {
 	raw, present := mapping[key]
 	if !present {
-		return "", fmt.Errorf("%s: missing field `%s`", where, key)
+		return "", fmt.Errorf("%s: %w `%s`", where, errMissingField, key)
 	}
 	value, ok := raw.(string)
 	if !ok || value != expected {
-		return "", fmt.Errorf("%s: unknown variant `%v`, expected `%s`", where, raw, expected)
+		return "", fmt.Errorf("%s: %w `%v`, expected `%s`", where, errUnknownVariant, raw, expected)
 	}
 	return value, nil
 }
@@ -350,18 +350,18 @@ func validateMutationContract(gate Gate) error {
 	case gate.Kind != "mutation" && gate.Mutation == nil:
 		return nil
 	case gate.Kind != "mutation":
-		return fmt.Errorf("%s: line 1: %s: is a check but declares a mutation contract; use `type: mutation`", Path, gate.ID)
+		return fmt.Errorf("%s: line 1: %s: %w`", Path, gate.ID, errIsACheckButDeclares)
 	case gate.Mutation == nil:
-		return fmt.Errorf("%s: line 1: %s: is a mutation but does not declare paired `apply-index` and `verify-clean` behavior", Path, gate.ID)
+		return fmt.Errorf("%s: line 1: %s: %w", Path, gate.ID, errIsAMutationButDoes)
 	}
 	_, hasPreCommit := gate.RunOn["pre-commit"]
 	_, hasPullRequest := gate.RunOn["pull-request"]
 	if !hasPreCommit || !hasPullRequest {
-		return fmt.Errorf("%s: line 1: %s: is a mutation and must run at both pre-commit and pull-request", Path, gate.ID)
+		return fmt.Errorf("%s: line 1: %s: %w", Path, gate.ID, errIsAMutationAndMust)
 	}
 	for surface := range gate.RunOn {
 		if surface != "pre-commit" && surface != "pull-request" {
-			return fmt.Errorf("%s: line 1: %s: is a mutation outside its closed pre-commit and pull-request lifecycle", Path, gate.ID)
+			return fmt.Errorf("%s: line 1: %s: %w", Path, gate.ID, errIsAMutationOutsideIts)
 		}
 	}
 	return nil
@@ -534,13 +534,13 @@ func strictGateShapes(text string) error {
 				item := args.Content[position]
 				path := fmt.Sprintf("gates.entries[%d].command.args[%d]", index, position)
 				if item.Kind != yaml.MappingNode {
-					return fmt.Errorf("%s: %s: %s at line %d column %d", Path, path, serdeTypeName(item, "Argument"), item.Line, item.Column)
+					return fmt.Errorf("%s: %s: %s %w %d column %d", Path, path, serdeTypeName(item, "Argument"), errAtLine, item.Line, item.Column)
 				}
 				for field := 0; field < len(item.Content); field += 2 {
 					key := item.Content[field]
 					name := key.Value
 					if name != "literal" && name != "input" && name != "expand" {
-						return fmt.Errorf("%s: %s: unknown field `%s`, expected one of `literal`, `input`, `expand` at line %d column %d", Path, path, name, key.Line, key.Column)
+						return fmt.Errorf("%s: %s: unknown field `%s`, %w %d column %d", Path, path, name, errExpectedOneOfLiteralInput, key.Line, key.Column)
 					}
 				}
 			}
@@ -552,7 +552,7 @@ func strictGateShapes(text string) error {
 				name := nameNode.Value
 				path := fmt.Sprintf("gates.entries[%d].command.environment.%s", index, name)
 				if valueNode.Kind != yaml.MappingNode {
-					return fmt.Errorf("%s: %s: %s at line %d column %d", Path, path, serdeTypeName(valueNode, "EnvironmentProjection"), valueNode.Line, valueNode.Column)
+					return fmt.Errorf("%s: %s: %s %w %d column %d", Path, path, serdeTypeName(valueNode, "EnvironmentProjection"), errAtLine, valueNode.Line, valueNode.Column)
 				}
 				seenInput := false
 				for inner := 0; inner < len(valueNode.Content); inner += 2 {
@@ -561,10 +561,10 @@ func strictGateShapes(text string) error {
 						seenInput = true
 						continue
 					}
-					return fmt.Errorf("%s: %s: unknown field `%s`, expected `input` at line %d column %d", Path, path, key.Value, key.Line, key.Column)
+					return fmt.Errorf("%s: %s: unknown field `%s`, %w %d column %d", Path, path, key.Value, errExpectedInputAtLine, key.Line, key.Column)
 				}
 				if !seenInput {
-					return fmt.Errorf("%s: %s: missing field `input` at line %d column %d", Path, path, valueNode.Line, valueNode.Column)
+					return fmt.Errorf("%s: %s: %w %d column %d", Path, path, errMissingFieldInputAtLine, valueNode.Line, valueNode.Column)
 				}
 			}
 		}
@@ -618,7 +618,7 @@ func checkRunOnMembership(gates []*yaml.Node) error {
 			for field := 0; field < len(membership.Content); field += 2 {
 				key := membership.Content[field]
 				if key.Value != "reason" && key.Value != "bind" {
-					return fmt.Errorf("%s: gates.entries[%d].run-on.%s: unknown field `%s`, expected one of `reason`, `bind` at line %d column %d", Path, index, surfaceName, key.Value, key.Line, key.Column)
+					return fmt.Errorf("%s: gates.entries[%d].run-on.%s: unknown field `%s`, %w %d column %d", Path, index, surfaceName, key.Value, errExpectedOneOfReasonBind, key.Line, key.Column)
 				}
 			}
 		}
@@ -724,7 +724,7 @@ func checkQualityCycleCeiling(raw map[string]any) error {
 	}
 	cycles, ok := ceiling.(int)
 	if !ok || cycles < 1 || cycles > 3 {
-		return fmt.Errorf("%s: line 1: policies.governance.quality-gates.defaults.max-cycles: must be 1, 2, or 3; a gate never runs more than three cycles", Path)
+		return fmt.Errorf("%s: %w", Path, errLine1PoliciesGovernanceQuality)
 	}
 	return nil
 }
@@ -794,11 +794,11 @@ func (d *Document) ScanExcludeDirectories() ([]string, error) {
 	}
 	section, ok := raw.(map[string]any)
 	if !ok {
-		return nil, fmt.Errorf("%s: scan.exclude-directories names no directory", Path)
+		return nil, fmt.Errorf("%s: %w", Path, errScanExcludeDirectoriesNamesNo)
 	}
 	for key := range section {
 		if key != "exclude-directories" {
-			return nil, fmt.Errorf("%s: scan names unknown key `%s`", Path, key)
+			return nil, fmt.Errorf("%s: %w `%s`", Path, errScanNamesUnknownKey, key)
 		}
 	}
 	list, present := section["exclude-directories"]
@@ -807,13 +807,13 @@ func (d *Document) ScanExcludeDirectories() ([]string, error) {
 	}
 	items, ok := list.([]any)
 	if !ok {
-		return nil, fmt.Errorf("%s: scan.exclude-directories names no directory", Path)
+		return nil, fmt.Errorf("%s: %w", Path, errScanExcludeDirectoriesNamesNo)
 	}
 	var excluded []string
 	for _, item := range items {
 		name, ok := item.(string)
 		if !ok {
-			return nil, fmt.Errorf("%s: scan.exclude-directories names no directory", Path)
+			return nil, fmt.Errorf("%s: %w", Path, errScanExcludeDirectoriesNamesNo)
 		}
 		excluded = append(excluded, name)
 	}

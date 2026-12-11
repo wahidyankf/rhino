@@ -40,7 +40,7 @@ func (s DiskVaultFileStore) Write(root string, file application.VaultFile) (err 
 		return err
 	}
 	if !isNormalPath(file.Path) {
-		return fmt.Errorf("invalid target `%s`", file.Path)
+		return fmt.Errorf("%w `%s`", errInvalidTarget, file.Path)
 	}
 	if err := ensureEnvironmentPathIsSafe(root, file.Path); err != nil {
 		return err
@@ -48,22 +48,22 @@ func (s DiskVaultFileStore) Write(root string, file application.VaultFile) (err 
 	target := filepath.Join(root, filepath.FromSlash(file.Path))
 	parent := filepath.Dir(target)
 	if err := hostFiles.MkdirAll(parent, 0o700); err != nil {
-		return fmt.Errorf("cannot create the parent of `%s`: %s", file.Path, err.Error())
+		return fmt.Errorf("%w `%s`: %s", errCannotCreateTheParentOf, file.Path, err.Error())
 	}
 	if info, err := hostFiles.Lstat(target); err == nil {
 		if info.IsDir() {
-			return fmt.Errorf("`%s` is a directory", file.Path)
+			return fmt.Errorf("`%s` %w", file.Path, errIsADirectory)
 		}
 		if !file.Replace {
-			return fmt.Errorf("`%s` already exists", file.Path)
+			return fmt.Errorf("`%s` %w", file.Path, errAlreadyExists)
 		}
 	}
 	if err := s.step(stepStage); err != nil {
-		return fmt.Errorf("cannot stage `%s`: %s", file.Path, err.Error())
+		return fmt.Errorf("%w `%s`: %s", errCannotStage, file.Path, err.Error())
 	}
 	staged, err := hostFiles.CreateTemp(parent, ".rhino-vault-*")
 	if err != nil {
-		return fmt.Errorf("cannot stage `%s`: %s", file.Path, err.Error())
+		return fmt.Errorf("%w `%s`: %s", errCannotStage, file.Path, err.Error())
 	}
 	stagedName := staged.Name()
 	installed := false
@@ -76,20 +76,20 @@ func (s DiskVaultFileStore) Write(root string, file application.VaultFile) (err 
 		return errors.Join(err, staged.Close())
 	}
 	if err := s.step(stepClose); err != nil {
-		return errors.Join(fmt.Errorf("cannot close `%s`: %s", file.Path, err.Error()), staged.Close())
+		return errors.Join(fmt.Errorf("%w `%s`: %s", errCannotClose, file.Path, err.Error()), staged.Close())
 	}
 	if err := staged.Close(); err != nil {
-		return fmt.Errorf("cannot close `%s`: %s", file.Path, err.Error())
+		return fmt.Errorf("%w `%s`: %s", errCannotClose, file.Path, err.Error())
 	}
 	if err := s.step(stepRename); err != nil {
-		return fmt.Errorf("cannot install `%s`: %s", file.Path, err.Error())
+		return fmt.Errorf("%w `%s`: %s", errCannotInstall, file.Path, err.Error())
 	}
 	if err := hostFiles.Rename(stagedName, target); err != nil {
-		return fmt.Errorf("cannot install `%s`: %s", file.Path, err.Error())
+		return fmt.Errorf("%w `%s`: %s", errCannotInstall, file.Path, err.Error())
 	}
 	installed = true
 	if err := s.step(stepSyncDirectory); err != nil {
-		return fmt.Errorf("cannot sync %s: %s", filepath.Base(parent), err.Error())
+		return fmt.Errorf("%w %s: %s", errCannotSync, filepath.Base(parent), err.Error())
 	}
 	return syncDirectory(parent)
 }
@@ -97,22 +97,22 @@ func (s DiskVaultFileStore) Write(root string, file application.VaultFile) (err 
 // stageContents writes the bytes, sets the mode, and syncs the temporary file.
 func (s DiskVaultFileStore) stageContents(staged stagedFile, file application.VaultFile) error {
 	if err := s.step(stepWrite); err != nil {
-		return fmt.Errorf("cannot write `%s`: %s", file.Path, err.Error())
+		return fmt.Errorf("%w `%s`: %s", errCannotWrite, file.Path, err.Error())
 	}
 	if _, err := staged.Write(file.Contents); err != nil {
-		return fmt.Errorf("cannot write `%s`: %s", file.Path, err.Error())
+		return fmt.Errorf("%w `%s`: %s", errCannotWrite, file.Path, err.Error())
 	}
 	if err := s.step(stepChmod); err != nil {
-		return fmt.Errorf("cannot set the mode of `%s`: %s", file.Path, err.Error())
+		return fmt.Errorf("%w `%s`: %s", errCannotSetTheModeOf, file.Path, err.Error())
 	}
 	if err := staged.Chmod(fs.FileMode(file.Mode)); err != nil {
-		return fmt.Errorf("cannot set the mode of `%s`: %s", file.Path, err.Error())
+		return fmt.Errorf("%w `%s`: %s", errCannotSetTheModeOf, file.Path, err.Error())
 	}
 	if err := s.step(stepSync); err != nil {
-		return fmt.Errorf("cannot sync `%s`: %s", file.Path, err.Error())
+		return fmt.Errorf("%w `%s`: %s", errCannotSync, file.Path, err.Error())
 	}
 	if err := staged.Sync(); err != nil {
-		return fmt.Errorf("cannot sync `%s`: %s", file.Path, err.Error())
+		return fmt.Errorf("%w `%s`: %s", errCannotSync, file.Path, err.Error())
 	}
 	return nil
 }
@@ -129,10 +129,10 @@ func (s DiskVaultFileStore) step(name string) error {
 func syncDirectory(directory string) error {
 	handle, err := hostFiles.Open(directory)
 	if err != nil {
-		return fmt.Errorf("cannot open %s to sync it: %s", filepath.Base(directory), err.Error())
+		return fmt.Errorf("%w %s to sync it: %s", errCannotOpen, filepath.Base(directory), err.Error())
 	}
 	if err := handle.Sync(); err != nil {
-		return errors.Join(fmt.Errorf("cannot sync %s: %s", filepath.Base(directory), err.Error()), handle.Close())
+		return errors.Join(fmt.Errorf("%w %s: %s", errCannotSync, filepath.Base(directory), err.Error()), handle.Close())
 	}
 	return handle.Close()
 }

@@ -8,7 +8,6 @@
 package application
 
 import (
-	"errors"
 	"fmt"
 	"strings"
 
@@ -122,7 +121,7 @@ func readmeValidate(document *config.Document, tree Tree, format Format) Outcome
 func decodeReadmeIndex(mapping map[string]any) ([]readmeTree, error) {
 	for key := range mapping {
 		if key != "trees" {
-			return nil, fmt.Errorf("policies.markdown.readme-index names unknown key `%s`", key)
+			return nil, fmt.Errorf("%w `%s`", errPoliciesMarkdownReadmeIndexNames, key)
 		}
 	}
 	raw, present := mapping["trees"]
@@ -131,17 +130,17 @@ func decodeReadmeIndex(mapping map[string]any) ([]readmeTree, error) {
 	}
 	items, ok := raw.([]any)
 	if !ok {
-		return nil, errors.New("readme-index.trees names no trees")
+		return nil, errReadmeIndexTreesNamesNo
 	}
 	trees := make([]readmeTree, 0, len(items))
 	for _, item := range items {
 		entry, ok := item.(map[string]any)
 		if !ok {
-			return nil, errors.New("readme-index.trees names no trees")
+			return nil, errReadmeIndexTreesNamesNo
 		}
 		for key := range entry {
 			if key != "path" && key != "require-direct-children" && key != "annotations" && key != "exclusions" {
-				return nil, fmt.Errorf("readme-index.trees name unknown key `%s`", key)
+				return nil, fmt.Errorf("%w `%s`", errReadmeIndexTreesNameUnknown, key)
 			}
 		}
 		declared := readmeTree{path: entryString(entry, "path")}
@@ -153,7 +152,7 @@ func decodeReadmeIndex(mapping map[string]any) ([]readmeTree, error) {
 		case "every-directory":
 			declared.children = readmeChildrenEvery
 		default:
-			return nil, errors.New("readme-index.require-direct-children must be a boolean or `every-directory`")
+			return nil, errReadmeIndexRequireDirectChildren
 		}
 		annotations, err := decodeReadmeAnnotations(entry)
 		if err != nil {
@@ -182,23 +181,23 @@ func decodeReadmeAnnotations(entry map[string]any) ([]readmeAnnotation, error) {
 	}
 	items, ok := raw.([]any)
 	if !ok {
-		return nil, errors.New("readme-index.annotations name no annotation")
+		return nil, errIndexAnnotationsNoAnnotation
 	}
 	annotations := make([]readmeAnnotation, 0, len(items))
 	for _, item := range items {
 		member, ok := item.(map[string]any)
 		if !ok {
-			return nil, errors.New("readme-index.annotations name no annotation")
+			return nil, errIndexAnnotationsNoAnnotation
 		}
 		for key := range member {
 			if key != "path" && key != "text" {
-				return nil, fmt.Errorf("readme-index.annotations name unknown key `%s`", key)
+				return nil, fmt.Errorf("%w `%s`", errReadmeIndexAnnotationsNameUnknown, key)
 			}
 		}
 		annotation := readmeAnnotation{path: entryString(member, "path")}
 		text, ok := member["text"].(string)
 		if !ok {
-			return nil, errors.New("readme-index.annotations name no text")
+			return nil, errIndexAnnotationsNoText
 		}
 		annotation.text = text
 		annotations = append(annotations, annotation)
@@ -213,13 +212,13 @@ func decodeReadmeExclusions(entry map[string]any) ([]string, error) {
 	}
 	items, ok := raw.([]any)
 	if !ok {
-		return nil, errors.New("readme-index.exclusions names no path")
+		return nil, errReadmeIndexExclusionsNamesNo
 	}
 	exclusions := make([]string, 0, len(items))
 	for _, item := range items {
 		path, ok := item.(string)
 		if !ok {
-			return nil, errors.New("readme-index.exclusions names no path")
+			return nil, errReadmeIndexExclusionsNamesNo
 		}
 		exclusions = append(exclusions, path)
 	}
@@ -335,9 +334,9 @@ func readmeRead(tree Tree, path string) (string, bool, error) {
 		case "missing":
 			return "", false, nil
 		case "not-text":
-			return "", false, fmt.Errorf("%s: holds no text", path)
+			return "", false, fmt.Errorf("%s: %w", path, errHoldsNoText)
 		default:
-			return "", false, fmt.Errorf("%s: %s", path, readErr.Reason)
+			return "", false, reasonError(path + ": " + readErr.Reason)
 		}
 	}
 	return text, true, nil

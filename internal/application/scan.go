@@ -2,7 +2,6 @@
 package application
 
 import (
-	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -14,10 +13,10 @@ import (
 // would be worse than refusing, and the compiler reports that earlier.
 func Match(pattern, path string) (bool, error) {
 	if strings.HasPrefix(pattern, "/") || isClimbing(pattern) {
-		return false, fmt.Errorf("`%s` must be relative to the repository root", pattern)
+		return false, fmt.Errorf("`%s` %w", pattern, errMustBeRelativeToThe)
 	}
 	if err := checkBrackets(pattern); err != nil {
-		return false, fmt.Errorf("`%s`: %s", pattern, err.Error())
+		return false, fmt.Errorf("`%s`: %w", pattern, err)
 	}
 	patternSegments := strings.Split(strings.ToLower(pattern), "/")
 	pathSegments := strings.Split(strings.ToLower(path), "/")
@@ -43,7 +42,7 @@ func checkBrackets(pattern string) error {
 			j++
 		}
 		if j >= len(pattern) {
-			return errors.New("unterminated character class")
+			return errUnterminatedCharacterClass
 		}
 		i = j
 	}
@@ -224,7 +223,7 @@ func Select(files []string, key string, patterns []string) ([]string, error) {
 		for _, file := range files {
 			ok, err := Match(pattern, file)
 			if err != nil {
-				return nil, fmt.Errorf("%s: %s", key, err.Error())
+				return nil, fmt.Errorf("%s: %w", key, err)
 			}
 			if ok && !seen[file] {
 				seen[file] = true

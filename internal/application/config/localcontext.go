@@ -63,28 +63,28 @@ func DecodeLocalContext(file string, text []byte) (*LocalContext, error) {
 	var raw map[string]any
 	decoder := yaml.NewDecoder(bytes.NewReader(text))
 	if err := decoder.Decode(&raw); err != nil && !errors.Is(err, io.EOF) {
-		return nil, fmt.Errorf("%s: is not valid YAML at %s", file, yamlLine(err))
+		return nil, fmt.Errorf("%s: %w %s", file, errIsNotValidYamlAt, yamlLine(err))
 	}
 	var extra any
 	switch err := decoder.Decode(&extra); {
 	case errors.Is(err, io.EOF):
 	case err != nil:
-		return nil, fmt.Errorf("%s: is not valid YAML at %s", file, yamlLine(err))
+		return nil, fmt.Errorf("%s: %w %s", file, errIsNotValidYamlAt, yamlLine(err))
 	default:
-		return nil, fmt.Errorf("%s: holds more than one YAML document", file)
+		return nil, fmt.Errorf("%s: %w", file, errHoldsMoreThanOneYaml)
 	}
 	if position := unknownPosition(raw, localFileKeys...); position > 0 {
-		return nil, fmt.Errorf("%s: field at position %d: unknown field", file, position)
+		return nil, fmt.Errorf("%s: %w %d: unknown field", file, errFieldAtPosition, position)
 	}
 	local := &LocalContext{}
 	if value, present := raw["projects_root"]; present && value != nil {
 		root, ok := value.(string)
 		if !ok {
-			return nil, fmt.Errorf("%s: field `projects_root`: expected text", file)
+			return nil, fmt.Errorf("%s: %w", file, errFieldProjectsRootExpectedText)
 		}
 		if root != "" {
 			if reason := tildePathReason(root); reason != "" {
-				return nil, fmt.Errorf("%s: field `projects_root`: %s", file, reason)
+				return nil, fmt.Errorf("%s: %w`: %s", file, errFieldProjectsRoot, reason)
 			}
 			local.ProjectsRoot = root
 		}
@@ -100,7 +100,7 @@ func DecodeLocalContext(file string, text []byte) (*LocalContext, error) {
 			return nil, err
 		}
 		if names[entry.Name] {
-			return nil, fmt.Errorf("%s: contexts entry %d, field `name`: duplicate name", file, index+1)
+			return nil, fmt.Errorf("%s: contexts entry %d, %w", file, index+1, errFieldNameDuplicateName)
 		}
 		names[entry.Name] = true
 		local.Contexts = append(local.Contexts, entry)
@@ -117,13 +117,13 @@ func DecodeLocalContext(file string, text []byte) (*LocalContext, error) {
 			return nil, err
 		}
 		if machineNames[machine.Name] {
-			return nil, fmt.Errorf("%s: machines entry %d, field `name`: duplicate name", file, index+1)
+			return nil, fmt.Errorf("%s: machines entry %d, %w", file, index+1, errFieldNameDuplicateName)
 		}
 		machineNames[machine.Name] = true
 		if machine.Hostname != "" {
 			key := strings.ToLower(machine.Hostname)
 			if hostnames[key] {
-				return nil, fmt.Errorf("%s: machines entry %d, field `hostname`: duplicate hostname", file, index+1)
+				return nil, fmt.Errorf("%s: machines entry %d, %w", file, index+1, errFieldHostnameDuplicateHostname)
 			}
 			hostnames[key] = true
 		}
@@ -148,7 +148,7 @@ func localSequence(file string, raw map[string]any, key string) ([]any, error) {
 	}
 	items, ok := value.([]any)
 	if !ok {
-		return nil, fmt.Errorf("%s: field `%s`: expected a list", file, key)
+		return nil, fmt.Errorf("%s: field `%s`: %w", file, key, errExpectedAList)
 	}
 	return items, nil
 }
@@ -157,10 +157,10 @@ func decodeLocalEntry(file string, number int, item any) (LocalContextEntry, err
 	where := fmt.Sprintf("contexts entry %d", number)
 	mapping, ok := item.(map[string]any)
 	if !ok {
-		return LocalContextEntry{}, fmt.Errorf("%s: %s: expected a mapping", file, where)
+		return LocalContextEntry{}, fmt.Errorf("%s: %s: %w", file, where, errExpectedAMapping)
 	}
 	if position := unknownPosition(mapping, localEntryKeys...); position > 0 {
-		return LocalContextEntry{}, fmt.Errorf("%s: %s, field at position %d: unknown field", file, where, position)
+		return LocalContextEntry{}, fmt.Errorf("%s: %s, %w %d: unknown field", file, where, errFieldAtPosition, position)
 	}
 	entry := LocalContextEntry{}
 	fields := []struct {
@@ -176,18 +176,18 @@ func decodeLocalEntry(file string, number int, item any) (LocalContextEntry, err
 	for _, field := range fields {
 		value, reason := requiredText(mapping, field.key, field.check)
 		if reason != "" {
-			return LocalContextEntry{}, fmt.Errorf("%s: %s, field `%s`: %s", file, where, field.key, reason)
+			return LocalContextEntry{}, fmt.Errorf("%s: %s, %w `%s`: %s", file, where, errField, field.key, reason)
 		}
 		*field.into = value
 	}
 	notes, reason := textList(mapping, "notes")
 	if reason != "" {
-		return LocalContextEntry{}, fmt.Errorf("%s: %s, field `notes`: %s", file, where, reason)
+		return LocalContextEntry{}, fmt.Errorf("%s: %s, %w`: %s", file, where, errFieldNotes, reason)
 	}
 	entry.Notes = notes
 	hosts, reason := hostList(mapping, "hosts")
 	if reason != "" {
-		return LocalContextEntry{}, fmt.Errorf("%s: %s, field `hosts`: %s", file, where, reason)
+		return LocalContextEntry{}, fmt.Errorf("%s: %s, %w`: %s", file, where, errFieldHosts, reason)
 	}
 	entry.Hosts = hosts
 	return entry, nil
@@ -197,10 +197,10 @@ func decodeLocalMachine(file string, number int, item any) (LocalMachine, error)
 	where := fmt.Sprintf("machines entry %d", number)
 	mapping, ok := item.(map[string]any)
 	if !ok {
-		return LocalMachine{}, fmt.Errorf("%s: %s: expected a mapping", file, where)
+		return LocalMachine{}, fmt.Errorf("%s: %s: %w", file, where, errExpectedAMapping)
 	}
 	if position := unknownPosition(mapping, localMachineKeys...); position > 0 {
-		return LocalMachine{}, fmt.Errorf("%s: %s, field at position %d: unknown field", file, where, position)
+		return LocalMachine{}, fmt.Errorf("%s: %s, %w %d: unknown field", file, where, errFieldAtPosition, position)
 	}
 	machine := LocalMachine{}
 	fields := []struct {
@@ -216,24 +216,24 @@ func decodeLocalMachine(file string, number int, item any) (LocalMachine, error)
 	for _, field := range fields {
 		value, reason := requiredText(mapping, field.key, field.check)
 		if reason != "" {
-			return LocalMachine{}, fmt.Errorf("%s: %s, field `%s`: %s", file, where, field.key, reason)
+			return LocalMachine{}, fmt.Errorf("%s: %s, %w `%s`: %s", file, where, errField, field.key, reason)
 		}
 		*field.into = value
 	}
 	notes, reason := textList(mapping, "notes")
 	if reason != "" {
-		return LocalMachine{}, fmt.Errorf("%s: %s, field `notes`: %s", file, where, reason)
+		return LocalMachine{}, fmt.Errorf("%s: %s, %w`: %s", file, where, errFieldNotes, reason)
 	}
 	machine.Notes = notes
 	hosts, reason := hostList(mapping, "hosts")
 	if reason != "" {
-		return LocalMachine{}, fmt.Errorf("%s: %s, field `hosts`: %s", file, where, reason)
+		return LocalMachine{}, fmt.Errorf("%s: %s, %w`: %s", file, where, errFieldHosts, reason)
 	}
 	machine.Hosts = hosts
 	if value, present := mapping["hostname"]; present && value != nil {
 		host, reason := hostValue(value)
 		if reason != "" {
-			return LocalMachine{}, fmt.Errorf("%s: %s, field `hostname`: %s", file, where, reason)
+			return LocalMachine{}, fmt.Errorf("%s: %s, %w`: %s", file, where, errFieldHostname, reason)
 		}
 		machine.Hostname = host
 	}
@@ -414,10 +414,10 @@ func rootFilePair(raw any, label, prefix string) (file, example string, declared
 	}
 	section, ok := raw.(map[string]any)
 	if !ok {
-		return "", "", true, fmt.Errorf("%s: %s must be a mapping", Path, label)
+		return "", "", true, fmt.Errorf("%s: %s %w", Path, label, errMustBeAMapping)
 	}
 	if unknown := unknownKeys(section, "file", "example"); unknown != "" {
-		return "", "", true, fmt.Errorf("%s: %s names unknown key `%s`", Path, label, unknown)
+		return "", "", true, fmt.Errorf("%s: %s %w `%s`", Path, label, errNamesUnknownKey, unknown)
 	}
 	if file, err = rootFileName(section, prefix, "file"); err != nil {
 		return "", "", true, err
@@ -426,7 +426,7 @@ func rootFilePair(raw any, label, prefix string) (file, example string, declared
 		return "", "", true, err
 	}
 	if file == example {
-		return "", "", true, fmt.Errorf("%s: %sfile and %sexample must name different files", Path, prefix, prefix)
+		return "", "", true, fmt.Errorf("%s: %sfile and %s%w", Path, prefix, prefix, errExampleMustNameDifferentFiles)
 	}
 	return file, example, true, nil
 }
@@ -436,13 +436,13 @@ func rootFilePair(raw any, label, prefix string) (file, example string, declared
 func rootFileName(section map[string]any, prefix, key string) (string, error) {
 	value, ok := section[key].(string)
 	if !ok || value == "" {
-		return "", fmt.Errorf("%s: %s%s must name a file at the repository root", Path, prefix, key)
+		return "", fmt.Errorf("%s: %s%s %w", Path, prefix, key, errMustNameAFileAt)
 	}
 	if value == "." || value == ".." || strings.ContainsAny(value, "/\\") {
-		return "", fmt.Errorf("%s: %s%s must be a plain file name with no folder part", Path, prefix, key)
+		return "", fmt.Errorf("%s: %s%s %w", Path, prefix, key, errMustBeAPlainFile)
 	}
 	if value == Path {
-		return "", fmt.Errorf("%s: %s%s must not name the configuration file", Path, prefix, key)
+		return "", fmt.Errorf("%s: %s%s %w", Path, prefix, key, errMustNotNameTheConfiguration)
 	}
 	return value, nil
 }

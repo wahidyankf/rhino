@@ -27,10 +27,10 @@ func (d *Document) Behaviour() (*Behaviour, bool, error) {
 	}
 	section, ok := raw.(map[string]any)
 	if !ok {
-		return nil, true, fmt.Errorf("%s: policies.behaviour must be a mapping", Path)
+		return nil, true, fmt.Errorf("%s: %w", Path, errPoliciesBehaviourMustBeA)
 	}
 	if unknown := unknownKeys(section, "corpus", "fixtures", "whole-file", "levels"); unknown != "" {
-		return nil, true, fmt.Errorf("%s: policies.behaviour names unknown key `%s`", Path, unknown)
+		return nil, true, fmt.Errorf("%s: %w `%s`", Path, errPoliciesBehaviourNamesUnknownKey, unknown)
 	}
 	behaviour := &Behaviour{Levels: map[string][]string{}}
 	var err error
@@ -45,10 +45,10 @@ func (d *Document) Behaviour() (*Behaviour, bool, error) {
 	}
 	levels, ok := section["levels"].(map[string]any)
 	if !ok {
-		return nil, true, fmt.Errorf("%s: policies.behaviour.levels names no unit, integration, or e2e glob list", Path)
+		return nil, true, fmt.Errorf("%s: %w", Path, errPoliciesBehaviourLevelsNamesNo)
 	}
 	if unknown := unknownKeys(levels, BehaviourLevels...); unknown != "" {
-		return nil, true, fmt.Errorf("%s: policies.behaviour.levels names unknown level `%s`", Path, unknown)
+		return nil, true, fmt.Errorf("%s: %w `%s`", Path, errPoliciesBehaviourLevelsNamesUnknown, unknown)
 	}
 	for _, level := range BehaviourLevels {
 		globs, err := behaviourItems(levels, level, true)
@@ -68,7 +68,7 @@ func behaviourDirectories(mapping map[string]any, key string, required bool) ([]
 	}
 	for _, item := range items {
 		if !validRepositoryDirectory(item) {
-			return nil, fmt.Errorf("%s: policies.behaviour.%s names `%s`, which is not a repository directory", Path, key, item)
+			return nil, fmt.Errorf("%s: policies.behaviour.%s names `%s`, %w", Path, key, item, errWhichIsNotARepository)
 		}
 	}
 	return items, nil
@@ -80,19 +80,19 @@ func behaviourItems(mapping map[string]any, key string, required bool) ([]string
 	raw, present := mapping[key]
 	if !present || raw == nil {
 		if required {
-			return nil, fmt.Errorf("%s: policies.behaviour.%s names no entry", Path, key)
+			return nil, fmt.Errorf("%s: %w.%s names no entry", Path, errPoliciesBehaviour, key)
 		}
 		return nil, nil
 	}
 	list, ok := raw.([]any)
 	if !ok {
-		return nil, fmt.Errorf("%s: policies.behaviour.%s must be a list", Path, key)
+		return nil, fmt.Errorf("%s: %w.%s must be a list", Path, errPoliciesBehaviour, key)
 	}
 	items := make([]string, 0, len(list))
 	for _, item := range list {
 		text, ok := item.(string)
 		if !ok || strings.TrimSpace(text) == "" {
-			return nil, fmt.Errorf("%s: policies.behaviour.%s names an empty entry", Path, key)
+			return nil, fmt.Errorf("%s: %w.%s names an empty entry", Path, errPoliciesBehaviour, key)
 		}
 		items = append(items, text)
 	}

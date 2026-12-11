@@ -8,7 +8,6 @@
 package application
 
 import (
-	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -134,7 +133,7 @@ func decodeVendor(mapping map[string]any) (vendorPolicy, error) {
 	for key := range mapping {
 		if key != "roots" && key != "excluded-binding-roots" &&
 			key != "forbidden-terms" && key != "vocabulary-exceptions" {
-			return vendorPolicy{}, fmt.Errorf("policies.governance.vendor names unknown key `%s`", key)
+			return vendorPolicy{}, fmt.Errorf("%w `%s`", errPoliciesGovernanceVendorNamesUnknown, key)
 		}
 	}
 	roots, err := decodeVendorStrings(mapping, "roots", "roots")
@@ -169,13 +168,13 @@ func decodeVendorStrings(mapping map[string]any, key, noun string) ([]string, er
 	}
 	items, ok := raw.([]any)
 	if !ok {
-		return nil, fmt.Errorf("vendor.%s names no %s", key, noun)
+		return nil, fmt.Errorf("vendor.%s %w %s", key, errNamesNo, noun)
 	}
 	values := make([]string, 0, len(items))
 	for _, item := range items {
 		value, ok := item.(string)
 		if !ok {
-			return nil, fmt.Errorf("vendor.%s names no %s", key, noun)
+			return nil, fmt.Errorf("vendor.%s %w %s", key, errNamesNo, noun)
 		}
 		values = append(values, value)
 	}
@@ -190,33 +189,33 @@ func decodeVendorExceptions(mapping map[string]any) ([]vendorException, error) {
 	}
 	items, ok := raw.([]any)
 	if !ok {
-		return nil, errors.New("vendor.vocabulary-exceptions names no exceptions")
+		return nil, errVocabularyExceptionsNoExceptions
 	}
 	exceptions := make([]vendorException, 0, len(items))
 	for _, item := range items {
 		entry, ok := item.(map[string]any)
 		if !ok {
-			return nil, errors.New("vendor.vocabulary-exceptions names no exceptions")
+			return nil, errVocabularyExceptionsNoExceptions
 		}
 		for key := range entry {
 			if key != "term" && key != "paths" {
-				return nil, fmt.Errorf("vendor.vocabulary-exceptions name unknown key `%s`", key)
+				return nil, fmt.Errorf("%w `%s`", errVendorVocabularyExceptionsNameUnknown, key)
 			}
 		}
 		term, ok := entry["term"].(string)
 		if !ok {
-			return nil, errors.New("vendor.vocabulary-exceptions names no term")
+			return nil, errVocabularyExceptionsNoTerm
 		}
 		var paths []string
 		if entry["paths"] != nil {
 			rawPaths, ok := entry["paths"].([]any)
 			if !ok {
-				return nil, errors.New("vendor.vocabulary-exceptions names no paths")
+				return nil, errVocabularyExceptionsNoPaths
 			}
 			for _, rawPath := range rawPaths {
 				path, ok := rawPath.(string)
 				if !ok {
-					return nil, errors.New("vendor.vocabulary-exceptions names no paths")
+					return nil, errVocabularyExceptionsNoPaths
 				}
 				paths = append(paths, path)
 			}

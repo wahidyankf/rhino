@@ -62,7 +62,7 @@ func (e *ChildStartError) Unwrap() error { return e.Err }
 type closedRunner struct{}
 
 func (closedRunner) Run(launch ToolchainLaunch) (ToolchainResult, error) {
-	return ToolchainResult{}, errors.New("this entry point has no toolchain process boundary")
+	return ToolchainResult{}, errNoToolchainBoundary
 }
 
 type toolchainProvision struct {
@@ -285,30 +285,30 @@ func validateToolchainPolicy(toolchains []toolchain) error {
 	seen := map[string]bool{}
 	for _, entry := range toolchains {
 		if strings.TrimSpace(entry.id) == "" || seen[entry.id] {
-			return errors.New("identifiers must be unique and non-empty")
+			return errIdentifiersMustBeUniqueAnd
 		}
 		seen[entry.id] = true
 		if !validToolchainExecutable(entry.executable) {
-			return fmt.Errorf("`%s` has an invalid executable", entry.id)
+			return fmt.Errorf("`%s` %w", entry.id, errHasAnInvalidExecutable)
 		}
 		if len(entry.probe) == 0 {
-			return fmt.Errorf("`%s` declares no probe argv", entry.id)
+			return fmt.Errorf("`%s` %w", entry.id, errDeclaresNoProbeArgv)
 		}
 		if (entry.version == nil) != (entry.parser == nil) {
-			return fmt.Errorf("`%s` must declare both parser and version, or neither", entry.id)
+			return fmt.Errorf("`%s` %w", entry.id, errMustDeclareBothParserAnd)
 		}
 		if entry.version != nil && strings.TrimSpace(*entry.version) == "" {
-			return fmt.Errorf("`%s` has an empty version constraint", entry.id)
+			return fmt.Errorf("`%s` %w", entry.id, errHasAnEmptyVersionConstraint)
 		}
 		if entry.timeout != nil && *entry.timeout == 0 {
-			return fmt.Errorf("`%s` has a zero timeout", entry.id)
+			return fmt.Errorf("`%s` %w", entry.id, errHasAZeroTimeout)
 		}
 		platforms := map[string]bool{}
 		for _, vector := range entry.provision {
 			if !validToolchainPlatform(vector.platform) ||
 				!validToolchainExecutable(vector.executable) ||
 				platforms[vector.platform] {
-				return fmt.Errorf("`%s` has a duplicate or invalid provision declaration", entry.id)
+				return fmt.Errorf("`%s` %w", entry.id, errHasADuplicateOrInvalid)
 			}
 			platforms[vector.platform] = true
 		}
@@ -362,46 +362,46 @@ func decodeToolchainEntry(entry map[string]any) (toolchain, error) {
 		switch key {
 		case "id", "executable", "probe", "parser", "version", "timeout-seconds", "provision", "required":
 		default:
-			return toolchain{}, fmt.Errorf("toolchains.entries names unknown key `%s`", key)
+			return toolchain{}, fmt.Errorf("%w `%s`", errToolchainsEntriesNamesUnknownKey, key)
 		}
 	}
 	id, ok := toolchainString(entry, "id")
 	if !ok {
-		return toolchain{}, errors.New("toolchains.entries names no id")
+		return toolchain{}, errToolchainsEntriesNamesNoId
 	}
 	executable, ok := toolchainString(entry, "executable")
 	if !ok {
-		return toolchain{}, errors.New("toolchains.entries names no executable")
+		return toolchain{}, errToolchainsEntriesNamesNoExecutable
 	}
 	decoded := toolchain{id: id, executable: executable}
 	probe, present, err := toolchainStrings(entry, "probe")
 	if err != nil || (present && probe == nil) {
-		return toolchain{}, errors.New("toolchains.entries names no probe")
+		return toolchain{}, errToolchainsEntriesNamesNoProbe
 	}
 	decoded.probe = probe
 	if raw, present := entry["parser"]; present && raw != nil {
 		text, ok := environmentScalar(raw)
 		if !ok {
-			return toolchain{}, errors.New("toolchains.entries names no parser")
+			return toolchain{}, errToolchainsEntriesNamesNoParser
 		}
 		switch text {
 		case "first-line", "first-token":
 			decoded.parser = &text
 		default:
-			return toolchain{}, fmt.Errorf("toolchains.entries names unknown parser `%s`", text)
+			return toolchain{}, fmt.Errorf("%w `%s`", errToolchainsEntriesNamesUnknownParser, text)
 		}
 	}
 	if raw, present := entry["version"]; present && raw != nil {
 		text, ok := environmentScalar(raw)
 		if !ok {
-			return toolchain{}, errors.New("toolchains.entries names no version")
+			return toolchain{}, errToolchainsEntriesNamesNoVersion
 		}
 		decoded.version = &text
 	}
 	if raw, present := entry["timeout-seconds"]; present && raw != nil {
 		seconds, ok := raw.(int)
 		if !ok || seconds < 0 {
-			return toolchain{}, errors.New("toolchains.entries names no timeout")
+			return toolchain{}, errToolchainsEntriesNamesNoTimeout
 		}
 		value := uint64(seconds)
 		decoded.timeout = &value
@@ -409,7 +409,7 @@ func decodeToolchainEntry(entry map[string]any) (toolchain, error) {
 	if raw, present := entry["required"]; present && raw != nil {
 		required, ok := raw.(bool)
 		if !ok {
-			return toolchain{}, errors.New("toolchains.entries names no required value")
+			return toolchain{}, errToolchainsEntriesNamesNoRequired
 		}
 		decoded.required = required
 	}
@@ -426,33 +426,33 @@ func decodeToolchainEntry(entry map[string]any) (toolchain, error) {
 func decodeToolchainProvision(raw any) ([]toolchainProvision, error) {
 	items, ok := raw.([]any)
 	if !ok {
-		return nil, errors.New("toolchains.provision names no provision")
+		return nil, errToolchainsProvisionNamesNoProvision
 	}
 	vectors := make([]toolchainProvision, 0, len(items))
 	for _, item := range items {
 		entry, ok := item.(map[string]any)
 		if !ok {
-			return nil, errors.New("toolchains.provision names no provision")
+			return nil, errToolchainsProvisionNamesNoProvision
 		}
 		for key := range entry {
 			switch key {
 			case "platform", "executable", "arguments":
 			default:
-				return nil, fmt.Errorf("toolchains.provision names unknown key `%s`", key)
+				return nil, fmt.Errorf("%w `%s`", errToolchainsProvisionNamesUnknownKey, key)
 			}
 		}
 		platform, ok := toolchainString(entry, "platform")
 		if !ok {
-			return nil, errors.New("toolchains.provision names no platform")
+			return nil, errToolchainsProvisionNamesNoPlatform
 		}
 		executable, ok := toolchainString(entry, "executable")
 		if !ok {
-			return nil, errors.New("toolchains.provision names no executable")
+			return nil, errToolchainsProvisionNamesNoExecutable
 		}
 		vector := toolchainProvision{platform: platform, executable: executable}
 		arguments, present, err := toolchainStrings(entry, "arguments")
 		if err != nil || (present && arguments == nil) {
-			return nil, errors.New("toolchains.provision names no arguments")
+			return nil, errToolchainsProvisionNamesNoArguments
 		}
 		vector.arguments = arguments
 		vectors = append(vectors, vector)
@@ -478,13 +478,13 @@ func toolchainStrings(entry map[string]any, key string) ([]string, bool, error) 
 	}
 	items, ok := raw.([]any)
 	if !ok {
-		return nil, true, errors.New("not a list")
+		return nil, true, errNotAList
 	}
 	values := make([]string, 0, len(items))
 	for _, item := range items {
 		value, ok := environmentScalar(item)
 		if !ok {
-			return nil, true, errors.New("not a list")
+			return nil, true, errNotAList
 		}
 		values = append(values, value)
 	}

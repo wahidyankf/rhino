@@ -20,6 +20,16 @@ const (
 	namingPrefixedStyle = "path-prefixed"
 )
 
+// The refusals of a malformed md-naming declaration.
+var (
+	errNamingUnknownKey        = errors.New(namingSurfacesKey + " names unknown key")
+	errNamingSurfaceNoGlob     = errors.New(namingSurfacesKey + " names no glob")
+	errNamingKebabSeparator    = errors.New(namingSurfacesKey + ": a kebab-case surface declares no separator")
+	errNamingPrefixedSeparator = errors.New(namingSurfacesKey + ": a path-prefixed surface declares no separator")
+	errNamingStyle             = errors.New(namingSurfacesKey + ": unrecognized style")
+	errNamingExemptNoGlob      = errors.New(namingExemptKey + " names no glob")
+)
+
 // fragments are the closed mechanical shapes of half a document.
 var namingFragments = []string{"-part-", "-continuation-", "-continued"}
 
@@ -112,31 +122,31 @@ func namingValidate(document *config.Document, tree Tree, format Format) Outcome
 func decodeNaming(mapping map[string]any) ([]namingSurface, []string, error) {
 	for key := range mapping {
 		if key != "surfaces" && key != "exempt" {
-			return nil, nil, fmt.Errorf("policies.markdown.naming names unknown key `%s`", key)
+			return nil, nil, fmt.Errorf("%w `%s`", errPoliciesMarkdownNamingNamesUnknown, key)
 		}
 	}
 	rawSurfaces, ok := mapping["surfaces"].([]any)
 	if !ok {
-		return nil, nil, errors.New("policies.markdown.naming.surfaces names no surfaces")
+		return nil, nil, errNamingSurfacesNoSurfaces
 	}
 	rawExempt, ok := mapping["exempt"].([]any)
 	if !ok {
-		return nil, nil, errors.New("policies.markdown.naming.exempt names no exemptions")
+		return nil, nil, errPoliciesMarkdownNamingExemptNames
 	}
 	surfaces := make([]namingSurface, 0, len(rawSurfaces))
 	for _, item := range rawSurfaces {
 		entry, ok := item.(map[string]any)
 		if !ok {
-			return nil, nil, errors.New("policies.markdown.naming.surfaces names no surface")
+			return nil, nil, errNamingSurfacesNoSurface
 		}
 		for key := range entry {
 			if key != "glob" && key != "style" && key != "separator" {
-				return nil, nil, fmt.Errorf(namingSurfacesKey+" names unknown key `%s`", key)
+				return nil, nil, fmt.Errorf("%w `%s`", errNamingUnknownKey, key)
 			}
 		}
 		glob, _ := entry["glob"].(string)
 		if strings.TrimSpace(glob) == "" {
-			return nil, nil, errors.New(namingSurfacesKey + " names no glob")
+			return nil, nil, errNamingSurfaceNoGlob
 		}
 		style, _ := entry["style"].(string)
 		separator, _ := entry["separator"].(string)
@@ -144,17 +154,14 @@ func decodeNaming(mapping map[string]any) ([]namingSurface, []string, error) {
 		switch style {
 		case namingKebabStyle:
 			if hasSep {
-				return nil, nil, errors.New(namingSurfacesKey +
-					": a kebab-case surface declares no separator")
+				return nil, nil, errNamingKebabSeparator
 			}
 		case namingPrefixedStyle:
 			if !hasSep || strings.TrimSpace(separator) == "" {
-				return nil, nil, errors.New(namingSurfacesKey +
-					": a path-prefixed surface declares no separator")
+				return nil, nil, errNamingPrefixedSeparator
 			}
 		default:
-			return nil, nil, fmt.Errorf(namingSurfacesKey+
-				": unrecognized style `%s`: expected `kebab-case` or `path-prefixed`", style)
+			return nil, nil, fmt.Errorf("%w `%s`: expected `kebab-case` or `path-prefixed`", errNamingStyle, style)
 		}
 		surfaces = append(surfaces, namingSurface{glob: glob, style: style, separator: separator, hasSep: hasSep})
 	}
@@ -162,7 +169,7 @@ func decodeNaming(mapping map[string]any) ([]namingSurface, []string, error) {
 	for _, item := range rawExempt {
 		pattern, ok := item.(string)
 		if !ok || strings.TrimSpace(pattern) == "" {
-			return nil, nil, errors.New(namingExemptKey + " names no glob")
+			return nil, nil, errNamingExemptNoGlob
 		}
 		exempt = append(exempt, pattern)
 	}
