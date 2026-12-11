@@ -37,14 +37,14 @@ func TestGateArgvRefusesAScalarOfTheWrongType(t *testing.T) {
 		{"a string item with a control character", `          - "a\x07b"` + "\n", `invalid type: string "a\u{7}b", expected struct Argument`},
 		{"an aliased item that is not a mapping", "          - &one {literal: x}\n          - *one\n", "args[1]: invalid type: sequence, expected struct Argument"},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			tree := gateTree(argvGateConfig(tc.item))
+			tree := gateTree(argvGateConfig(testCase.item))
 			outcome := application.Execute(tree, args("gate", "validate"), nil)
-			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, tc.reason) {
-				t.Fatalf("expected refusal naming %q: %+v", tc.reason, outcome)
+			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, testCase.reason) {
+				t.Fatalf("expected refusal naming %q: %+v", testCase.reason, outcome)
 			}
 		})
 	}
@@ -64,14 +64,14 @@ func TestGateArgvRefusesAMalformedMappingItem(t *testing.T) {
 		{"an input that is not a name omits the expansion mode", "          - {input: 1}\n", "omits the closed expansion mode from an input argv item"},
 		{"an expansion that is not a word names no known variant", "          - {input: range.base, expand: 1}\n", "unknown variant"},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			tree := gateTree(argvGateConfig(tc.item))
+			tree := gateTree(argvGateConfig(testCase.item))
 			outcome := application.Execute(tree, args("gate", "validate"), nil)
-			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, tc.reason) {
-				t.Fatalf("expected refusal naming %q: %+v", tc.reason, outcome)
+			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, testCase.reason) {
+				t.Fatalf("expected refusal naming %q: %+v", testCase.reason, outcome)
 			}
 		})
 	}
@@ -126,14 +126,14 @@ func TestGateValidationRefusesAnUnusableCommandOrBinding(t *testing.T) {
 			reason: "has no binding for `range-check` at pre-commit",
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			tree := gateTree(tc.config)
+			tree := gateTree(testCase.config)
 			outcome := application.Execute(tree, args("gate", "validate"), nil)
-			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, tc.reason) {
-				t.Fatalf("expected refusal naming %q: %+v", tc.reason, outcome)
+			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, testCase.reason) {
+				t.Fatalf("expected refusal naming %q: %+v", testCase.reason, outcome)
 			}
 		})
 	}

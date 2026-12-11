@@ -33,16 +33,16 @@ func TestDirectoryMapRefusesMalformedTreeDeclarations(t *testing.T) {
 			reason: "directory-map.trees name unknown key `bogus`",
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			tree := directoryMapTree(tc.config, map[string]string{
+			tree := directoryMapTree(testCase.config, map[string]string{
 				"docs/README.md": "# Docs\n\n## Directory Map\n",
 			})
 			outcome := application.Execute(tree, directoryMapArgs(""), nil)
-			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, tc.reason) {
-				t.Fatalf("expected refusal naming %q: %+v", tc.reason, outcome)
+			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, testCase.reason) {
+				t.Fatalf("expected refusal naming %q: %+v", testCase.reason, outcome)
 			}
 		})
 	}
@@ -146,24 +146,24 @@ func TestDirectoryMapMapEntryParsing(t *testing.T) {
 			contains: []string{"invalid map entry `guide.md/extra.md`"},
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
 			tree := directoryMapTree(directoryMapBase+"      trees:\n        - path: docs\n", map[string]string{
-				"docs/README.md": tc.readme,
+				"docs/README.md": testCase.readme,
 				"docs/guide.md":  "# Guide\n",
 			})
 			outcome := application.Execute(tree, directoryMapArgs(""), nil)
-			if outcome.ExitCode != tc.exitCode {
-				t.Fatalf("expected exit %d: %+v", tc.exitCode, outcome)
+			if outcome.ExitCode != testCase.exitCode {
+				t.Fatalf("expected exit %d: %+v", testCase.exitCode, outcome)
 			}
-			for _, want := range tc.contains {
+			for _, want := range testCase.contains {
 				if !strings.Contains(outcome.Stdout+outcome.Stderr, want) {
 					t.Fatalf("expected %q in %+v", want, outcome)
 				}
 			}
-			for _, unwanted := range tc.absent {
+			for _, unwanted := range testCase.absent {
 				if strings.Contains(outcome.Stdout+outcome.Stderr, unwanted) {
 					t.Fatalf("did not expect %q in %+v", unwanted, outcome)
 				}

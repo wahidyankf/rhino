@@ -108,7 +108,7 @@ func (m *memFS) resolveHops(p string, hops int) (string, bool) {
 	}
 	parts := strings.Split(strings.TrimPrefix(p, "/"), "/")
 	current := "/"
-	for i, part := range parts {
+	for index, part := range parts {
 		if part == "" || part == "." {
 			continue
 		}
@@ -122,7 +122,7 @@ func (m *memFS) resolveHops(p string, hops int) (string, bool) {
 			if !path.IsAbs(target) {
 				target = path.Join(current, target)
 			}
-			rest := strings.Join(parts[i+1:], "/")
+			rest := strings.Join(parts[index+1:], "/")
 			return m.resolveHops(path.Join(target, rest), hops+1)
 		}
 		current = next
@@ -151,15 +151,15 @@ type memGit struct {
 
 // newMemGit starts a repository whose only commit is empty, with HEAD at it.
 func newMemGit() *memGit {
-	g := &memGit{
+	gateway := &memGit{
 		fixtures: map[string]memBlob{},
 		ranged:   map[string]memBlob{},
 		index:    map[string]memBlob{},
 		commits:  map[string]map[string]memBlob{},
 	}
-	g.base = g.commit(map[string]memBlob{})
-	g.head = g.base
-	return g
+	gateway.base = gateway.commit(map[string]memBlob{})
+	gateway.head = gateway.base
+	return gateway
 }
 
 // commit records a commit of tree and returns its name.
@@ -207,9 +207,9 @@ func (g *memGit) trackExecutable(p, content string, staged bool) {
 
 // trackFixture commits a fixture of the given mode into the base and the range
 // head. The index holds it only when staged is true.
-func (g *memGit) trackFixture(p, content, mode string, staged bool) {
-	p = path.Clean(p)
-	g.fixtures[p] = memBlob{content: content, mode: mode}
+func (g *memGit) trackFixture(param, content, mode string, staged bool) {
+	param = path.Clean(param)
+	g.fixtures[param] = memBlob{content: content, mode: mode}
 	previous := g.base
 	base := map[string]memBlob{}
 	for fixture, blob := range g.fixtures {
@@ -222,7 +222,7 @@ func (g *memGit) trackFixture(p, content, mode string, staged bool) {
 		g.commitRange()
 	}
 	if staged {
-		g.index[p] = memBlob{content: content, mode: mode}
+		g.index[param] = memBlob{content: content, mode: mode}
 	}
 }
 
@@ -302,18 +302,18 @@ func newMemTree(files *memFS, dir string, git *memGit) *memTree {
 // inside returns the repository-relative path of an absolute path under the root,
 // and reports whether every directory between the root and it is a real directory
 // (a walk never descends through a link) and no component is Git's own.
-func (t *memTree) inside(p string) (string, bool) {
-	if !strings.HasPrefix(p, t.dir+"/") {
+func (t *memTree) inside(param string) (string, bool) {
+	if !strings.HasPrefix(param, t.dir+"/") {
 		return "", false
 	}
-	rel := strings.TrimPrefix(p, t.dir+"/")
+	rel := strings.TrimPrefix(param, t.dir+"/")
 	segments := strings.Split(rel, "/")
 	for _, segment := range segments {
 		if segment == ".git" {
 			return "", false
 		}
 	}
-	for ancestor := path.Dir(p); ancestor != t.dir; ancestor = path.Dir(ancestor) {
+	for ancestor := path.Dir(param); ancestor != t.dir; ancestor = path.Dir(ancestor) {
 		entry, ok := t.files.lstat(ancestor)
 		if !ok || entry.kind != memDir {
 			return "", false
@@ -342,22 +342,22 @@ func (t *memTree) Files() []string {
 
 // RootedAt re-roots at a directory the tree can reach, following links as the
 // operating system does. A path that names nothing, or names a file, is refused.
-func (t *memTree) RootedAt(p string) (application.Tree, error) {
-	if strings.TrimSpace(p) == "" {
+func (t *memTree) RootedAt(param string) (application.Tree, error) {
+	if strings.TrimSpace(param) == "" {
 		return nil, errors.New("`--root` names nothing")
 	}
-	candidate := p
+	candidate := param
 	if !path.IsAbs(candidate) {
-		candidate = t.dir + "/" + p
+		candidate = t.dir + "/" + param
 	}
 	candidate = path.Clean(candidate)
 	resolved, ok := t.files.resolve(candidate)
 	if !ok {
-		return nil, fmt.Errorf("`--root %s` names nothing usable", p)
+		return nil, fmt.Errorf("`--root %s` names nothing usable", param)
 	}
 	entry, ok := t.files.lstat(resolved)
 	if !ok || entry.kind != memDir {
-		return nil, fmt.Errorf("`--root %s` names nothing usable", p)
+		return nil, fmt.Errorf("`--root %s` names nothing usable", param)
 	}
 	var git *memGit
 	if resolved == t.dir {
@@ -367,39 +367,39 @@ func (t *memTree) RootedAt(p string) (application.Tree, error) {
 }
 
 // Read returns one file as text. Links are never followed.
-func (t *memTree) Read(p string) (string, *application.ReadError) {
-	if memLeavesRoot(p) {
-		return "", &application.ReadError{Kind: "escapes", Reason: "`" + p + "` escapes the repository root"}
+func (t *memTree) Read(param string) (string, *application.ReadError) {
+	if memLeavesRoot(param) {
+		return "", &application.ReadError{Kind: "escapes", Reason: "`" + param + "` escapes the repository root"}
 	}
-	if t.PassesThroughLink(p) {
-		return "", &application.ReadError{Kind: "escapes", Reason: "`" + p + "` passes through a filesystem link"}
+	if t.PassesThroughLink(param) {
+		return "", &application.ReadError{Kind: "escapes", Reason: "`" + param + "` passes through a filesystem link"}
 	}
-	full := path.Join(t.dir, p)
+	full := path.Join(t.dir, param)
 	entry, ok := t.files.lstat(full)
 	if !ok {
-		return "", &application.ReadError{Kind: "missing", Reason: p + ": no such file"}
+		return "", &application.ReadError{Kind: "missing", Reason: param + ": no such file"}
 	}
 	if entry.kind == memDir {
-		return "", &application.ReadError{Kind: "unreadable", Reason: p + ": is a directory"}
+		return "", &application.ReadError{Kind: "unreadable", Reason: param + ": is a directory"}
 	}
 	if entry.unreadable {
-		return "", &application.ReadError{Kind: "unreadable", Reason: p + ": open " + full + ": permission denied"}
+		return "", &application.ReadError{Kind: "unreadable", Reason: param + ": open " + full + ": permission denied"}
 	}
 	if !utf8.ValidString(entry.content) {
-		return "", &application.ReadError{Kind: "not-text", Reason: p + ": holds no text"}
+		return "", &application.ReadError{Kind: "not-text", Reason: param + ": holds no text"}
 	}
 	return entry.content, nil
 }
 
 // FileMode returns the permission bits of the entry a path names, refusing a
 // path that passes through a link.
-func (t *memTree) FileMode(p string) (uint32, *application.ReadError) {
-	if memLeavesRoot(p) || t.PassesThroughLink(p) {
-		return 0, &application.ReadError{Kind: "escapes", Reason: "`" + p + "` passes through a filesystem link"}
+func (t *memTree) FileMode(param string) (uint32, *application.ReadError) {
+	if memLeavesRoot(param) || t.PassesThroughLink(param) {
+		return 0, &application.ReadError{Kind: "escapes", Reason: "`" + param + "` passes through a filesystem link"}
 	}
-	entry, ok := t.files.lstat(path.Join(t.dir, p))
+	entry, ok := t.files.lstat(path.Join(t.dir, param))
 	if !ok {
-		return 0, &application.ReadError{Kind: "missing", Reason: p + ": no such file"}
+		return 0, &application.ReadError{Kind: "missing", Reason: param + ": no such file"}
 	}
 	return uint32(entry.perm.Perm()), nil
 }
@@ -451,18 +451,18 @@ func (t *memTree) IsDirectory(p string) bool {
 }
 
 // Exists reports whether path names a readable file or a directory the walk lists.
-func (t *memTree) Exists(p string) bool {
-	if _, readErr := t.Read(p); readErr == nil {
+func (t *memTree) Exists(param string) bool {
+	if _, readErr := t.Read(param); readErr == nil {
 		return true
 	}
-	if memLeavesRoot(p) {
+	if memLeavesRoot(param) {
 		return false
 	}
-	entry, ok := t.files.lstat(path.Join(t.dir, p))
+	entry, ok := t.files.lstat(path.Join(t.dir, param))
 	if !ok || entry.kind != memDir {
 		return false
 	}
-	prefix := strings.TrimSuffix(p, "/") + "/"
+	prefix := strings.TrimSuffix(param, "/") + "/"
 	for _, file := range t.Files() {
 		if strings.HasPrefix(file, prefix) {
 			return true
@@ -608,24 +608,24 @@ func (t *memTree) CommitMessages(base, head string) (string, error) {
 
 // HookMessageFile reads the commit message Git keeps for the current commit-msg
 // hook. Only Git's canonical file is read, whatever path the caller supplies.
-func (t *memTree) HookMessageFile(p string) (string, *application.ReadError) {
+func (t *memTree) HookMessageFile(param string) (string, *application.ReadError) {
 	if t.git == nil {
 		return "", &application.ReadError{Kind: "unreadable", Reason: "the Git hook message-file boundary is unavailable"}
 	}
 	canonical := path.Join(t.dir, ".git", "COMMIT_EDITMSG")
-	supplied := p
+	supplied := param
 	if !path.IsAbs(supplied) {
-		supplied = path.Join(t.dir, p)
+		supplied = path.Join(t.dir, param)
 	}
 	if supplied != canonical {
 		return "", &application.ReadError{Kind: "unreadable", Reason: "the supplied path is not Git's canonical COMMIT_EDITMSG"}
 	}
 	entry, ok := t.files.lstat(canonical)
 	if !ok {
-		return "", &application.ReadError{Kind: "missing", Reason: p + ": no such file"}
+		return "", &application.ReadError{Kind: "missing", Reason: param + ": no such file"}
 	}
 	if !utf8.ValidString(entry.content) {
-		return "", &application.ReadError{Kind: "not-text", Reason: p + ": holds no text"}
+		return "", &application.ReadError{Kind: "not-text", Reason: param + ": holds no text"}
 	}
 	return entry.content, nil
 }
@@ -677,26 +677,26 @@ func (t *memTree) MachineHostname() (string, error) { return unitLocalMachine, n
 // ReadPrimaryLocalFile reads the machine-local file from the primary checkout a linked worktree names, under the same
 // rules the disk seam applies: a primary file must be a regular file that no one but its owner can write.
 func (t *memTree) ReadPrimaryLocalFile(name string) ([]byte, error) {
-	git, ok := t.files.lstat(path.Join(t.dir, ".git"))
-	if !ok || git.kind != memFile {
+	git, found := t.files.lstat(path.Join(t.dir, ".git"))
+	if !found || git.kind != memFile {
 		return nil, application.ErrLocalFileMissing
 	}
-	primary, ok := application.LinkedPrimaryRoot(t.dir, git.content, func(file string) (string, bool) {
+	primary, found := application.LinkedPrimaryRoot(t.dir, git.content, func(file string) (string, bool) {
 		entry, ok := t.files.lstat(file)
 		if !ok || entry.kind != memFile {
 			return "", false
 		}
 		return entry.content, true
 	})
-	if !ok {
+	if !found {
 		return nil, application.ErrLocalFileMissing
 	}
 	if _, ok := t.files.lstat(path.Join(primary, "repo-config.yml")); !ok {
 		return nil, application.ErrLocalFileMissing
 	}
-	entry, ok := t.files.lstat(path.Join(primary, name))
+	entry, found := t.files.lstat(path.Join(primary, name))
 	switch {
-	case !ok:
+	case !found:
 		return nil, application.ErrLocalFileMissing
 	case entry.kind != memFile:
 		return nil, application.ErrLocalFileUnsafe

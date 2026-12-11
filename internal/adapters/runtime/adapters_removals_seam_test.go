@@ -21,15 +21,15 @@ func removalRepository(log *callLog) *memFS {
 
 //nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestDiskAdapterStoreReplaceRemovesStaleExactAdapters(t *testing.T) {
-	m := removalRepository(&callLog{})
-	useDoubles(t, m, nil, nil)
+	memFS := removalRepository(&callLog{})
+	useDoubles(t, memFS, nil, nil)
 	if err := (DiskAdapterStore{}).Replace("/repo", removalTransaction()); err != nil {
 		t.Fatalf("Replace = %v", err)
 	}
-	if m.get("/repo/tree/gone") != nil || m.get("/repo/tree/kept/AGENT.md") != nil {
+	if memFS.get("/repo/tree/gone") != nil || memFS.get("/repo/tree/kept/AGENT.md") != nil {
 		t.Fatal("a stale adapter or its emptied directory survived")
 	}
-	if m.get("/repo/tree/kept/note") == nil {
+	if memFS.get("/repo/tree/kept/note") == nil {
 		t.Fatal("a file beside a stale adapter was removed")
 	}
 }
@@ -43,15 +43,15 @@ func TestDiskAdapterStoreReplaceRefusesEachUnsafeRemoval(t *testing.T) {
 		"crosses a link":  {"linked/AGENT.md"},
 		"is a directory":  {"tree/kept"},
 	} {
-		m := removalRepository(&callLog{})
-		symlink(m, "linked", "tree")
-		useDoubles(t, m, nil, nil)
+		memFS := removalRepository(&callLog{})
+		symlink(memFS, "linked", "tree")
+		useDoubles(t, memFS, nil, nil)
 		transaction := adapterTransaction()
 		transaction.Removals = removals
 		if err := (DiskAdapterStore{}).Replace("/repo", transaction); err == nil {
 			t.Errorf("Replace(%s) succeeded, want a refusal", name)
 		}
-		if got := string(m.get("/repo/AGENTS.md").data); got != "prior" {
+		if got := string(memFS.get("/repo/AGENTS.md").data); got != "prior" {
 			t.Errorf("%s: the refused transaction left AGENTS.md = %q", name, got)
 		}
 	}

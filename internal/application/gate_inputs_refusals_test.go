@@ -80,15 +80,15 @@ func TestGateRunRefusesAnIncompleteOrNonCommitRange(t *testing.T) {
 			reason: "requires hexadecimal commit IDs for `--base` and `--head`",
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			tree := gateTree(tc.config)
+			tree := gateTree(testCase.config)
 			launcher := &stubLauncher{}
-			outcome := application.ExecuteWithLauncher(tree, args(append([]string{"gate", "run"}, tc.flags...)...), nil, launcher)
-			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, tc.reason) {
-				t.Fatalf("expected refusal naming %q: %+v", tc.reason, outcome)
+			outcome := application.ExecuteWithLauncher(tree, args(append([]string{"gate", "run"}, testCase.flags...)...), nil, launcher)
+			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, testCase.reason) {
+				t.Fatalf("expected refusal naming %q: %+v", testCase.reason, outcome)
 			}
 			if len(launcher.seen) != 0 {
 				t.Fatalf("a refused range started a child: %v", launcher.seen)

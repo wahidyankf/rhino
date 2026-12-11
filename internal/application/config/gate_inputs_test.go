@@ -27,8 +27,8 @@ func TestGateDecodeReadsTypedInputsCommandAndBinds(t *testing.T) {
 	if gate.Kind != "check" {
 		t.Fatalf("unexpected gate kind %q", gate.Kind)
 	}
-	input, ok := gate.Inputs["range"]
-	if !ok || input.Kind != "commit-range" {
+	input, found := gate.Inputs["range"]
+	if !found || input.Kind != "commit-range" {
 		t.Fatalf("unexpected inputs %v", gate.Inputs)
 	}
 	if gate.Executable != "npm" {
@@ -43,19 +43,19 @@ func TestGateDecodeReadsTypedInputsCommandAndBinds(t *testing.T) {
 	if gate.Args[2].Input != "range.base" || gate.Args[2].Expand != "single" {
 		t.Fatalf("third arg not a single projection: %+v", gate.Args[2])
 	}
-	base, ok := gate.Environment["NX_BASE"]
-	if !ok || base.Input != "range.base" {
+	base, found := gate.Environment["NX_BASE"]
+	if !found || base.Input != "range.base" {
 		t.Fatalf("unexpected environment %v", gate.Environment)
 	}
-	bind, ok := gate.RunOn["pre-push"].Bind["range"]
-	if !ok || bind.Source != "push-updates" {
+	bind, found := gate.RunOn["pre-push"].Bind["range"]
+	if !found || bind.Source != "push-updates" {
 		t.Fatalf("unexpected pre-push bind %v", gate.RunOn["pre-push"].Bind)
 	}
 	if bind.Fallback == nil || *bind.Fallback != "refs/remotes/origin/main" {
 		t.Fatalf("fallback not kept: %+v", bind)
 	}
-	pullBind, ok := gate.RunOn["pull-request"].Bind["range"]
-	if !ok || pullBind.Source != "explicit-range" || pullBind.Range != "explicit" {
+	pullBind, found := gate.RunOn["pull-request"].Bind["range"]
+	if !found || pullBind.Source != "explicit-range" || pullBind.Range != "explicit" {
 		t.Fatalf("unexpected pull-request bind %v", gate.RunOn["pull-request"].Bind)
 	}
 }

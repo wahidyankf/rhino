@@ -130,21 +130,21 @@ func TestExecuteLayersCleanAndFindings(t *testing.T) {
 			contains: []string{"[layers] checked 1 governance directory, no findings"},
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			tree := layersTree(tc.config, tc.files)
+			tree := layersTree(testCase.config, testCase.files)
 			outcome := application.Execute(tree, args("governance", "layers", "validate"), nil)
-			if outcome.ExitCode != tc.exitCode {
-				t.Fatalf("expected exit %d: %+v", tc.exitCode, outcome)
+			if outcome.ExitCode != testCase.exitCode {
+				t.Fatalf("expected exit %d: %+v", testCase.exitCode, outcome)
 			}
-			for _, want := range tc.contains {
+			for _, want := range testCase.contains {
 				if !strings.Contains(outcome.Stdout+outcome.Stderr, want) {
 					t.Fatalf("expected %q in %+v", want, outcome)
 				}
 			}
-			for _, want := range tc.absent {
+			for _, want := range testCase.absent {
 				if strings.Contains(outcome.Stdout+outcome.Stderr, want) {
 					t.Fatalf("expected %q absent from %+v", want, outcome)
 				}
@@ -310,19 +310,19 @@ func TestExecuteLayersRefusals(t *testing.T) {
 			contains: []string{"governance: passes through a symbolic link, which RHINO never follows"},
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			tree := layersTree(tc.config, tc.files)
-			for _, link := range tc.links {
+			tree := layersTree(testCase.config, testCase.files)
+			for _, link := range testCase.links {
 				tree.links[link] = true
 			}
 			outcome := application.Execute(tree, args("governance", "layers", "validate"), nil)
-			if outcome.ExitCode != tc.exitCode {
-				t.Fatalf("expected exit %d: %+v", tc.exitCode, outcome)
+			if outcome.ExitCode != testCase.exitCode {
+				t.Fatalf("expected exit %d: %+v", testCase.exitCode, outcome)
 			}
-			for _, want := range tc.contains {
+			for _, want := range testCase.contains {
 				if !strings.Contains(outcome.Stdout+outcome.Stderr, want) {
 					t.Fatalf("expected %q in %+v", want, outcome)
 				}

@@ -77,7 +77,7 @@ func TestHarnessLocalDeclarationRefusals(t *testing.T) {
 		return `    - id: alpha
       agent-adapter: {path: ".alpha/agents/{name}.md", format: front-matter, route-field: body, route: "Read {path}.", ` + extra + "}\n"
 	}
-	for name, tc := range map[string]struct{ profile, want string }{
+	for name, testCase := range map[string]struct{ profile, want string }{
 		"effort pinned without a field":     {adapter(`tier-fields: {model: model}`) + "      tiers: {fast: {model: m, effort: low}}\n", "pins an effort"},
 		"empty-tier effort without a field": {adapter(`tier-fields: {model: model}, empty-tier: {effort: low}`), "empty-tier names an effort, but"},
 		"empty-tier effort without a model": {adapter(`tier-fields: {model: model, effort-suffix: ":"}, empty-tier: {effort: low}`), "without a model"},
@@ -94,9 +94,9 @@ func TestHarnessLocalDeclarationRefusals(t *testing.T) {
 		"supported and unsupported":         {adapter(`tier-fields: {model: model}`) + "      supports: {grants: [network]}\n      unsupported: {grants: [network]}\n", "both supported and unsupported"},
 		"reserved profile id":               {strings.Replace(adapter(`tier-fields: {model: model}`), "id: alpha", "id: tier", 1), "reserved"},
 	} {
-		outcome := runOverlay(overlayTree{memoryTree: overlayRepository(overlayHead + tc.profile)}, nil, nil, overlayGenerate...)
-		if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, tc.want) {
-			t.Errorf("%s: outcome = %+v, want %q", name, outcome, tc.want)
+		outcome := runOverlay(overlayTree{memoryTree: overlayRepository(overlayHead + testCase.profile)}, nil, nil, overlayGenerate...)
+		if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, testCase.want) {
+			t.Errorf("%s: outcome = %+v, want %q", name, outcome, testCase.want)
 		}
 	}
 }
@@ -213,7 +213,7 @@ func TestHarnessLocalPruningTrustsOnlyAReadableCatalog(t *testing.T) {
       agent-adapter: {path: ".agents/agents/{name}/AGENT.md", format: front-matter, route-field: body, route: "Read {path}."}
 `
 	// Only a catalog that reads as RHINO's own records anything. Another file there is not overwritten either.
-	for name, tc := range map[string]struct {
+	for name, testCase := range map[string]struct {
 		catalog string
 		exit    int
 	}{
@@ -224,10 +224,10 @@ func TestHarnessLocalPruningTrustsOnlyAReadableCatalog(t *testing.T) {
 	} {
 		tree := overlayRepository(configuration)
 		tree.files[".agents/agents/hand/AGENT.md"] = "written by hand"
-		tree.files[".agents/agents/catalog.json"] = tc.catalog
+		tree.files[".agents/agents/catalog.json"] = testCase.catalog
 		store := &memoryHarnessStore{tree: tree}
 		outcome := runOverlay(overlayTree{memoryTree: tree}, store, nil, overlayGenerate...)
-		if outcome.ExitCode != tc.exit || len(store.last.Removals) != 0 || (tc.exit != 0 && len(store.last.Files) != 0) {
+		if outcome.ExitCode != testCase.exit || len(store.last.Removals) != 0 || (testCase.exit != 0 && len(store.last.Files) != 0) {
 			t.Errorf("%s: outcome = %+v, transaction = %+v", name, outcome, store.last)
 		}
 	}
@@ -322,7 +322,7 @@ func TestHarnessLocalGenerationRefusesWhenItCannotAskGit(t *testing.T) {
 
 	localOnly := append(append([]string(nil), overlayGenerate...), "--local")
 	tree := overlayRepository(overlayHead + overlayProfile)
-	for name, tc := range map[string]struct {
+	for name, testCase := range map[string]struct {
 		tree application.Tree
 		want string
 	}{
@@ -330,9 +330,9 @@ func TestHarnessLocalGenerationRefusesWhenItCannotAskGit(t *testing.T) {
 		"name query refused": {overlayTree{memoryTree: tree, trackedError: errors.New("git said no")}, "git said no"},
 	} {
 		store := &memoryHarnessStore{tree: tree}
-		outcome := runOverlay(tc.tree, store, nil, localOnly...)
+		outcome := runOverlay(testCase.tree, store, nil, localOnly...)
 		if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "--local cannot tell which files Git tracks: ") ||
-			!strings.Contains(outcome.Stderr, tc.want) || len(store.last.Files) != 0 {
+			!strings.Contains(outcome.Stderr, testCase.want) || len(store.last.Files) != 0 {
 			t.Errorf("%s: outcome = %+v, wrote %v", name, outcome, store.last.Files)
 		}
 	}
@@ -360,21 +360,21 @@ func TestHarnessEmptiedAllowMapKeepsATranslatedField(t *testing.T) {
 		"    - id: alpha\n      unsupported: {grants: [network]}\n      agent-adapter:\n" +
 		"        path: \".alpha/agents/{name}.md\"\n        format: front-matter\n        route-field: body\n" +
 		"        route: \"Read {path}.\"\n"
-	for name, tc := range map[string]struct{ adapter, want string }{
+	for name, testCase := range map[string]struct{ adapter, want string }{
 		"held map key": {"        dispatches: {field: permission.task, format: allow-map}\n" +
 			"        translations: [{when: no-dispatches, field: permission, entries: {task: ask}}]\n", "  task: ask\n"},
 		"free map key": {"        dispatches: {field: permission.task, format: allow-map}\n" +
 			"        translations: [{when: always, field: permission, entries: {read: allow}}]\n", "\"*\": deny\n"},
 		"whole field": {"        dispatches: {field: task, format: allow-map}\n", "task:\n  \"*\": deny\n"},
 	} {
-		tree := overlayRepository(head + tc.adapter)
+		tree := overlayRepository(head + testCase.adapter)
 		tree.files["AGENTS.md"] = "Instruction"
 		tree.files[".agents/agents/builder.md"] = "---\nname: builder\ndescription: Build\ntier: fast\ndispatches:\n  - online\n---\nBody"
 		tree.files[".agents/agents/online.md"] = "---\nname: online\ndescription: Look\ntier: fast\ncapabilities:\n  - network\n---\nBody"
 		store := &memoryHarnessStore{tree: tree}
 		outcome := runOverlay(overlayTree{memoryTree: tree}, store, nil, overlayGenerate...)
 		got := tree.files[".alpha/agents/builder.md"]
-		if outcome.ExitCode != 0 || !strings.Contains(got, tc.want) || strings.Contains(got, "online") {
+		if outcome.ExitCode != 0 || !strings.Contains(got, testCase.want) || strings.Contains(got, "online") {
 			t.Errorf("%s: outcome = %+v, adapter = %q", name, outcome, got)
 		}
 	}

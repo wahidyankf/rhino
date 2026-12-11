@@ -172,26 +172,26 @@ func (r *vaultRules) invalid(path string) {
 // provider, the server, the prefix, the environment set, every entry, and every
 // template and GitHub declaration.
 func (r *vaultRules) checkManifest() {
-	m := r.manifest
-	if m.Provider != vaultProvider {
+	vaultManifest := r.manifest
+	if vaultManifest.Provider != vaultProvider {
 		r.invalid("environment.vault.provider")
 	}
-	if !strings.HasPrefix(m.Server, "https://") {
+	if !strings.HasPrefix(vaultManifest.Server, "https://") {
 		r.invalid("environment.vault.server")
 	}
-	if !isPrefix(m.Prefix) {
+	if !isPrefix(vaultManifest.Prefix) {
 		r.invalid("environment.vault.prefix")
 	}
-	if !isDistinctKebab(m.Environments) {
+	if !isDistinctKebab(vaultManifest.Environments) {
 		r.invalid("environment.vault.environments")
 	}
-	for _, pattern := range m.Patterns {
+	for _, pattern := range vaultManifest.Patterns {
 		if !validGlob(pattern) {
 			r.flag(ruleVaultManifestInvalid, "environment.vault.patterns", pattern)
 		}
 	}
 	claims := map[string]int{}
-	for index, entry := range m.Entries {
+	for index, entry := range vaultManifest.Entries {
 		label := entryLabel(index, entry)
 		r.checkEntry(label, entry)
 		if entry.Path != "" {
@@ -205,7 +205,7 @@ func (r *vaultRules) checkManifest() {
 	}
 	r.checkGlobOverlaps()
 	r.checkTemplateRows()
-	if m.GitHub != nil {
+	if vaultManifest.GitHub != nil {
 		r.checkGitHubDeclarations()
 	}
 }
@@ -755,24 +755,24 @@ func workflowBodies(text string) []string {
 // after a dot is a property of another value, not a context.
 func workflowReads(body string) []workflowRead {
 	var reads []workflowRead
-	for i := 0; i < len(body); {
-		if body[i] == '\'' {
-			i = skipQuoted(body, i)
+	for index := 0; index < len(body); {
+		if body[index] == '\'' {
+			index = skipQuoted(body, index)
 			continue
 		}
-		if !isWordByte(body[i]) {
-			i++
+		if !isWordByte(body[index]) {
+			index++
 			continue
 		}
-		start := i
-		for i < len(body) && isWordByte(body[i]) {
-			i++
+		start := index
+		for index < len(body) && isWordByte(body[index]) {
+			index++
 		}
-		kind := strings.ToLower(body[start:i])
+		kind := strings.ToLower(body[start:index])
 		if (kind != "secrets" && kind != "vars") || (start > 0 && body[start-1] == '.') {
 			continue
 		}
-		reads = append(reads, contextRead(kind, body[i:]))
+		reads = append(reads, contextRead(kind, body[index:]))
 	}
 	return reads
 }
@@ -798,15 +798,15 @@ func contextRead(kind, rest string) workflowRead {
 // i. A doubled quote inside the string is an escaped quote. An unterminated
 // string runs to the end of the body.
 func skipQuoted(body string, i int) int {
-	for j := i + 1; j < len(body); j++ {
-		if body[j] != '\'' {
+	for inner := i + 1; inner < len(body); inner++ {
+		if body[inner] != '\'' {
 			continue
 		}
-		if j+1 < len(body) && body[j+1] == '\'' {
-			j++
+		if inner+1 < len(body) && body[inner+1] == '\'' {
+			inner++
 			continue
 		}
-		return j + 1
+		return inner + 1
 	}
 	return len(body)
 }

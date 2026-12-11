@@ -43,7 +43,7 @@ func TestGateRunPassesAndMapsFailures(t *testing.T) {
 	if len(launcher.seen) != 1 || launcher.seen[0][0] != "./check" {
 		t.Fatalf("child not launched: %v", launcher.seen)
 	}
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		name     string
 		launcher *stubLauncher
 		code     int
@@ -54,12 +54,12 @@ func TestGateRunPassesAndMapsFailures(t *testing.T) {
 		{"not executable", &stubLauncher{notExecutable: true}, 126, "executable could not be executed"},
 		{"refused", &stubLauncher{refused: "boom"}, 2, "gate `check`: boom"},
 	} {
-		outcome := application.ExecuteWithLauncher(tree, args("gate", "run", "--surface", "pre-commit"), nil, tc.launcher)
-		if outcome.ExitCode != tc.code || !strings.Contains(outcome.Stdout+outcome.Stderr, "check") {
-			t.Fatalf("%s: %+v", tc.name, outcome)
+		outcome := application.ExecuteWithLauncher(tree, args("gate", "run", "--surface", "pre-commit"), nil, testCase.launcher)
+		if outcome.ExitCode != testCase.code || !strings.Contains(outcome.Stdout+outcome.Stderr, "check") {
+			t.Fatalf("%s: %+v", testCase.name, outcome)
 		}
-		if tc.code != 1 && !strings.Contains(outcome.Stderr, tc.want) {
-			t.Fatalf("%s stderr missing %q: %+v", tc.name, tc.want, outcome)
+		if testCase.code != 1 && !strings.Contains(outcome.Stderr, testCase.want) {
+			t.Fatalf("%s stderr missing %q: %+v", testCase.name, testCase.want, outcome)
 		}
 	}
 }

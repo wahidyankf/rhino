@@ -146,14 +146,14 @@ func TestHarnessProfileRefusesAnUnusableShape(t *testing.T) {
 			reason: "adapter roots must be distinct, non-overlapping repository paths",
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			tree := harnessTree(harnessCanonicalAll + "  profiles:\n" + tc.profiles)
+			tree := harnessTree(harnessCanonicalAll + "  profiles:\n" + testCase.profiles)
 			outcome := runHarnessValidate(tree, "harness", "adapters", "validate")
-			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, tc.reason) {
-				t.Fatalf("expected refusal naming %q: %+v", tc.reason, outcome)
+			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, testCase.reason) {
+				t.Fatalf("expected refusal naming %q: %+v", testCase.reason, outcome)
 			}
 		})
 	}

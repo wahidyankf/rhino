@@ -234,19 +234,19 @@ func directoryMapEntries(text string) ([]directoryMapEntry, bool) {
 
 // directoryMapListEntry reads `- [Text](target)`, the one form a map entry takes.
 func directoryMapListEntry(line string) (string, bool) {
-	rest, ok := strings.CutPrefix(line, "- ")
-	if !ok {
-		rest, ok = strings.CutPrefix(line, "* ")
-		if !ok {
+	rest, found := strings.CutPrefix(line, "- ")
+	if !found {
+		rest, found = strings.CutPrefix(line, "* ")
+		if !found {
 			return "", false
 		}
 	}
-	_, after, ok := strings.Cut(rest, "](")
-	if !ok {
+	_, after, found := strings.Cut(rest, "](")
+	if !found {
 		return "", false
 	}
-	target, _, ok := strings.Cut(after, ")")
-	if !ok {
+	target, _, found := strings.Cut(after, ")")
+	if !found {
 		return "", false
 	}
 	return strings.TrimSpace(target), true

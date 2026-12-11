@@ -70,17 +70,17 @@ type surfaceWalk struct {
 // follow admits the files a link's target holds, under the path the surface
 // reached the link by. chain holds every link already followed on the way
 // here: meeting one of them again is a cycle, which would never end.
-func (w surfaceWalk) follow(at string, link TreeLink, chain []string, reached *[]reachedFile) *surfaceRefusal {
+func (w surfaceWalk) follow(pointer string, link TreeLink, chain []string, reached *[]reachedFile) *surfaceRefusal {
 	switch link.Kind {
 	case LinkOutside:
 		return &surfaceRefusal{
 			code:   domain.PathEscapesRoot,
-			reason: at + ": a declared surface reaches a symbolic link that leads outside the repository root",
+			reason: pointer + ": a declared surface reaches a symbolic link that leads outside the repository root",
 		}
 	case LinkUnresolved:
 		return &surfaceRefusal{
 			code:   domain.FileUnreadable,
-			reason: at + ": a declared surface reaches a symbolic link whose target cannot be resolved",
+			reason: pointer + ": a declared surface reaches a symbolic link whose target cannot be resolved",
 		}
 	}
 	prefix := ""
@@ -94,16 +94,16 @@ func (w surfaceWalk) follow(at string, link TreeLink, chain []string, reached *[
 	}
 	for _, source := range w.walked {
 		if source == link.Target {
-			admit(at, source)
+			admit(pointer, source)
 		} else if strings.HasPrefix(source, prefix) {
-			admit(at+"/"+source[len(prefix):], source)
+			admit(pointer+"/"+source[len(prefix):], source)
 		}
 	}
 	for _, next := range w.links {
 		if !strings.HasPrefix(next.Path, prefix) {
 			continue
 		}
-		path := at + "/" + next.Path[len(prefix):]
+		path := pointer + "/" + next.Path[len(prefix):]
 		if !w.reaches(path) || scanExcluded(path+"/", w.excluded) {
 			continue
 		}
@@ -124,7 +124,7 @@ func (w surfaceWalk) follow(at string, link TreeLink, chain []string, reached *[
 // judged by each glob's literal prefix, the segments before its first wildcard,
 // because a link's contents are unknown until it is followed.
 func (w surfaceWalk) reaches(path string) bool {
-	at := strings.Split(path, "/")
+	pointer := strings.Split(path, "/")
 	for _, glob := range w.globs {
 		segments := strings.Split(glob, "/")
 		var literal []string
@@ -135,15 +135,15 @@ func (w surfaceWalk) reaches(path string) bool {
 			literal = append(literal, segment)
 		}
 		wild := len(literal) < len(segments)
-		common := min(len(at), len(literal))
+		common := min(len(pointer), len(literal))
 		agree := true
 		for index := range common {
-			if !strings.EqualFold(literal[index], at[index]) {
+			if !strings.EqualFold(literal[index], pointer[index]) {
 				agree = false
 				break
 			}
 		}
-		if agree && (wild || len(at) <= len(literal)) {
+		if agree && (wild || len(pointer) <= len(literal)) {
 			return true
 		}
 	}

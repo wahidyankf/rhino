@@ -210,14 +210,14 @@ func TestHarnessDecodeRefusesEachMalformedField(t *testing.T) {
 			reason: "harness profiles tiers model-resolve names no pattern",
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			tree := harnessTree(tc.body)
+			tree := harnessTree(testCase.body)
 			outcome := runHarnessValidate(tree, "harness", "adapters", "validate")
-			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, tc.reason) {
-				t.Fatalf("expected refusal naming %q: %+v", tc.reason, outcome)
+			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, testCase.reason) {
+				t.Fatalf("expected refusal naming %q: %+v", testCase.reason, outcome)
 			}
 		})
 	}

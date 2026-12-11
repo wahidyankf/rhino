@@ -56,13 +56,13 @@ func TestBitwardenRefusesAnswersItCannotDecode(t *testing.T) {
 		}},
 	}
 	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			m := repository(&callLog{}, nil)
-			commands := &fakeCommands{log: &callLog{}, respond: bwOverride(m, "unlocked", tc.key, tc.out, tc.err)}
+			commands := &fakeCommands{log: &callLog{}, respond: bwOverride(m, "unlocked", testCase.key, testCase.out, testCase.err)}
 			useDoubles(t, m, commands, fakeEnv{"BW_SESSION": "s", "PATH": "/usr/bin"})
-			if fault := tc.run(BitwardenVault{}); fault == nil {
-				t.Fatalf("%s was accepted, want a refusal", tc.name)
+			if fault := testCase.run(BitwardenVault{}); fault == nil {
+				t.Fatalf("%s was accepted, want a refusal", testCase.name)
 			}
 		})
 	}
@@ -70,8 +70,8 @@ func TestBitwardenRefusesAnswersItCannotDecode(t *testing.T) {
 
 //nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestBitwardenNamesANoteAndFindsAnExecutableBehindAnEmptyPathEntry(t *testing.T) {
-	m := repository(&callLog{}, nil)
-	useDoubles(t, m, &fakeCommands{log: &callLog{}, respond: bwAnswers(m, "unlocked")}, fakeEnv{"BW_SESSION": "s", "PATH": "/usr/bin"})
+	memFS := repository(&callLog{}, nil)
+	useDoubles(t, memFS, &fakeCommands{log: &callLog{}, respond: bwAnswers(memFS, "unlocked")}, fakeEnv{"BW_SESSION": "s", "PATH": "/usr/bin"})
 	items, fault := (BitwardenVault{}).Find("app-other")
 	if fault != nil || len(items) != 1 || items[0].Kind != "note" {
 		t.Fatalf("Find(app-other) = %+v, %+v; want one note", items, fault)
@@ -87,7 +87,7 @@ func TestBitwardenNamesANoteAndFindsAnExecutableBehindAnEmptyPathEntry(t *testin
 			return "", hostErrNotFound
 		}
 	}
-	useDoubles(t, m, &fakeCommands{log: &callLog{}, lookPath: lookup}, fakeEnv{"BW_SESSION": "s", "PATH": ":/usr/bin"})
+	useDoubles(t, memFS, &fakeCommands{log: &callLog{}, lookPath: lookup}, fakeEnv{"BW_SESSION": "s", "PATH": ":/usr/bin"})
 	fault = (BitwardenVault{}).Status("https://vault.example")
 	if fault == nil || fault.Reason != reasonNotExecutable || fault.Exit != statusChildNotExecutable {
 		t.Fatalf("Status with an empty PATH entry = %+v, want a not-executable refusal", fault)

@@ -116,8 +116,8 @@ const (
 func Quote(value string) string {
 	var out strings.Builder
 	out.WriteByte('"')
-	for _, r := range value {
-		switch r {
+	for _, reader := range value {
+		switch reader {
 		case '"':
 			out.WriteString("\\\"")
 		case '\\':
@@ -129,10 +129,10 @@ func Quote(value string) string {
 		case '\t':
 			out.WriteString("\\t")
 		default:
-			if r < ' ' {
-				fmt.Fprintf(&out, "\\u%04x", r)
+			if reader < ' ' {
+				fmt.Fprintf(&out, "\\u%04x", reader)
 			} else {
-				out.WriteRune(r)
+				out.WriteRune(reader)
 			}
 		}
 	}

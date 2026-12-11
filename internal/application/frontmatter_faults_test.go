@@ -36,17 +36,17 @@ func TestFrontmatterRefusesABrokenSurfaceDeclaration(t *testing.T) {
 			reason: "linked",
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
 			tree := newMemoryTree("/root")
-			tree.files["repo-config.yml"] = tc.config
+			tree.files["repo-config.yml"] = testCase.config
 			tree.files["notes/a.md"] = "---\ntitle: a\n---\n"
-			tree.treeLinks = tc.links
+			tree.treeLinks = testCase.links
 			outcome := application.Execute(tree, args("md", "frontmatter", "validate"), nil)
-			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, tc.reason) {
-				t.Fatalf("expected refusal naming %q: %+v", tc.reason, outcome)
+			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, testCase.reason) {
+				t.Fatalf("expected refusal naming %q: %+v", testCase.reason, outcome)
 			}
 		})
 	}
@@ -87,15 +87,15 @@ func TestFrontmatterIsoDatesFollowTheCalendar(t *testing.T) {
 		{"a date with the wrong separators is not a date", "2026/01/01", 1},
 		{"a date with a letter in it is not a date", "20x6-01-01", 1},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			text := "---\ntitle: a\nstatus: draft\n\ndate: " + tc.date + "\n---\n"
+			text := "---\ntitle: a\nstatus: draft\n\ndate: " + testCase.date + "\n---\n"
 			tree := frontmatterTree(frontmatterConfig, map[string]string{"notes/a.md": text})
 			outcome := application.Execute(tree, args("md", "frontmatter", "validate"), nil)
-			if outcome.ExitCode != tc.exitCode {
-				t.Fatalf("date %q: expected exit %d: %+v", tc.date, tc.exitCode, outcome)
+			if outcome.ExitCode != testCase.exitCode {
+				t.Fatalf("date %q: expected exit %d: %+v", testCase.date, testCase.exitCode, outcome)
 			}
 		})
 	}

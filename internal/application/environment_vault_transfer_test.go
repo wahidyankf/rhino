@@ -252,20 +252,20 @@ func TestEnvironmentVaultRefusesBeforeAnyVaultCall(t *testing.T) {
 			code: domain.FileUnwritable,
 		},
 	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
+	for _, item := range cases {
+		t.Run(item.name, func(t *testing.T) {
 			t.Parallel()
 
 			_, vault := fixtureVault()
-			tree := transferTree(c.config)
+			tree := transferTree(item.config)
 			var ports application.VaultPorts
-			if c.ports != nil {
-				ports = c.ports(vault)
+			if item.ports != nil {
+				ports = item.ports(vault)
 			} else {
 				ports = application.VaultPorts{Vault: vault, Files: &recordingStore{tree: tree}}
 			}
-			outcome := application.ExecuteWithVault(tree, c.args, nil, nil, nil, nil, nil, nil, nil, ports, runtime.GOOS)
-			expectRefusal(t, outcome, c.code)
+			outcome := application.ExecuteWithVault(tree, item.args, nil, nil, nil, nil, nil, nil, nil, ports, runtime.GOOS)
+			expectRefusal(t, outcome, item.code)
 		})
 	}
 }
@@ -491,21 +491,21 @@ func TestEnvironmentVaultPushSeedsAndReports(t *testing.T) {
 	t.Run("a missing local file is reported and nothing is pushed", func(t *testing.T) {
 		t.Parallel()
 
-		v, vault := fixtureVault()
+		value, vault := fixtureVault()
 		tree := transferTree(fixtureConfig(fixtureEnvEntry, fixtureFileEntry))
 		outcome := runTransfer(tree, vault, &recordingStore{tree: tree}, "env", "push")
 		if outcome.ExitCode != 1 || !strings.Contains(outcome.Stderr, "local-missing config/app.env") ||
 			!strings.Contains(outcome.Stderr, "local-missing config/service.json") {
 			t.Fatalf("exit %d stderr %q", outcome.ExitCode, outcome.Stderr)
 		}
-		if len(v.Items) != 0 {
+		if len(value.Items) != 0 {
 			t.Fatalf("push created items for a missing local file")
 		}
 	})
 	t.Run("an unparseable local file refuses before any change", func(t *testing.T) {
 		t.Parallel()
 
-		v, vault := fixtureVault()
+		value, vault := fixtureVault()
 		tree := transferTree(fixtureConfig(fixtureEnvEntry))
 		tree.files["config/app.env"] = "ALPHA_KEY=marker-alpha\nthis is not a line\n"
 		outcome := runTransfer(tree, vault, &recordingStore{tree: tree}, "env", "push")
@@ -513,7 +513,7 @@ func TestEnvironmentVaultPushSeedsAndReports(t *testing.T) {
 		if !strings.Contains(outcome.Stderr, "line 2") || strings.Contains(outcome.Stderr, "this is not") {
 			t.Fatalf("refusal must name the line number only: %q", outcome.Stderr)
 		}
-		if len(v.Items) != 0 {
+		if len(value.Items) != 0 {
 			t.Fatalf("a refused push still changed the vault")
 		}
 	})
@@ -545,14 +545,14 @@ func TestEnvironmentVaultPushSeedsAndReports(t *testing.T) {
 	t.Run("a new note takes generation one and verifies", func(t *testing.T) {
 		t.Parallel()
 
-		v, vault := fixtureVault()
+		value, vault := fixtureVault()
 		tree := transferTree(fixtureConfig(fixtureFileEntry))
 		tree.files["config/service.json"] = "marker-service-new"
 		outcome := runTransfer(tree, vault, &recordingStore{tree: tree}, "env", "push")
 		if outcome.ExitCode != 0 {
 			t.Fatalf("exit %d stderr %q", outcome.ExitCode, outcome.Stderr)
 		}
-		views := v.Views("example/fixture/api/local/service-config")
+		views := value.Views("example/fixture/api/local/service-config")
 		if len(views) != 1 || views[0].Attachments["service.json.g0001"] != "marker-service-new" {
 			t.Fatalf("note views = %+v", views)
 		}
@@ -560,15 +560,15 @@ func TestEnvironmentVaultPushSeedsAndReports(t *testing.T) {
 	t.Run("a note with no generation takes generation one", func(t *testing.T) {
 		t.Parallel()
 
-		v, vault := fixtureVault()
-		addNote(v, "example/fixture/api/local/service-config", map[string]string{"other.txt": "x"})
+		value, vault := fixtureVault()
+		addNote(value, "example/fixture/api/local/service-config", map[string]string{"other.txt": "x"})
 		tree := transferTree(fixtureConfig(fixtureFileEntry))
 		tree.files["config/service.json"] = "marker-service-new"
 		outcome := runTransfer(tree, vault, &recordingStore{tree: tree}, "env", "push")
 		if outcome.ExitCode != 0 {
 			t.Fatalf("exit %d stderr %q", outcome.ExitCode, outcome.Stderr)
 		}
-		views := v.Views("example/fixture/api/local/service-config")
+		views := value.Views("example/fixture/api/local/service-config")
 		if views[0].Attachments["service.json.g0001"] != "marker-service-new" {
 			t.Fatalf("generation one not written: %+v", views[0].Attachments)
 		}
@@ -600,15 +600,15 @@ func TestEnvironmentVaultPushSeedsAndReports(t *testing.T) {
 	t.Run("an overwrite with one generation keeps it and adds the next", func(t *testing.T) {
 		t.Parallel()
 
-		v, vault := fixtureVault()
-		addNote(v, "example/fixture/api/local/service-config", map[string]string{"service.json.g0001": "marker-old"})
+		value, vault := fixtureVault()
+		addNote(value, "example/fixture/api/local/service-config", map[string]string{"service.json.g0001": "marker-old"})
 		tree := transferTree(fixtureConfig(fixtureFileEntry))
 		tree.files["config/service.json"] = "marker-new"
 		outcome := runTransfer(tree, vault, &recordingStore{tree: tree}, "env", "push", "--overwrite")
 		if outcome.ExitCode != 0 {
 			t.Fatalf("exit %d stderr %q", outcome.ExitCode, outcome.Stderr)
 		}
-		attachments := v.Views("example/fixture/api/local/service-config")[0].Attachments
+		attachments := value.Views("example/fixture/api/local/service-config")[0].Attachments
 		if attachments["service.json.g0001"] != "marker-old" || attachments["service.json.g0002"] != "marker-new" {
 			t.Fatalf("attachments = %+v", attachments)
 		}
@@ -616,15 +616,15 @@ func TestEnvironmentVaultPushSeedsAndReports(t *testing.T) {
 	t.Run("a note whose upload does not verify keeps the previous generation", func(t *testing.T) {
 		t.Parallel()
 
-		v, vault := fixtureVault()
-		addNote(v, "example/fixture/api/local/service-config", map[string]string{"service.json.g0001": "marker-old"})
-		v.Corrupt = true
+		value, vault := fixtureVault()
+		addNote(value, "example/fixture/api/local/service-config", map[string]string{"service.json.g0001": "marker-old"})
+		value.Corrupt = true
 		tree := transferTree(fixtureConfig(fixtureFileEntry))
 		tree.files["config/service.json"] = "marker-new"
 		outcome := runTransfer(tree, vault, &recordingStore{tree: tree}, "env", "push", "--overwrite")
 		expectRefusal(t, outcome, domain.VaultRefused)
-		v.Corrupt = false
-		attachments := v.Views("example/fixture/api/local/service-config")[0].Attachments
+		value.Corrupt = false
+		attachments := value.Views("example/fixture/api/local/service-config")[0].Attachments
 		if len(attachments) != 1 || attachments["service.json.g0001"] != "marker-old" {
 			t.Fatalf("the unverified upload was not removed: %+v", attachments)
 		}
@@ -648,15 +648,15 @@ func TestEnvironmentVaultPushSeedsAndReports(t *testing.T) {
 			{"add attachment to a new note", func(*fakebw.Vault) {}, map[string]string{"config/service.json": "x"}, "AddAttachment"},
 			{"read back a new attachment", func(*fakebw.Vault) {}, map[string]string{"config/service.json": "x"}, "ReadAttachment"},
 		}
-		for _, c := range cases {
-			t.Run(c.name, func(t *testing.T) {
+		for _, item := range cases {
+			t.Run(item.name, func(t *testing.T) {
 				t.Parallel()
 
 				v, inner := fixtureVault()
-				c.seed(v)
+				item.seed(v)
 				tree := transferTree(fixtureConfig(fixtureEnvEntry, fixtureFileEntry))
-				maps.Copy(tree.files, c.localFiles)
-				vault := newFaultyVault(inner, map[string]*application.VaultFault{c.fail: unavailable})
+				maps.Copy(tree.files, item.localFiles)
+				vault := newFaultyVault(inner, map[string]*application.VaultFault{item.fail: unavailable})
 				outcome := runTransfer(tree, vault, &recordingStore{tree: tree}, "env", "push", "--overwrite")
 				expectRefusal(t, outcome, domain.VaultUnavailable)
 			})
@@ -814,14 +814,14 @@ func TestEnvironmentVaultDiffReportsByName(t *testing.T) {
 	t.Run("a file entry is compared by name, and an absent note or generation is named", func(t *testing.T) {
 		t.Parallel()
 
-		v, vault := fixtureVault()
+		value, vault := fixtureVault()
 		tree := transferTree(fixtureConfig(fixtureFileEntry))
 		tree.files["config/service.json"] = "marker-local"
 		outcome := runTransfer(tree, vault, &recordingStore{tree: tree}, "env", "diff")
 		if !strings.Contains(outcome.Stderr, "item-missing config/service.json") {
 			t.Fatalf("stderr %q", outcome.Stderr)
 		}
-		addNote(v, "example/fixture/api/local/service-config", map[string]string{"other.txt": "x"})
+		addNote(value, "example/fixture/api/local/service-config", map[string]string{"other.txt": "x"})
 		outcome = runTransfer(tree, vault, &recordingStore{tree: tree}, "env", "diff")
 		if !strings.Contains(outcome.Stderr, "attachment-missing config/service.json") {
 			t.Fatalf("stderr %q", outcome.Stderr)

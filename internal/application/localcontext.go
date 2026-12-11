@@ -69,8 +69,8 @@ func LinkedPrimaryRoot(worktree, gitFile string, readText func(file string) (str
 	if path.Base(worktrees) != "worktrees" {
 		return "", false
 	}
-	text, ok := readText(path.Join(gitdir, "commondir"))
-	if !ok {
+	text, found := readText(path.Join(gitdir, "commondir"))
+	if !found {
 		return "", false
 	}
 	common := strings.TrimSpace(text)
@@ -84,8 +84,8 @@ func LinkedPrimaryRoot(worktree, gitFile string, readText func(file string) (str
 	if path.Base(common) != ".git" || path.Dir(worktrees) != common {
 		return "", false
 	}
-	back, ok := readText(path.Join(gitdir, "gitdir"))
-	if !ok {
+	back, found := readText(path.Join(gitdir, "gitdir"))
+	if !found {
 		return "", false
 	}
 	// git worktree --relative-paths writes the back-link relative to the git directory.

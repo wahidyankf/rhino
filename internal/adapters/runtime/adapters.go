@@ -402,15 +402,15 @@ type boundedCapture struct {
 	total int64
 }
 
-func (c *boundedCapture) Write(p []byte) (int, error) {
-	c.total += int64(len(p))
+func (c *boundedCapture) Write(path []byte) (int, error) {
+	c.total += int64(len(path))
 	if room := c.limit + 1 - len(c.kept); room > 0 {
-		if len(p) < room {
-			room = len(p)
+		if len(path) < room {
+			room = len(path)
 		}
-		c.kept = append(c.kept, p[:room]...)
+		c.kept = append(c.kept, path[:room]...)
 	}
-	return len(p), nil
+	return len(path), nil
 }
 
 // DiskModelResolver is the no-shell process boundary for a declared

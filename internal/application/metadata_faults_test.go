@@ -36,13 +36,13 @@ func TestMetadataReadsLayoutAndQuotingInFrontMatter(t *testing.T) {
 			body: "name: \"example\"\ndescription: A complete portable agent description that is long enough.\nwhen_to_use: >-\n  Use this agent when its declared task is the current task.\ntier: execution\ncapabilities:\n  - repository-read\n",
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
 			tree := newMemoryTree("/root")
 			tree.files["repo-config.yml"] = metadataAgentConfig
-			tree.files["agents/example.md"] = metadataFrontMatter(tc.body)
+			tree.files["agents/example.md"] = metadataFrontMatter(testCase.body)
 			outcome := application.Execute(tree, args("metadata", "validate"), nil)
 			if outcome.ExitCode != 0 {
 				t.Fatalf("valid layout refused: %+v", outcome)
@@ -73,13 +73,13 @@ func TestMetadataRejectsANameWithNoPathIdentity(t *testing.T) {
 			file:   "README.md",
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
 			tree := newMemoryTree("/root")
-			tree.files["repo-config.yml"] = tc.config
-			tree.files[tc.file] = metadataFrontMatter("name: root-entry\ndescription: A portable description that is long enough here.\n" +
+			tree.files["repo-config.yml"] = testCase.config
+			tree.files[testCase.file] = metadataFrontMatter("name: root-entry\ndescription: A portable description that is long enough here.\n" +
 				"when_to_use: >-\n  Use this entry when its declared task is the current task.\n")
 			outcome := application.Execute(tree, args("metadata", "validate"), nil)
 			if outcome.ExitCode != 1 || !strings.Contains(outcome.Stdout+outcome.Stderr, "name is not the identity its path already states") {

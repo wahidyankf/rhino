@@ -22,7 +22,7 @@ func flagValue(args []string, flag string) string {
 
 // bwAnswers is the Bitwarden CLI double. It answers each subcommand the way the
 // vault would, and writes the downloaded attachment where --output points.
-func bwAnswers(m *memFS, status string) func(*hostCommand) ([]byte, error) {
+func bwAnswers(fields *memFS, status string) func(*hostCommand) ([]byte, error) {
 	return func(command *hostCommand) ([]byte, error) {
 		args := command.Args[1:]
 		switch args[0] {
@@ -42,8 +42,8 @@ func bwAnswers(m *memFS, status string) func(*hostCommand) ([]byte, error) {
 				return []byte(`{"id":"1","name":"app","type":1,"login":{"password":"old"},"notes":"kept"}`), nil
 			}
 			dir := flagValue(args, "--output")
-			_ = m.mkdirAll(dir, 0o700)
-			m.nodes[path.Join(dir, "x.txt")] = &memNode{perm: 0o600, data: []byte("DATA")}
+			_ = fields.mkdirAll(dir, 0o700)
+			fields.nodes[path.Join(dir, "x.txt")] = &memNode{perm: 0o600, data: []byte("DATA")}
 		}
 		return nil, nil
 	}
@@ -92,23 +92,23 @@ func TestBitwardenVaultStatusRefusesEveryUnfitVault(t *testing.T) {
 		{name: "matching server", env: fakeEnv{"BW_SESSION": "s", "PATH": "/usr/bin"}, status: "unlocked", server: "https://vault.example/", allowed: true},
 	}
 	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			m := repository(&callLog{}, nil)
-			commands := &fakeCommands{log: &callLog{}, respond: bwAnswers(m, tc.status)}
-			if tc.answer != nil {
-				commands.respond = tc.answer
+			commands := &fakeCommands{log: &callLog{}, respond: bwAnswers(m, testCase.status)}
+			if testCase.answer != nil {
+				commands.respond = testCase.answer
 			}
-			useDoubles(t, m, commands, tc.env)
-			fault := (BitwardenVault{}).Status(tc.server)
-			if tc.allowed {
+			useDoubles(t, m, commands, testCase.env)
+			fault := (BitwardenVault{}).Status(testCase.server)
+			if testCase.allowed {
 				if fault != nil {
 					t.Fatalf("Status = %+v, want no fault", fault)
 				}
 				return
 			}
-			if fault == nil || fault.Reason != tc.reason {
-				t.Fatalf("Status = %+v, want reason %q", fault, tc.reason)
+			if fault == nil || fault.Reason != testCase.reason {
+				t.Fatalf("Status = %+v, want reason %q", fault, testCase.reason)
 			}
 		})
 	}
@@ -135,14 +135,14 @@ func TestBitwardenVaultLocatesTheExecutableOrSaysWhy(t *testing.T) {
 		{"lookup broke", func(file string) (string, error) { return "", errInjected }, 0, reasonNoExecutable},
 	}
 	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			m := repository(&callLog{}, nil)
-			commands := &fakeCommands{log: &callLog{}, lookPath: tc.lookup}
+			commands := &fakeCommands{log: &callLog{}, lookPath: testCase.lookup}
 			useDoubles(t, m, commands, fakeEnv{"BW_SESSION": "s", "PATH": "/usr/bin:/bin"})
 			fault := (BitwardenVault{}).Status("https://vault.example")
-			if fault == nil || fault.Reason != tc.reason || fault.Exit != tc.exit {
-				t.Fatalf("Status = %+v, want reason %q exit %d", fault, tc.reason, tc.exit)
+			if fault == nil || fault.Reason != testCase.reason || fault.Exit != testCase.exit {
+				t.Fatalf("Status = %+v, want reason %q exit %d", fault, testCase.reason, testCase.exit)
 			}
 		})
 	}
@@ -167,45 +167,45 @@ func TestBitwardenVaultFindsItemsByExactName(t *testing.T) {
 
 //nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestBitwardenVaultWritesItemsAndAttachments(t *testing.T) {
-	m := repository(&callLog{}, nil)
-	useDoubles(t, m, &fakeCommands{log: &callLog{}, respond: bwAnswers(m, "unlocked")}, fakeEnv{"BW_SESSION": "s", "PATH": "/usr/bin"})
-	v := BitwardenVault{}
-	if item, fault := v.CreateLogin("fresh", "pw"); fault != nil || item.ID != "9" {
+	memFS := repository(&callLog{}, nil)
+	useDoubles(t, memFS, &fakeCommands{log: &callLog{}, respond: bwAnswers(memFS, "unlocked")}, fakeEnv{"BW_SESSION": "s", "PATH": "/usr/bin"})
+	bitwardenVault := BitwardenVault{}
+	if item, fault := bitwardenVault.CreateLogin("fresh", "pw"); fault != nil || item.ID != "9" {
 		t.Fatalf("CreateLogin = %+v, %+v", item, fault)
 	}
-	if item, fault := v.CreateNote("note"); fault != nil || item.ID != "9" {
+	if item, fault := bitwardenVault.CreateNote("note"); fault != nil || item.ID != "9" {
 		t.Fatalf("CreateNote = %+v, %+v", item, fault)
 	}
-	if fault := v.UpdateLogin(application.VaultItem{ID: "1"}, "new"); fault != nil {
+	if fault := bitwardenVault.UpdateLogin(application.VaultItem{ID: "1"}, "new"); fault != nil {
 		t.Fatalf("UpdateLogin = %+v", fault)
 	}
-	if attachment, fault := v.AddAttachment("1", "x.txt", []byte("DATA")); fault != nil || attachment.ID != "a1" {
+	if attachment, fault := bitwardenVault.AddAttachment("1", "x.txt", []byte("DATA")); fault != nil || attachment.ID != "a1" {
 		t.Fatalf("AddAttachment = %+v, %+v", attachment, fault)
 	}
-	if data, fault := v.ReadAttachment("1", "a1"); fault != nil || string(data) != "DATA" {
+	if data, fault := bitwardenVault.ReadAttachment("1", "a1"); fault != nil || string(data) != "DATA" {
 		t.Fatalf("ReadAttachment = %q, %+v", data, fault)
 	}
-	if fault := v.DeleteAttachment("1", "a1"); fault != nil {
+	if fault := bitwardenVault.DeleteAttachment("1", "a1"); fault != nil {
 		t.Fatalf("DeleteAttachment = %+v", fault)
 	}
 	for _, name := range []string{"", "a/b", "a\\b", ".", ".."} {
-		if _, fault := v.AddAttachment("1", name, nil); fault == nil || fault.Reason != reasonStaging {
+		if _, fault := bitwardenVault.AddAttachment("1", name, nil); fault == nil || fault.Reason != reasonStaging {
 			t.Fatalf("AddAttachment(%q) = %+v, want a staging refusal", name, fault)
 		}
 	}
-	if _, fault := v.AddAttachment("1", "other.txt", []byte("x")); fault == nil || fault.Reason != reasonNoAttachment {
+	if _, fault := bitwardenVault.AddAttachment("1", "other.txt", []byte("x")); fault == nil || fault.Reason != reasonNoAttachment {
 		t.Fatalf("AddAttachment of an unnamed upload = %+v", fault)
 	}
 
 	extra := func(command *hostCommand) ([]byte, error) {
-		out, err := bwAnswers(m, "unlocked")(command)
+		out, err := bwAnswers(memFS, "unlocked")(command)
 		if args := command.Args[1:]; args[0] == "get" && args[1] == "attachment" {
 			dir := flagValue(args, "--output")
-			m.nodes[path.Join(dir, "y.txt")] = &memNode{perm: 0o600, data: []byte("EXTRA")}
+			memFS.nodes[path.Join(dir, "y.txt")] = &memNode{perm: 0o600, data: []byte("EXTRA")}
 		}
 		return out, err
 	}
-	useDoubles(t, m, &fakeCommands{log: &callLog{}, respond: extra}, nil)
+	useDoubles(t, memFS, &fakeCommands{log: &callLog{}, respond: extra}, nil)
 	if _, fault := (BitwardenVault{}).ReadAttachment("1", "a1"); fault == nil || fault.Reason != reasonAnswer {
 		t.Fatalf("ReadAttachment with two files = %+v, want an answer refusal", fault)
 	}

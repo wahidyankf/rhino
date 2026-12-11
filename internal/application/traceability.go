@@ -72,8 +72,8 @@ func traceabilityValidate(document *config.Document, tree Tree, format Format) O
 		ids = append(ids, id)
 	}
 	sort.Strings(ids)
-	for _, id := range ids {
-		path := byID[id]
+	for _, ident := range ids {
+		path := byID[ident]
 		text, readErr := tree.Read(path)
 		if readErr != nil {
 			switch readErr.Kind {
@@ -89,7 +89,7 @@ func traceabilityValidate(document *config.Document, tree Tree, format Format) O
 		}
 		report.Scanned = append(report.Scanned, path)
 		report.Inspected++
-		contents[id] = text
+		contents[ident] = text
 	}
 	for _, relationship := range relationships {
 		source := byID[relationship.from]

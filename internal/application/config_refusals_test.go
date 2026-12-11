@@ -98,15 +98,15 @@ func TestConfigurationRefusesAMalformedDeclaration(t *testing.T) {
 			reason: "no adapter profiles are declared",
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
 			tree := newMemoryTree("/root")
-			tree.files["repo-config.yml"] = tc.config
-			outcome := application.Execute(tree, args(tc.words...), nil)
-			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, tc.reason) {
-				t.Fatalf("expected refusal naming %q: %+v", tc.reason, outcome)
+			tree.files["repo-config.yml"] = testCase.config
+			outcome := application.Execute(tree, args(testCase.words...), nil)
+			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, testCase.reason) {
+				t.Fatalf("expected refusal naming %q: %+v", testCase.reason, outcome)
 			}
 		})
 	}

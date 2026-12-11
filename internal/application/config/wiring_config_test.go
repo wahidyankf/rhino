@@ -94,17 +94,17 @@ func TestWiringDeclarationRefusals(t *testing.T) {
 			gates: "  wiring:\n    hooks:\n      directory: .husky\n    ci:\n      none: no workflows\n    local-surfaces:\n      pre-push: [\"\"]\n",
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			document := wiringDocument(t, tc.gates)
+			document := wiringDocument(t, testCase.gates)
 			_, declared, err := document.Wiring()
 			if err == nil || !declared {
 				t.Fatalf("declared %v err %v; want a declared section and an error", declared, err)
 			}
-			if !strings.Contains(err.Error(), tc.message) {
-				t.Fatalf("error %q does not contain %q", err.Error(), tc.message)
+			if !strings.Contains(err.Error(), testCase.message) {
+				t.Fatalf("error %q does not contain %q", err.Error(), testCase.message)
 			}
 		})
 	}
@@ -225,17 +225,17 @@ func TestBehaviourDeclarationRefusals(t *testing.T) {
 			behaviour: "    corpus: [specs/behaviours]\n    levels:\n      unit: internal/**/*_test.go\n      integration: []\n      e2e: []\n",
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			document := behaviourDocument(t, tc.behaviour)
+			document := behaviourDocument(t, testCase.behaviour)
 			_, declared, err := document.Behaviour()
 			if err == nil || !declared {
 				t.Fatalf("declared %v err %v; want a declared section and an error", declared, err)
 			}
-			if !strings.Contains(err.Error(), tc.message) {
-				t.Fatalf("error %q does not contain %q", err.Error(), tc.message)
+			if !strings.Contains(err.Error(), testCase.message) {
+				t.Fatalf("error %q does not contain %q", err.Error(), testCase.message)
 			}
 		})
 	}

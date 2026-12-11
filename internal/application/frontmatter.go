@@ -108,8 +108,8 @@ func decodeFrontmatter(mapping map[string]any) ([]frontmatterSurface, error) {
 	}
 	surfaces := make([]frontmatterSurface, 0, len(rawSurfaces))
 	for _, item := range rawSurfaces {
-		entry, ok := item.(map[string]any)
-		if !ok {
+		entry, found := item.(map[string]any)
+		if !found {
 			return nil, errFrontmatterSurfacesNoSurface
 		}
 		for key := range entry {
@@ -121,8 +121,8 @@ func decodeFrontmatter(mapping map[string]any) ([]frontmatterSurface, error) {
 		if strings.TrimSpace(glob) == "" {
 			return nil, errFrontmatterSurfacesNoGlob
 		}
-		rawRequire, ok := entry["require"].([]any)
-		if !ok {
+		rawRequire, found := entry["require"].([]any)
+		if !found {
 			return nil, errFrontmatterSurfacesNoRequire
 		}
 		require := make([]string, 0, len(rawRequire))

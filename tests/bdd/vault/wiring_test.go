@@ -56,23 +56,23 @@ func suiteProblems(source string, corpora []string) []string {
 	var problems []string
 	ran := map[string]bool{}
 	for _, decl := range file.Decls {
-		fn, ok := decl.(*ast.FuncDecl)
-		if !ok || fn.Body == nil || !strings.HasPrefix(fn.Name.Name, "Test") {
+		funcDecl, ok := decl.(*ast.FuncDecl)
+		if !ok || funcDecl.Body == nil || !strings.HasPrefix(funcDecl.Name.Name, "Test") {
 			continue
 		}
 		skipAt := token.NoPos
 		var runs []*ast.CallExpr
-		ast.Inspect(fn.Body, func(node ast.Node) bool {
-			call, ok := node.(*ast.CallExpr)
-			if !ok {
+		ast.Inspect(funcDecl.Body, func(node ast.Node) bool {
+			call, found := node.(*ast.CallExpr)
+			if !found {
 				return true
 			}
-			selector, ok := call.Fun.(*ast.SelectorExpr)
-			if !ok {
+			selector, found := call.Fun.(*ast.SelectorExpr)
+			if !found {
 				return true
 			}
-			receiver, ok := selector.X.(*ast.Ident)
-			if !ok {
+			receiver, found := selector.X.(*ast.Ident)
+			if !found {
 				return true
 			}
 			switch {
@@ -85,7 +85,7 @@ func suiteProblems(source string, corpora []string) []string {
 		})
 		for _, run := range runs {
 			if skipAt.IsValid() && skipAt < run.Pos() {
-				problems = append(problems, fn.Name.Name+" skips before vault.RunSuite")
+				problems = append(problems, funcDecl.Name.Name+" skips before vault.RunSuite")
 			}
 			if len(run.Args) >= 2 {
 				if corpus, ok := run.Args[1].(*ast.Ident); ok {

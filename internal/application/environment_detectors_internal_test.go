@@ -58,14 +58,14 @@ func TestQuotedValueSplitsOnlyAClosedQuotedLiteral(t *testing.T) {
 		{"a closed single-quoted literal splits", "'a' rest", "a", " rest", true},
 		{"an unterminated double quote has no literal", `"b`, "", `"b`, false},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			literal, rest, ok := quotedValue(tc.value)
-			if literal != tc.literal || rest != tc.rest || ok != tc.ok {
+			literal, rest, ok := quotedValue(testCase.value)
+			if literal != testCase.literal || rest != testCase.rest || ok != testCase.ok {
 				t.Fatalf("quotedValue(%q) = (%q, %q, %v), want (%q, %q, %v)",
-					tc.value, literal, rest, ok, tc.literal, tc.rest, tc.ok)
+					testCase.value, literal, rest, ok, testCase.literal, testCase.rest, testCase.ok)
 			}
 		})
 	}

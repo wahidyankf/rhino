@@ -32,15 +32,15 @@ func TestQualityGatesRefusesAMalformedField(t *testing.T) {
 		{"a run mode that names no gate mode", mutateQualityConfig("      gates: [{family: plan}]\n", "      defaults: {mode: nope}\n      gates: [{family: plan}]\n"), "quality-gates.defaults.mode names no gate mode"},
 		{"a run default with an unknown key", mutateQualityConfig("      gates: [{family: plan}]\n", "      defaults: {bogus: 1}\n      gates: [{family: plan}]\n"), "quality-gates.defaults names unknown key `bogus`"},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
 			tree := conformingQualityTree()
-			tree.files["repo-config.yml"] = tc.config
+			tree.files["repo-config.yml"] = testCase.config
 			outcome := application.Execute(tree, args("governance", "quality-gates", "validate"), nil)
-			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, tc.reason) {
-				t.Fatalf("expected refusal naming %q: %+v", tc.reason, outcome)
+			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, testCase.reason) {
+				t.Fatalf("expected refusal naming %q: %+v", testCase.reason, outcome)
 			}
 		})
 	}

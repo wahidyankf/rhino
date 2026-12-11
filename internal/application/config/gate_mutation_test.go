@@ -61,13 +61,13 @@ func TestMutationGateRefusesMalformedContractShapes(t *testing.T) {
 			mutationCommand + mutationRunOn), "unknown field `extra`, expected one of `local`, `ci`"},
 		{"unknown gate type", mutationGate("      type: fancy\n" + mutationCommand + mutationRunOn), "unknown variant `fancy`, expected one of `check`, `mutation`"},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			_, err := config.Parse(tc.text)
-			if err == nil || !strings.Contains(err.Error(), tc.want) {
-				t.Fatalf("got %v, want %q", err, tc.want)
+			_, err := config.Parse(testCase.text)
+			if err == nil || !strings.Contains(err.Error(), testCase.want) {
+				t.Fatalf("got %v, want %q", err, testCase.want)
 			}
 		})
 	}
@@ -105,13 +105,13 @@ func TestMutationGateRefusesAMismatchedKindOrLifecycle(t *testing.T) {
 			"format-staged: is a mutation outside its closed pre-commit and pull-request lifecycle",
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			_, err := config.Parse(tc.text)
-			if err == nil || !strings.Contains(err.Error(), tc.want) {
-				t.Fatalf("got %v, want %q", err, tc.want)
+			_, err := config.Parse(testCase.text)
+			if err == nil || !strings.Contains(err.Error(), testCase.want) {
+				t.Fatalf("got %v, want %q", err, testCase.want)
 			}
 		})
 	}

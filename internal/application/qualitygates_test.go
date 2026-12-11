@@ -217,25 +217,25 @@ func TestExecuteQualityGatesFindings(t *testing.T) {
 			},
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
 			tree := conformingQualityTree()
-			if tc.config != "" {
-				tree.files["repo-config.yml"] = tc.config
+			if testCase.config != "" {
+				tree.files["repo-config.yml"] = testCase.config
 			}
-			tc.setup(tree)
+			testCase.setup(tree)
 			outcome := application.Execute(tree, args("governance", "quality-gates", "validate", "--output", "json"), nil)
-			if outcome.ExitCode != tc.exitCode {
-				t.Fatalf("expected exit %d: %+v", tc.exitCode, outcome)
+			if outcome.ExitCode != testCase.exitCode {
+				t.Fatalf("expected exit %d: %+v", testCase.exitCode, outcome)
 			}
-			for _, want := range tc.contains {
+			for _, want := range testCase.contains {
 				if !strings.Contains(outcome.Stdout+outcome.Stderr, want) {
 					t.Errorf("missing %q in:\n%s\n%s", want, outcome.Stdout, outcome.Stderr)
 				}
 			}
-			for _, missing := range tc.absent {
+			for _, missing := range testCase.absent {
 				if strings.Contains(outcome.Stdout+outcome.Stderr, missing) {
 					t.Errorf("unexpected %q in:\n%s\n%s", missing, outcome.Stdout, outcome.Stderr)
 				}
@@ -260,15 +260,15 @@ func TestExecuteQualityGatesCycleBounds(t *testing.T) {
 		{"a row with no values", "| `max-cycles` |", false},
 		{"a row naming another input", "| Input | Default |", false},
 	}
-	for _, tc := range rows {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range rows {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
 			tree := conformingQualityTree()
-			tree.files["flows/quality/plan-quality-gate.md"] = "## Entry\n\n## Inputs\n\n" + tc.row + "\n\n## Verdict\n\n`PASS`\n"
+			tree.files["flows/quality/plan-quality-gate.md"] = "## Entry\n\n## Inputs\n\n" + testCase.row + "\n\n## Verdict\n\n`PASS`\n"
 			outcome := application.Execute(tree, args("governance", "quality-gates", "validate", "--output", "json"), nil)
-			if bounded := !strings.Contains(outcome.Stdout+outcome.Stderr, "unbounded-gate-cycles"); bounded != tc.bounded {
-				t.Fatalf("row %q: bounded=%v, output:\n%s\n%s", tc.row, bounded, outcome.Stdout, outcome.Stderr)
+			if bounded := !strings.Contains(outcome.Stdout+outcome.Stderr, "unbounded-gate-cycles"); bounded != testCase.bounded {
+				t.Fatalf("row %q: bounded=%v, output:\n%s\n%s", testCase.row, bounded, outcome.Stdout, outcome.Stderr)
 			}
 		})
 	}
@@ -348,16 +348,16 @@ func TestExecuteQualityGatesDeclarationRefusals(t *testing.T) {
 		{"no propagation headings cannot be applied", mutateQualityConfig("      propagation-headings: [Contract, Scope]\n", "      propagation-headings: []\n"), "non-empty and unique"},
 		{"a verdict heading outside the gate headings cannot be applied", mutateQualityConfig("      verdict-heading: Verdict\n", "      verdict-heading: Outcome\n"), "one of `gate-headings`"},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			tree := qualityTree(tc.config, map[string]string{})
+			tree := qualityTree(testCase.config, map[string]string{})
 			outcome := application.Execute(tree, args("governance", "quality-gates", "validate"), nil)
 			if outcome.ExitCode != 2 {
 				t.Fatalf("expected exit 2: %+v", outcome)
 			}
-			for _, want := range []string{"policies.governance.quality-gates", tc.reason} {
+			for _, want := range []string{"policies.governance.quality-gates", testCase.reason} {
 				if !strings.Contains(outcome.Stderr, want) {
 					t.Errorf("missing %q in:\n%s", want, outcome.Stderr)
 				}
@@ -392,17 +392,17 @@ func TestExecuteQualityGatesMalformedShapes(t *testing.T) {
 		{"a non-list word-budget surface set is refused", qualityGateBase + "    word-budget:\n      count: whitespace-separated\n      surfaces: flows\n", "word-budget.surfaces names no budget surfaces"},
 		{"a non-mapping word-budget surface is refused", qualityGateBase + "    word-budget:\n      count: whitespace-separated\n      surfaces: [flows]\n", "word-budget.surfaces names no budget surfaces"},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			tree := qualityTree(tc.config, map[string]string{})
+			tree := qualityTree(testCase.config, map[string]string{})
 			outcome := application.Execute(tree, args("governance", "quality-gates", "validate"), nil)
 			if outcome.ExitCode != 2 {
 				t.Fatalf("expected exit 2: %+v", outcome)
 			}
-			if !strings.Contains(outcome.Stderr, tc.want) {
-				t.Errorf("missing %q in:\n%s", tc.want, outcome.Stderr)
+			if !strings.Contains(outcome.Stderr, testCase.want) {
+				t.Errorf("missing %q in:\n%s", testCase.want, outcome.Stderr)
 			}
 		})
 	}

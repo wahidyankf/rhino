@@ -104,19 +104,19 @@ func TestLicenseRefusesAMalformedPolicy(t *testing.T) {
 			reason: "passes through a symbolic link, which RHINO never follows",
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
 			tree := newMemoryTree("/root")
-			tree.files["repo-config.yml"] = licenseFaultBase + tc.fields
+			tree.files["repo-config.yml"] = licenseFaultBase + testCase.fields
 			tree.files["linked/LICENSE"] = "text\n"
-			for _, link := range tc.links {
+			for _, link := range testCase.links {
 				tree.links[link] = true
 			}
 			outcome := application.Execute(tree, args("convention", "license", "validate"), nil)
-			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, tc.reason) {
-				t.Fatalf("expected refusal naming %q: %+v", tc.reason, outcome)
+			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, testCase.reason) {
+				t.Fatalf("expected refusal naming %q: %+v", testCase.reason, outcome)
 			}
 		})
 	}
@@ -187,15 +187,15 @@ func TestVendorRefusesAMalformedVocabulary(t *testing.T) {
 			reason: "vendor.vocabulary-exceptions names no paths",
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
 			tree := newMemoryTree("/root")
-			tree.files["repo-config.yml"] = vendorFaultBase + tc.fields
+			tree.files["repo-config.yml"] = vendorFaultBase + testCase.fields
 			outcome := application.Execute(tree, args("governance", "vendor", "validate"), nil)
-			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, tc.reason) {
-				t.Fatalf("expected refusal naming %q: %+v", tc.reason, outcome)
+			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, testCase.reason) {
+				t.Fatalf("expected refusal naming %q: %+v", testCase.reason, outcome)
 			}
 		})
 	}

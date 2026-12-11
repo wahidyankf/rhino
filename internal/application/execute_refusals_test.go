@@ -32,19 +32,19 @@ func TestExecuteRefusesAConfigurationItCannotRead(t *testing.T) {
 			reason: "repo-config.yml: cannot be read at line 1: repo-config.yml: permission denied",
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
 			tree := newMemoryTree("/root")
 			tree.files["repo-config.yml"] = "schema: rhino/repo-config/v2\n"
-			tc.prepare(tree)
+			testCase.prepare(tree)
 			outcome := application.Execute(tree, args("repo-config", "validate"), nil)
 			if outcome.ExitCode != 2 {
 				t.Fatalf("expected refusal: %+v", outcome)
 			}
-			if !strings.Contains(outcome.Stdout+outcome.Stderr, tc.reason) {
-				t.Fatalf("expected %q in %+v", tc.reason, outcome)
+			if !strings.Contains(outcome.Stdout+outcome.Stderr, testCase.reason) {
+				t.Fatalf("expected %q in %+v", testCase.reason, outcome)
 			}
 		})
 	}
@@ -92,16 +92,16 @@ func TestEmojiValidationRefusesMalformedPolicy(t *testing.T) {
 			reason: "scan.exclude-directories names no directory",
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
 			tree := newMemoryTree("/root")
-			tree.files["repo-config.yml"] = tc.config
+			tree.files["repo-config.yml"] = testCase.config
 			tree.files["config/a.json"] = "plain\n"
 			outcome := application.Execute(tree, args("convention", "emoji", "validate"), nil)
-			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, tc.reason) {
-				t.Fatalf("expected refusal naming %q: %+v", tc.reason, outcome)
+			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, testCase.reason) {
+				t.Fatalf("expected refusal naming %q: %+v", testCase.reason, outcome)
 			}
 		})
 	}

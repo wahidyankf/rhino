@@ -72,7 +72,7 @@ func TestGateFallbackWhitespaceVariants(t *testing.T) {
 	base := func(fallback string) string {
 		return "schema: rhino/repo-config/v2\ngates:\n  entries:\n    - id: range-check\n      type: check\n      inputs:\n        range: { kind: commit-range }\n      command:\n        executable: ./check\n        args:\n          - { input: range.base, expand: single }\n      run-on:\n        pre-push:\n          bind:\n            range: { source: push-updates, fallback: " + fallback + " }\n        pull-request:\n          bind:\n            range: { source: explicit-range, range: explicit }\n  composition:\n    pull-request:\n      relation: exact\n"
 	}
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		name     string
 		fallback string
 	}{
@@ -81,9 +81,9 @@ func TestGateFallbackWhitespaceVariants(t *testing.T) {
 		{"empty", `""`},
 		{"dash", `"-bad"`},
 	} {
-		_, err := config.Parse(base(tc.fallback))
+		_, err := config.Parse(base(testCase.fallback))
 		if err == nil {
-			t.Fatalf("%s: fallback accepted", tc.name)
+			t.Fatalf("%s: fallback accepted", testCase.name)
 		}
 	}
 }

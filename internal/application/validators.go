@@ -35,15 +35,15 @@ func isEmoji(character rune) bool {
 }
 
 func emojiValidate(document *config.Document, tree Tree, format Format) Outcome {
-	mapping, ok := document.PolicyGroup("conventions", "emoji")
-	if !ok {
+	mapping, found := document.PolicyGroup("conventions", "emoji")
+	if !found {
 		report := NewReport("emoji", "file")
 		report.Refusal = new("policies.conventions.emoji is not declared, and RHINO holds no default for it")
 		report.RefusalCode = domain.ConfigUndeclared
 		return report.Render(format)
 	}
-	raw, ok := mapping["prohibited"].([]any)
-	if !ok {
+	raw, found := mapping["prohibited"].([]any)
+	if !found {
 		return emojiRefused(format, domain.ConfigUnusable,
 			"convention-emoji.prohibited names no glob")
 	}

@@ -244,15 +244,15 @@ func TestBehaviourCoverageRules(t *testing.T) {
 			files: behaviourFiles(), exit: 1, kinds: []string{"B09"},
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			result := runBehaviour(t, tc.config, tc.files)
-			if result.exit != tc.exit {
-				t.Fatalf("exit %d; want %d\nstdout: %s\nstderr: %s", result.exit, tc.exit, result.stdout, result.stderr)
+			result := runBehaviour(t, testCase.config, testCase.files)
+			if result.exit != testCase.exit {
+				t.Fatalf("exit %d; want %d\nstdout: %s\nstderr: %s", result.exit, testCase.exit, result.stdout, result.stderr)
 			}
-			for _, kind := range tc.kinds {
+			for _, kind := range testCase.kinds {
 				if !wiringHasKind(result.kinds, kind) {
 					t.Errorf("kinds %v do not include %s", result.kinds, kind)
 				}

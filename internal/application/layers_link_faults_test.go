@@ -53,15 +53,15 @@ func TestLayersRefusesAMalformedPolicy(t *testing.T) {
 			reason: "layers.categories names no category",
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
 			tree := newMemoryTree("/root")
-			tree.files["repo-config.yml"] = "schema: rhino/repo-config/v2\npolicies:\n  governance:\n    layers:\n" + tc.fields
+			tree.files["repo-config.yml"] = "schema: rhino/repo-config/v2\npolicies:\n  governance:\n    layers:\n" + testCase.fields
 			outcome := application.Execute(tree, args("governance", "layers", "validate"), nil)
-			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, tc.reason) {
-				t.Fatalf("expected refusal naming %q: %+v", tc.reason, outcome)
+			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, testCase.reason) {
+				t.Fatalf("expected refusal naming %q: %+v", testCase.reason, outcome)
 			}
 		})
 	}
@@ -132,16 +132,16 @@ func TestInternalLinkLinkShapes(t *testing.T) {
 			contains: "missing.md",
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
 			tree := newMemoryTree("/root")
 			tree.files["repo-config.yml"] = "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    internal-link: {}\n"
-			tree.files["docs/a.md"] = tc.text
+			tree.files["docs/a.md"] = testCase.text
 			outcome := application.Execute(tree, args("md", "internal-link", "validate"), nil)
-			if outcome.ExitCode != tc.exitCode || !strings.Contains(outcome.Stdout+outcome.Stderr, tc.contains) {
-				t.Fatalf("expected exit %d naming %q: %+v", tc.exitCode, tc.contains, outcome)
+			if outcome.ExitCode != testCase.exitCode || !strings.Contains(outcome.Stdout+outcome.Stderr, testCase.contains) {
+				t.Fatalf("expected exit %d naming %q: %+v", testCase.exitCode, testCase.contains, outcome)
 			}
 		})
 	}

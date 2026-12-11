@@ -23,13 +23,13 @@ func TestParseRefusesAValueFlagWithNoValue(t *testing.T) {
 		{"a base flag with no value", []string{"gate", "run", "--surface", "pull-request", "--base"}, "--base"},
 		{"a head flag with no value", []string{"gate", "run", "--surface", "pull-request", "--base", "aaaaaaa", "--head"}, "--head"},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			_, refusal := application.Parse(args(tc.words...))
-			if refusal == nil || refusal.Code != domain.ArgsIncomplete || !strings.Contains(refusal.Message, "`"+tc.flag+"` needs a value") {
-				t.Fatalf("expected incomplete refusal for %s: %+v", tc.flag, refusal)
+			_, refusal := application.Parse(args(testCase.words...))
+			if refusal == nil || refusal.Code != domain.ArgsIncomplete || !strings.Contains(refusal.Message, "`"+testCase.flag+"` needs a value") {
+				t.Fatalf("expected incomplete refusal for %s: %+v", testCase.flag, refusal)
 			}
 		})
 	}

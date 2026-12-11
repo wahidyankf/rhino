@@ -25,8 +25,8 @@ func (d *Document) Behaviour() (*Behaviour, bool, error) {
 	if !present || raw == nil {
 		return nil, false, nil
 	}
-	section, ok := raw.(map[string]any)
-	if !ok {
+	section, found := raw.(map[string]any)
+	if !found {
 		return nil, true, fmt.Errorf("%s: %w", Path, errPoliciesBehaviourMustBeA)
 	}
 	if unknown := unknownKeys(section, "corpus", "fixtures", "whole-file", "levels"); unknown != "" {
@@ -43,8 +43,8 @@ func (d *Document) Behaviour() (*Behaviour, bool, error) {
 	if behaviour.WholeFile, err = behaviourItems(section, "whole-file", false); err != nil {
 		return nil, true, err
 	}
-	levels, ok := section["levels"].(map[string]any)
-	if !ok {
+	levels, found := section["levels"].(map[string]any)
+	if !found {
 		return nil, true, fmt.Errorf("%s: %w", Path, errPoliciesBehaviourLevelsNamesNo)
 	}
 	if unknown := unknownKeys(levels, BehaviourLevels...); unknown != "" {

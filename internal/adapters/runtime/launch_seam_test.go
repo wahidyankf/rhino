@@ -126,14 +126,14 @@ func TestDiskToolchainRunnerRefusesInvalidAndUnstartableVectors(t *testing.T) {
 		{name: "other start failure", err: errInjected},
 	}
 	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			useDoubles(t, nil, failingChildren(tc.err), fakeEnv{"PATH": "/usr/bin"})
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			useDoubles(t, nil, failingChildren(testCase.err), fakeEnv{"PATH": "/usr/bin"})
 			_, err := (DiskToolchainRunner{}).Run(application.ToolchainLaunch{Executable: "tool"})
 			var start *application.ChildStartError
-			if tc.wrapped {
-				if !errors.As(err, &start) || start.Status != tc.status {
-					t.Fatalf("Run = %v, want a child start error with status %d", err, tc.status)
+			if testCase.wrapped {
+				if !errors.As(err, &start) || start.Status != testCase.status {
+					t.Fatalf("Run = %v, want a child start error with status %d", err, testCase.status)
 				}
 				return
 			}

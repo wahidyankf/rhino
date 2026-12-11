@@ -232,7 +232,7 @@ type declaredGate struct {
 }
 
 // gateByID returns the declared gate with the given identifier.
-func (w *unitWorld) gateByID(id string) (declaredGate, error) {
+func (w *unitWorld) gateByID(ident string) (declaredGate, error) {
 	var document struct {
 		Gates struct {
 			Entries []declaredGate `yaml:"entries"`
@@ -242,11 +242,11 @@ func (w *unitWorld) gateByID(id string) (declaredGate, error) {
 		return declaredGate{}, fmt.Errorf("read scenario configuration: %w", err)
 	}
 	for _, gate := range document.Gates.Entries {
-		if gate.ID == id {
+		if gate.ID == ident {
 			return gate, nil
 		}
 	}
-	return declaredGate{}, fmt.Errorf("the configuration declares no gate %q", id)
+	return declaredGate{}, fmt.Errorf("the configuration declares no gate %q", ident)
 }
 
 // mutationGate returns the first declared mutation gate.
@@ -608,27 +608,27 @@ func (w *unitWorld) ApplyIndex(launch application.MutationLaunch) (application.M
 		}
 	}
 	var divergences []string
-	for _, p := range changed {
-		content, present := snapshot[p]
+	for _, param := range changed {
+		content, present := snapshot[param]
 		if present {
-			blob, indexed := w.git.index[p]
+			blob, indexed := w.git.index[param]
 			if !indexed {
 				blob = memBlob{mode: "100644"}
 			}
 			blob.content = content
-			w.git.index[p] = blob
-			if w.workingMatches(p, before[p], present) {
-				w.setWorking(p, content)
+			w.git.index[param] = blob
+			if w.workingMatches(param, before[param], present) {
+				w.setWorking(param, content)
 			} else {
-				divergences = append(divergences, p)
+				divergences = append(divergences, param)
 			}
 			continue
 		}
-		delete(w.git.index, p)
-		if w.workingMatches(p, before[p], present) {
-			w.files.removeAll(path.Join(unitRepo, p))
+		delete(w.git.index, param)
+		if w.workingMatches(param, before[param], present) {
+			w.files.removeAll(path.Join(unitRepo, param))
 		} else {
-			divergences = append(divergences, p)
+			divergences = append(divergences, param)
 		}
 	}
 	return application.MutationOutcome{Code: 0, Changes: changed, Divergences: divergences}, nil

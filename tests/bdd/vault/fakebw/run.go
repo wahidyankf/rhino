@@ -149,8 +149,8 @@ func jsonOutcome(value any) outcome {
 // downloadOutcome writes one attachment into the directory named by --output,
 // under the file name the attachment carries, as the real bw does.
 func downloadOutcome(vault *Vault, attachmentID, itemID, directory string) outcome {
-	item, ok := vault.Get(itemID)
-	if !ok {
+	item, found := vault.Get(itemID)
+	if !found {
 		return fail("Not found.")
 	}
 	var fileName string
@@ -159,8 +159,8 @@ func downloadOutcome(vault *Vault, attachmentID, itemID, directory string) outco
 			fileName = attachment.FileName
 		}
 	}
-	data, ok := vault.ReadAttachment(itemID, attachmentID)
-	if !ok || fileName == "" {
+	data, found := vault.ReadAttachment(itemID, attachmentID)
+	if !found || fileName == "" {
 		return fail("Not found.")
 	}
 	if err := os.WriteFile(filepath.Join(directory, fileName), data, 0o600); err != nil {
@@ -206,16 +206,16 @@ func createOutcome(vault *Vault, stdin io.Reader) outcome {
 	return out
 }
 
-func editOutcome(vault *Vault, id string, stdin io.Reader) outcome {
+func editOutcome(vault *Vault, ident string, stdin io.Reader) outcome {
 	item, problem := decodeItem(stdin)
 	if problem != "" {
 		return fail(problem)
 	}
-	item.ID = id
+	item.ID = ident
 	if !vault.Edit(item) {
 		return fail("Not found.")
 	}
-	updated, _ := vault.Get(id)
+	updated, _ := vault.Get(ident)
 	out := jsonOutcome(updated)
 	out.changed = true
 	return out

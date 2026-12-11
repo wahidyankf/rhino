@@ -27,24 +27,24 @@ func Match(pattern, path string) (bool, error) {
 // bad pattern that matched nothing would be a policy that quietly governs
 // nothing.
 func checkBrackets(pattern string) error {
-	for i := 0; i < len(pattern); i++ {
-		if pattern[i] != '[' {
+	for index := 0; index < len(pattern); index++ {
+		if pattern[index] != '[' {
 			continue
 		}
-		j := i + 1
-		if j < len(pattern) && (pattern[j] == '!' || pattern[j] == '^') {
-			j++
+		inner := index + 1
+		if inner < len(pattern) && (pattern[inner] == '!' || pattern[inner] == '^') {
+			inner++
 		}
-		if j < len(pattern) && pattern[j] == ']' {
-			j++
+		if inner < len(pattern) && pattern[inner] == ']' {
+			inner++
 		}
-		for j < len(pattern) && pattern[j] != ']' {
-			j++
+		for inner < len(pattern) && pattern[inner] != ']' {
+			inner++
 		}
-		if j >= len(pattern) {
+		if inner >= len(pattern) {
 			return errUnterminatedCharacterClass
 		}
-		i = j
+		index = inner
 	}
 	return nil
 }
@@ -86,60 +86,60 @@ func matchSegment(pattern, name string) bool {
 // matchBytes matches one path segment. Character classes were validated by
 // checkBrackets, so an opening bracket always closes here.
 func matchBytes(pattern, name []byte) bool {
-	px, nx := 0, 0
+	patternAt, nameAt := 0, 0
 	star := -1
 	mark := 0
-	for nx < len(name) {
-		if px < len(pattern) && pattern[px] == '[' {
-			end := classEnd(pattern[px:])
-			if end >= 0 && classMatches(pattern[px+1:px+end], name[nx]) {
-				px += end + 1
-				nx++
+	for nameAt < len(name) {
+		if patternAt < len(pattern) && pattern[patternAt] == '[' {
+			end := classEnd(pattern[patternAt:])
+			if end >= 0 && classMatches(pattern[patternAt+1:patternAt+end], name[nameAt]) {
+				patternAt += end + 1
+				nameAt++
 				continue
 			}
 			if star != -1 {
-				px = star + 1
+				patternAt = star + 1
 				mark++
-				nx = mark
+				nameAt = mark
 				continue
 			}
 			return false
 		}
-		if px < len(pattern) && (pattern[px] == '?' || pattern[px] == name[nx]) {
-			px++
-			nx++
-		} else if px < len(pattern) && pattern[px] == '*' {
-			star = px
-			mark = nx
-			px++
+		if patternAt < len(pattern) && (pattern[patternAt] == '?' || pattern[patternAt] == name[nameAt]) {
+			patternAt++
+			nameAt++
+		} else if patternAt < len(pattern) && pattern[patternAt] == '*' {
+			star = patternAt
+			mark = nameAt
+			patternAt++
 		} else if star != -1 {
-			px = star + 1
+			patternAt = star + 1
 			mark++
-			nx = mark
+			nameAt = mark
 		} else {
 			return false
 		}
 	}
-	for px < len(pattern) && pattern[px] == '*' {
-		px++
+	for patternAt < len(pattern) && pattern[patternAt] == '*' {
+		patternAt++
 	}
-	return px == len(pattern)
+	return patternAt == len(pattern)
 }
 
 // classEnd returns the offset of the closing bracket, or -1.
 func classEnd(pattern []byte) int {
-	i := 1
-	if i < len(pattern) && (pattern[i] == '!' || pattern[i] == '^') {
-		i++
+	index := 1
+	if index < len(pattern) && (pattern[index] == '!' || pattern[index] == '^') {
+		index++
 	}
-	if i < len(pattern) && pattern[i] == ']' {
-		i++
+	if index < len(pattern) && pattern[index] == ']' {
+		index++
 	}
-	for i < len(pattern) {
-		if pattern[i] == ']' {
-			return i
+	for index < len(pattern) {
+		if pattern[index] == ']' {
+			return index
 		}
-		i++
+		index++
 	}
 	return -1
 }
@@ -151,15 +151,15 @@ func classMatches(class []byte, char byte) bool {
 		class = class[1:]
 	}
 	matched := false
-	for i := 0; i < len(class); i++ {
-		if i+2 < len(class) && class[i+1] == '-' {
-			if class[i] <= char && char <= class[i+2] {
+	for index := 0; index < len(class); index++ {
+		if index+2 < len(class) && class[index+1] == '-' {
+			if class[index] <= char && char <= class[index+2] {
 				matched = true
 			}
-			i += 2
+			index += 2
 			continue
 		}
-		if class[i] == char {
+		if class[index] == char {
 			matched = true
 		}
 	}

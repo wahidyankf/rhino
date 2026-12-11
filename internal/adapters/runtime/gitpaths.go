@@ -21,15 +21,15 @@ func regularFilePaths(raw []byte) ([]string, error) {
 	}
 	fields := strings.Split(string(raw[:len(raw)-1]), "\x00")
 	var paths []string
-	for i := 0; i < len(fields); i += 2 {
-		header := fields[i]
+	for index := 0; index < len(fields); index += 2 {
+		header := fields[index]
 		if header == "" {
 			return nil, errGitReturnedAnEmptyRaw
 		}
-		if i+1 >= len(fields) || fields[i+1] == "" {
+		if index+1 >= len(fields) || fields[index+1] == "" {
 			return nil, errGitReturnedARawRecord
 		}
-		path := fields[i+1]
+		path := fields[index+1]
 		destinationMode, status, err := parseRawHeader(header)
 		if err != nil {
 			return nil, err

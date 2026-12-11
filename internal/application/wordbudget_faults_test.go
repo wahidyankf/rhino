@@ -31,17 +31,17 @@ func TestWordBudgetRefusesABrokenScanOrAnEscapingSurface(t *testing.T) {
 			reason: "linked",
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
 			tree := newMemoryTree("/root")
-			tree.files["repo-config.yml"] = tc.config
+			tree.files["repo-config.yml"] = testCase.config
 			tree.files["docs/a.md"] = "one two three\n"
-			tree.treeLinks = tc.links
+			tree.treeLinks = testCase.links
 			outcome := application.Execute(tree, args("governance", "word-budget", "validate"), nil)
-			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, tc.reason) {
-				t.Fatalf("expected refusal naming %q: %+v", tc.reason, outcome)
+			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, testCase.reason) {
+				t.Fatalf("expected refusal naming %q: %+v", testCase.reason, outcome)
 			}
 		})
 	}

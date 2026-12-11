@@ -95,21 +95,21 @@ func TestExecuteNamingFindingsAndClean(t *testing.T) {
 			contains: []string{"kebab-case style"},
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			outcome := application.Execute(namingTree(namingConfig, tc.files),
+			outcome := application.Execute(namingTree(namingConfig, testCase.files),
 				args("md", "naming", "validate"), nil)
-			if outcome.ExitCode != tc.exitCode {
-				t.Fatalf("exit %d want %d: %+v", outcome.ExitCode, tc.exitCode, outcome)
+			if outcome.ExitCode != testCase.exitCode {
+				t.Fatalf("exit %d want %d: %+v", outcome.ExitCode, testCase.exitCode, outcome)
 			}
-			for _, want := range tc.contains {
+			for _, want := range testCase.contains {
 				if !strings.Contains(outcome.Stderr, want) {
 					t.Fatalf("stderr misses %q: %+v", want, outcome)
 				}
 			}
-			for _, miss := range tc.absent {
+			for _, miss := range testCase.absent {
 				if strings.Contains(outcome.Stderr, miss) {
 					t.Fatalf("stderr holds %q: %+v", miss, outcome)
 				}
@@ -271,16 +271,16 @@ func TestExecuteNamingRefusals(t *testing.T) {
 			stderr: []string{"style"},
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			outcome := application.Execute(namingTree(tc.config, nil),
+			outcome := application.Execute(namingTree(testCase.config, nil),
 				args("md", "naming", "validate"), nil)
 			if outcome.ExitCode != 2 {
 				t.Fatalf("expected refusal: %+v", outcome)
 			}
-			for _, want := range tc.stderr {
+			for _, want := range testCase.stderr {
 				if !strings.Contains(outcome.Stderr, want) {
 					t.Fatalf("stderr misses %q: %+v", want, outcome)
 				}

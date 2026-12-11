@@ -193,8 +193,8 @@ func decodeVendorExceptions(mapping map[string]any) ([]vendorException, error) {
 	}
 	exceptions := make([]vendorException, 0, len(items))
 	for _, item := range items {
-		entry, ok := item.(map[string]any)
-		if !ok {
+		entry, found := item.(map[string]any)
+		if !found {
 			return nil, errVocabularyExceptionsNoExceptions
 		}
 		for key := range entry {
@@ -202,8 +202,8 @@ func decodeVendorExceptions(mapping map[string]any) ([]vendorException, error) {
 				return nil, fmt.Errorf("%w `%s`", errVendorVocabularyExceptionsNameUnknown, key)
 			}
 		}
-		term, ok := entry["term"].(string)
-		if !ok {
+		term, found := entry["term"].(string)
+		if !found {
 			return nil, errVocabularyExceptionsNoTerm
 		}
 		var paths []string

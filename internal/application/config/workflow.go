@@ -50,25 +50,25 @@ func ParseWorkflow(text string) (*Workflow, error) {
 
 // decodeTriggers reads the `on` key in its three shapes: one event, a list of
 // events, or a mapping of events, where a push may name branches.
-func decodeTriggers(workflow *Workflow, on *yaml.Node) {
-	if on == nil {
+func decodeTriggers(workflow *Workflow, node *yaml.Node) {
+	if node == nil {
 		return
 	}
-	switch on.Kind {
+	switch node.Kind {
 	case yaml.ScalarNode:
-		workflow.Triggers[on.Value] = true
+		workflow.Triggers[node.Value] = true
 	case yaml.SequenceNode:
-		for _, item := range on.Content {
+		for _, item := range node.Content {
 			workflow.Triggers[item.Value] = true
 		}
 	case yaml.MappingNode:
-		for index := 0; index < len(on.Content); index += 2 {
-			event := on.Content[index].Value
+		for index := 0; index < len(node.Content); index += 2 {
+			event := node.Content[index].Value
 			workflow.Triggers[event] = true
 			if event != "push" {
 				continue
 			}
-			if branches := mappingValue(on.Content[index+1], "branches"); branches != nil && branches.Kind == yaml.SequenceNode {
+			if branches := mappingValue(node.Content[index+1], "branches"); branches != nil && branches.Kind == yaml.SequenceNode {
 				for _, branch := range branches.Content {
 					workflow.PushBranches = append(workflow.PushBranches, branch.Value)
 				}

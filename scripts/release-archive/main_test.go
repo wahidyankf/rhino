@@ -26,14 +26,14 @@ type memSource struct {
 	closed   bool
 }
 
-func (m *memSource) Read(p []byte) (int, error) {
+func (m *memSource) Read(path []byte) (int, error) {
 	if m.readErr != nil {
 		return 0, m.readErr
 	}
 	if len(m.data) == 0 {
 		return 0, io.EOF
 	}
-	n := copy(p, m.data)
+	n := copy(path, m.data)
 	m.data = m.data[n:]
 	return n, nil
 }
@@ -130,14 +130,14 @@ func TestWriteArchivesTheBinaryAsOneDeterministicMember(t *testing.T) {
 	if !files.source.closed || !files.destination.closed {
 		t.Fatal("write left a file open")
 	}
-	gz, err := gzip.NewReader(&files.destination.Buffer)
+	readerValue, err := gzip.NewReader(&files.destination.Buffer)
 	if err != nil {
 		t.Fatalf("archive is not gzip: %v", err)
 	}
-	if gz.OS != unixOS {
-		t.Fatalf("gzip OS = %d, want %d", gz.OS, unixOS)
+	if readerValue.OS != unixOS {
+		t.Fatalf("gzip OS = %d, want %d", readerValue.OS, unixOS)
 	}
-	reader := tar.NewReader(gz)
+	reader := tar.NewReader(readerValue)
 	header, err := reader.Next()
 	if err != nil {
 		t.Fatalf("archive has no member: %v", err)

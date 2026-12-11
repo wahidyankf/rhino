@@ -39,13 +39,13 @@ func corpusProblems(parsed corpus, featureFiles int, bound []binding) []error {
 
 	patterns := make([]*regexp.Regexp, len(bound))
 	used := make([]bool, len(bound))
-	for i, b := range bound {
+	for index, b := range bound {
 		pattern, err := regexp.Compile(b.pattern)
 		if err != nil {
 			problems = append(problems, fmt.Errorf("invalid binding %q: %w", b.pattern, err))
 			continue
 		}
-		patterns[i] = pattern
+		patterns[index] = pattern
 	}
 
 	for _, step := range parsed.steps {

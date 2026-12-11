@@ -319,8 +319,8 @@ func validateToolchainPolicy(toolchains []toolchain) error {
 // decodeToolchains projects the declared toolchains group. Unknown keys
 // refuse: a policy the tool silently ignored would be a check that never ran.
 func decodeToolchains(document *config.Document) ([]toolchain, *Refusal) {
-	mapping, ok := document.Toolchains()
-	if !ok {
+	mapping, found := document.Toolchains()
+	if !found {
 		return nil, &Refusal{Code: domain.ConfigUndeclared, Message: "toolchains section is not declared"}
 	}
 	for key := range mapping {
@@ -335,8 +335,8 @@ func decodeToolchains(document *config.Document) ([]toolchain, *Refusal) {
 	if !present || raw == nil {
 		return nil, nil
 	}
-	items, ok := raw.([]any)
-	if !ok {
+	items, found := raw.([]any)
+	if !found {
 		return nil, &Refusal{Code: domain.ConfigUnusable, Message: "toolchains.entries names no entries"}
 	}
 	entries := make([]toolchain, 0, len(items))
@@ -365,7 +365,7 @@ func decodeToolchainEntry(entry map[string]any) (toolchain, error) {
 			return toolchain{}, fmt.Errorf("%w `%s`", errToolchainsEntriesNamesUnknownKey, key)
 		}
 	}
-	id, ok := toolchainString(entry, "id")
+	ident, ok := toolchainString(entry, "id")
 	if !ok {
 		return toolchain{}, errToolchainsEntriesNamesNoId
 	}
@@ -373,7 +373,7 @@ func decodeToolchainEntry(entry map[string]any) (toolchain, error) {
 	if !ok {
 		return toolchain{}, errToolchainsEntriesNamesNoExecutable
 	}
-	decoded := toolchain{id: id, executable: executable}
+	decoded := toolchain{id: ident, executable: executable}
 	probe, present, err := toolchainStrings(entry, "probe")
 	if err != nil || (present && probe == nil) {
 		return toolchain{}, errToolchainsEntriesNamesNoProbe
@@ -430,8 +430,8 @@ func decodeToolchainProvision(raw any) ([]toolchainProvision, error) {
 	}
 	vectors := make([]toolchainProvision, 0, len(items))
 	for _, item := range items {
-		entry, ok := item.(map[string]any)
-		if !ok {
+		entry, found := item.(map[string]any)
+		if !found {
 			return nil, errToolchainsProvisionNamesNoProvision
 		}
 		for key := range entry {
@@ -441,12 +441,12 @@ func decodeToolchainProvision(raw any) ([]toolchainProvision, error) {
 				return nil, fmt.Errorf("%w `%s`", errToolchainsProvisionNamesUnknownKey, key)
 			}
 		}
-		platform, ok := toolchainString(entry, "platform")
-		if !ok {
+		platform, found := toolchainString(entry, "platform")
+		if !found {
 			return nil, errToolchainsProvisionNamesNoPlatform
 		}
-		executable, ok := toolchainString(entry, "executable")
-		if !ok {
+		executable, found := toolchainString(entry, "executable")
+		if !found {
 			return nil, errToolchainsProvisionNamesNoExecutable
 		}
 		vector := toolchainProvision{platform: platform, executable: executable}

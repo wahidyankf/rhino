@@ -246,27 +246,27 @@ func (r *Report) finish() Outcome {
 	return Outcome{ExitCode: code, Stdout: summary.String(), Stderr: stderrOf(r)}
 }
 
-func stderrOf(r *Report) string {
-	structural := len(r.Findings) > 0
-	for _, finding := range r.Findings {
+func stderrOf(report *Report) string {
+	structural := len(report.Findings) > 0
+	for _, finding := range report.Findings {
 		if finding.Column == nil {
 			structural = false
 		}
 	}
-	ordered := append([]Finding(nil), r.Findings...)
+	ordered := append([]Finding(nil), report.Findings...)
 	if structural {
 		sort.SliceStable(ordered, func(i, j int) bool {
 			return compareFindings(ordered[i], ordered[j]) < 0
 		})
 		var out strings.Builder
 		for _, finding := range ordered {
-			out.WriteString(finding.render(r.Category))
+			out.WriteString(finding.render(report.Category))
 		}
 		return out.String()
 	}
 	rendered := make([]string, 0, len(ordered))
 	for _, finding := range ordered {
-		rendered = append(rendered, finding.render(r.Category))
+		rendered = append(rendered, finding.render(report.Category))
 	}
 	sort.Strings(rendered)
 	return strings.Join(rendered, "")

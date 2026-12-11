@@ -25,20 +25,20 @@ func symlink(m *memFS, name, target string) {
 // linkedRepository is the fixture the tree queries read: regular files, a
 // directory, a Git directory, and links inside, outside, dangling, and to the root.
 func linkedRepository(log *callLog) *memFS {
-	m := repository(log, map[string]string{
+	fields := repository(log, map[string]string{
 		"a.txt":       "A",
 		"dir/b.txt":   "B",
 		".git/config": "[core]",
 		"outside/x":   "X",
 	})
-	m.nodes["/tmp/outside.txt"] = &memNode{perm: 0o644, data: []byte("O")}
-	symlink(m, "in", "a.txt")
-	symlink(m, "abs", "/repo/dir")
-	symlink(m, "out", "/tmp/outside.txt")
-	symlink(m, "dangling", "missing.txt")
-	symlink(m, "rootlink", ".")
-	symlink(m, "dirlink", "dir")
-	return m
+	fields.nodes["/tmp/outside.txt"] = &memNode{perm: 0o644, data: []byte("O")}
+	symlink(fields, "in", "a.txt")
+	symlink(fields, "abs", "/repo/dir")
+	symlink(fields, "out", "/tmp/outside.txt")
+	symlink(fields, "dangling", "missing.txt")
+	symlink(fields, "rootlink", ".")
+	symlink(fields, "dirlink", "dir")
+	return fields
 }
 
 // answering is a commandRunner response that prints out and ends with err.
@@ -76,19 +76,19 @@ func TestDiskTreeRootedAtAcceptsOnlyAUsableDirectory(t *testing.T) {
 		{name: "link to a directory", path: "dirlink", want: "/repo/dir"},
 	}
 	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			useDoubles(t, linkedRepository(&callLog{}), nil, nil)
 			tree := DiskTree{Dir: "/repo"}
-			root, err := tree.RootedAt(tc.path)
-			if tc.fails {
+			root, err := tree.RootedAt(testCase.path)
+			if testCase.fails {
 				if err == nil {
-					t.Fatalf("RootedAt(%q) returned a root, want a refusal", tc.path)
+					t.Fatalf("RootedAt(%q) returned a root, want a refusal", testCase.path)
 				}
 				return
 			}
-			if err != nil || root.Root() != tc.want {
-				t.Fatalf("RootedAt(%q) = %v, %v; want %q", tc.path, root, err, tc.want)
+			if err != nil || root.Root() != testCase.want {
+				t.Fatalf("RootedAt(%q) = %v, %v; want %q", testCase.path, root, err, testCase.want)
 			}
 		})
 	}
@@ -130,18 +130,18 @@ func TestDiskTreeReadClassifiesEachAnswer(t *testing.T) {
 		{name: "directory", path: "dir", kind: "unreadable"},
 	}
 	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			useDoubles(t, linkedRepository(&callLog{}), nil, nil)
-			text, readErr := (&DiskTree{Dir: "/repo"}).Read(tc.path)
-			if tc.kind == "" {
-				if readErr != nil || text != tc.text {
-					t.Fatalf("Read(%q) = %q, %v; want %q", tc.path, text, readErr, tc.text)
+			text, readErr := (&DiskTree{Dir: "/repo"}).Read(testCase.path)
+			if testCase.kind == "" {
+				if readErr != nil || text != testCase.text {
+					t.Fatalf("Read(%q) = %q, %v; want %q", testCase.path, text, readErr, testCase.text)
 				}
 				return
 			}
-			if readErr == nil || readErr.Kind != tc.kind {
-				t.Fatalf("Read(%q) kind = %v, want %s", tc.path, readErr, tc.kind)
+			if readErr == nil || readErr.Kind != testCase.kind {
+				t.Fatalf("Read(%q) kind = %v, want %s", testCase.path, readErr, testCase.kind)
 			}
 		})
 	}
@@ -371,13 +371,13 @@ func TestDiskTreeGitQueriesClassifyFailuresAndBadOutput(t *testing.T) {
 		{"messages not UTF-8", []byte("\xff"), nil, func(tree DiskTree) error { _, err := tree.CommitMessages("a", "b"); return err }, true},
 	}
 	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			commands := &fakeCommands{log: &callLog{}, respond: answering(tc.output, tc.err)}
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			commands := &fakeCommands{log: &callLog{}, respond: answering(testCase.output, testCase.err)}
 			useDoubles(t, gitRepository(&callLog{}), commands, nil)
-			err := tc.run(DiskTree{Dir: "/repo"})
-			if tc.wantErr != (err != nil) {
-				t.Fatalf("%s: error = %v, want error %v", tc.name, err, tc.wantErr)
+			err := testCase.run(DiskTree{Dir: "/repo"})
+			if testCase.wantErr != (err != nil) {
+				t.Fatalf("%s: error = %v, want error %v", testCase.name, err, testCase.wantErr)
 			}
 		})
 	}
@@ -405,18 +405,18 @@ func TestDiskTreeHookMessageFileReadsOnlyGitsCanonicalFile(t *testing.T) {
 		{name: "other path", commands: rev([]byte(canonical), nil), file: ".git/other", kind: "unreadable"},
 	}
 	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			useDoubles(t, gitRepository(&callLog{}), tc.commands, nil)
-			text, err := (&DiskTree{Dir: "/repo"}).HookMessageFile(tc.file)
-			if tc.kind == "" {
-				if err != nil || text != tc.text {
-					t.Fatalf("HookMessageFile = %q, %v; want %q", text, err, tc.text)
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			useDoubles(t, gitRepository(&callLog{}), testCase.commands, nil)
+			text, err := (&DiskTree{Dir: "/repo"}).HookMessageFile(testCase.file)
+			if testCase.kind == "" {
+				if err != nil || text != testCase.text {
+					t.Fatalf("HookMessageFile = %q, %v; want %q", text, err, testCase.text)
 				}
 				return
 			}
-			if err == nil || err.Kind != tc.kind {
-				t.Fatalf("HookMessageFile kind = %v, want %s", err, tc.kind)
+			if err == nil || err.Kind != testCase.kind {
+				t.Fatalf("HookMessageFile kind = %v, want %s", err, testCase.kind)
 			}
 		})
 	}

@@ -149,7 +149,7 @@ func configurationFileText(ctx context.Context, doc *godog.DocString) error {
 }
 
 func repositoryContains(ctx context.Context, table *godog.Table) error {
-	w, err := stepWorld(ctx)
+	world, err := stepWorld(ctx)
 	if err != nil {
 		return err
 	}
@@ -158,7 +158,7 @@ func repositoryContains(ctx context.Context, table *godog.Table) error {
 		return err
 	}
 	for _, row := range rows {
-		if err := w.writeRepoFile(row[0], row[1]); err != nil {
+		if err := world.writeRepoFile(row[0], row[1]); err != nil {
 			return err
 		}
 	}
@@ -170,7 +170,7 @@ func repositoryContains(ctx context.Context, table *godog.Table) error {
 // Paths are checked the same way repository paths are, so a row cannot leave
 // that directory.
 func outsideDirectoryContains(ctx context.Context, table *godog.Table) error {
-	w, err := stepWorld(ctx)
+	world, err := stepWorld(ctx)
 	if err != nil {
 		return err
 	}
@@ -183,7 +183,7 @@ func outsideDirectoryContains(ctx context.Context, table *godog.Table) error {
 		if filepath.IsAbs(clean) || clean == ".." || strings.HasPrefix(clean, ".."+string(filepath.Separator)) {
 			return fmt.Errorf("scenario path %q leaves the outside directory", row[0])
 		}
-		target := filepath.Join(w.outside, clean)
+		target := filepath.Join(world.outside, clean)
 		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 			return fmt.Errorf("create directory for %s: %w", row[0], err)
 		}
@@ -267,17 +267,17 @@ func createLink(ctx context.Context, path, target string) error {
 
 // fileCannotBeOpened makes an existing file unreadable to this process.
 func fileCannotBeOpened(ctx context.Context, path string) error {
-	w, err := stepWorld(ctx)
+	world, err := stepWorld(ctx)
 	if err != nil {
 		return err
 	}
-	if _, err := w.repoPath(path); err != nil {
+	if _, err := world.repoPath(path); err != nil {
 		return err
 	}
-	if err := w.writeRepoFile(path, "# Sealed\n"); err != nil {
+	if err := world.writeRepoFile(path, "# Sealed\n"); err != nil {
 		return err
 	}
-	location, _ := w.repoPath(path)
+	location, _ := world.repoPath(path)
 	return os.Chmod(location, 0o000)
 }
 
@@ -308,15 +308,15 @@ func standardInputIs(ctx context.Context, doc *godog.DocString) error {
 }
 
 func gitIndexSelectsFile(ctx context.Context, path string) error {
-	w, err := stepWorld(ctx)
+	world, err := stepWorld(ctx)
 	if err != nil {
 		return err
 	}
-	content, err := w.workingContent(path)
+	content, err := world.workingContent(path)
 	if err != nil {
 		return err
 	}
-	return w.indexSet(ctx, path, content)
+	return world.indexSet(ctx, path, content)
 }
 
 func gitIndexSelectsNone(ctx context.Context) error {
@@ -357,15 +357,15 @@ func gitIndexRemoves(ctx context.Context, path string) error {
 }
 
 func explicitRangeSelectsFile(ctx context.Context, path string) error {
-	w, err := stepWorld(ctx)
+	world, err := stepWorld(ctx)
 	if err != nil {
 		return err
 	}
-	content, err := w.workingContent(path)
+	content, err := world.workingContent(path)
 	if err != nil {
 		return err
 	}
-	return w.rangeSet(ctx, path, content)
+	return world.rangeSet(ctx, path, content)
 }
 
 // explicitRangeSelectsNone leaves the head at the base commit, so the range
@@ -401,26 +401,26 @@ func declaredMutationRunsInSnapshot(ctx context.Context) error {
 // that writes content to a path in its working directory. The mode word says
 // which replay the scenario means; both replays run the same declared command.
 func declaredMutationRewrites(ctx context.Context, path, content, _ string) error {
-	w, err := stepWorld(ctx)
+	world, err := stepWorld(ctx)
 	if err != nil {
 		return err
 	}
-	w.snapshotOn = true
-	gate, err := w.mutationGate()
+	world.snapshotOn = true
+	gate, err := world.mutationGate()
 	if err != nil {
 		return err
 	}
-	prologue, err := w.childPrologue()
+	prologue, err := world.childPrologue()
 	if err != nil {
 		return err
 	}
 	dir := filepath.ToSlash(filepath.Dir(filepath.FromSlash(path)))
 	body := "#!/bin/sh\n" + prologue + "mkdir -p " + shellQuote(dir) + "\n" +
 		"printf '%s' " + shellQuote(content) + " > " + shellQuote(path) + "\n"
-	if err := w.placeExecutable(gate.Command.Executable, body); err != nil {
+	if err := world.placeExecutable(gate.Command.Executable, body); err != nil {
 		return err
 	}
-	return w.trackDeclaredChild(ctx, gate.Command.Executable, true)
+	return world.trackDeclaredChild(ctx, gate.Command.Executable, true)
 }
 
 // trackDeclaredChild commits a repository-relative child so the index snapshot
@@ -450,48 +450,48 @@ func (w *world) childPrologue() (string, error) {
 
 // gateExits installs a gate child that records its argv, its environment, and
 // its working directory, then exits with the declared status.
-func gateExits(ctx context.Context, id, code string) error {
-	w, err := stepWorld(ctx)
+func gateExits(ctx context.Context, ident, code string) error {
+	world, err := stepWorld(ctx)
 	if err != nil {
 		return err
 	}
-	gate, err := w.gateByID(id)
+	gate, err := world.gateByID(ident)
 	if err != nil {
 		return err
 	}
-	prologue, err := w.childPrologue()
+	prologue, err := world.childPrologue()
 	if err != nil {
 		return err
 	}
-	log := shellQuote(w.childLog(id))
+	log := shellQuote(world.childLog(ident))
 	body := "#!/bin/sh\n" + prologue +
 		": > " + log + ".argv\n" +
 		"for argument in \"$@\"; do\n  printf '%s\\n' \"$argument\" >> " + log + ".argv\ndone\n" +
 		"env > " + log + ".env\n" +
 		"pwd -P > " + log + ".cwd\n" +
 		"exit " + code + "\n"
-	if err := w.placeExecutable(gate.Command.Executable, body); err != nil {
+	if err := world.placeExecutable(gate.Command.Executable, body); err != nil {
 		return err
 	}
 	if gate.Type != "mutation" {
 		return nil
 	}
-	return w.trackDeclaredChild(ctx, gate.Command.Executable, false)
+	return world.trackDeclaredChild(ctx, gate.Command.Executable, false)
 }
 
 // gateInterruptsCLI installs a gate child that sends a signal to the RHINO
 // process that launched it and then waits, so RHINO's own signal handling, not
 // the child's status, decides the exit code.
 func gateInterruptsCLI(ctx context.Context, id, signal string) error {
-	w, err := stepWorld(ctx)
+	world, err := stepWorld(ctx)
 	if err != nil {
 		return err
 	}
-	gate, err := w.gateByID(id)
+	gate, err := world.gateByID(id)
 	if err != nil {
 		return err
 	}
-	return w.placeExecutable(gate.Command.Executable, "#!/bin/sh\nkill -s "+signal+" $PPID\nsleep 10\n")
+	return world.placeExecutable(gate.Command.Executable, "#!/bin/sh\nkill -s "+signal+" $PPID\nsleep 10\n")
 }
 
 // modelCommandPath finds the path the configuration names for a model command,
@@ -511,32 +511,32 @@ func (w *world) modelMarker(name string) string {
 // modelCommandPrints installs a model command that records that it started and
 // prints the docstring. A new print resets the start record.
 func modelCommandPrints(ctx context.Context, name string, doc *godog.DocString) error {
-	w, err := stepWorld(ctx)
+	world, err := stepWorld(ctx)
 	if err != nil {
 		return err
 	}
-	marker := shellQuote(w.modelMarker(name))
-	if err := os.RemoveAll(w.modelMarker(name)); err != nil {
+	marker := shellQuote(world.modelMarker(name))
+	if err := os.RemoveAll(world.modelMarker(name)); err != nil {
 		return fmt.Errorf("reset start record: %w", err)
 	}
 	body := "#!/bin/sh\n: > " + marker + "\ncat <<'RHINO_BDD_EOF'\n" + doc.Content + "\nRHINO_BDD_EOF\n"
-	return w.placeExecutable(w.modelCommandPath(name), body)
+	return world.placeExecutable(world.modelCommandPath(name), body)
 }
 
 // modelCommandCannotStart leaves the command file present but not executable.
 func modelCommandCannotStart(ctx context.Context, name string) error {
-	w, err := stepWorld(ctx)
+	world, err := stepWorld(ctx)
 	if err != nil {
 		return err
 	}
-	command := w.modelCommandPath(name)
-	body := "#!/bin/sh\n: > " + shellQuote(w.modelMarker(name)) + "\n"
-	if err := w.placeExecutable(command, body); err != nil {
+	command := world.modelCommandPath(name)
+	body := "#!/bin/sh\n: > " + shellQuote(world.modelMarker(name)) + "\n"
+	if err := world.placeExecutable(command, body); err != nil {
 		return err
 	}
-	location := filepath.Join(w.bin, command)
+	location := filepath.Join(world.bin, command)
 	if strings.Contains(command, "/") {
-		location, err = w.repoPath(command)
+		location, err = world.repoPath(command)
 		if err != nil {
 			return err
 		}
@@ -563,7 +563,7 @@ var validatorCommands = map[string]string{
 }
 
 func runNamedValidator(ctx context.Context, name string) error {
-	w, err := stepWorld(ctx)
+	world, err := stepWorld(ctx)
 	if err != nil {
 		return err
 	}
@@ -571,7 +571,7 @@ func runNamedValidator(ctx context.Context, name string) error {
 	if !ok {
 		return fmt.Errorf("the corpus names unknown validator %q", name)
 	}
-	return w.invoke(ctx, command)
+	return world.invoke(ctx, command)
 }
 
 func exitCodeIs(ctx context.Context, expected string) error {
@@ -722,14 +722,14 @@ func lastGenerationMakesNoChange(ctx context.Context) error {
 // lastTwoRunsIdentical compares the last two invocations' exit codes, stdout,
 // and stderr. The JSON contract promises byte-identical output for one state.
 func lastTwoRunsIdentical(ctx context.Context) error {
-	w, err := stepWorld(ctx)
+	world, err := stepWorld(ctx)
 	if err != nil {
 		return err
 	}
-	if len(w.runs) < 2 {
+	if len(world.runs) < 2 {
 		return errors.New("fewer than two CLI invocations ran in this scenario")
 	}
-	first, second := w.runs[len(w.runs)-2], w.runs[len(w.runs)-1]
+	first, second := world.runs[len(world.runs)-2], world.runs[len(world.runs)-1]
 	if first.exitCode != second.exitCode || first.stdout != second.stdout || first.stderr != second.stderr {
 		return fmt.Errorf("runs differ:\nfirst stdout:\n%s\nsecond stdout:\n%s", first.stdout, second.stdout)
 	}
@@ -837,12 +837,12 @@ func gitIndexHoldsAt(ctx context.Context, expected, path string) error {
 // gateReceivedArguments compares a fixture child's argv record with the
 // expected vector. The record holds one argument per line, so an empty record
 // is an empty vector, and each argument is joined with a single space.
-func gateReceivedArguments(ctx context.Context, id, expected string) error {
+func gateReceivedArguments(ctx context.Context, ident, expected string) error {
 	w, err := stepWorld(ctx)
 	if err != nil {
 		return err
 	}
-	record, err := w.readChildLog(id, ".argv")
+	record, err := w.readChildLog(ident, ".argv")
 	if err != nil {
 		return err
 	}
@@ -851,17 +851,17 @@ func gateReceivedArguments(ctx context.Context, id, expected string) error {
 		arguments = strings.Split(strings.TrimSuffix(record, "\n"), "\n")
 	}
 	if got := strings.Join(arguments, " "); got != expected {
-		return fmt.Errorf("gate %q received argument vector %q; want %q", id, got, expected)
+		return fmt.Errorf("gate %q received argument vector %q; want %q", ident, got, expected)
 	}
 	return nil
 }
 
-func gateReceivedEnvironment(ctx context.Context, id, expected string) error {
+func gateReceivedEnvironment(ctx context.Context, ident, expected string) error {
 	w, err := stepWorld(ctx)
 	if err != nil {
 		return err
 	}
-	record, err := w.readChildLog(id, ".env")
+	record, err := w.readChildLog(ident, ".env")
 	if err != nil {
 		return err
 	}
@@ -870,7 +870,7 @@ func gateReceivedEnvironment(ctx context.Context, id, expected string) error {
 			return nil
 		}
 	}
-	return fmt.Errorf("gate %q did not receive environment %q", id, expected)
+	return fmt.Errorf("gate %q did not receive environment %q", ident, expected)
 }
 
 func modelCommandWasStarted(ctx context.Context, name string) error {
@@ -974,11 +974,11 @@ func linkedWorktree(ctx context.Context) error {
 // linkedWorktreeOfUnrelatedRepository makes the worktree's commondir name a repository that is not its primary. That
 // repository holds a context file, which RHINO must not read.
 func linkedWorktreeOfUnrelatedRepository(ctx context.Context) error {
-	w, err := stepWorld(ctx)
+	world, err := stepWorld(ctx)
 	if err != nil {
 		return err
 	}
-	stranger := filepath.Join(w.outside, "stranger")
+	stranger := filepath.Join(world.outside, "stranger")
 	if err := os.MkdirAll(filepath.Join(stranger, ".git"), 0o755); err != nil {
 		return err
 	}
@@ -988,7 +988,7 @@ func linkedWorktreeOfUnrelatedRepository(ctx context.Context) error {
 	if err := os.WriteFile(filepath.Join(stranger, "agent-context.local.yml"), []byte(strangerContext), 0o644); err != nil {
 		return err
 	}
-	return writeLinkedWorktree(w, filepath.Join(stranger, ".git")+"\n")
+	return writeLinkedWorktree(world, filepath.Join(stranger, ".git")+"\n")
 }
 
 // strangerContext is a context file held by the unrelated repository.
@@ -997,18 +997,18 @@ const strangerContext = "contexts:\n  - name: example-stranger\n    when_to_use:
 // linkedWorktreeWithRelativeLinks lays the linked worktree out as git does with --relative-paths: the .git file and
 // the back-link are both relative.
 func linkedWorktreeWithRelativeLinks(ctx context.Context) error {
-	w, err := stepWorld(ctx)
+	world, err := stepWorld(ctx)
 	if err != nil {
 		return err
 	}
-	if err := writeLinkedWorktree(w, "../..\n"); err != nil {
+	if err := writeLinkedWorktree(world, "../..\n"); err != nil {
 		return err
 	}
-	gitdir, err := filepath.EvalSymlinks(filepath.Join(primaryCheckoutRoot(w), ".git", "worktrees", "wt"))
+	gitdir, err := filepath.EvalSymlinks(filepath.Join(primaryCheckoutRoot(world), ".git", "worktrees", "wt"))
 	if err != nil {
 		return err
 	}
-	repo, err := filepath.EvalSymlinks(w.repo)
+	repo, err := filepath.EvalSymlinks(world.repo)
 	if err != nil {
 		return err
 	}
@@ -1023,17 +1023,17 @@ func linkedWorktreeWithRelativeLinks(ctx context.Context) error {
 	if err := os.WriteFile(filepath.Join(gitdir, "gitdir"), []byte(back+"\n"), 0o644); err != nil {
 		return err
 	}
-	return w.writeRepoFile(".git", "gitdir: "+forward+"\n")
+	return world.writeRepoFile(".git", "gitdir: "+forward+"\n")
 }
 
 // writeLinkedWorktree writes the git directory of a linked worktree under the primary checkout. Its commondir is
 // commonDir, its back-link names this repository's own .git file, and the repository's .git file names it.
-func writeLinkedWorktree(w *world, commonDir string) error {
-	gitdir := filepath.Join(primaryCheckoutRoot(w), ".git", "worktrees", "wt")
+func writeLinkedWorktree(writer *world, commonDir string) error {
+	gitdir := filepath.Join(primaryCheckoutRoot(writer), ".git", "worktrees", "wt")
 	if err := os.MkdirAll(gitdir, 0o755); err != nil {
 		return err
 	}
-	repo, err := filepath.EvalSymlinks(w.repo)
+	repo, err := filepath.EvalSymlinks(writer.repo)
 	if err != nil {
 		return err
 	}
@@ -1043,31 +1043,31 @@ func writeLinkedWorktree(w *world, commonDir string) error {
 	if err := os.WriteFile(filepath.Join(gitdir, "gitdir"), []byte(filepath.Join(repo, ".git")+"\n"), 0o644); err != nil {
 		return err
 	}
-	return w.writeRepoFile(".git", "gitdir: "+gitdir+"\n")
+	return writer.writeRepoFile(".git", "gitdir: "+gitdir+"\n")
 }
 
 // primaryCheckoutHoldsSized writes a file of size bytes at the root of the primary checkout.
 func primaryCheckoutHoldsSized(ctx context.Context, rel string, size int) error {
-	w, err := stepWorld(ctx)
+	world, err := stepWorld(ctx)
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(primaryCheckoutRoot(w), 0o755); err != nil {
+	if err := os.MkdirAll(primaryCheckoutRoot(world), 0o755); err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(primaryCheckoutRoot(w), rel), []byte(strings.Repeat("#", size)), 0o644)
+	return os.WriteFile(filepath.Join(primaryCheckoutRoot(world), rel), []byte(strings.Repeat("#", size)), 0o644)
 }
 
 // primaryCheckoutHolds writes a file at the root of the primary checkout.
 func primaryCheckoutHolds(ctx context.Context, rel string, doc *godog.DocString) error {
-	w, err := stepWorld(ctx)
+	world, err := stepWorld(ctx)
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(primaryCheckoutRoot(w), 0o755); err != nil {
+	if err := os.MkdirAll(primaryCheckoutRoot(world), 0o755); err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(primaryCheckoutRoot(w), rel), []byte(doc.Content), 0o644)
+	return os.WriteFile(filepath.Join(primaryCheckoutRoot(world), rel), []byte(doc.Content), 0o644)
 }
 
 // primaryCheckoutFileGroupWritable makes a primary checkout file group-writable.

@@ -153,46 +153,46 @@ func Parse(args []string) (Parsed, *Refusal) {
 		return nil
 	}
 
-	for i := 0; i < len(args); i++ {
+	for index := 0; index < len(args); index++ {
 		seen := partialFormat(format, jsonFlag)
-		arg := args[i]
+		arg := args[index]
 		switch arg {
 		case "--help", "-h":
 			wantsHelp = true
 		case "--version", "-V":
 			wantsVersion = true
 		case "--root":
-			if refusal := set("--root", &root, args, &i, seen); refusal != nil {
+			if refusal := set("--root", &root, args, &index, seen); refusal != nil {
 				return Parsed{}, refusal
 			}
 		case "--output":
-			if refusal := set("--output", &format, args, &i, seen); refusal != nil {
+			if refusal := set("--output", &format, args, &index, seen); refusal != nil {
 				return Parsed{}, refusal
 			}
 		case "--directory":
-			if refusal := set("--directory", &directory, args, &i, seen); refusal != nil {
+			if refusal := set("--directory", &directory, args, &index, seen); refusal != nil {
 				return Parsed{}, refusal
 			}
 		case "--dir":
-			if refusal := set("--dir", &backupDir, args, &i, seen); refusal != nil {
+			if refusal := set("--dir", &backupDir, args, &index, seen); refusal != nil {
 				return Parsed{}, refusal
 			}
 		case "--surface":
-			if refusal := set("--surface", &surface, args, &i, seen); refusal != nil {
+			if refusal := set("--surface", &surface, args, &index, seen); refusal != nil {
 				return Parsed{}, refusal
 			}
 		case "--message-file":
-			if refusal := set("--message-file", &messageFile, args, &i, seen); refusal != nil {
+			if refusal := set("--message-file", &messageFile, args, &index, seen); refusal != nil {
 				return Parsed{}, refusal
 			}
 		case "--push-updates-stdin":
 			pushStdin = true
 		case "--base":
-			if refusal := set("--base", &base, args, &i, seen); refusal != nil {
+			if refusal := set("--base", &base, args, &index, seen); refusal != nil {
 				return Parsed{}, refusal
 			}
 		case "--head":
-			if refusal := set("--head", &head, args, &i, seen); refusal != nil {
+			if refusal := set("--head", &head, args, &index, seen); refusal != nil {
 				return Parsed{}, refusal
 			}
 		case "--apply":
@@ -200,7 +200,7 @@ func Parse(args []string) (Parsed, *Refusal) {
 		case "--force":
 			force = true
 		case "--rules":
-			if refusal := set("--rules", &rules, args, &i, seen); refusal != nil {
+			if refusal := set("--rules", &rules, args, &index, seen); refusal != nil {
 				return Parsed{}, refusal
 			}
 		case "--overwrite":
@@ -211,16 +211,16 @@ func Parse(args []string) (Parsed, *Refusal) {
 			localOnly = true
 		case "--entry":
 			var held *string
-			if refusal := set("--entry", &held, args, &i, seen); refusal != nil {
+			if refusal := set("--entry", &held, args, &index, seen); refusal != nil {
 				return Parsed{}, refusal
 			}
 			entries = append(entries, *held)
 		case "--":
-			path = append(path, args[i+1:]...)
-			i = len(args)
+			path = append(path, args[index+1:]...)
+			index = len(args)
 		case "--file":
 			var held *string
-			if refusal := set("--file", &held, args, &i, seen); refusal != nil {
+			if refusal := set("--file", &held, args, &index, seen); refusal != nil {
 				return Parsed{}, refusal
 			}
 			files = append(files, *held)

@@ -142,16 +142,16 @@ func (m *memFS) removeTree(name string) {
 	}
 }
 
-func (m *memFS) moveTree(from, to string) {
-	m.removeTree(to)
+func (m *memFS) moveTree(source, target string) {
+	m.removeTree(target)
 	var keys []string
 	for name := range m.nodes {
-		if name == from || strings.HasPrefix(name, from+"/") {
+		if name == source || strings.HasPrefix(name, source+"/") {
 			keys = append(keys, name)
 		}
 	}
 	for _, name := range keys {
-		m.nodes[to+name[len(from):]] = m.nodes[name]
+		m.nodes[target+name[len(source):]] = m.nodes[name]
 		delete(m.nodes, name)
 	}
 }
@@ -417,16 +417,16 @@ func (m *memFS) Rename(oldpath, newpath string) error {
 	if err := m.log.step("Rename"); err != nil {
 		return &os.LinkError{Op: "rename", Old: oldpath, New: newpath, Err: err}
 	}
-	from, to := path.Clean(oldpath), path.Clean(newpath)
+	source, target := path.Clean(oldpath), path.Clean(newpath)
 	switch {
-	case m.nodes[from] == nil:
+	case m.nodes[source] == nil:
 		return &os.LinkError{Op: "rename", Old: oldpath, New: newpath, Err: fs.ErrNotExist}
-	case m.parentIsDir(to) != nil:
-		return &os.LinkError{Op: "rename", Old: oldpath, New: newpath, Err: m.parentIsDir(to)}
-	case to == from || strings.HasPrefix(to, from+"/"):
+	case m.parentIsDir(target) != nil:
+		return &os.LinkError{Op: "rename", Old: oldpath, New: newpath, Err: m.parentIsDir(target)}
+	case target == source || strings.HasPrefix(target, source+"/"):
 		return &os.LinkError{Op: "rename", Old: oldpath, New: newpath, Err: errInvalid}
 	}
-	m.moveTree(from, to)
+	m.moveTree(source, target)
 	return nil
 }
 
@@ -635,13 +635,13 @@ func faultSweep(t *testing.T, scenario func(t *testing.T, log *callLog) func() e
 	if err := scenario(t, clean)(); err != nil {
 		t.Fatalf("the clean run failed: %v", err)
 	}
-	for k := 1; k <= len(clean.ops); k++ {
-		log := &callLog{failAt: k, cause: errInjected}
+	for key := 1; key <= len(clean.ops); key++ {
+		log := &callLog{failAt: key, cause: errInjected}
 		err := scenario(t, log)()
-		if op := log.ops[k-1]; err == nil && !isTolerated(op, tolerated) {
-			t.Errorf("call %d (%s) failed, but the operation returned no error", k, op)
+		if op := log.ops[key-1]; err == nil && !isTolerated(op, tolerated) {
+			t.Errorf("call %d (%s) failed, but the operation returned no error", key, op)
 		}
-		missing := &callLog{failAt: k, cause: fs.ErrNotExist}
+		missing := &callLog{failAt: key, cause: fs.ErrNotExist}
 		_ = scenario(t, missing)()
 	}
 }

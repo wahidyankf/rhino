@@ -89,15 +89,15 @@ func TestReadLocalFileClassifiesEveryOpenAndStatAnswer(t *testing.T) {
 		{"regular file reads its bytes", fakeOpener{handle: regular("contexts: []\n")}, nil, "contexts: []\n"},
 	}
 	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			withOpener(t, tc.opener)
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			withOpener(t, testCase.opener)
 			data, err := tree.ReadLocalFile("agent-context.local.yml")
-			if (tc.want == nil && err != nil) || (tc.want != nil && !errors.Is(err, tc.want)) {
-				t.Fatalf("ReadLocalFile error = %v, want %v", err, tc.want)
+			if (testCase.want == nil && err != nil) || (testCase.want != nil && !errors.Is(err, testCase.want)) {
+				t.Fatalf("ReadLocalFile error = %v, want %v", err, testCase.want)
 			}
-			if string(data) != tc.content {
-				t.Fatalf("ReadLocalFile data = %q, want %q", data, tc.content)
+			if string(data) != testCase.content {
+				t.Fatalf("ReadLocalFile data = %q, want %q", data, testCase.content)
 			}
 		})
 	}
@@ -219,15 +219,15 @@ func TestReadPrimaryLocalFileFollowsOnlyALinkedWorktreeWithAConfig(t *testing.T)
 		},
 	}
 	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			withOpener(t, tc.files)
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			withOpener(t, testCase.files)
 			data, err := tree.ReadPrimaryLocalFile("agent-context.local.yml")
-			if (tc.want == nil && err != nil) || (tc.want != nil && !errors.Is(err, tc.want)) {
-				t.Fatalf("ReadPrimaryLocalFile error = %v, want %v", err, tc.want)
+			if (testCase.want == nil && err != nil) || (testCase.want != nil && !errors.Is(err, testCase.want)) {
+				t.Fatalf("ReadPrimaryLocalFile error = %v, want %v", err, testCase.want)
 			}
-			if string(data) != tc.content {
-				t.Fatalf("ReadPrimaryLocalFile data = %q, want %q", data, tc.content)
+			if string(data) != testCase.content {
+				t.Fatalf("ReadPrimaryLocalFile data = %q, want %q", data, testCase.content)
 			}
 		})
 	}

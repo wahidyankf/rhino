@@ -34,15 +34,15 @@ func TestModelResolverRefusesAnUnusableCommandOrOutput(t *testing.T) {
 		{name: "oversized output", launch: application.ModelLaunch{Arguments: []string{"models"}, TimeoutSeconds: 5}, respond: oversized, want: "too much output"},
 	}
 	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			log := &callLog{}
-			if tc.fail {
+			if testCase.fail {
 				log.failOps = map[string]bool{"Start": true}
 			}
-			useDoubles(t, repository(&callLog{}, nil), &fakeCommands{log: log, respond: tc.respond}, fakeEnv{"PATH": "/usr/bin"})
-			if _, err := (DiskModelResolver{}).Resolve(tc.launch); err == nil || !strings.Contains(err.Error(), tc.want) {
-				t.Fatalf("Resolve = %v, want a refusal containing %q", err, tc.want)
+			useDoubles(t, repository(&callLog{}, nil), &fakeCommands{log: log, respond: testCase.respond}, fakeEnv{"PATH": "/usr/bin"})
+			if _, err := (DiskModelResolver{}).Resolve(testCase.launch); err == nil || !strings.Contains(err.Error(), testCase.want) {
+				t.Fatalf("Resolve = %v, want a refusal containing %q", err, testCase.want)
 			}
 		})
 	}
@@ -67,15 +67,15 @@ func TestToolchainRunRefusesAnUnusableCommandOrOutput(t *testing.T) {
 		{name: "oversized output", launch: application.ToolchainLaunch{Executable: "tool"}, respond: oversized, want: "too much output"},
 	}
 	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			log := &callLog{}
-			if tc.fail {
+			if testCase.fail {
 				log.failOps = map[string]bool{"Start": true}
 			}
-			useDoubles(t, repository(&callLog{}, nil), &fakeCommands{log: log, respond: tc.respond}, fakeEnv{"PATH": "/usr/bin"})
-			if _, err := (DiskToolchainRunner{}).Run(tc.launch); err == nil || !strings.Contains(err.Error(), tc.want) {
-				t.Fatalf("Run = %v, want a refusal containing %q", err, tc.want)
+			useDoubles(t, repository(&callLog{}, nil), &fakeCommands{log: log, respond: testCase.respond}, fakeEnv{"PATH": "/usr/bin"})
+			if _, err := (DiskToolchainRunner{}).Run(testCase.launch); err == nil || !strings.Contains(err.Error(), testCase.want) {
+				t.Fatalf("Run = %v, want a refusal containing %q", err, testCase.want)
 			}
 		})
 	}

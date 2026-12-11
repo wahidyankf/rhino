@@ -431,8 +431,8 @@ func decodeWordBudget(mapping map[string]any) (*wordBudget, error) {
 		return nil, errWordBudgetSurfacesNamesNo
 	}
 	for _, item := range items {
-		entry, ok := item.(map[string]any)
-		if !ok {
+		entry, found := item.(map[string]any)
+		if !found {
 			return nil, errWordBudgetSurfacesNamesNo
 		}
 		for key := range entry {
@@ -440,12 +440,12 @@ func decodeWordBudget(mapping map[string]any) (*wordBudget, error) {
 				return nil, fmt.Errorf("%w `%s`", errWordBudgetSurfacesNameUnknown, key)
 			}
 		}
-		glob, ok := entry["glob"].(string)
-		if !ok {
+		glob, found := entry["glob"].(string)
+		if !found {
 			return nil, errWordBudgetSurfacesNamesNo
 		}
-		fail, ok := entry["fail"].(int)
-		if !ok {
+		fail, found := entry["fail"].(int)
+		if !found {
 			return nil, errWordBudgetSurfacesNamesNo
 		}
 		budget.surfaces = append(budget.surfaces, wordBudgetSurface{glob: glob, fail: fail})
@@ -1081,10 +1081,10 @@ func namesQualityToken(line, token string) bool {
 	}
 	runes := []rune(line)
 	want := []rune(token)
-	for at := 0; at+len(want) <= len(runes); at++ {
+	for pointer := 0; pointer+len(want) <= len(runes); pointer++ {
 		matched := true
 		for i, character := range want {
-			if runes[at+i] != character {
+			if runes[pointer+i] != character {
 				matched = false
 				break
 			}
@@ -1092,10 +1092,10 @@ func namesQualityToken(line, token string) bool {
 		if !matched {
 			continue
 		}
-		if at > 0 && joins(runes[at-1]) {
+		if pointer > 0 && joins(runes[pointer-1]) {
 			continue
 		}
-		if at+len(want) < len(runes) && joins(runes[at+len(want)]) {
+		if pointer+len(want) < len(runes) && joins(runes[pointer+len(want)]) {
 			continue
 		}
 		return true

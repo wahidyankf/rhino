@@ -25,13 +25,13 @@ func TestEnvDialectReadsEachForm(t *testing.T) {
 		{"escaped quote alone", `\'`, "'"},
 		{"single quoted keeps a backslash", `'a\b'`, `a\b`},
 	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
+	for _, item := range cases {
+		t.Run(item.name, func(t *testing.T) {
 			t.Parallel()
 
-			got, ok := decodeEnvValue(c.value)
-			if !ok || got != c.want {
-				t.Fatalf("decodeEnvValue(%q) = %q, %t; want %q", c.value, got, ok, c.want)
+			got, ok := decodeEnvValue(item.value)
+			if !ok || got != item.want {
+				t.Fatalf("decodeEnvValue(%q) = %q, %t; want %q", item.value, got, ok, item.want)
 			}
 		})
 	}

@@ -1056,8 +1056,8 @@ func decodeHarnessTier(declared map[string]any) (harnessTier, error) {
 	}
 	raw, present := declared["model-resolve"]
 	if present && raw != nil {
-		mapping, ok := raw.(map[string]any)
-		if !ok {
+		mapping, found := raw.(map[string]any)
+		if !found {
 			return tier, errModelResolveMissing
 		}
 		resolve := &harnessModelResolve{}
@@ -1072,8 +1072,8 @@ func decodeHarnessTier(declared map[string]any) (harnessTier, error) {
 		if !present || rawCommand == nil {
 			return tier, errModelResolveNoCommand
 		}
-		argv, ok := rawCommand.([]any)
-		if !ok {
+		argv, found := rawCommand.([]any)
+		if !found {
 			return tier, errModelResolveNoCommand
 		}
 		resolve.command = make([]string, 0, len(argv))
@@ -1552,15 +1552,15 @@ func isExactHarnessAgentPattern(pattern string) bool {
 		return false
 	}
 	sample := strings.ReplaceAll(pattern, "{name}", "adapter")
-	normalized, ok := normalHarnessPath(sample)
-	if !ok || normalized != sample {
+	normalized, foundValue := normalHarnessPath(sample)
+	if !foundValue || normalized != sample {
 		return false
 	}
 	root := strings.TrimSuffix(head, "/")
-	normalizedRoot, ok := normalHarnessPath(root)
+	normalizedRoot, foundValue := normalHarnessPath(root)
 	// The sample already normalized to itself, so its root, the text before
 	// `{name}` without its separator, normalizes to itself too.
-	if !ok {
+	if !foundValue {
 		return false
 	}
 	return normalizedRoot == strings.TrimSuffix(harnessAgentsHistory, "/")
@@ -1712,14 +1712,14 @@ func harnessAdapterRoot(pattern string) (string, bool) {
 		return "", false
 	}
 	sample := strings.ReplaceAll(pattern, "{name}", "adapter")
-	normalized, ok := normalHarnessPath(sample)
-	if !ok || normalized != sample {
+	normalized, found := normalHarnessPath(sample)
+	if !found || normalized != sample {
 		return "", false
 	}
 	head, _, _ := strings.Cut(pattern, "{name}")
 	root := strings.TrimSuffix(head, "/")
-	normalizedRoot, ok := normalHarnessPath(root)
-	if !ok {
+	normalizedRoot, found := normalHarnessPath(root)
+	if !found {
 		return "", false
 	}
 	return normalizedRoot, true
@@ -1919,7 +1919,7 @@ func harnessSourceID(path string) string {
 	return path
 }
 
-func harnessReadSource(tree Tree, path, id, kind string, shape *harnessCanonicalAgent) (harnessSource, string, bool) {
+func harnessReadSource(tree Tree, path, ident, kind string, shape *harnessCanonicalAgent) (harnessSource, string, bool) {
 	fail := func(reason string) (harnessSource, string, bool) { return harnessSource{}, reason, true }
 	contents, readErr := tree.Read(path)
 	if readErr != nil {
@@ -1932,7 +1932,7 @@ func harnessReadSource(tree Tree, path, id, kind string, shape *harnessCanonical
 			return fail(fmt.Sprintf("canonical source `%s` cannot be read: %s", path, readErr.Reason))
 		}
 	}
-	source := harnessSource{id: id, path: path, digest: harnessDigest(contents), kind: kind}
+	source := harnessSource{id: ident, path: path, digest: harnessDigest(contents), kind: kind}
 	if shape != nil {
 		metadata, reason, failed := harnessParseMetadata(path, contents, shape)
 		if failed {

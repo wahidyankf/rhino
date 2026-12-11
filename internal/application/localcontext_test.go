@@ -112,13 +112,13 @@ func TestContextListRefusesEachReadFailureByFileName(t *testing.T) {
 		{"unreadable", ErrLocalFileUnreadable, "cannot be read"},
 		{"any other failure", errors.New("boom"), "cannot be read"},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			read := func(string) ([]byte, error) { return nil, tc.err }
+			read := func(string) ([]byte, error) { return nil, testCase.err }
 			out := contextList(document, localTreeWith(read, "example-desk"), false, Text)
-			if out.ExitCode != 2 || !strings.Contains(out.Stderr, "agent-context.local.yml") || !strings.Contains(out.Stderr, tc.want) {
+			if out.ExitCode != 2 || !strings.Contains(out.Stderr, "agent-context.local.yml") || !strings.Contains(out.Stderr, testCase.want) {
 				t.Fatalf("read failure = %+v", out)
 			}
 		})
@@ -293,13 +293,13 @@ func TestContextListReadsThePrimaryCheckoutOnlyWhenTheWorktreeHasNoFile(t *testi
 		{"not owned", ErrLocalFileNotOwned, "not owned by the current user"},
 		{"writable", ErrLocalFileWritable, "run chmod go-w on it"},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			refused := localFileTree{read: localFiles(nil), primary: func(string) ([]byte, error) { return nil, tc.err }, hostname: "example-desk"}
+			refused := localFileTree{read: localFiles(nil), primary: func(string) ([]byte, error) { return nil, testCase.err }, hostname: "example-desk"}
 			out := contextList(document, refused, false, Text)
-			if out.ExitCode != 2 || !strings.Contains(out.Stderr, tc.want) {
+			if out.ExitCode != 2 || !strings.Contains(out.Stderr, testCase.want) {
 				t.Fatalf("primary refusal = %+v", out)
 			}
 		})
@@ -336,16 +336,16 @@ func TestLinkedPrimaryRootResolvesOnlyALinkedWorktree(t *testing.T) {
 		{"empty back-link", "gitdir: /p/.git/worktrees/w\n", linkedFiles("/p/.git/worktrees/w", "../..\n", "  \n"), "", false},
 		{"no back-link", "gitdir: /p/.git/worktrees/w\n", map[string]string{"/p/.git/worktrees/w/commondir": "../..\n"}, "", false},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			got, ok := LinkedPrimaryRoot("/work", tc.gitFile, func(file string) (string, bool) {
-				text, found := tc.files[file]
+			got, ok := LinkedPrimaryRoot("/work", testCase.gitFile, func(file string) (string, bool) {
+				text, found := testCase.files[file]
 				return text, found
 			})
-			if got != tc.want || ok != tc.ok {
-				t.Fatalf("LinkedPrimaryRoot = %q, %v; want %q, %v", got, ok, tc.want, tc.ok)
+			if got != testCase.want || ok != testCase.ok {
+				t.Fatalf("LinkedPrimaryRoot = %q, %v; want %q, %v", got, ok, testCase.want, testCase.ok)
 			}
 		})
 	}

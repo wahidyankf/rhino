@@ -73,13 +73,13 @@ func TestHarnessAddDispatchesRefusesAConflictingParent(t *testing.T) {
 			field: "policy.key",
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			dispatches := &harnessDispatches{field: tc.field, format: harnessAllowMap}
-			reason, failed := harnessAddDispatches(tc.fields, dispatches, []string{"tidy"})
-			want := "adapter output conflicts at `" + tc.field + "`"
+			dispatches := &harnessDispatches{field: testCase.field, format: harnessAllowMap}
+			reason, failed := harnessAddDispatches(testCase.fields, dispatches, []string{"tidy"})
+			want := "adapter output conflicts at `" + testCase.field + "`"
 			if !failed || reason != want {
 				t.Fatalf("dispatch conflict not refused: %q, %v", reason, failed)
 			}

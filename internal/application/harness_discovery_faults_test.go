@@ -60,16 +60,16 @@ func TestHarnessDiscoveryRefusesABrokenCanonicalSource(t *testing.T) {
 			reason: "canonical skill `.agents/skills/tidy/SKILL.md` has a name that does not match its path",
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
 			tree := harnessDiscoveryTree(harnessDiscoveryConfig)
-			tc.setup(tree)
+			testCase.setup(tree)
 			store := &memoryHarnessStore{tree: tree}
 			outcome := runHarnessGenerate(tree, store, &stubModelResolver{}, "harness", "adapters", "generate")
-			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, tc.reason) {
-				t.Fatalf("expected refusal naming %q: %+v", tc.reason, outcome)
+			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, testCase.reason) {
+				t.Fatalf("expected refusal naming %q: %+v", testCase.reason, outcome)
 			}
 			if store.calls != 0 {
 				t.Fatalf("a refused generation wrote %d transactions", store.calls)
@@ -109,7 +109,7 @@ func TestHarnessDiscoveryRefusesAFamilyWithoutItsCanonicalDeclaration(t *testing
 		"    agents: {name: name, description: description, grants: grants, denials: denials, constraints: constraints, tier: tier}\n", "", 1)
 	skillsGone := strings.Replace(harnessDiscoveryConfig,
 		"    skills: {name: name, description: description}\n", "", 1)
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		name   string
 		config string
 		reason string
@@ -117,13 +117,13 @@ func TestHarnessDiscoveryRefusesAFamilyWithoutItsCanonicalDeclaration(t *testing
 		{"an agent adapter with no canonical agents refuses", agentsGone, "agent adapters require a canonical agent field declaration"},
 		{"a skill adapter with no canonical skills refuses", skillsGone, "skill adapters require a canonical skill field declaration"},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			tree := harnessDiscoveryTree(tc.config)
+			tree := harnessDiscoveryTree(testCase.config)
 			outcome := runHarnessValidate(tree, "harness", "adapters", "validate")
-			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, tc.reason) {
-				t.Fatalf("expected refusal naming %q: %+v", tc.reason, outcome)
+			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, testCase.reason) {
+				t.Fatalf("expected refusal naming %q: %+v", testCase.reason, outcome)
 			}
 		})
 	}

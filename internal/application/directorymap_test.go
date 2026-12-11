@@ -175,21 +175,21 @@ func TestExecuteDirectoryMapCleanAndFindings(t *testing.T) {
 			},
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			tree := directoryMapTree(tc.config, tc.files)
-			outcome := application.Execute(tree, directoryMapArgs(tc.directory), nil)
-			if outcome.ExitCode != tc.exitCode {
-				t.Fatalf("expected exit %d: %+v", tc.exitCode, outcome)
+			tree := directoryMapTree(testCase.config, testCase.files)
+			outcome := application.Execute(tree, directoryMapArgs(testCase.directory), nil)
+			if outcome.ExitCode != testCase.exitCode {
+				t.Fatalf("expected exit %d: %+v", testCase.exitCode, outcome)
 			}
-			for _, want := range tc.contains {
+			for _, want := range testCase.contains {
 				if !strings.Contains(outcome.Stdout+outcome.Stderr, want) {
 					t.Fatalf("expected %q in %+v", want, outcome)
 				}
 			}
-			for _, want := range tc.absent {
+			for _, want := range testCase.absent {
 				if strings.Contains(outcome.Stdout+outcome.Stderr, want) {
 					t.Fatalf("expected %q absent from %+v", want, outcome)
 				}
@@ -374,25 +374,25 @@ func TestExecuteDirectoryMapRefusals(t *testing.T) {
 			contains: []string{"directory-map.trees names no trees"},
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			tree := directoryMapTree(tc.config, tc.files)
-			for _, path := range tc.unread {
+			tree := directoryMapTree(testCase.config, testCase.files)
+			for _, path := range testCase.unread {
 				tree.unreadable[path] = true
 			}
-			for _, path := range tc.binary {
+			for _, path := range testCase.binary {
 				tree.binary[path] = true
 			}
-			for _, path := range tc.links {
+			for _, path := range testCase.links {
 				tree.links[path] = true
 			}
-			outcome := application.Execute(tree, directoryMapArgs(tc.directory), nil)
-			if outcome.ExitCode != tc.exitCode {
-				t.Fatalf("expected exit %d: %+v", tc.exitCode, outcome)
+			outcome := application.Execute(tree, directoryMapArgs(testCase.directory), nil)
+			if outcome.ExitCode != testCase.exitCode {
+				t.Fatalf("expected exit %d: %+v", testCase.exitCode, outcome)
 			}
-			for _, want := range tc.contains {
+			for _, want := range testCase.contains {
 				if !strings.Contains(outcome.Stdout+outcome.Stderr, want) {
 					t.Fatalf("expected %q in %+v", want, outcome)
 				}

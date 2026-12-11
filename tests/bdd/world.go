@@ -86,7 +86,7 @@ func newWorld(parent, binary, fakeBW string) (*world, error) {
 	if err != nil {
 		return nil, fmt.Errorf("create scenario directory: %w", err)
 	}
-	w := &world{
+	writer := &world{
 		dir:     dir,
 		repo:    filepath.Join(dir, "repo"),
 		outside: filepath.Join(dir, "outside"),
@@ -95,7 +95,7 @@ func newWorld(parent, binary, fakeBW string) (*world, error) {
 		binary:  binary,
 		fakeBW:  fakeBW,
 	}
-	for _, path := range []string{w.repo, w.outside, w.bin, w.logs} {
+	for _, path := range []string{writer.repo, writer.outside, writer.bin, writer.logs} {
 		if err := os.MkdirAll(path, 0o755); err != nil {
 			_ = os.RemoveAll(dir)
 			return nil, fmt.Errorf("create %s: %w", path, err)
@@ -105,7 +105,7 @@ func newWorld(parent, binary, fakeBW string) (*world, error) {
 		_ = os.RemoveAll(dir)
 		return nil, fmt.Errorf("write git configuration: %w", err)
 	}
-	return w, nil
+	return writer, nil
 }
 
 // close removes the scenario directory. Permissions a scenario removed from a
@@ -375,17 +375,17 @@ func (w *world) declaredGates() ([]declaredGate, error) {
 }
 
 // gateByID returns the declared gate with the given identifier.
-func (w *world) gateByID(id string) (declaredGate, error) {
+func (w *world) gateByID(ident string) (declaredGate, error) {
 	gates, err := w.declaredGates()
 	if err != nil {
 		return declaredGate{}, err
 	}
 	for _, gate := range gates {
-		if gate.ID == id {
+		if gate.ID == ident {
 			return gate, nil
 		}
 	}
-	return declaredGate{}, fmt.Errorf("the configuration declares no gate %q", id)
+	return declaredGate{}, fmt.Errorf("the configuration declares no gate %q", ident)
 }
 
 // mutationGate returns the first declared mutation gate.

@@ -82,16 +82,16 @@ func scanAdapter(t *testing.T, name string, source any) adapterScan {
 		}
 		owner := functionName(fn)
 		ast.Inspect(fn.Body, func(node ast.Node) bool {
-			call, ok := node.(*ast.CallExpr)
-			if !ok {
+			call, found := node.(*ast.CallExpr)
+			if !found {
 				return true
 			}
-			selector, ok := call.Fun.(*ast.SelectorExpr)
-			if !ok {
+			selector, found := call.Fun.(*ast.SelectorExpr)
+			if !found {
 				return true
 			}
-			pkg, ok := selector.X.(*ast.Ident)
-			if !ok {
+			pkg, found := selector.X.(*ast.Ident)
+			if !found {
 				return true
 			}
 			switch {

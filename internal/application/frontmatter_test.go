@@ -141,21 +141,21 @@ func TestExecuteFrontmatterFindings(t *testing.T) {
 			exitCode: 0,
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			outcome := application.Execute(frontmatterTree(frontmatterConfig, tc.files),
+			outcome := application.Execute(frontmatterTree(frontmatterConfig, testCase.files),
 				args("md", "frontmatter", "validate"), nil)
-			if outcome.ExitCode != tc.exitCode {
-				t.Fatalf("exit %d want %d: %+v", outcome.ExitCode, tc.exitCode, outcome)
+			if outcome.ExitCode != testCase.exitCode {
+				t.Fatalf("exit %d want %d: %+v", outcome.ExitCode, testCase.exitCode, outcome)
 			}
-			for _, want := range tc.contains {
+			for _, want := range testCase.contains {
 				if !strings.Contains(outcome.Stderr, want) {
 					t.Fatalf("stderr misses %q: %+v", want, outcome)
 				}
 			}
-			for _, miss := range tc.absent {
+			for _, miss := range testCase.absent {
 				if strings.Contains(outcome.Stderr, miss) {
 					t.Fatalf("stderr holds %q: %+v", miss, outcome)
 				}
@@ -281,16 +281,16 @@ func TestExecuteFrontmatterRefusals(t *testing.T) {
 			stderr: []string{"no forbid"},
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			outcome := application.Execute(frontmatterTree(tc.config, nil),
+			outcome := application.Execute(frontmatterTree(testCase.config, nil),
 				args("md", "frontmatter", "validate"), nil)
 			if outcome.ExitCode != 2 {
 				t.Fatalf("expected refusal: %+v", outcome)
 			}
-			for _, want := range tc.stderr {
+			for _, want := range testCase.stderr {
 				if !strings.Contains(outcome.Stderr, want) {
 					t.Fatalf("stderr misses %q: %+v", want, outcome)
 				}

@@ -348,8 +348,8 @@ func decodeEnvironmentExamples(mapping map[string]any) ([]environmentExample, er
 	}
 	examples := make([]environmentExample, 0, len(items))
 	for _, item := range items {
-		entry, ok := item.(map[string]any)
-		if !ok {
+		entry, found := item.(map[string]any)
+		if !found {
 			return nil, errEnvironmentExamplesNamesNoSource
 		}
 		for key := range entry {
@@ -357,12 +357,12 @@ func decodeEnvironmentExamples(mapping map[string]any) ([]environmentExample, er
 				return nil, fmt.Errorf("%w `%s`", errEnvironmentExamplesNamesUnknownKey, key)
 			}
 		}
-		source, ok := entry["source"].(string)
-		if !ok {
+		source, found := entry["source"].(string)
+		if !found {
 			return nil, errEnvironmentExamplesNamesNoSource
 		}
-		target, ok := entry["target"].(string)
-		if !ok {
+		target, found := entry["target"].(string)
+		if !found {
 			return nil, errEnvironmentExamplesNamesNoSource
 		}
 		examples = append(examples, environmentExample{source: source, target: target})
@@ -440,8 +440,8 @@ func decodeEnvironmentContracts(mapping map[string]any) ([]environmentContract, 
 	}
 	contracts := make([]environmentContract, 0, len(items))
 	for _, item := range items {
-		entry, ok := item.(map[string]any)
-		if !ok {
+		entry, found := item.(map[string]any)
+		if !found {
 			return nil, errEnvironmentContractsNamesNoContracts
 		}
 		for key := range entry {
@@ -449,8 +449,8 @@ func decodeEnvironmentContracts(mapping map[string]any) ([]environmentContract, 
 				return nil, fmt.Errorf("%w `%s`", errEnvironmentContractsNamesUnknownKey, key)
 			}
 		}
-		path, ok := entry["path"].(string)
-		if !ok {
+		path, found := entry["path"].(string)
+		if !found {
 			return nil, errEnvironmentContractsNamesNoPath
 		}
 		keys, err := decodeEnvironmentStrings(entry, "keys")
@@ -473,8 +473,8 @@ func decodeEnvironmentDetectors(mapping map[string]any) ([]environmentDetector, 
 	}
 	detectors := make([]environmentDetector, 0, len(items))
 	for _, item := range items {
-		entry, ok := item.(map[string]any)
-		if !ok {
+		entry, found := item.(map[string]any)
+		if !found {
 			return nil, errEnvironmentDetectorsNamesNoDetectors
 		}
 		for key := range entry {
@@ -482,8 +482,8 @@ func decodeEnvironmentDetectors(mapping map[string]any) ([]environmentDetector, 
 				return nil, fmt.Errorf("%w `%s`", errEnvironmentDetectorsNamesUnknownKey, key)
 			}
 		}
-		language, ok := entry["language"].(string)
-		if !ok {
+		language, found := entry["language"].(string)
+		if !found {
 			return nil, errEnvironmentDetectorsNamesNoLanguage
 		}
 		switch language {
@@ -754,8 +754,8 @@ func ansibleAccesses(source string) ([]string, bool) {
 			break
 		}
 		after := strings.TrimLeft(remainder[index+len("lookup("):], " \t\r\n")
-		lookup, rest, ok := quotedValue(after)
-		if !ok {
+		lookup, rest, found := quotedValue(after)
+		if !found {
 			dynamic = true
 			if len(after) > 0 {
 				remainder = after[1:]
@@ -775,8 +775,8 @@ func ansibleAccesses(source string) ([]string, bool) {
 			continue
 		}
 		afterComma := strings.TrimLeft(trimmed[1:], " \t\r\n")
-		key, rest, ok := quotedValue(afterComma)
-		if !ok {
+		key, rest, found := quotedValue(afterComma)
+		if !found {
 			dynamic = true
 			remainder = afterComma
 			continue

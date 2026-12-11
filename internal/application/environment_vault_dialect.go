@@ -48,32 +48,32 @@ func parseEnvDialect(text string) (map[string]string, int) {
 // \' outside quotes for a quote, the run the single-quoted form writes for it.
 func decodeEnvValue(value string) (string, bool) {
 	var out strings.Builder
-	for i := 0; i < len(value); {
-		switch c := value[i]; {
-		case c == '\'':
-			end := strings.IndexByte(value[i+1:], '\'')
+	for index := 0; index < len(value); {
+		switch char := value[index]; {
+		case char == '\'':
+			end := strings.IndexByte(value[index+1:], '\'')
 			if end < 0 {
 				return "", false
 			}
-			out.WriteString(value[i+1 : i+1+end])
-			i += end + 2
-		case c == '"':
-			end := strings.IndexByte(value[i+1:], '"')
+			out.WriteString(value[index+1 : index+1+end])
+			index += end + 2
+		case char == '"':
+			end := strings.IndexByte(value[index+1:], '"')
 			if end < 0 {
 				return "", false
 			}
-			inner := value[i+1 : i+1+end]
+			inner := value[index+1 : index+1+end]
 			if strings.ContainsAny(inner, "\\$`") {
 				return "", false
 			}
 			out.WriteString(inner)
-			i += end + 2
-		case c == '\\' && i+1 < len(value) && value[i+1] == '\'':
+			index += end + 2
+		case char == '\\' && index+1 < len(value) && value[index+1] == '\'':
 			out.WriteByte('\'')
-			i += 2
-		case envBarePattern.MatchString(string(c)):
-			out.WriteByte(c)
-			i++
+			index += 2
+		case envBarePattern.MatchString(string(char)):
+			out.WriteByte(char)
+			index++
 		default:
 			return "", false
 		}

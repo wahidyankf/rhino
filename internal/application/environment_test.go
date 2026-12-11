@@ -235,7 +235,7 @@ func TestEnvironmentInitPlansThenAppliesDeclaredTargets(t *testing.T) {
 func TestEnvironmentInitRefusesUnusablePolicy(t *testing.T) {
 	t.Parallel()
 
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		name   string
 		config string
 		setup  func(*envTree)
@@ -251,16 +251,16 @@ func TestEnvironmentInitRefusesUnusablePolicy(t *testing.T) {
 		{"unreadable source", "environment:\n  examples:\n    - source: .env.example\n      target: .env.generated\n", func(tr *envTree) { tr.files[".env.example"] = "x\n"; tr.unread[".env.example"] = true }, domain.FileUnreadable, "is unreadable"},
 		{"link source", "environment:\n  examples:\n    - source: .env.example\n      target: .env.generated\n", func(tr *envTree) { tr.files[".env.example"] = "x\n"; tr.links[".env.example"] = true }, domain.FileUnreadable, "is unreadable"},
 	} {
-		tree := envConfig(tc.config)
-		if tc.setup != nil {
-			tc.setup(tree)
+		tree := envConfig(testCase.config)
+		if testCase.setup != nil {
+			testCase.setup(tree)
 		}
 		outcome := runEnv(tree, &memoryEnvStore{tree: tree}, "env", "init", "--apply", "--output", "json")
-		if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, tc.want) || !strings.Contains(outcome.Stderr, tc.code.String()) {
-			t.Fatalf("%s: %+v", tc.name, outcome)
+		if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, testCase.want) || !strings.Contains(outcome.Stderr, testCase.code.String()) {
+			t.Fatalf("%s: %+v", testCase.name, outcome)
 		}
 		if _, ok := tree.files[".env.generated"]; ok {
-			t.Fatalf("%s wrote its target", tc.name)
+			t.Fatalf("%s wrote its target", testCase.name)
 		}
 	}
 }
@@ -428,7 +428,7 @@ func TestEnvironmentRefusesWithoutAWriteBoundary(t *testing.T) {
 func TestEnvironmentPolicyValidationCoversDeclaredShapes(t *testing.T) {
 	t.Parallel()
 
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		name   string
 		config string
 		want   string
@@ -440,10 +440,10 @@ func TestEnvironmentPolicyValidationCoversDeclaredShapes(t *testing.T) {
 		{"allowlist without expiry", "environment:\n  allowlists:\n    - rule: read-but-undeclared\n      path: src/app.rs\n      key: KEY\n      reason: reason\n      owner: owner\n      expiry: not-a-date\n", "unique exact rule, path, key, reason, owner, and ISO expiry"},
 		{"unknown language", "environment:\n  detectors:\n    - language: cobol\n      paths: [src/app.cbl]\n", "unknown language"},
 	} {
-		tree := envConfig(tc.config)
+		tree := envConfig(testCase.config)
 		outcome := runEnv(tree, &memoryEnvStore{tree: tree}, "env", "validate")
-		if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, tc.want) {
-			t.Fatalf("%s: %+v", tc.name, outcome)
+		if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, testCase.want) {
+			t.Fatalf("%s: %+v", testCase.name, outcome)
 		}
 	}
 
@@ -489,7 +489,7 @@ func TestEnvironmentFindingsOrderBreaksKeyTies(t *testing.T) {
 func TestEnvironmentDecodeRefusesEveryMalformedShape(t *testing.T) {
 	t.Parallel()
 
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		name   string
 		config string
 		want   string
@@ -518,10 +518,10 @@ func TestEnvironmentDecodeRefusesEveryMalformedShape(t *testing.T) {
 		{"allowlist unknown key", "environment:\n  allowlists:\n    - rule: r\n      path: p\n      key: K\n      reason: why\n      owner: who\n      expiry: 2099-01-01\n      extra: 1\n", "unknown key `extra`"},
 		{"allowlist missing owner", "environment:\n  allowlists:\n    - rule: r\n      path: p\n      key: K\n      reason: why\n      expiry: 2099-01-01\n", "names no rule, path, key, reason, owner, and expiry"},
 	} {
-		tree := envConfig(tc.config)
+		tree := envConfig(testCase.config)
 		outcome := runEnv(tree, &memoryEnvStore{tree: tree}, "env", "validate", "--output", "json")
-		if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, tc.want) || !strings.Contains(outcome.Stderr, "rhino.config.unusable") {
-			t.Fatalf("%s: %+v", tc.name, outcome)
+		if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, testCase.want) || !strings.Contains(outcome.Stderr, "rhino.config.unusable") {
+			t.Fatalf("%s: %+v", testCase.name, outcome)
 		}
 	}
 }

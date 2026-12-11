@@ -22,18 +22,18 @@ func adapterTransaction() application.AdapterTransaction {
 
 //nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestDiskAdapterStoreReplaceInstallsTheTransactionAndLeavesNoStage(t *testing.T) {
-	m := repository(&callLog{}, map[string]string{"README.md": "r"})
-	useDoubles(t, m, nil, nil)
+	memFS := repository(&callLog{}, map[string]string{"README.md": "r"})
+	useDoubles(t, memFS, nil, nil)
 	if err := (DiskAdapterStore{}).Replace("/repo", adapterTransaction()); err != nil {
 		t.Fatalf("Replace = %v", err)
 	}
-	if got := string(m.get("/repo/config/agents/a.md").data); got != "A" {
+	if got := string(memFS.get("/repo/config/agents/a.md").data); got != "A" {
 		t.Fatalf("family file = %q, want A", got)
 	}
-	if got := string(m.get("/repo/AGENTS.md").data); got != "root" {
+	if got := string(memFS.get("/repo/AGENTS.md").data); got != "root" {
 		t.Fatalf("exact file = %q, want root", got)
 	}
-	for name := range m.nodes {
+	for name := range memFS.nodes {
 		if strings.Contains(name, "rhino-adapter-transaction") {
 			t.Fatalf("stage %s was left behind", name)
 		}
@@ -42,18 +42,18 @@ func TestDiskAdapterStoreReplaceInstallsTheTransactionAndLeavesNoStage(t *testin
 
 //nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestDiskAdapterStoreReplaceReplacesPriorFamiliesAndFiles(t *testing.T) {
-	m := repository(&callLog{}, map[string]string{
+	memFS := repository(&callLog{}, map[string]string{
 		"config/agents/old.md": "old",
 		"AGENTS.md":            "prior",
 	})
-	useDoubles(t, m, nil, nil)
+	useDoubles(t, memFS, nil, nil)
 	if err := (DiskAdapterStore{}).Replace("/repo", adapterTransaction()); err != nil {
 		t.Fatalf("Replace = %v", err)
 	}
-	if m.get("/repo/config/agents/old.md") != nil {
+	if memFS.get("/repo/config/agents/old.md") != nil {
 		t.Fatal("the prior family member survived the replacement")
 	}
-	if got := string(m.get("/repo/AGENTS.md").data); got != "root" {
+	if got := string(memFS.get("/repo/AGENTS.md").data); got != "root" {
 		t.Fatalf("exact file = %q, want root", got)
 	}
 }
@@ -116,14 +116,14 @@ func TestDiskAdapterStoreReplaceRefusesEachUnsafeTransaction(t *testing.T) {
 		}},
 	}
 	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
-	for name, tc := range cases {
+	for name, testCase := range cases {
 		t.Run(name, func(t *testing.T) {
 			m := repository(&callLog{}, map[string]string{"README.md": "r", "elsewhere/keep": "k"})
-			if tc.before != nil {
-				tc.before(m)
+			if testCase.before != nil {
+				testCase.before(m)
 			}
 			useDoubles(t, m, nil, nil)
-			if err := (DiskAdapterStore{}).Replace(tc.root, tc.tx); err == nil {
+			if err := (DiskAdapterStore{}).Replace(testCase.root, testCase.tx); err == nil {
 				t.Fatalf("Replace(%s) succeeded, want a refusal", name)
 			}
 		})

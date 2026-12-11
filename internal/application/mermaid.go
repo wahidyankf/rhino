@@ -472,13 +472,13 @@ func inspectDiagram(diagram *diagram, rules mermaidRules) []Finding {
 	findings = append(findings, defaultClass(diagram, rules)...)
 	findings = append(findings, themeOverrides(diagram, rules)...)
 	findings = append(findings, diagramLegibility(diagram, rules)...)
-	sort.SliceStable(findings, func(i, j int) bool {
+	sort.SliceStable(findings, func(i, inner int) bool {
 		left, right := 0, 0
 		if findings[i].Line != nil {
 			left = *findings[i].Line
 		}
-		if findings[j].Line != nil {
-			right = *findings[j].Line
+		if findings[inner].Line != nil {
+			right = *findings[inner].Line
 		}
 		return left < right
 	})
@@ -948,8 +948,8 @@ func colorsABox(line string) bool {
 }
 
 func luminance(color string) (float64, bool) {
-	digits, ok := strings.CutPrefix(color, "#")
-	if !ok || len(digits) != 6 {
+	digits, found := strings.CutPrefix(color, "#")
+	if !found || len(digits) != 6 {
 		return 0, false
 	}
 	channel := func(from int) (float64, bool) {
@@ -963,16 +963,16 @@ func luminance(color string) (float64, bool) {
 		}
 		return math.Pow((scaled+0.055)/1.055, 2.4), true
 	}
-	red, ok := channel(0)
-	if !ok {
+	red, found := channel(0)
+	if !found {
 		return 0, false
 	}
-	green, ok := channel(2)
-	if !ok {
+	green, found := channel(2)
+	if !found {
 		return 0, false
 	}
-	blue, ok := channel(4)
-	if !ok {
+	blue, found := channel(4)
+	if !found {
 		return 0, false
 	}
 	return 0.2126*red + 0.7152*green + 0.0722*blue, true
@@ -1305,7 +1305,7 @@ func decodeEntities(text string) string {
 			continue
 		}
 		var decoded rune
-		ok := true
+		found := true
 		switch entity := after[1:end]; entity {
 		case "amp":
 			decoded = '&'
@@ -1320,9 +1320,9 @@ func decodeEntities(text string) string {
 		case "nbsp":
 			decoded = ' '
 		default:
-			decoded, ok = numericEntity(entity)
+			decoded, found = numericEntity(entity)
 		}
-		if ok {
+		if found {
 			out.WriteRune(decoded)
 			rest = after[end+1:]
 		} else {

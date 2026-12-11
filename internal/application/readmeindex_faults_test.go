@@ -59,15 +59,15 @@ func TestReadmeIndexRefusesAMalformedDeclaration(t *testing.T) {
 			reason: "readme-index.exclusions names no path",
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
 			tree := newMemoryTree("/root")
-			tree.files["repo-config.yml"] = head + tc.body
+			tree.files["repo-config.yml"] = head + testCase.body
 			outcome := application.Execute(tree, args("md", "readme-index", "validate"), nil)
-			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, tc.reason) {
-				t.Fatalf("expected refusal naming %q: %+v", tc.reason, outcome)
+			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, testCase.reason) {
+				t.Fatalf("expected refusal naming %q: %+v", testCase.reason, outcome)
 			}
 		})
 	}
@@ -136,17 +136,17 @@ func TestReadmeIndexRefusesAnUnreadableFile(t *testing.T) {
 			broken: "docs/guide.md",
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
 			tree := newMemoryTree("/root")
-			tree.files["repo-config.yml"] = tc.config
-			maps.Copy(tree.files, tc.files)
-			tree.unreadable[tc.broken] = true
+			tree.files["repo-config.yml"] = testCase.config
+			maps.Copy(tree.files, testCase.files)
+			tree.unreadable[testCase.broken] = true
 			outcome := application.Execute(tree, args("md", "readme-index", "validate"), nil)
-			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, tc.broken) {
-				t.Fatalf("unreadable %s not refused: %+v", tc.broken, outcome)
+			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, testCase.broken) {
+				t.Fatalf("unreadable %s not refused: %+v", testCase.broken, outcome)
 			}
 		})
 	}
@@ -192,18 +192,18 @@ func TestReadmeIndexLinkTargets(t *testing.T) {
 			contains: []string{"a README index link resolves to nothing in the repository", "docs/sub/README.md"},
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
 			tree := newMemoryTree("/root")
-			tree.files["repo-config.yml"] = tc.config
-			maps.Copy(tree.files, tc.files)
+			tree.files["repo-config.yml"] = testCase.config
+			maps.Copy(tree.files, testCase.files)
 			outcome := application.Execute(tree, args("md", "readme-index", "validate"), nil)
-			if outcome.ExitCode != tc.exitCode {
-				t.Fatalf("exit = %d, want %d: %+v", outcome.ExitCode, tc.exitCode, outcome)
+			if outcome.ExitCode != testCase.exitCode {
+				t.Fatalf("exit = %d, want %d: %+v", outcome.ExitCode, testCase.exitCode, outcome)
 			}
-			for _, fragment := range tc.contains {
+			for _, fragment := range testCase.contains {
 				if !strings.Contains(outcome.Stdout+outcome.Stderr, fragment) {
 					t.Fatalf("output lacks %q: %+v", fragment, outcome)
 				}

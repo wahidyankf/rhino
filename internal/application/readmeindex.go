@@ -185,8 +185,8 @@ func decodeReadmeAnnotations(entry map[string]any) ([]readmeAnnotation, error) {
 	}
 	annotations := make([]readmeAnnotation, 0, len(items))
 	for _, item := range items {
-		member, ok := item.(map[string]any)
-		if !ok {
+		member, found := item.(map[string]any)
+		if !found {
 			return nil, errIndexAnnotationsNoAnnotation
 		}
 		for key := range member {
@@ -195,8 +195,8 @@ func decodeReadmeAnnotations(entry map[string]any) ([]readmeAnnotation, error) {
 			}
 		}
 		annotation := readmeAnnotation{path: entryString(member, "path")}
-		text, ok := member["text"].(string)
-		if !ok {
+		text, found := member["text"].(string)
+		if !found {
 			return nil, errIndexAnnotationsNoText
 		}
 		annotation.text = text

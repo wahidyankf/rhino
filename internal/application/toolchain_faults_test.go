@@ -34,15 +34,15 @@ func TestToolchainRefusesAMalformedEntryOrProvision(t *testing.T) {
 		{"a provision whose arguments are not a list", "id: formatter\n      executable: formatter\n      probe: [--version]\n      provision: [{platform: linux, executable: installer, arguments: x}]", "toolchains.provision names no arguments"},
 		{"a provision with an empty platform is not a platform", "id: formatter\n      executable: formatter\n      probe: [--version]\n      provision: [{platform: \"\", executable: installer}]", "has a duplicate or invalid provision declaration"},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
 			runner := &recordingToolchainRunner{}
-			tree := toolchainTree("toolchains:\n  entries:\n    - " + tc.entry + "\n")
+			tree := toolchainTree("toolchains:\n  entries:\n    - " + testCase.entry + "\n")
 			outcome := runToolchain(tree, runner, "toolchain", "validate")
-			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, tc.reason) {
-				t.Fatalf("expected refusal naming %q: %+v", tc.reason, outcome)
+			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, testCase.reason) {
+				t.Fatalf("expected refusal naming %q: %+v", testCase.reason, outcome)
 			}
 			if len(runner.launches) != 0 {
 				t.Fatalf("a malformed entry probed %d tools, want none", len(runner.launches))

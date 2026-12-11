@@ -21,7 +21,7 @@ func TestReferencedValuesRefusesAReferenceItCannotResolve(t *testing.T) {
 	if reason != "" || len(values) != 1 || values[0] != "a.md" {
 		t.Fatalf("a resolvable reference did not resolve: %q, %q", values, reason)
 	}
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		reference string
 		want      string
 	}{
@@ -29,9 +29,9 @@ func TestReferencedValuesRefusesAReferenceItCannotResolve(t *testing.T) {
 		{"absent.paths", "`absent.paths` was not resolved for this surface"},
 		{"range.paths", "`range.paths` is not available on its resolved input"},
 	} {
-		values, reason := referencedValues(inputs, tc.reference)
-		if reason != tc.want || values != nil {
-			t.Fatalf("%s: got %q, %q; want refusal %q", tc.reference, values, reason, tc.want)
+		values, reason := referencedValues(inputs, testCase.reference)
+		if reason != testCase.want || values != nil {
+			t.Fatalf("%s: got %q, %q; want refusal %q", testCase.reference, values, reason, testCase.want)
 		}
 	}
 }

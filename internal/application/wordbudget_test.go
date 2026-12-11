@@ -191,21 +191,21 @@ func TestExecuteWordBudgetFindings(t *testing.T) {
 			},
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			outcome := application.Execute(wordBudgetTree(tc.config, tc.files),
+			outcome := application.Execute(wordBudgetTree(testCase.config, testCase.files),
 				args("governance", "word-budget", "validate"), nil)
-			if outcome.ExitCode != tc.exitCode {
-				t.Fatalf("exit code %d, want %d: %+v", outcome.ExitCode, tc.exitCode, outcome)
+			if outcome.ExitCode != testCase.exitCode {
+				t.Fatalf("exit code %d, want %d: %+v", outcome.ExitCode, testCase.exitCode, outcome)
 			}
-			for _, want := range tc.contains {
+			for _, want := range testCase.contains {
 				if !strings.Contains(outcome.Stdout+outcome.Stderr, want) {
 					t.Fatalf("output misses %q: %+v", want, outcome)
 				}
 			}
-			for _, missing := range tc.absent {
+			for _, missing := range testCase.absent {
 				if strings.Contains(outcome.Stdout+outcome.Stderr, missing) {
 					t.Fatalf("output unexpectedly contains %q: %+v", missing, outcome)
 				}
@@ -297,16 +297,16 @@ func TestExecuteWordBudgetRefusals(t *testing.T) {
 			stderr: []string{"word-budget.surfaces"},
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			outcome := application.Execute(wordBudgetTree(tc.config, map[string]string{"a.md": "one\n"}),
+			outcome := application.Execute(wordBudgetTree(testCase.config, map[string]string{"a.md": "one\n"}),
 				args("governance", "word-budget", "validate"), nil)
 			if outcome.ExitCode != 2 {
 				t.Fatalf("expected refusal: %+v", outcome)
 			}
-			for _, want := range tc.stderr {
+			for _, want := range testCase.stderr {
 				if !strings.Contains(outcome.Stderr, want) {
 					t.Fatalf("stderr misses %q: %+v", want, outcome)
 				}

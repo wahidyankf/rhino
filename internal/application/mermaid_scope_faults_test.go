@@ -136,15 +136,15 @@ func TestMermaidEntitiesDecodeBeforeLabelsAreMeasured(t *testing.T) {
 		{"a surrogate reference is not decoded and is measured as text", "&#xD800;", 1},
 		{"a signed reference is not decoded and is measured as text", "&#+65;", 1},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			document := "```mermaid\nflowchart LR\nA[\"" + tc.label + "\"] --> B[y]\n```\n"
+			document := "```mermaid\nflowchart LR\nA[\"" + testCase.label + "\"] --> B[y]\n```\n"
 			tree := mermaidTree(mermaidBase, map[string]string{"docs/a.md": document})
 			outcome := application.Execute(tree, args("md", "mermaid", "validate"), nil)
-			if outcome.ExitCode != tc.exitCode {
-				t.Fatalf("label %s: expected exit %d: %+v", tc.label, tc.exitCode, outcome)
+			if outcome.ExitCode != testCase.exitCode {
+				t.Fatalf("label %s: expected exit %d: %+v", testCase.label, testCase.exitCode, outcome)
 			}
 		})
 	}

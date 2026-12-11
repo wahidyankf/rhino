@@ -167,18 +167,18 @@ func TestGateWiringTriggerShapes(t *testing.T) {
 			on: "on:\n  push:\n  workflow_dispatch:\n",
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			workflow := tc.on + "jobs:\n  run:\n    steps:\n" + wiringTriggerSteps
+			workflow := testCase.on + "jobs:\n  run:\n    steps:\n" + wiringTriggerSteps
 			files := map[string]string{".github/workflows/triggers.yml": workflow}
 			result := runGateWiring(t, wiringTriggerConfig, files, "--output", "json")
-			if result.exit != tc.exit {
-				t.Fatalf("exit %d; want %d\nstdout: %s\nstderr: %s", result.exit, tc.exit, result.stdout, result.stderr)
+			if result.exit != testCase.exit {
+				t.Fatalf("exit %d; want %d\nstdout: %s\nstderr: %s", result.exit, testCase.exit, result.stdout, result.stderr)
 			}
-			if tc.kind != "" && !wiringHasKind(result.kinds, tc.kind) {
-				t.Fatalf("kinds %v do not include %s", result.kinds, tc.kind)
+			if testCase.kind != "" && !wiringHasKind(result.kinds, testCase.kind) {
+				t.Fatalf("kinds %v do not include %s", result.kinds, testCase.kind)
 			}
 		})
 	}
@@ -214,17 +214,17 @@ func TestGateWiringRefusesUnreadableFiles(t *testing.T) {
 			},
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
 			tree := newMemoryTree("/root")
 			tree.files["repo-config.yml"] = wiringConfig
 			maps.Copy(tree.files, wiringFiles())
-			tc.mutate(tree)
+			testCase.mutate(tree)
 			result := runOnTree(t, tree, []string{"gate", "wiring", "validate"}, "--output", "json")
-			if result.exit != 2 || !strings.Contains(result.message, tc.message) {
-				t.Fatalf("exit %d message %q; want exit 2 naming %q", result.exit, result.message, tc.message)
+			if result.exit != 2 || !strings.Contains(result.message, testCase.message) {
+				t.Fatalf("exit %d message %q; want exit 2 naming %q", result.exit, result.message, testCase.message)
 			}
 			if result.code != domain.FileUnreadable.String() {
 				t.Fatalf("code %q; want %q", result.code, domain.FileUnreadable.String())
@@ -268,14 +268,14 @@ func TestGateWiringReadsEveryWorkflowShape(t *testing.T) {
 			files: wiringFilesWith(map[string]string{".husky/pre-commit": "# exec go run ./cmd/rhino gate run --surface pre-commit\n"}),
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			result := runGateWiring(t, wiringConfig, tc.files, "--output", "json")
-			if result.exit != tc.exit || !wiringHasKind(result.kinds, tc.kind) {
+			result := runGateWiring(t, wiringConfig, testCase.files, "--output", "json")
+			if result.exit != testCase.exit || !wiringHasKind(result.kinds, testCase.kind) {
 				t.Fatalf("exit %d kinds %v; want exit %d with %s\nstdout: %s\nstderr: %s",
-					result.exit, result.kinds, tc.exit, tc.kind, result.stdout, result.stderr)
+					result.exit, result.kinds, testCase.exit, testCase.kind, result.stdout, result.stderr)
 			}
 		})
 	}

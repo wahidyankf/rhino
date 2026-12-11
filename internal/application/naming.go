@@ -92,16 +92,16 @@ func namingValidate(document *config.Document, tree Tree, format Format) Outcome
 			continue
 		}
 		governed := -1
-		for i, surface := range surfaces {
-			ok, err := Match(surface.glob, path)
+		for index, surface := range surfaces {
+			found, err := Match(surface.glob, path)
 			if err != nil {
 				return namingRefused(format, domain.ConfigUnusable,
 					namingSurfacesKey+": "+err.Error())
 			}
 			// The last matching surface governs: a later declaration is
 			// the more specific intent.
-			if ok {
-				governed = i
+			if found {
+				governed = index
 			}
 		}
 		if governed < 0 {

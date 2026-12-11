@@ -190,12 +190,12 @@ func checkHarnessOverlay(decoded *harnessConfig, sources []harnessSource, overla
 }
 
 func checkHarnessBindings(decoded *harnessConfig, where string, bindings map[string]config.LocalBinding) string {
-	for _, id := range sortedHarnessNames(bindings) {
-		path := where + "." + config.OverlayKey(id)
+	for _, ident := range sortedHarnessNames(bindings) {
+		path := where + "." + config.OverlayKey(ident)
 		var adapter *harnessAdapter
 		known := false
 		for i := range decoded.profiles {
-			if decoded.profiles[i].id == id {
+			if decoded.profiles[i].id == ident {
 				adapter, known = decoded.profiles[i].agentAdapter, true
 			}
 		}
@@ -205,7 +205,7 @@ func checkHarnessBindings(decoded *harnessConfig, where string, bindings map[str
 		if adapter == nil || adapter.tierFields == nil {
 			return path + ": the profile declares no tier fields to hold a model"
 		}
-		effort := bindings[id].Effort
+		effort := bindings[ident].Effort
 		if effort == nil {
 			continue
 		}

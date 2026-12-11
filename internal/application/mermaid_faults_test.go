@@ -33,14 +33,14 @@ func TestMermaidRefusesAMalformedPalette(t *testing.T) {
 			reason: "md-mermaid.text-colors names no color",
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			tree := mermaidTree(tc.config, map[string]string{"docs/a.md": mermaidDiagram("A --> B")})
+			tree := mermaidTree(testCase.config, map[string]string{"docs/a.md": mermaidDiagram("A --> B")})
 			outcome := application.Execute(tree, args("md", "mermaid", "validate"), nil)
-			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, tc.reason) {
-				t.Fatalf("expected refusal naming %q: %+v", tc.reason, outcome)
+			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, testCase.reason) {
+				t.Fatalf("expected refusal naming %q: %+v", testCase.reason, outcome)
 			}
 		})
 	}
@@ -62,14 +62,14 @@ func TestMermaidFlagsAClassDefThatLeavesThePalette(t *testing.T) {
 		{"a class that sets only a text color is flagged", "classDef label color:#000000", "a class that sets only text color has neither a fill nor a stroke to make it legible"},
 		{"a color function outside a classDef is flagged", "style A fill:rgb(1,2,3)", "color is declared outside a classDef"},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			tree := mermaidTree(mermaidRendered, map[string]string{"docs/a.md": mermaidDiagram(tc.line)})
+			tree := mermaidTree(mermaidRendered, map[string]string{"docs/a.md": mermaidDiagram(testCase.line)})
 			outcome := application.Execute(tree, args("md", "mermaid", "validate"), nil)
-			if outcome.ExitCode != 1 || !strings.Contains(outcome.Stdout+outcome.Stderr, tc.contains) {
-				t.Fatalf("expected finding %q: %+v", tc.contains, outcome)
+			if outcome.ExitCode != 1 || !strings.Contains(outcome.Stdout+outcome.Stderr, testCase.contains) {
+				t.Fatalf("expected finding %q: %+v", testCase.contains, outcome)
 			}
 		})
 	}

@@ -206,25 +206,25 @@ func TestExecuteMetadataOrderMissingAndBlocks(t *testing.T) {
 			contains: []string{"metadata-array-required"},
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
 			config := metadataAgentConfig
-			if _, ok := tc.files["docs/governance.md"]; ok {
+			if _, ok := testCase.files["docs/governance.md"]; ok {
 				config = "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    metadata:\n      surfaces:\n        - glob: \"docs/*.md\"\n          schema: governance\n"
 			}
-			outcome := application.Execute(metadataTree(config, tc.files),
+			outcome := application.Execute(metadataTree(config, testCase.files),
 				args("metadata", "validate"), nil)
-			if outcome.ExitCode != tc.exitCode {
-				t.Fatalf("exit %d want %d: %+v", outcome.ExitCode, tc.exitCode, outcome)
+			if outcome.ExitCode != testCase.exitCode {
+				t.Fatalf("exit %d want %d: %+v", outcome.ExitCode, testCase.exitCode, outcome)
 			}
-			for _, want := range tc.contains {
+			for _, want := range testCase.contains {
 				if !strings.Contains(outcome.Stderr, want) {
 					t.Fatalf("stderr misses %q: %q", want, outcome.Stderr)
 				}
 			}
-			for _, miss := range tc.absent {
+			for _, miss := range testCase.absent {
 				if strings.Contains(outcome.Stderr, miss) {
 					t.Fatalf("stderr holds %q: %q", miss, outcome.Stderr)
 				}
@@ -346,21 +346,21 @@ func TestExecuteMetadataValueRules(t *testing.T) {
 			contains: []string{"metadata-when-to-use-length", "this field holds 20 through 240"},
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			outcome := application.Execute(metadataTree(metadataAgentConfig, agentDoc(tc.body)),
+			outcome := application.Execute(metadataTree(metadataAgentConfig, agentDoc(testCase.body)),
 				args("metadata", "validate"), nil)
-			if outcome.ExitCode != tc.exitCode {
-				t.Fatalf("exit %d want %d: %+v", outcome.ExitCode, tc.exitCode, outcome)
+			if outcome.ExitCode != testCase.exitCode {
+				t.Fatalf("exit %d want %d: %+v", outcome.ExitCode, testCase.exitCode, outcome)
 			}
-			for _, want := range tc.contains {
+			for _, want := range testCase.contains {
 				if !strings.Contains(outcome.Stderr, want) {
 					t.Fatalf("stderr misses %q: %q", want, outcome.Stderr)
 				}
 			}
-			for _, miss := range tc.absent {
+			for _, miss := range testCase.absent {
 				if strings.Contains(outcome.Stderr, miss) {
 					t.Fatalf("stderr holds %q: %q", miss, outcome.Stderr)
 				}
@@ -423,11 +423,11 @@ func TestExecuteMetadataSurfacesRefusalsAndReads(t *testing.T) {
 			contains: []string{"metadata.surfaces"},
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			outcome := application.Execute(metadataTree(tc.config, nil),
+			outcome := application.Execute(metadataTree(testCase.config, nil),
 				args("metadata", "validate"), nil)
 			if outcome.ExitCode != 2 {
 				t.Fatalf("expected refusal: %+v", outcome)
@@ -435,7 +435,7 @@ func TestExecuteMetadataSurfacesRefusalsAndReads(t *testing.T) {
 			if outcome.Stdout != "" {
 				t.Fatalf("refusal writes no stdout: %+v", outcome)
 			}
-			for _, want := range tc.contains {
+			for _, want := range testCase.contains {
 				if !strings.Contains(outcome.Stderr, want) {
 					t.Fatalf("stderr misses %q: %+v", want, outcome)
 				}

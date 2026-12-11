@@ -87,8 +87,8 @@ func decodeHeading(mapping map[string]any) (headingRules, error) {
 			return rules, fmt.Errorf("%w `%s`", errHeadingHierarchyUnknownKey, key)
 		}
 	}
-	rawSurfaces, ok := mapping["surfaces"].([]any)
-	if !ok {
+	rawSurfaces, found := mapping["surfaces"].([]any)
+	if !found {
 		return rules, errHierarchySurfacesNoSurfaces
 	}
 	for _, item := range rawSurfaces {
@@ -107,13 +107,13 @@ func decodeHeading(mapping map[string]any) (headingRules, error) {
 		}
 		rules.surfaces = append(rules.surfaces, glob)
 	}
-	single, ok := mapping["single-h1"].(bool)
-	if !ok {
+	single, found := mapping["single-h1"].(bool)
+	if !found {
 		return rules, errHeadingHierarchyNoSingleH1
 	}
 	rules.singleH1 = single
-	jump, ok := mapping["max-level-jump"].(int)
-	if !ok || jump < 0 {
+	jump, found := mapping["max-level-jump"].(int)
+	if !found || jump < 0 {
 		return rules, errHeadingHierarchyNoMaxLevelJump
 	}
 	rules.maxJump = jump

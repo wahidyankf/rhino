@@ -142,7 +142,7 @@ func unitConfigurationText(ctx context.Context, doc *godog.DocString) error {
 }
 
 func unitRepositoryContains(ctx context.Context, table *godog.Table) error {
-	w, err := unitWorldFrom(ctx)
+	unitWorld, err := unitWorldFrom(ctx)
 	if err != nil {
 		return err
 	}
@@ -151,7 +151,7 @@ func unitRepositoryContains(ctx context.Context, table *godog.Table) error {
 		return err
 	}
 	for _, row := range rows {
-		if err := w.writeRepoFile(row[0], row[1]); err != nil {
+		if err := unitWorld.writeRepoFile(row[0], row[1]); err != nil {
 			return err
 		}
 	}
@@ -161,7 +161,7 @@ func unitRepositoryContains(ctx context.Context, table *godog.Table) error {
 // unitOutsideContains writes files beside the repository, in the scenario's
 // outside directory, refusing a row that leaves that directory.
 func unitOutsideContains(ctx context.Context, table *godog.Table) error {
-	w, err := unitWorldFrom(ctx)
+	unitWorld, err := unitWorldFrom(ctx)
 	if err != nil {
 		return err
 	}
@@ -173,7 +173,7 @@ func unitOutsideContains(ctx context.Context, table *godog.Table) error {
 		if memLeavesRoot(row[0]) {
 			return fmt.Errorf("scenario path %q leaves the outside directory", row[0])
 		}
-		w.files.writeFile(path.Join(unitOutside, path.Clean(row[0])), row[1], 0o644)
+		unitWorld.files.writeFile(path.Join(unitOutside, path.Clean(row[0])), row[1], 0o644)
 	}
 	return nil
 }
@@ -221,30 +221,30 @@ func unitLinkInside(ctx context.Context, rel, target string) error {
 // unitLinkOutside places a directory outside the repository that holds one file,
 // and links the repository path to it by absolute path.
 func unitLinkOutside(ctx context.Context, rel, file string) error {
-	w, err := unitWorldFrom(ctx)
+	unitWorld, err := unitWorldFrom(ctx)
 	if err != nil {
 		return err
 	}
 	held := path.Join(unitOutside, rel)
-	w.files.mkdirAll(held)
-	w.files.writeFile(path.Join(held, file), "# Held outside the repository\n", 0o644)
-	return w.createLink(rel, held)
+	unitWorld.files.mkdirAll(held)
+	unitWorld.files.writeFile(path.Join(held, file), "# Held outside the repository\n", 0o644)
+	return unitWorld.createLink(rel, held)
 }
 
 // unitFileCannotBeOpened makes an existing file unreadable to the process.
 func unitFileCannotBeOpened(ctx context.Context, rel string) error {
-	w, err := unitWorldFrom(ctx)
+	unitWorld, err := unitWorldFrom(ctx)
 	if err != nil {
 		return err
 	}
-	if err := w.writeRepoFile(rel, "# Sealed\n"); err != nil {
+	if err := unitWorld.writeRepoFile(rel, "# Sealed\n"); err != nil {
 		return err
 	}
-	location, err := w.repoPath(rel)
+	location, err := unitWorld.repoPath(rel)
 	if err != nil {
 		return err
 	}
-	entry, ok := w.files.lstat(location)
+	entry, ok := unitWorld.files.lstat(location)
 	if !ok {
 		return fmt.Errorf("%s was not written", rel)
 	}
@@ -374,36 +374,36 @@ func unitMutationRunsInSnapshot(ctx context.Context) error {
 // unitMutationRewrites installs the declared mutation command as a fixture that
 // writes content to a path in its working directory.
 func unitMutationRewrites(ctx context.Context, rel, content, _ string) error {
-	w, err := unitWorldFrom(ctx)
+	unitWorld, err := unitWorldFrom(ctx)
 	if err != nil {
 		return err
 	}
-	w.snapshotOn = true
-	gate, err := w.mutationGate()
+	unitWorld.snapshotOn = true
+	gate, err := unitWorld.mutationGate()
 	if err != nil {
 		return err
 	}
 	dir := path.Dir(path.Clean(rel))
-	body := "#!/bin/sh\n" + w.childPrologue() + "mkdir -p " + shellQuote(dir) + "\n" +
+	body := "#!/bin/sh\n" + unitWorld.childPrologue() + "mkdir -p " + shellQuote(dir) + "\n" +
 		"printf '%s' " + shellQuote(content) + " > " + shellQuote(rel) + "\n"
-	if err := w.placeExecutable(gate.Command.Executable, body); err != nil {
+	if err := unitWorld.placeExecutable(gate.Command.Executable, body); err != nil {
 		return err
 	}
-	w.children[gate.Command.Executable] = &unitChild{
+	unitWorld.children[gate.Command.Executable] = &unitChild{
 		id: gate.ID, mutation: true,
 		rewrite: &unitRewrite{path: path.Clean(rel), content: content},
 	}
-	return w.trackDeclaredChild(gate.Command.Executable, true)
+	return unitWorld.trackDeclaredChild(gate.Command.Executable, true)
 }
 
 // unitGateExits installs a gate child that records its argument vector, its
 // environment, and its working directory, then exits with the declared status.
-func unitGateExits(ctx context.Context, id, code string) error {
-	w, err := unitWorldFrom(ctx)
+func unitGateExits(ctx context.Context, ident, code string) error {
+	unitWorld, err := unitWorldFrom(ctx)
 	if err != nil {
 		return err
 	}
-	gate, err := w.gateByID(id)
+	gate, err := unitWorld.gateByID(ident)
 	if err != nil {
 		return err
 	}
@@ -411,26 +411,26 @@ func unitGateExits(ctx context.Context, id, code string) error {
 	if err != nil {
 		return err
 	}
-	body := "#!/bin/sh\n" + w.childPrologue() + "exit " + code + "\n"
-	if err := w.placeExecutable(gate.Command.Executable, body); err != nil {
+	body := "#!/bin/sh\n" + unitWorld.childPrologue() + "exit " + code + "\n"
+	if err := unitWorld.placeExecutable(gate.Command.Executable, body); err != nil {
 		return err
 	}
 	mutation := gate.Type == "mutation"
-	w.children[gate.Command.Executable] = &unitChild{id: id, exit: exit, mutation: mutation}
+	unitWorld.children[gate.Command.Executable] = &unitChild{id: ident, exit: exit, mutation: mutation}
 	if !mutation {
 		return nil
 	}
-	return w.trackDeclaredChild(gate.Command.Executable, false)
+	return unitWorld.trackDeclaredChild(gate.Command.Executable, false)
 }
 
 // unitGateInterrupts installs a gate child that sends a signal to the run that
 // launched it, so the run's own signal handling decides the exit status.
-func unitGateInterrupts(ctx context.Context, id, signal string) error {
-	w, err := unitWorldFrom(ctx)
+func unitGateInterrupts(ctx context.Context, ident, signal string) error {
+	unitWorld, err := unitWorldFrom(ctx)
 	if err != nil {
 		return err
 	}
-	gate, err := w.gateByID(id)
+	gate, err := unitWorld.gateByID(ident)
 	if err != nil {
 		return err
 	}
@@ -443,43 +443,43 @@ func unitGateInterrupts(ctx context.Context, id, signal string) error {
 	default:
 		return fmt.Errorf("the corpus names unknown signal %q", signal)
 	}
-	if err := w.placeExecutable(gate.Command.Executable, "#!/bin/sh\nkill -s "+signal+" $PPID\nsleep 10\n"); err != nil {
+	if err := unitWorld.placeExecutable(gate.Command.Executable, "#!/bin/sh\nkill -s "+signal+" $PPID\nsleep 10\n"); err != nil {
 		return err
 	}
-	w.children[gate.Command.Executable] = &unitChild{id: id, signal: sig, hasSignal: true}
+	unitWorld.children[gate.Command.Executable] = &unitChild{id: ident, signal: sig, hasSignal: true}
 	return nil
 }
 
 // unitModelPrints installs a model command that prints the docstring. A new print
 // resets the start record.
 func unitModelPrints(ctx context.Context, name string, doc *godog.DocString) error {
-	w, err := unitWorldFrom(ctx)
+	unitWorld, err := unitWorldFrom(ctx)
 	if err != nil {
 		return err
 	}
-	w.modelStarted[name] = false
-	w.models[name] = &unitModel{output: doc.Content + "\n", canStart: true}
+	unitWorld.modelStarted[name] = false
+	unitWorld.models[name] = &unitModel{output: doc.Content + "\n", canStart: true}
 	body := "#!/bin/sh\ncat <<'RHINO_BDD_EOF'\n" + doc.Content + "\nRHINO_BDD_EOF\n"
-	return w.placeExecutable(w.modelCommandPath(name), body)
+	return unitWorld.placeExecutable(unitWorld.modelCommandPath(name), body)
 }
 
 // unitModelCannotStart leaves the command present but not executable.
 func unitModelCannotStart(ctx context.Context, name string) error {
-	w, err := unitWorldFrom(ctx)
+	unitWorld, err := unitWorldFrom(ctx)
 	if err != nil {
 		return err
 	}
-	model, ok := w.models[name]
+	model, ok := unitWorld.models[name]
 	if !ok {
 		model = &unitModel{}
-		w.models[name] = model
+		unitWorld.models[name] = model
 	}
 	model.canStart = false
-	command := w.modelCommandPath(name)
+	command := unitWorld.modelCommandPath(name)
 	if strings.Contains(command, "/") {
-		return w.writeRepoFile(command, "#!/bin/sh\n")
+		return unitWorld.writeRepoFile(command, "#!/bin/sh\n")
 	}
-	w.files.writeFile(path.Join("/scenario/bin", command), "#!/bin/sh\n", 0o644)
+	unitWorld.files.writeFile(path.Join("/scenario/bin", command), "#!/bin/sh\n", 0o644)
 	return nil
 }
 
@@ -502,7 +502,7 @@ var unitValidatorCommands = map[string]string{
 }
 
 func unitRunValidator(ctx context.Context, name string) error {
-	w, err := unitWorldFrom(ctx)
+	unitWorld, err := unitWorldFrom(ctx)
 	if err != nil {
 		return err
 	}
@@ -510,7 +510,7 @@ func unitRunValidator(ctx context.Context, name string) error {
 	if !ok {
 		return fmt.Errorf("the corpus names unknown validator %q", name)
 	}
-	return w.invoke(command)
+	return unitWorld.invoke(command)
 }
 
 func unitExitCodeIs(ctx context.Context, expected string) error {
@@ -657,14 +657,14 @@ func unitGenerationChanges(ctx context.Context) error {
 // unitTwoRunsIdentical compares the last two invocations' exit codes, stdout, and
 // stderr.
 func unitTwoRunsIdentical(ctx context.Context) error {
-	w, err := unitWorldFrom(ctx)
+	unitWorld, err := unitWorldFrom(ctx)
 	if err != nil {
 		return err
 	}
-	if len(w.runs) < 2 {
+	if len(unitWorld.runs) < 2 {
 		return errors.New("fewer than two CLI invocations ran in this scenario")
 	}
-	first, second := w.runs[len(w.runs)-2], w.runs[len(w.runs)-1]
+	first, second := unitWorld.runs[len(unitWorld.runs)-2], unitWorld.runs[len(unitWorld.runs)-1]
 	if first.exitCode != second.exitCode || first.stdout != second.stdout || first.stderr != second.stderr {
 		return fmt.Errorf("runs differ:\nfirst stdout:\n%s\nsecond stdout:\n%s", first.stdout, second.stdout)
 	}
@@ -719,15 +719,15 @@ func unitFileIsExactly(ctx context.Context, rel string, doc *godog.DocString) er
 }
 
 func unitNoFileAt(ctx context.Context, rel string) error {
-	w, err := unitWorldFrom(ctx)
+	unitWorld, err := unitWorldFrom(ctx)
 	if err != nil {
 		return err
 	}
-	location, err := w.repoPath(rel)
+	location, err := unitWorld.repoPath(rel)
 	if err != nil {
 		return err
 	}
-	if _, ok := w.files.lstat(location); ok {
+	if _, ok := unitWorld.files.lstat(location); ok {
 		return fmt.Errorf("%s exists", rel)
 	}
 	return nil
@@ -766,34 +766,34 @@ func unitIndexHoldsAt(ctx context.Context, expected, rel string) error {
 
 // unitReceivedArguments compares a fixture child's argument vector with the
 // expected one, each argument joined with a single space.
-func unitReceivedArguments(ctx context.Context, id, expected string) error {
+func unitReceivedArguments(ctx context.Context, ident, expected string) error {
 	w, err := unitWorldFrom(ctx)
 	if err != nil {
 		return err
 	}
-	record, ok := w.logs[id]
+	record, ok := w.logs[ident]
 	if !ok {
-		return fmt.Errorf("gate %q wrote no argv record; it did not run", id)
+		return fmt.Errorf("gate %q wrote no argv record; it did not run", ident)
 	}
 	if got := strings.Join(record.argv, " "); got != expected {
-		return fmt.Errorf("gate %q received argument vector %q; want %q", id, got, expected)
+		return fmt.Errorf("gate %q received argument vector %q; want %q", ident, got, expected)
 	}
 	return nil
 }
 
-func unitReceivedEnvironment(ctx context.Context, id, expected string) error {
+func unitReceivedEnvironment(ctx context.Context, ident, expected string) error {
 	w, err := unitWorldFrom(ctx)
 	if err != nil {
 		return err
 	}
-	record, ok := w.logs[id]
+	record, ok := w.logs[ident]
 	if !ok {
-		return fmt.Errorf("gate %q wrote no environment record; it did not run", id)
+		return fmt.Errorf("gate %q wrote no environment record; it did not run", ident)
 	}
 	if slices.Contains(record.env, expected) {
 		return nil
 	}
-	return fmt.Errorf("gate %q did not receive environment %q", id, expected)
+	return fmt.Errorf("gate %q did not receive environment %q", ident, expected)
 }
 
 func unitModelWasStarted(ctx context.Context, name string) error {
@@ -880,14 +880,14 @@ func unitLinkedWorktree(ctx context.Context) error {
 
 // unitLinkedWorktreeOfUnrelatedRepository is the unit form of linkedWorktreeOfUnrelatedRepository.
 func unitLinkedWorktreeOfUnrelatedRepository(ctx context.Context) error {
-	w, err := unitWorldFrom(ctx)
+	unitWorld, err := unitWorldFrom(ctx)
 	if err != nil {
 		return err
 	}
-	w.files.mkdirAll("/stranger/.git")
-	w.files.writeFile("/stranger/repo-config.yml", "schema: rhino/repo-config/v2\n", 0o644)
-	w.files.writeFile("/stranger/agent-context.local.yml", unitStrangerContext, 0o644)
-	return writeUnitLinkedWorktree(w, "/stranger/.git\n")
+	unitWorld.files.mkdirAll("/stranger/.git")
+	unitWorld.files.writeFile("/stranger/repo-config.yml", "schema: rhino/repo-config/v2\n", 0o644)
+	unitWorld.files.writeFile("/stranger/agent-context.local.yml", unitStrangerContext, 0o644)
+	return writeUnitLinkedWorktree(unitWorld, "/stranger/.git\n")
 }
 
 // unitStrangerContext is the context file the unrelated repository holds.
@@ -895,16 +895,16 @@ const unitStrangerContext = "contexts:\n  - name: example-stranger\n    when_to_
 
 // unitLinkedWorktreeWithRelativeLinks is the unit form of linkedWorktreeWithRelativeLinks.
 func unitLinkedWorktreeWithRelativeLinks(ctx context.Context) error {
-	w, err := unitWorldFrom(ctx)
+	unitWorld, err := unitWorldFrom(ctx)
 	if err != nil {
 		return err
 	}
-	if err := writeUnitLinkedWorktree(w, "../..\n"); err != nil {
+	if err := writeUnitLinkedWorktree(unitWorld, "../..\n"); err != nil {
 		return err
 	}
 	gitdir := unitPrimaryRoot + "/.git/worktrees/wt"
-	w.files.writeFile(gitdir+"/gitdir", "../../../.."+unitRepo+"/.git\n", 0o644)
-	return w.writeRepoFile(".git", "gitdir: ../.."+gitdir+"\n")
+	unitWorld.files.writeFile(gitdir+"/gitdir", "../../../.."+unitRepo+"/.git\n", 0o644)
+	return unitWorld.writeRepoFile(".git", "gitdir: ../.."+gitdir+"\n")
 }
 
 // writeUnitLinkedWorktree writes the git directory of a linked worktree under the unit primary checkout, with the
@@ -939,14 +939,14 @@ func unitPrimaryHolds(ctx context.Context, rel string, doc *godog.DocString) err
 }
 
 func unitPrimaryGroupWritable(ctx context.Context, rel string) error {
-	w, err := unitWorldFrom(ctx)
+	unitWorld, err := unitWorldFrom(ctx)
 	if err != nil {
 		return err
 	}
-	entry, ok := w.files.lstat(unitPrimaryRoot + "/" + rel)
+	entry, ok := unitWorld.files.lstat(unitPrimaryRoot + "/" + rel)
 	if !ok {
 		return fmt.Errorf("the primary checkout holds no %s", rel)
 	}
-	w.files.writeFile(unitPrimaryRoot+"/"+rel, entry.content, 0o664)
+	unitWorld.files.writeFile(unitPrimaryRoot+"/"+rel, entry.content, 0o664)
 	return nil
 }

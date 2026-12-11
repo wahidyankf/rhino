@@ -28,16 +28,16 @@ func (d *Document) Wiring() (*Wiring, bool, error) {
 	if !present || raw == nil {
 		return nil, false, nil
 	}
-	section, ok := raw.(map[string]any)
-	if !ok {
+	section, found := raw.(map[string]any)
+	if !found {
 		return nil, true, fmt.Errorf("%s: %w", Path, errGatesWiringMustBeA)
 	}
 	if unknown := unknownKeys(section, "hooks", "ci", "local-surfaces"); unknown != "" {
 		return nil, true, fmt.Errorf("%s: %w `%s`", Path, errGatesWiringNamesUnknownKey, unknown)
 	}
 	hooks, _ := section["hooks"].(map[string]any)
-	hookDirectory, ok := repositoryDirectory(hooks, "directory")
-	if !ok {
+	hookDirectory, found := repositoryDirectory(hooks, "directory")
+	if !found {
 		return nil, true, fmt.Errorf("%s: %w", Path, errGatesWiringHooksDirectoryNames)
 	}
 	wiring := &Wiring{HookDirectory: hookDirectory, LocalAllowed: map[string][]string{}}
@@ -54,27 +54,27 @@ func (d *Document) Wiring() (*Wiring, bool, error) {
 // directory, or a reason that the repository hosts no workflows. A repository
 // names one of the two, never both.
 func decodeCI(wiring *Wiring, raw any) error {
-	ci, ok := raw.(map[string]any)
+	section, ok := raw.(map[string]any)
 	if !ok {
 		return fmt.Errorf("%s: %w", Path, errGatesWiringCiDeclaresNeither)
 	}
-	if unknown := unknownKeys(ci, "directory", "none"); unknown != "" {
+	if unknown := unknownKeys(section, "directory", "none"); unknown != "" {
 		return fmt.Errorf("%s: %w `%s`", Path, errGatesWiringCiNamesUnknown, unknown)
 	}
-	_, hasDirectory := ci["directory"]
-	_, hasNone := ci["none"]
+	_, hasDirectory := section["directory"]
+	_, hasNone := section["none"]
 	switch {
 	case hasDirectory && hasNone:
 		return fmt.Errorf("%s: %w", Path, errGatesWiringCiDeclaresBoth)
 	case hasNone:
-		reason, _ := ci["none"].(string)
+		reason, _ := section["none"].(string)
 		if strings.TrimSpace(reason) == "" {
 			return fmt.Errorf("%s: %w", Path, errGatesWiringCiNoneNeeds)
 		}
 		wiring.NoWorkflowsReason = reason
 		return nil
 	case hasDirectory:
-		directory, ok := repositoryDirectory(ci, "directory")
+		directory, ok := repositoryDirectory(section, "directory")
 		if !ok {
 			return fmt.Errorf("%s: %w", Path, errGatesWiringCiDirectoryNames)
 		}

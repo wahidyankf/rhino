@@ -32,7 +32,7 @@ var defaultScript = gitScript{index: map[string]string{"a.txt": "old", "b.txt": 
 
 // answerGit answers one Git command from the script. checkout-index writes the
 // index into the snapshot it names, as Git does.
-func answerGit(m *memFS, script gitScript, args []string) ([]byte, error) {
+func answerGit(fields *memFS, script gitScript, args []string) ([]byte, error) {
 	switch args[0] {
 	case "rev-parse":
 		if script.notRepo {
@@ -42,8 +42,8 @@ func answerGit(m *memFS, script gitScript, args []string) ([]byte, error) {
 	case "checkout-index":
 		prefix := strings.TrimPrefix(args[1], "--prefix=")
 		for name, data := range script.index {
-			_ = m.mkdirAll(path.Dir(prefix+name), 0o755)
-			m.nodes[path.Clean(prefix+name)] = &memNode{perm: 0o644, data: []byte(data)}
+			_ = fields.mkdirAll(path.Dir(prefix+name), 0o755)
+			fields.nodes[path.Clean(prefix+name)] = &memNode{perm: 0o644, data: []byte(data)}
 		}
 		return nil, nil
 	case "ls-files":
@@ -111,17 +111,17 @@ func mutationScenario(script gitScript, fixture func(m *memFS), mutate func(m *m
 
 //nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestDiskMutationApplyIndexWritesBackOnlyTheSelectedChange(t *testing.T) {
-	m := mutationRepository(&callLog{})
-	commands := &fakeCommands{log: &callLog{}, respond: gitResponder(m, defaultScript, editA)}
-	useDoubles(t, m, commands, fakeEnv{"PATH": "/usr/bin"})
+	memFS := mutationRepository(&callLog{})
+	commands := &fakeCommands{log: &callLog{}, respond: gitResponder(memFS, defaultScript, editA)}
+	useDoubles(t, memFS, commands, fakeEnv{"PATH": "/usr/bin"})
 	outcome, err := (DiskMutationRunner{}).ApplyIndex(applyLaunch("a.txt"))
 	if err != nil || len(outcome.Changes) != 1 || outcome.Changes[0] != "a.txt" || len(outcome.Divergences) != 0 {
 		t.Fatalf("ApplyIndex = %+v, %v; want a.txt changed", outcome, err)
 	}
-	if got := string(m.get("/repo/a.txt").data); got != "new" {
+	if got := string(memFS.get("/repo/a.txt").data); got != "new" {
 		t.Fatalf("working a.txt = %q, want new", got)
 	}
-	if got := string(m.get("/repo/b.txt").data); got != "keep" {
+	if got := string(memFS.get("/repo/b.txt").data); got != "keep" {
 		t.Fatalf("unselected b.txt = %q, want keep", got)
 	}
 }
@@ -240,16 +240,16 @@ func TestDiskMutationVerifyCleanReportsWhatTheReplayChanged(t *testing.T) {
 			mutate: noMutation, code: 1, changes: []string{"a.txt"},
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			m := mutationRepository(&callLog{})
-			commands := &fakeCommands{log: &callLog{}, respond: gitResponder(m, tc.script, tc.mutate)}
+			commands := &fakeCommands{log: &callLog{}, respond: gitResponder(m, testCase.script, testCase.mutate)}
 			useDoubles(t, m, commands, fakeEnv{"PATH": "/usr/bin"})
 			launch := applyLaunch()
 			launch.Revision = "abc123"
 			outcome, err := (DiskMutationRunner{}).VerifyClean(launch)
-			if err != nil || outcome.Code != tc.code || !equalStrings(outcome.Changes, tc.changes) {
-				t.Fatalf("VerifyClean = %+v, %v; want code %d changes %v", outcome, err, tc.code, tc.changes)
+			if err != nil || outcome.Code != testCase.code || !equalStrings(outcome.Changes, testCase.changes) {
+				t.Fatalf("VerifyClean = %+v, %v; want code %d changes %v", outcome, err, testCase.code, testCase.changes)
 			}
 		})
 	}
@@ -275,13 +275,13 @@ func TestDiskMutationVerifyCleanReportsWhatTheReplayChanged(t *testing.T) {
 		"replay diff lost": {script: gitScript{index: defaultScript.index, failDiff: true}, mutate: noMutation, revise: true},
 	}
 	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
-	for name, tc := range refusals {
+	for name, testCase := range refusals {
 		t.Run(name, func(t *testing.T) {
 			m := mutationRepository(&callLog{})
-			commands := &fakeCommands{log: &callLog{}, respond: gitResponder(m, tc.script, tc.mutate)}
+			commands := &fakeCommands{log: &callLog{}, respond: gitResponder(m, testCase.script, testCase.mutate)}
 			useDoubles(t, m, commands, fakeEnv{"PATH": "/usr/bin"})
 			launch := applyLaunch()
-			if tc.revise {
+			if testCase.revise {
 				launch.Revision = "abc123"
 			}
 			if _, err := (DiskMutationRunner{}).VerifyClean(launch); err == nil {

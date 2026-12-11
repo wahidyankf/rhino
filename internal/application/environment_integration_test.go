@@ -63,7 +63,7 @@ func TestEnvironmentValidateReadsOnlyDeclaredSources(t *testing.T) {
 func TestEnvironmentDetectorLanguagesReportOnlyNames(t *testing.T) {
 	t.Parallel()
 
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		name     string
 		language string
 		source   string
@@ -94,19 +94,19 @@ func TestEnvironmentDetectorLanguagesReportOnlyNames(t *testing.T) {
 		{"go call at the end of the source", "go", "os.Getenv(", "[]", 1, "unsupported-dynamic-access (<dynamic>)"},
 	} {
 		tree := envConfig("environment:\n" +
-			"  contracts:\n    - path: cfg\n      keys: " + tc.keys + "\n" +
-			"  detectors:\n    - language: " + tc.language + "\n      paths: [src/code]\n")
-		tree.files["src/code"] = tc.source
+			"  contracts:\n    - path: cfg\n      keys: " + testCase.keys + "\n" +
+			"  detectors:\n    - language: " + testCase.language + "\n      paths: [src/code]\n")
+		tree.files["src/code"] = testCase.source
 		tree.files["cfg"] = "declared\n"
 		outcome := runEnv(tree, &memoryEnvStore{tree: tree}, "env", "validate")
-		if outcome.ExitCode != tc.want {
-			t.Fatalf("%s: exit %d, want %d: %+v", tc.name, outcome.ExitCode, tc.want, outcome)
+		if outcome.ExitCode != testCase.want {
+			t.Fatalf("%s: exit %d, want %d: %+v", testCase.name, outcome.ExitCode, testCase.want, outcome)
 		}
-		if tc.stderr != "" && !strings.Contains(outcome.Stderr, tc.stderr) {
-			t.Fatalf("%s stderr missing %q: %+v", tc.name, tc.stderr, outcome)
+		if testCase.stderr != "" && !strings.Contains(outcome.Stderr, testCase.stderr) {
+			t.Fatalf("%s stderr missing %q: %+v", testCase.name, testCase.stderr, outcome)
 		}
 		if strings.Contains(outcome.Stdout+outcome.Stderr, "SYNTHETIC") {
-			t.Fatalf("%s reported a value: %+v", tc.name, outcome)
+			t.Fatalf("%s reported a value: %+v", testCase.name, outcome)
 		}
 	}
 }

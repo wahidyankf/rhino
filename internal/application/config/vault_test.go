@@ -213,17 +213,17 @@ func TestVaultRefusesWrongShapes(t *testing.T) {
 		{"variable unknown key", "          github: {variables: [{name: A, nope: x}]}\n", "environment.vault.github.variables[0] names unknown key `nope`"},
 		{"variable note is a list", "          github: {variables: [{name: A, note: [x]}]}\n", "environment.vault.github.variables[0].note must be a string"},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			document, err := config.Parse("schema: rhino/repo-config/v2\nenvironment:\n  vault:\n" + tc.vault)
+			document, err := config.Parse("schema: rhino/repo-config/v2\nenvironment:\n  vault:\n" + testCase.vault)
 			if err != nil {
 				t.Fatalf("configuration refused before the vault decode: %v", err)
 			}
 			_, err = document.Vault()
-			if err == nil || !strings.Contains(err.Error(), tc.want) {
-				t.Fatalf("Vault() error = %v, want it to contain %q", err, tc.want)
+			if err == nil || !strings.Contains(err.Error(), testCase.want) {
+				t.Fatalf("Vault() error = %v, want it to contain %q", err, testCase.want)
 			}
 			if strings.Contains(err.Error(), "marker-7f3a") {
 				t.Fatalf("refusal printed a value: %v", err)

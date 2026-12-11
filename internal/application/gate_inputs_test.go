@@ -230,20 +230,20 @@ func TestGateRunRefusesBadPushRecords(t *testing.T) {
 		{"bad local", "a nope b bbbbbbb\n", "received a push update without a hexadecimal local commit ID"},
 		{"bad remote", "a aaaaaaa b nope\n", "received a push update without a hexadecimal remote commit ID"},
 	}
-	for _, tc := range cases {
+	for _, testCase := range cases {
 		config := pushGateConfig
 		tree := gateTree(config)
-		stdin := tc.record
+		stdin := testCase.record
 		outcome := application.ExecuteWithLauncher(tree,
 			args("gate", "run", "--surface", "pre-push", "--push-updates-stdin"), &stdin, &stubLauncher{})
-		if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, tc.want) {
-			t.Fatalf("%s: %+v", tc.name, outcome)
+		if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, testCase.want) {
+			t.Fatalf("%s: %+v", testCase.name, outcome)
 		}
 		jsonTree := gateTree(config)
 		json := application.ExecuteWithLauncher(jsonTree,
 			args("gate", "run", "--surface", "pre-push", "--push-updates-stdin", "--output", "json"), &stdin, &stubLauncher{})
 		if json.ExitCode != 2 || !strings.Contains(json.Stderr, "\"code\":\"rhino.input.unreadable\"") {
-			t.Fatalf("%s code: %+v", tc.name, json)
+			t.Fatalf("%s code: %+v", testCase.name, json)
 		}
 	}
 }
@@ -364,13 +364,13 @@ func TestGateRunRefusesBadReferences(t *testing.T) {
 		{"wrong field", build("{ input: files.root, expand: single }", ""), "files.root: does not name a field available on a files input"},
 		{"malformed argv", build("{ literal: labelled, expand: single }", ""), "args: adds `expand` to a literal argv item"},
 	}
-	for _, tc := range cases {
-		tree := gateTree(tc.config)
+	for _, testCase := range cases {
+		tree := gateTree(testCase.config)
 		tree.setChangedFiles("aaaaaaa", "bbbbbbb", "a.md")
 		outcome := application.ExecuteWithLauncher(tree,
 			args("gate", "run", "--surface", "pull-request", "--base", "aaaaaaa", "--head", "bbbbbbb"), nil, &stubLauncher{})
-		if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, tc.want) {
-			t.Fatalf("%s: %+v", tc.name, outcome)
+		if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, testCase.want) {
+			t.Fatalf("%s: %+v", testCase.name, outcome)
 		}
 	}
 	envConfig := build("{ input: files.paths, expand: single }", "        environment:\n          ONE: { input: files.paths }\n")

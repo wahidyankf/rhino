@@ -245,21 +245,21 @@ func TestExecuteMermaidFindings(t *testing.T) {
 			exitCode: 0,
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			tree := mermaidTree(tc.config, tc.files)
+			tree := mermaidTree(testCase.config, testCase.files)
 			outcome := application.Execute(tree, args("md", "mermaid", "validate"), nil)
-			if outcome.ExitCode != tc.exitCode {
-				t.Fatalf("exit %d want %d: %+v", outcome.ExitCode, tc.exitCode, outcome)
+			if outcome.ExitCode != testCase.exitCode {
+				t.Fatalf("exit %d want %d: %+v", outcome.ExitCode, testCase.exitCode, outcome)
 			}
-			for _, want := range tc.contains {
+			for _, want := range testCase.contains {
 				if !strings.Contains(outcome.Stderr, want) {
 					t.Fatalf("stderr misses %q: %+v", want, outcome)
 				}
 			}
-			for _, miss := range tc.absent {
+			for _, miss := range testCase.absent {
 				if strings.Contains(outcome.Stderr, miss) || strings.Contains(outcome.Stdout, miss) {
 					t.Fatalf("output holds %q: %+v", miss, outcome)
 				}
@@ -467,25 +467,25 @@ func TestExecuteMermaidParserHelpers(t *testing.T) {
 			contains: []string{"measured=7"},
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
 			fileArgs := args("md", "mermaid", "validate")
-			if tc.name == "a narrowed non-markdown file is still inspected" {
+			if testCase.name == "a narrowed non-markdown file is still inspected" {
 				fileArgs = args("md", "mermaid", "validate", "--file", "plain.txt")
 			}
-			tree := mermaidTree(tc.config, tc.files)
+			tree := mermaidTree(testCase.config, testCase.files)
 			outcome := application.Execute(tree, fileArgs, nil)
-			if outcome.ExitCode != tc.exitCode {
-				t.Fatalf("exit %d want %d: %+v", outcome.ExitCode, tc.exitCode, outcome)
+			if outcome.ExitCode != testCase.exitCode {
+				t.Fatalf("exit %d want %d: %+v", outcome.ExitCode, testCase.exitCode, outcome)
 			}
-			for _, want := range tc.contains {
+			for _, want := range testCase.contains {
 				if !strings.Contains(outcome.Stderr, want) {
 					t.Fatalf("stderr misses %q: %+v", want, outcome)
 				}
 			}
-			for _, miss := range tc.absent {
+			for _, miss := range testCase.absent {
 				if strings.Contains(outcome.Stderr, miss) || strings.Contains(outcome.Stdout, miss) {
 					t.Fatalf("output holds %q: %+v", miss, outcome)
 				}
@@ -519,16 +519,16 @@ func TestExecuteMermaidDecodeRefusals(t *testing.T) {
 		{"non-list canvas is refused", base("      node-label-graphemes: 4\n      edge-label-graphemes: 3\n      fill-colors: []\n      edge-colors: []\n      text-colors: []\n      canvas-colors: white\n"), []string{"canvas-colors"}},
 		{"non-string canvas is refused", base("      node-label-graphemes: 4\n      edge-label-graphemes: 3\n      fill-colors: []\n      edge-colors: []\n      text-colors: []\n      canvas-colors: [42]\n"), []string{"canvas-colors"}},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			outcome := application.Execute(mermaidTree(tc.config, nil),
+			outcome := application.Execute(mermaidTree(testCase.config, nil),
 				args("md", "mermaid", "validate"), nil)
 			if outcome.ExitCode != 2 {
 				t.Fatalf("expected refusal: %+v", outcome)
 			}
-			for _, want := range tc.stderr {
+			for _, want := range testCase.stderr {
 				if !strings.Contains(outcome.Stderr, want) {
 					t.Fatalf("stderr misses %q: %+v", want, outcome)
 				}
@@ -706,12 +706,12 @@ func TestExecuteMermaidRefusals(t *testing.T) {
 			stderr: []string{},
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			if tc.name == "invisible class on a declared canvas reports ratio and canvas" {
-				tree := mermaidTree(tc.config, map[string]string{
+			if testCase.name == "invisible class on a declared canvas reports ratio and canvas" {
+				tree := mermaidTree(testCase.config, map[string]string{
 					"docs/a.md": "```mermaid\nflowchart LR\naccTitle: t\naccDescr: d\nA[x]\nclassDef shy fill:#000000,stroke:#000000,color:#FFFFFF\n```\n",
 				})
 				outcome := application.Execute(tree, args("md", "mermaid", "validate"), nil)
@@ -725,12 +725,12 @@ func TestExecuteMermaidRefusals(t *testing.T) {
 				}
 				return
 			}
-			outcome := application.Execute(mermaidTree(tc.config, nil),
+			outcome := application.Execute(mermaidTree(testCase.config, nil),
 				args("md", "mermaid", "validate"), nil)
 			if outcome.ExitCode != 2 {
 				t.Fatalf("expected refusal: %+v", outcome)
 			}
-			for _, want := range tc.stderr {
+			for _, want := range testCase.stderr {
 				if !strings.Contains(outcome.Stderr, want) {
 					t.Fatalf("stderr misses %q: %+v", want, outcome)
 				}

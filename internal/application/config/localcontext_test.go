@@ -111,16 +111,16 @@ func TestDecodeLocalContextRefusesEachShapeByFieldNeverByValue(t *testing.T) {
 		{"machine duplicate hostname", machine("    hostname: Box\n") + "  - name: b\n    when_to_use: x\n    ssh: b\n    path: ~/a\n    hostname: box\n", "field `hostname`: duplicate hostname"},
 		{"machines not a list", "machines: nope\n", "field `machines`: expected a list"},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			_, err := DecodeLocalContext("agent-context.local.yml", []byte(tc.text))
+			_, err := DecodeLocalContext("agent-context.local.yml", []byte(testCase.text))
 			if err == nil {
-				t.Fatalf("accepted %q", tc.text)
+				t.Fatalf("accepted %q", testCase.text)
 			}
-			if !strings.Contains(err.Error(), tc.want) {
-				t.Fatalf("error = %q, want it to contain %q", err, tc.want)
+			if !strings.Contains(err.Error(), testCase.want) {
+				t.Fatalf("error = %q, want it to contain %q", err, testCase.want)
 			}
 			if !strings.Contains(err.Error(), "agent-context.local.yml") {
 				t.Fatalf("error %q does not name the file", err)
@@ -182,23 +182,23 @@ func TestLocalContextFilesRefusesEachBadDeclaration(t *testing.T) {
 		{"example dot-dot", "context:\n  file: a.yml\n  example: \"..\"\n", "context.example must be a plain file name"},
 		{"same names", "context:\n  file: a.yml\n  example: a.yml\n", "must name different files"},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			doc, err := Parse("schema: rhino/repo-config/v2\n" + tc.group)
+			doc, err := Parse("schema: rhino/repo-config/v2\n" + testCase.group)
 			if err != nil {
 				t.Fatal(err)
 			}
 			_, _, declared, err := doc.LocalContextFiles()
-			if tc.want == "" {
+			if testCase.want == "" {
 				if declared || err != nil {
 					t.Fatalf("declared=%v err=%v, want undeclared", declared, err)
 				}
 				return
 			}
-			if err == nil || !strings.Contains(err.Error(), tc.want) {
-				t.Fatalf("error = %v, want %q", err, tc.want)
+			if err == nil || !strings.Contains(err.Error(), testCase.want) {
+				t.Fatalf("error = %v, want %q", err, testCase.want)
 			}
 		})
 	}
@@ -212,13 +212,13 @@ func TestDecodeLocalContextRefusesASecondYAMLDocument(t *testing.T) {
 		{"second empty document", "contexts: []\n---\n", "more than one YAML document"},
 		{"broken trailing content", "contexts: []\n---\n: [\n", "is not valid YAML"},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			_, err := DecodeLocalContext("agent-context.local.yml", []byte(tc.text))
-			if err == nil || !strings.Contains(err.Error(), tc.want) {
-				t.Fatalf("error = %v, want it to contain %q", err, tc.want)
+			_, err := DecodeLocalContext("agent-context.local.yml", []byte(testCase.text))
+			if err == nil || !strings.Contains(err.Error(), testCase.want) {
+				t.Fatalf("error = %v, want it to contain %q", err, testCase.want)
 			}
 		})
 	}

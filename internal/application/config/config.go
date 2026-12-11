@@ -165,15 +165,15 @@ func (d *Document) decodeGates(gatesRaw map[string]any) error {
 		if !ok {
 			return fmt.Errorf("%s: %w", Path, errGateEntryNamesNoId)
 		}
-		id, _ := mapping["id"].(string)
-		if strings.TrimSpace(id) == "" {
+		ident, _ := mapping["id"].(string)
+		if strings.TrimSpace(ident) == "" {
 			return fmt.Errorf("%s: %w", Path, errGateEntryNamesNoId)
 		}
-		if seen[id] {
-			return fmt.Errorf("%s: gate id `%s` %w", Path, id, errIsDuplicated)
+		if seen[ident] {
+			return fmt.Errorf("%s: gate id `%s` %w", Path, ident, errIsDuplicated)
 		}
-		seen[id] = true
-		gate := Gate{ID: id}
+		seen[ident] = true
+		gate := Gate{ID: ident}
 		if kind, ok := mapping["type"].(string); ok {
 			gate.Kind = kind
 		}
@@ -792,8 +792,8 @@ func (d *Document) ScanExcludeDirectories() ([]string, error) {
 	if !present {
 		return nil, nil
 	}
-	section, ok := raw.(map[string]any)
-	if !ok {
+	section, found := raw.(map[string]any)
+	if !found {
 		return nil, fmt.Errorf("%s: %w", Path, errScanExcludeDirectoriesNamesNo)
 	}
 	for key := range section {
@@ -805,8 +805,8 @@ func (d *Document) ScanExcludeDirectories() ([]string, error) {
 	if !present {
 		return nil, nil
 	}
-	items, ok := list.([]any)
-	if !ok {
+	items, found := list.([]any)
+	if !found {
 		return nil, fmt.Errorf("%s: %w", Path, errScanExcludeDirectoriesNamesNo)
 	}
 	var excluded []string

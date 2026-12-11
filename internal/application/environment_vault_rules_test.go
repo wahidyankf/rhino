@@ -470,36 +470,36 @@ func vaultCases() []vaultCase {
 func TestEnvironmentVaultRules(t *testing.T) {
 	t.Parallel()
 
-	for _, tc := range vaultCases() {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, vaultCase := range vaultCases() {
+		t.Run(vaultCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			m := &vaultMemoryTree{memoryTree: newMemoryTree("/repository")}
-			m.files["repo-config.yml"] = tc.config
-			m.tracked = append(m.tracked, "repo-config.yml")
-			for path, content := range tc.tracked {
-				m.files[path] = content
-				m.tracked = append(m.tracked, path)
+			fields := &vaultMemoryTree{memoryTree: newMemoryTree("/repository")}
+			fields.files["repo-config.yml"] = vaultCase.config
+			fields.tracked = append(fields.tracked, "repo-config.yml")
+			for path, content := range vaultCase.tracked {
+				fields.files[path] = content
+				fields.tracked = append(fields.tracked, path)
 			}
-			for path, content := range tc.ignored {
-				m.files[path] = content
-				m.ignored = append(m.ignored, path)
+			for path, content := range vaultCase.ignored {
+				fields.files[path] = content
+				fields.ignored = append(fields.ignored, path)
 			}
-			for _, path := range tc.unreadable {
-				m.markUnreadable(path)
+			for _, path := range vaultCase.unreadable {
+				fields.markUnreadable(path)
 			}
-			for _, path := range tc.binary {
-				m.markBinary(path)
+			for _, path := range vaultCase.binary {
+				fields.markBinary(path)
 			}
-			var tree application.Tree = m
-			if tc.wrap != nil {
-				tree = tc.wrap(m)
+			var tree application.Tree = fields
+			if vaultCase.wrap != nil {
+				tree = vaultCase.wrap(fields)
 			}
 			outcome := application.Execute(tree, []string{"env", "validate"}, nil)
-			if outcome.ExitCode != tc.exit {
-				t.Fatalf("exit = %d, want %d; stdout %q stderr %q", outcome.ExitCode, tc.exit, outcome.Stdout, outcome.Stderr)
+			if outcome.ExitCode != vaultCase.exit {
+				t.Fatalf("exit = %d, want %d; stdout %q stderr %q", outcome.ExitCode, vaultCase.exit, outcome.Stdout, outcome.Stderr)
 			}
-			for _, want := range tc.stderr {
+			for _, want := range vaultCase.stderr {
 				if !strings.Contains(outcome.Stdout+outcome.Stderr, want) {
 					t.Fatalf("output does not contain %q:\nstdout %q\nstderr %q", want, outcome.Stdout, outcome.Stderr)
 				}

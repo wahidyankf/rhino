@@ -126,16 +126,16 @@ func TestBehaviourCoverageRulesOnEachShape(t *testing.T) {
 			}),
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			result := runBehaviour(t, behaviourConfig, tc.files)
-			if result.exit != tc.exit {
-				t.Fatalf("exit %d; want %d\nstdout: %s\nstderr: %s", result.exit, tc.exit, result.stdout, result.stderr)
+			result := runBehaviour(t, behaviourConfig, testCase.files)
+			if result.exit != testCase.exit {
+				t.Fatalf("exit %d; want %d\nstdout: %s\nstderr: %s", result.exit, testCase.exit, result.stdout, result.stderr)
 			}
-			if tc.kind != "" && !wiringHasKind(result.kinds, tc.kind) {
-				t.Fatalf("kinds %v do not include %s", result.kinds, tc.kind)
+			if testCase.kind != "" && !wiringHasKind(result.kinds, testCase.kind) {
+				t.Fatalf("kinds %v do not include %s", result.kinds, testCase.kind)
 			}
 		})
 	}
@@ -223,19 +223,19 @@ policies:
 			code:   domain.FileUnreadable,
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
 			tree := newMemoryTree("/root")
-			tree.files["repo-config.yml"] = tc.config
-			maps.Copy(tree.files, tc.files)
-			if tc.mutate != nil {
-				tc.mutate(tree)
+			tree.files["repo-config.yml"] = testCase.config
+			maps.Copy(tree.files, testCase.files)
+			if testCase.mutate != nil {
+				testCase.mutate(tree)
 			}
 			result := runOnTree(t, tree, []string{"behaviour", "coverage", "validate"}, "--output", "json")
-			if result.exit != 2 || result.code != tc.code.String() {
-				t.Fatalf("exit %d code %q; want exit 2 with %s\nstderr: %s", result.exit, result.code, tc.code.String(), result.stderr)
+			if result.exit != 2 || result.code != testCase.code.String() {
+				t.Fatalf("exit %d code %q; want exit 2 with %s\nstderr: %s", result.exit, result.code, testCase.code.String(), result.stderr)
 			}
 		})
 	}
