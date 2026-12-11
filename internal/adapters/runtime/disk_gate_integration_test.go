@@ -64,9 +64,9 @@ func TestDiskTreeHookMessageFileReadsOnlyTheCanonicalPath(t *testing.T) {
 	if readErr != nil || message != "feat: disk hook\n" {
 		t.Fatalf("hook file not read: %q %v", message, readErr)
 	}
-	if _, readErr := tree.HookMessageFile("elsewhere.txt"); readErr == nil ||
-		!strings.Contains(readErr.Reason, "not Git's canonical COMMIT_EDITMSG") {
-		t.Fatalf("foreign path not refused: %v", readErr)
+	if _, hookErr := tree.HookMessageFile("elsewhere.txt"); hookErr == nil ||
+		!strings.Contains(hookErr.Reason, "not Git's canonical COMMIT_EDITMSG") {
+		t.Fatalf("foreign path not refused: %v", hookErr)
 	}
 	missing, readErr := tree.HookMessageFile(filepath.Join(dir, "COMMIT_EDITMSG"))
 	if readErr == nil {

@@ -237,14 +237,14 @@ func (w *world) trackFixture(ctx context.Context, rel, content, mode string, sta
 	if err != nil {
 		return err
 	}
-	if _, err := w.gitRun(ctx, "", nil, "update-ref", "refs/heads/main", base); err != nil {
-		return err
+	if _, gitErr := w.gitRun(ctx, "", nil, "update-ref", "refs/heads/main", base); gitErr != nil {
+		return gitErr
 	}
 	w.git.base = base
 	if w.git.head == previous {
 		w.git.head = base
-	} else if err := w.commitRange(ctx); err != nil {
-		return err
+	} else if commitErr := w.commitRange(ctx); commitErr != nil {
+		return commitErr
 	}
 	if staged {
 		_, err = w.gitRun(ctx, "", nil, "update-index", "--add", "--cacheinfo", mode+","+blob+","+rel)

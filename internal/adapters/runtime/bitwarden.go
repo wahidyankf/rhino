@@ -231,7 +231,7 @@ func (v BitwardenVault) AddAttachment(itemID, fileName string, contents []byte) 
 		}
 	}()
 	staged := filepath.Join(dir, fileName)
-	if err := hostFiles.WriteFile(staged, contents, 0o600); err != nil {
+	if writeErr := hostFiles.WriteFile(staged, contents, 0o600); writeErr != nil {
 		return application.VaultAttachment{}, vaultUnavailable(reasonStaging)
 	}
 	out, err := v.call(executable, nil, "create", "attachment", "--file", staged, "--itemid", itemID)
@@ -274,8 +274,8 @@ func (v BitwardenVault) ReadAttachment(itemID, attachmentID string) (data []byte
 			data, fault = nil, vaultUnavailable(reasonStaging)
 		}
 	}()
-	if _, err := v.call(executable, nil, "get", "attachment", attachmentID, "--itemid", itemID,
-		"--output", dir+string(filepath.Separator)); err != nil {
+	if _, callErr := v.call(executable, nil, "get", "attachment", attachmentID, "--itemid", itemID,
+		"--output", dir+string(filepath.Separator)); callErr != nil {
 		return nil, vaultUnavailable(reasonCallFailed)
 	}
 	entries, err := hostFiles.ReadDir(dir)
@@ -413,7 +413,7 @@ func decodeStrict(data []byte, target any) error {
 	}
 	var extra json.RawMessage
 	if err := decoder.Decode(&extra); !errors.Is(err, io.EOF) {
-		return errTrailingContentAfterTheJson
+		return errTrailingContentAfterTheJSON
 	}
 	return nil
 }

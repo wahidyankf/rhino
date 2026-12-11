@@ -112,7 +112,7 @@ func (m *envTree) PassesThroughLink(path string) bool {
 	return false
 }
 
-func (m *envTree) RootedAt(path string) (application.Tree, error) {
+func (m *envTree) RootedAt(_ string) (application.Tree, error) {
 	return m, nil
 }
 
@@ -280,12 +280,12 @@ func TestEnvironmentBackupRequiresExplicitDirAndCopiesTargets(t *testing.T) {
 	}
 
 	for _, dir := range []string{"", "/outside", "../outside", "safe/../../outside"} {
-		tree, store := configured()
-		outcome := runEnv(tree, store, "env", "backup", "--dir", dir)
+		caseTree, caseStore := configured()
+		outcome := runEnv(caseTree, caseStore, "env", "backup", "--dir", dir)
 		if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "backup destination leaves the repository root") {
 			t.Fatalf("dir %q not refused: %+v", dir, outcome)
 		}
-		if store.creates != 0 {
+		if caseStore.creates != 0 {
 			t.Fatalf("dir %q reached the write boundary", dir)
 		}
 	}

@@ -1,6 +1,3 @@
-// Package bdd executes the Gherkin corpus under specs/behaviours against
-// the real rhino binary. Every scenario is a command-line scenario, so one
-// adapter drives the compiled executable in an isolated temporary repository.
 package bdd
 
 import (
@@ -38,8 +35,8 @@ func runWithBinary(m *testing.M) int {
 		return 2
 	}
 	defer func() {
-		if err := os.RemoveAll(dir); err != nil {
-			log.Printf("remove binary directory: %v", err)
+		if removeErr := os.RemoveAll(dir); removeErr != nil {
+			log.Printf("remove binary directory: %v", removeErr)
 		}
 	}()
 
@@ -48,8 +45,8 @@ func runWithBinary(m *testing.M) int {
 		name += ".exe"
 	}
 	rhinoBinary = filepath.Join(dir, name)
-	if err := buildRhino(rhinoBinary); err != nil {
-		log.Printf("build rhino for the behaviour suite: %v", err)
+	if buildErr := buildRhino(rhinoBinary); buildErr != nil {
+		log.Printf("build rhino for the behaviour suite: %v", buildErr)
 		return 2
 	}
 	fake, err := fakebw.Build(dir)

@@ -1,4 +1,5 @@
 // Front-matter validation: declared schema over leading declarations.
+
 package application
 
 import (

@@ -1,4 +1,5 @@
 // Filename validation: kebab-case, path-prefixed, and fragment shapes.
+
 package application
 
 import (

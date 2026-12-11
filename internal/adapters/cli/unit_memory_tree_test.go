@@ -4,7 +4,9 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"path"
+	"slices"
 	"sort"
 	"strings"
 	"unicode/utf8"
@@ -55,9 +57,9 @@ func (m *memFS) mkdirAll(p string) {
 	for current := p; current != "/" && current != "."; current = path.Dir(current) {
 		chain = append(chain, current)
 	}
-	for i := len(chain) - 1; i >= 0; i-- {
-		if _, ok := m.entries[chain[i]]; !ok {
-			m.entries[chain[i]] = &memEntry{kind: memDir, perm: 0o755}
+	for _, dir := range slices.Backward(chain) {
+		if _, ok := m.entries[dir]; !ok {
+			m.entries[dir] = &memEntry{kind: memDir, perm: 0o755}
 		}
 	}
 }
@@ -174,12 +176,8 @@ func (g *memGit) commit(tree map[string]memBlob) string {
 // The fixtures win where both name a path, as the replay index does.
 func (g *memGit) commitRange() {
 	tree := map[string]memBlob{}
-	for p, blob := range g.ranged {
-		tree[p] = blob
-	}
-	for p, blob := range g.fixtures {
-		tree[p] = blob
-	}
+	maps.Copy(tree, g.ranged)
+	maps.Copy(tree, g.fixtures)
 	g.head = g.commit(tree)
 }
 
@@ -212,9 +210,7 @@ func (g *memGit) trackFixture(param, content, mode string, staged bool) {
 	g.fixtures[param] = memBlob{content: content, mode: mode}
 	previous := g.base
 	base := map[string]memBlob{}
-	for fixture, blob := range g.fixtures {
-		base[fixture] = blob
-	}
+	maps.Copy(base, g.fixtures)
 	g.base = g.commit(base)
 	if g.head == previous {
 		g.head = g.base
@@ -307,11 +303,8 @@ func (t *memTree) inside(param string) (string, bool) {
 		return "", false
 	}
 	rel := strings.TrimPrefix(param, t.dir+"/")
-	segments := strings.Split(rel, "/")
-	for _, segment := range segments {
-		if segment == ".git" {
-			return "", false
-		}
+	if slices.Contains(strings.Split(rel, "/"), ".git") {
+		return "", false
 	}
 	for ancestor := path.Dir(param); ancestor != t.dir; ancestor = path.Dir(ancestor) {
 		entry, ok := t.files.lstat(ancestor)
@@ -479,7 +472,7 @@ func (t *memTree) PassesThroughLink(p string) bool {
 		return false
 	}
 	current := t.dir
-	for _, segment := range strings.Split(trimmed, "/") {
+	for segment := range strings.SplitSeq(trimmed, "/") {
 		if segment == "" || segment == "." {
 			continue
 		}
@@ -637,7 +630,7 @@ func memLeavesRoot(p string) bool {
 		return true
 	}
 	depth := 0
-	for _, segment := range strings.Split(p, "/") {
+	for segment := range strings.SplitSeq(p, "/") {
 		switch segment {
 		case "..":
 			depth--

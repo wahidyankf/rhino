@@ -1,5 +1,6 @@
 // Surface links: a declared surface glob follows a link it reaches when the
 // link's target stays inside the root. Ported from the oracle's Surfaces::files.
+
 package application
 
 import (

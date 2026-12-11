@@ -4,6 +4,7 @@
 // checks are never supplied here. Exclusions are exact repository-relative
 // paths, skipped before any read. A path behind a link is never followed,
 // and a path that cannot be read fails the run closed.
+
 package application
 
 import (
@@ -211,8 +212,8 @@ func isLicenseDigest(value string) bool {
 		return false
 	}
 	for i := range len(value) {
-		byte := value[i]
-		if (byte < '0' || byte > '9') && (byte < 'a' || byte > 'f') {
+		char := value[i]
+		if (char < '0' || char > '9') && (char < 'a' || char > 'f') {
 			return false
 		}
 	}

@@ -12,6 +12,7 @@
 // Pull-request `verify-clean` replays the candidate revision in a detached,
 // disposable worktree and reports what the replay changed. The ordinary
 // checkout is never written.
+
 package runtime
 
 import (
@@ -52,7 +53,7 @@ type fileDigest [sha256.Size]byte
 // and writes back only the selected paths it changed.
 func (DiskMutationRunner) ApplyIndex(launch application.MutationLaunch) (_ application.MutationOutcome, err error) {
 	root := launch.Directory
-	if _, err := gitRun(root, "rev-parse", "--is-inside-work-tree"); err != nil {
+	if _, gitErr := gitRun(root, "rev-parse", "--is-inside-work-tree"); gitErr != nil {
 		return application.MutationOutcome{}, errNoIndexBoundary
 	}
 	if len(launch.SelectedPaths) == 0 {
@@ -69,11 +70,11 @@ func (DiskMutationRunner) ApplyIndex(launch application.MutationLaunch) (_ appli
 		return application.MutationOutcome{}, fmt.Errorf("%w: %s", errCouldNotCreateIndexSnapshot, err.Error())
 	}
 	defer func() { err = finishStage(err, snapshot) }()
-	if _, err := gitRun(root, "checkout-index", "--prefix="+snapshot+string(filepath.Separator), "-a"); err != nil {
-		return application.MutationOutcome{}, err
+	if _, gitErr := gitRun(root, "checkout-index", "--prefix="+snapshot+string(filepath.Separator), "-a"); gitErr != nil {
+		return application.MutationOutcome{}, gitErr
 	}
-	if err := ensureSelectedNotLinked(snapshot, launch.SelectedPaths); err != nil {
-		return application.MutationOutcome{}, err
+	if ensureErr := ensureSelectedNotLinked(snapshot, launch.SelectedPaths); ensureErr != nil {
+		return application.MutationOutcome{}, ensureErr
 	}
 	before, err := snapshotDigests(snapshot)
 	if err != nil {
@@ -435,8 +436,8 @@ func updateIndexBlob(root, source, path string) error {
 // partial file. The snapshot's mode is kept.
 func replaceWorkingFile(root, snapshot, path string) (err error) {
 	target := filepath.Join(root, filepath.FromSlash(path))
-	if err := ensureNoLinkedParents(root, path); err != nil {
-		return err
+	if ensureErr := ensureNoLinkedParents(root, path); ensureErr != nil {
+		return ensureErr
 	}
 	source := filepath.Join(snapshot, filepath.FromSlash(path))
 	data, err := hostFiles.ReadFile(source)

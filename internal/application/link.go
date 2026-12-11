@@ -1,4 +1,5 @@
 // Internal-link validation: local targets resolve inside the repository.
+
 package application
 
 import (

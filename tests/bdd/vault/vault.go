@@ -14,6 +14,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -561,10 +562,8 @@ func summaryLineIs(ctx context.Context, line string) error {
 	if err != nil {
 		return err
 	}
-	for _, got := range strings.Split(last.Stdout, "\n") {
-		if got == line {
-			return nil
-		}
+	if slices.Contains(strings.Split(last.Stdout, "\n"), line) {
+		return nil
 	}
 	return fmt.Errorf("the last run's standard output has no summary line %q", line)
 }
@@ -758,10 +757,8 @@ func loginKeepsHistory(ctx context.Context, name, password string) error {
 	if err != nil {
 		return err
 	}
-	for _, retired := range item.History {
-		if retired == password {
-			return nil
-		}
+	if slices.Contains(item.History, password) {
+		return nil
 	}
 	return fmt.Errorf("the login item %q does not keep the expected retired password in its history", name)
 }

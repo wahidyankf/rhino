@@ -24,7 +24,7 @@ var (
 	errFieldNotes                                = errors.New("field `notes")
 	errFieldProjectsRoot                         = errors.New("field `projects_root")
 	errFieldProjectsRootExpectedText             = errors.New("field `projects_root`: expected text")
-	errGateEntryNamesNoId                        = errors.New("gate entry names no id")
+	errGateEntryNamesNoID                        = errors.New("gate entry names no id")
 	errGatesWiringCiDeclaresBoth                 = errors.New("gates.wiring.ci declares both directory and none; a repository declares one of them")
 	errGatesWiringCiDeclaresNeither              = errors.New("gates.wiring.ci declares neither directory nor none")
 	errGatesWiringCiDirectoryNames               = errors.New("gates.wiring.ci.directory names no repository directory")

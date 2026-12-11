@@ -5,6 +5,7 @@
 // decoder discards one of two duplicate keys, forgets which line a key was on,
 // and cannot tell a folded scalar from a plain one, and all three are things
 // this contract has a rule about.
+
 package application
 
 import (
@@ -589,17 +590,17 @@ func readMetadata(text string) (entries []metaEntry, malformed []int, block int,
 			return nil, nil, 1, false
 		}
 	}
-	close := -1
+	closeAt := -1
 	for i, line := range lines[open+1:] {
 		if strings.TrimRightFunc(line, unicode.IsSpace) == "---" {
-			close = i
+			closeAt = i
 			break
 		}
 	}
-	if close < 0 {
+	if closeAt < 0 {
 		return nil, nil, 1, true
 	}
-	body := lines[open+1 : open+1+close]
+	body := lines[open+1 : open+1+closeAt]
 	offset := open + 2
 	index := 0
 	for index < len(body) {

@@ -125,14 +125,14 @@ func TestBitwardenVaultLocatesTheExecutableOrSaysWhy(t *testing.T) {
 		exit   int
 		reason string
 	}{
-		{"absent everywhere", func(file string) (string, error) { return "", hostErrNotFound }, statusChildNotFound, reasonNoExecutable},
+		{"absent everywhere", func(_ string) (string, error) { return "", hostErrNotFound }, statusChildNotFound, reasonNoExecutable},
 		{"present but not executable", func(file string) (string, error) {
 			if file == bitwardenExecutable {
 				return "", hostErrNotFound
 			}
 			return "", fs.ErrPermission
 		}, statusChildNotExecutable, reasonNotExecutable},
-		{"lookup broke", func(file string) (string, error) { return "", errInjected }, 0, reasonNoExecutable},
+		{"lookup broke", func(_ string) (string, error) { return "", errInjected }, 0, reasonNoExecutable},
 	}
 	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	for _, testCase := range cases {

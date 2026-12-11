@@ -314,7 +314,7 @@ func (r *Report) asJSON() Outcome {
 	measurements := ""
 	var measurementsSb315 strings.Builder
 	for _, measure := range r.Measurements {
-		measurementsSb315.WriteString(fmt.Sprintf(",%s:%d", domain.Quote(measure.Key), measure.Value))
+		fmt.Fprintf(&measurementsSb315, ",%s:%d", domain.Quote(measure.Key), measure.Value)
 	}
 	measurements += measurementsSb315.String()
 	code := 0

@@ -1,4 +1,5 @@
 // Validator cores: read-only, network-free, process-free, path-contained.
+
 package application
 
 import (

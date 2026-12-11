@@ -60,7 +60,7 @@ func TestExecuteQualityGatesFindings(t *testing.T) {
 	}{
 		{
 			name:     "a conforming layout is clean and lists what it read",
-			setup:    func(tree *memoryTree) {},
+			setup:    func(_ *memoryTree) {},
 			exitCode: 0,
 			contains: []string{
 				`"command":"quality-gates"`,

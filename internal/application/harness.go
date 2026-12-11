@@ -4,6 +4,7 @@
 // a small, provenance-bearing route to one file in the root instruction or
 // `.agents` tree. Profiles are configuration data, so this file has no
 // consumer-specific branch.
+
 package application
 
 import (
@@ -2819,17 +2820,17 @@ func harnessParseFrontMatter(path, contents string) (map[string]harnessCanonical
 	if len(lines) == 0 || lines[0] != "---" {
 		return fail(fmt.Sprintf("canonical source `%s` has no leading front matter", path))
 	}
-	close := -1
+	closeAt := -1
 	for i := 1; i < len(lines); i++ {
 		if strings.TrimRightFunc(lines[i], unicode.IsSpace) == "---" {
-			close = i
+			closeAt = i
 			break
 		}
 	}
-	if close < 0 {
+	if closeAt < 0 {
 		return fail(fmt.Sprintf("canonical source `%s` has unterminated front matter", path))
 	}
-	header := lines[1:close]
+	header := lines[1:closeAt]
 	fields := map[string]harnessCanonicalValue{}
 	index := 0
 	for index < len(header) {
@@ -3199,8 +3200,8 @@ func harnessTOMLString(value string) string {
 // harnessTOMLEscape reports the short escape for one byte that always
 // escapes in its form, or false when the byte passes through or stops the
 // run for a longer encoding.
-func harnessTOMLEscape(byte byte, multiLine bool) (string, bool) {
-	switch byte {
+func harnessTOMLEscape(char byte, multiLine bool) (string, bool) {
+	switch char {
 	case 0x08:
 		return "\\b", true
 	case 0x09:
@@ -3242,8 +3243,8 @@ func harnessTOMLBasic(value string, multiLine, newlinePrefix bool) string {
 		runQuotes := 0
 		index := 0
 		for index < len(stream) {
-			byte := stream[index]
-			if byte == '"' {
+			char := stream[index]
+			if char == '"' {
 				runQuotes++
 				if allowedQuotes < runQuotes {
 					escaped, hasEscaped = "\\\"", true
@@ -3254,11 +3255,11 @@ func harnessTOMLBasic(value string, multiLine, newlinePrefix bool) string {
 			}
 			// A multi-line string keeps newlines raw; every shorter form
 			// escapes them. Any other control stops the run for a \uXXXX.
-			if escape, ok := harnessTOMLEscape(byte, multiLine); ok {
+			if escape, ok := harnessTOMLEscape(char, multiLine); ok {
 				escaped, hasEscaped = escape, true
 				break
 			}
-			if (byte <= 0x1f || byte == 0x7f) && (byte != 0x0a || !multiLine) {
+			if (char <= 0x1f || char == 0x7f) && (char != 0x0a || !multiLine) {
 				break
 			}
 			unescapedEnd = index + 1

@@ -5,6 +5,7 @@
 // count as categories, so a file at the layer's top level stays silent while
 // an undeclared directory is accused. A root behind a link is never read,
 // and a malformed declaration fails the run closed.
+
 package application
 
 import (

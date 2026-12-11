@@ -63,8 +63,8 @@ func TestDiskToolchainRunnerReportsAChildThatCannotStartWithItsStatus(t *testing
 	assertChildStartStatus(t, err, 127)
 
 	unrunnable := filepath.Join(t.TempDir(), "unrunnable-tool")
-	if err := os.WriteFile(unrunnable, []byte("echo install\n"), 0o644); err != nil {
-		t.Fatal(err)
+	if writeErr := os.WriteFile(unrunnable, []byte("echo install\n"), 0o644); writeErr != nil {
+		t.Fatal(writeErr)
 	}
 	_, err = runVector(t, unrunnable)
 	assertChildStartStatus(t, err, 126)

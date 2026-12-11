@@ -5,6 +5,7 @@
 // pairs one term with exact paths, so a broad exception cannot silently
 // disable another term or another part of the tree. A root behind a link is
 // never followed, and a file that cannot be read fails the run closed.
+
 package application
 
 import (

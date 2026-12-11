@@ -1,6 +1,7 @@
 // Machine-local adapter families: the declared override file, requirement gaps, and the split between what is
 // committed and what each machine generates. Everything here applies only when a repository declares
 // the harness `machine-local` group.
+
 package application
 
 import (

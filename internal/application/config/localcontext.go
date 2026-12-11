@@ -95,9 +95,9 @@ func DecodeLocalContext(file string, text []byte) (*LocalContext, error) {
 	}
 	names := map[string]bool{}
 	for index, item := range entries {
-		entry, err := decodeLocalEntry(file, index+1, item)
-		if err != nil {
-			return nil, err
+		entry, decodeErr := decodeLocalEntry(file, index+1, item)
+		if decodeErr != nil {
+			return nil, decodeErr
 		}
 		if names[entry.Name] {
 			return nil, fmt.Errorf("%s: contexts entry %d, %w", file, index+1, errFieldNameDuplicateName)

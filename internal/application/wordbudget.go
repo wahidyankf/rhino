@@ -5,6 +5,7 @@
 // says and reports what it counted, which is why a clean run still lists
 // every path it read. Only Markdown files are counted, and where two globs
 // match one file the last matching entry wins.
+
 package application
 
 import (

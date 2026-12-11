@@ -34,8 +34,8 @@ func Run(argv []string, stdin io.Reader, stdout, stderr io.Writer, environ []str
 		return 2
 	}
 	env := environmentNames(environ)
-	if err := appendRecord(logPath, words, env); err != nil {
-		diagnose(stderr, err)
+	if appendErr := appendRecord(logPath, words, env); appendErr != nil {
+		diagnose(stderr, appendErr)
 		return 2
 	}
 	vault, err := Load(statePath)

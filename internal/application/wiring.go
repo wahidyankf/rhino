@@ -1,6 +1,7 @@
 // Wiring rules W01 to W07: the registry, the hook directory, and the workflow
 // directory agree on which surface runs where. Tree validator: it reads the
 // files it names, starts no process, and reaches no network.
+
 package application
 
 import (
@@ -324,7 +325,7 @@ func releaseFindings(scan *wiringScan) []Finding {
 // wiringEntryFindings is W07: when the pull-request surface holds entries, each
 // local surface holds only the entries its allowed list names. An entry is
 // allowed by its identifier or by its kind.
-func wiringEntryFindings(document *config.Document, wiring *config.Wiring, scan *wiringScan) []Finding {
+func wiringEntryFindings(document *config.Document, wiring *config.Wiring, _ *wiringScan) []Finding {
 	if len(document.GateIDsOn("pull-request")) == 0 {
 		return nil
 	}

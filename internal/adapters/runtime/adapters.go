@@ -98,8 +98,8 @@ type movedAdapter struct {
 
 func replaceAdapterEntries(root, stage string, roots, exactPaths, removals []string, desired map[string]string) (err error) {
 	staged := filepath.Join(stage, "desired")
-	if err := hostFiles.Mkdir(staged, 0o755); err != nil {
-		return fmt.Errorf("%w: %s", errCannotStageAdapterBytes, err.Error())
+	if mkdirErr := hostFiles.Mkdir(staged, 0o755); mkdirErr != nil {
+		return fmt.Errorf("%w: %s", errCannotStageAdapterBytes, mkdirErr.Error())
 	}
 	ordered := make([]string, 0, len(desired))
 	for path := range desired {
@@ -108,26 +108,26 @@ func replaceAdapterEntries(root, stage string, roots, exactPaths, removals []str
 	sort.Strings(ordered)
 	for _, path := range ordered {
 		target := filepath.Join(staged, filepath.FromSlash(path))
-		if err := hostFiles.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-			return fmt.Errorf("%w: %s", errCannotCreateAdapterStagePath, err.Error())
+		if mkdirErr := hostFiles.MkdirAll(filepath.Dir(target), 0o755); mkdirErr != nil {
+			return fmt.Errorf("%w: %s", errCannotCreateAdapterStagePath, mkdirErr.Error())
 		}
-		file, err := hostFiles.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o666)
-		if err != nil {
-			return fmt.Errorf("%w: %s", errCannotStageAdapterFile, err.Error())
+		file, openErr := hostFiles.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o666)
+		if openErr != nil {
+			return fmt.Errorf("%w: %s", errCannotStageAdapterFile, openErr.Error())
 		}
-		if _, err := file.WriteString(desired[path]); err != nil {
-			return errors.Join(fmt.Errorf("%w: %s", errCannotWriteAdapterStageFile, err.Error()), file.Close())
+		if _, writeErr := file.WriteString(desired[path]); writeErr != nil {
+			return errors.Join(fmt.Errorf("%w: %s", errCannotWriteAdapterStageFile, writeErr.Error()), file.Close())
 		}
-		if err := file.Sync(); err != nil {
-			return errors.Join(fmt.Errorf("%w: %s", errCannotSyncAdapterStageFile, err.Error()), file.Close())
+		if syncErr := file.Sync(); syncErr != nil {
+			return errors.Join(fmt.Errorf("%w: %s", errCannotSyncAdapterStageFile, syncErr.Error()), file.Close())
 		}
-		if err := file.Close(); err != nil {
-			return fmt.Errorf("%w: %s", errCannotSyncAdapterStageFile, err.Error())
+		if closeErr := file.Close(); closeErr != nil {
+			return fmt.Errorf("%w: %s", errCannotSyncAdapterStageFile, closeErr.Error())
 		}
 	}
 	backups := filepath.Join(stage, "backups")
-	if err := hostFiles.Mkdir(backups, 0o755); err != nil {
-		return fmt.Errorf("%w: %s", errCannotPrepareAdapterRollback, err.Error())
+	if mkdirErr := hostFiles.Mkdir(backups, 0o755); mkdirErr != nil {
+		return fmt.Errorf("%w: %s", errCannotPrepareAdapterRollback, mkdirErr.Error())
 	}
 	var moved []movedAdapter
 	// Every failure after this point rolls the family and file moves back. A

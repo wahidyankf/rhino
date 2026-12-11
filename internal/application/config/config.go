@@ -163,11 +163,11 @@ func (d *Document) decodeGates(gatesRaw map[string]any) error {
 	for index, item := range entries {
 		mapping, ok := item.(map[string]any)
 		if !ok {
-			return fmt.Errorf("%s: %w", Path, errGateEntryNamesNoId)
+			return fmt.Errorf("%s: %w", Path, errGateEntryNamesNoID)
 		}
 		ident := valueAs[string](mapping["id"])
 		if strings.TrimSpace(ident) == "" {
-			return fmt.Errorf("%s: %w", Path, errGateEntryNamesNoId)
+			return fmt.Errorf("%s: %w", Path, errGateEntryNamesNoID)
 		}
 		if seen[ident] {
 			return fmt.Errorf("%s: gate id `%s` %w", Path, ident, errIsDuplicated)

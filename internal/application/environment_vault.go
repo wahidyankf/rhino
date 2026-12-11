@@ -5,6 +5,7 @@
 // read-only Git queries, the tracked paths and the ignored paths. The one
 // file body a rule reads is a tracked workflow, and only for its secret and
 // variable references. No ignored file is ever opened.
+
 package application
 
 import (

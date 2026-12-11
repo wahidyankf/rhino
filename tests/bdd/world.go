@@ -235,20 +235,20 @@ func (w *world) invoke(ctx context.Context, joined string) error {
 	command.Stderr = &stderr
 	var closedWriter *os.File
 	if w.stdoutClosed {
-		reader, writer, err := os.Pipe()
-		if err != nil {
-			return fmt.Errorf("open the pipe for closed standard output: %w", err)
+		reader, writer, pipeErr := os.Pipe()
+		if pipeErr != nil {
+			return fmt.Errorf("open the pipe for closed standard output: %w", pipeErr)
 		}
-		if err := reader.Close(); err != nil {
-			return fmt.Errorf("close the reader of closed standard output: %w", err)
+		if closeErr := reader.Close(); closeErr != nil {
+			return fmt.Errorf("close the reader of closed standard output: %w", closeErr)
 		}
 		command.Stdout = writer
 		closedWriter = writer
 	}
 	runErr := command.Run()
 	if closedWriter != nil {
-		if err := closedWriter.Close(); err != nil {
-			return fmt.Errorf("close the writer of closed standard output: %w", err)
+		if closeErr := closedWriter.Close(); closeErr != nil {
+			return fmt.Errorf("close the writer of closed standard output: %w", closeErr)
 		}
 	}
 	w.stdin = nil

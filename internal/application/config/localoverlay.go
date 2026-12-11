@@ -68,15 +68,15 @@ func DecodeLocalOverlay(file string, text []byte) (*LocalOverlay, error) {
 	}
 	for _, tier := range sortedKeys(tiers) {
 		where := "agent_tiers." + OverlayKey(tier)
-		profiles, err := overlayMapping(file, where, tiers[tier], false)
-		if err != nil {
-			return nil, err
+		profiles, overlayErr := overlayMapping(file, where, tiers[tier], false)
+		if overlayErr != nil {
+			return nil, overlayErr
 		}
 		bindings := map[string]LocalBinding{}
 		for _, profile := range sortedKeys(profiles) {
-			binding, err := overlayBinding(file, where+"."+OverlayKey(profile), profiles[profile])
-			if err != nil {
-				return nil, err
+			binding, bindingErr := overlayBinding(file, where+"."+OverlayKey(profile), profiles[profile])
+			if bindingErr != nil {
+				return nil, bindingErr
 			}
 			bindings[profile] = binding
 		}

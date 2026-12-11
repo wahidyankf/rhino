@@ -15,6 +15,7 @@
 // The env form lives in environment_vault_env.go, the file form and its
 // generations in environment_vault_file.go, and the env dialect in
 // environment_vault_dialect.go.
+
 package application
 
 import (

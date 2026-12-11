@@ -4,10 +4,12 @@
 // only names, never values. Init, backup, and restore hold the narrow
 // EnvironmentStore boundary; a nil store fails closed, so validators and
 // dry-run planners never write.
+
 package application
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -259,8 +261,8 @@ func compileStaged(staged *stagedPolicy) (forbidden, allowed []string, err error
 			if leavesRootPattern(pattern) {
 				return nil, fmt.Errorf("path pattern `%s` %w", pattern, errMustBeRelativeToThe)
 			}
-			if _, err := Match(pattern, pattern); err != nil {
-				return nil, fmt.Errorf("%w `%s`: %s", errInvalidPathPattern, pattern, err.Error())
+			if _, matchErr := Match(pattern, pattern); matchErr != nil {
+				return nil, fmt.Errorf("%w `%s`: %s", errInvalidPathPattern, pattern, matchErr.Error())
 			}
 		}
 		return patterns, nil
@@ -278,12 +280,7 @@ func leavesRootPattern(pattern string) bool {
 	if strings.HasPrefix(pattern, "/") {
 		return true
 	}
-	for _, segment := range strings.Split(pattern, "/") {
-		if segment == ".." {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(strings.Split(pattern, "/"), "..")
 }
 
 func matchAny(patterns []string, path string) bool {
@@ -586,7 +583,7 @@ func isRelativeFile(path string) bool {
 	if strings.TrimSpace(path) == "" || strings.HasPrefix(path, "/") {
 		return false
 	}
-	for _, part := range strings.Split(path, "/") {
+	for part := range strings.SplitSeq(path, "/") {
 		if part == "" || part == "." || part == ".." || strings.ContainsRune(part, '\\') {
 			return false
 		}
@@ -713,13 +710,13 @@ func typescriptAccesses(source string) ([]string, bool) {
 		}
 		remainder = after[length:]
 	}
-	for _, line := range strings.Split(source, "\n") {
+	for line := range strings.SplitSeq(source, "\n") {
 		trimmed := strings.TrimLeft(line, " \t\r")
-		colon := strings.IndexByte(trimmed, ':')
-		if colon < 0 {
+		before, _, found := strings.Cut(trimmed, ":")
+		if !found {
 			continue
 		}
-		key := strings.TrimRight(trimmed[:colon], " \t\r")
+		key := strings.TrimRight(before, " \t\r")
 		if key != "" && isUpperKey(key) && !seen[key] {
 			seen[key] = true
 			keys = append(keys, key)

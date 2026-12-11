@@ -6,6 +6,7 @@
 // projects the command, and classifies the result; the process boundary that
 // owns the snapshot and every write is the MutationRunner the entry point
 // supplies. Read-only entry points never receive it, so they fail closed.
+
 package application
 
 // MutationLaunch is one projected mutation: the declared argv and environment,

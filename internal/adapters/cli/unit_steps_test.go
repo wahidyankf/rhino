@@ -237,8 +237,8 @@ func unitFileCannotBeOpened(ctx context.Context, rel string) error {
 	if err != nil {
 		return err
 	}
-	if err := unitWorld.writeRepoFile(rel, "# Sealed\n"); err != nil {
-		return err
+	if writeErr := unitWorld.writeRepoFile(rel, "# Sealed\n"); writeErr != nil {
+		return writeErr
 	}
 	location, err := unitWorld.repoPath(rel)
 	if err != nil {

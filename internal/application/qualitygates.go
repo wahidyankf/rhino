@@ -12,6 +12,7 @@
 // `rule` detail. A declaration this check could not apply as written is
 // refused before any file is read: `QG09`, a configured cycle ceiling outside
 // 1 to 3, while the configuration is read, and the rest by this check itself.
+
 package application
 
 import (

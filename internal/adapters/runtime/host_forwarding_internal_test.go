@@ -73,12 +73,12 @@ func TestOSSeamsForwardEachCallUnchanged(t *testing.T) {
 		t.Fatalf("WalkDir forwarded %q, %v, visited %v", seen, err, visited)
 	}
 
-	defer swapCall(&sysMkdir, func(name string, perm fs.FileMode) error { seen = name; return errForward })()
+	defer swapCall(&sysMkdir, func(name string, _ fs.FileMode) error { seen = name; return errForward })()
 	if err := system.Mkdir(probe, 0o755); err != errForward || seen != probe {
 		t.Fatalf("Mkdir forwarded %q, %v", seen, err)
 	}
 
-	defer swapCall(&sysMkdirAll, func(name string, perm fs.FileMode) error { seen = name; return errForward })()
+	defer swapCall(&sysMkdirAll, func(name string, _ fs.FileMode) error { seen = name; return errForward })()
 	if err := system.MkdirAll(probe, 0o755); err != errForward || seen != probe {
 		t.Fatalf("MkdirAll forwarded %q, %v", seen, err)
 	}
@@ -93,7 +93,7 @@ func TestOSSeamsForwardEachCallUnchanged(t *testing.T) {
 		t.Fatalf("CreateTemp forwarded %q, %v", seen, err)
 	}
 
-	defer swapCall(&sysOpenFile, func(name string, flag int, perm fs.FileMode) (*os.File, error) {
+	defer swapCall(&sysOpenFile, func(name string, _ int, _ fs.FileMode) (*os.File, error) {
 		seen = name
 		return nil, errForward
 	})()
@@ -106,12 +106,12 @@ func TestOSSeamsForwardEachCallUnchanged(t *testing.T) {
 		t.Fatalf("Open forwarded %q, %v", seen, err)
 	}
 
-	defer swapCall(&sysWriteFile, func(name string, data []byte, perm fs.FileMode) error { seen = name + string(data); return errForward })()
+	defer swapCall(&sysWriteFile, func(name string, data []byte, _ fs.FileMode) error { seen = name + string(data); return errForward })()
 	if err := system.WriteFile("n", []byte("d"), 0o600); err != errForward || seen != "nd" {
 		t.Fatalf("WriteFile forwarded %q, %v", seen, err)
 	}
 
-	defer swapCall(&sysChmod, func(name string, mode fs.FileMode) error { seen = name; return errForward })()
+	defer swapCall(&sysChmod, func(name string, _ fs.FileMode) error { seen = name; return errForward })()
 	if err := system.Chmod(probe, 0o600); err != errForward || seen != probe {
 		t.Fatalf("Chmod forwarded %q, %v", seen, err)
 	}
@@ -139,7 +139,7 @@ func TestOSSeamsForwardEachCallUnchanged(t *testing.T) {
 		t.Fatalf("Command forwarded %q, %q", seen, cmd.Path)
 	}
 
-	defer swapCall(&sysCommandContext, func(ctx context.Context, name string, arguments ...string) *hostCommand {
+	defer swapCall(&sysCommandContext, func(_ context.Context, name string, _ ...string) *hostCommand {
 		seen = name
 		return &hostCommand{Path: probe}
 	})()

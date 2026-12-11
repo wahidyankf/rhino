@@ -1,8 +1,10 @@
 // Scanning: path selection over the read-only tree.
+
 package application
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -50,12 +52,7 @@ func checkBrackets(pattern string) error {
 }
 
 func isClimbing(pattern string) bool {
-	for _, segment := range strings.Split(pattern, "/") {
-		if segment == ".." {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(strings.Split(pattern, "/"), "..")
 }
 
 func matchSegments(pattern, path []string) bool {
@@ -185,10 +182,8 @@ func classMatches(class []byte, char byte) bool {
 func scanExcluded(path string, excluded []string) bool {
 	segments := strings.Split(path, "/")
 	for _, segment := range segments[:len(segments)-1] {
-		for _, name := range excluded {
-			if segment == name {
-				return true
-			}
+		if slices.Contains(excluded, segment) {
+			return true
 		}
 	}
 	return false

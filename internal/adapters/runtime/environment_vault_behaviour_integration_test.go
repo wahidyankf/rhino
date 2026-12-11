@@ -59,8 +59,8 @@ func openDiskVaultDriver() (*diskVaultDriver, error) {
 		return nil, errors.Join(err, os.RemoveAll(dir))
 	}
 	driver := &diskVaultDriver{dir: dir, traceDir: traceDir}
-	if err := driver.git(context.Background(), "init", "-q"); err != nil {
-		return nil, errors.Join(err, driver.Close())
+	if gitErr := driver.git(context.Background(), "init", "-q"); gitErr != nil {
+		return nil, errors.Join(gitErr, driver.Close())
 	}
 	trace, err := vault.NewGitTrace(traceDir)
 	if err != nil {
@@ -459,8 +459,8 @@ func TestCorruptDownloadRefusesThePushThroughTheRealAdapter(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		if err := driver.Close(); err != nil {
-			t.Error(err)
+		if closeErr := driver.Close(); closeErr != nil {
+			t.Error(closeErr)
 		}
 	})
 	driver.fakeBW = sharedFakeBW(t)
@@ -470,23 +470,23 @@ func TestCorruptDownloadRefusesThePushThroughTheRealAdapter(t *testing.T) {
 		"    server: " + server + "\n    prefix: example/fixture\n    environments: [local, stag, prod]\n" +
 		"    entries:\n      - path: config/service.json\n        class: vault\n        form: file\n" +
 		"        app: api\n        env: local\n        secret: service-config\n        mode: \"0600\"\n"
-	if err := driver.Declare(ctx, configuration); err != nil {
-		t.Fatal(err)
+	if declareErr := driver.Declare(ctx, configuration); declareErr != nil {
+		t.Fatal(declareErr)
 	}
-	if err := driver.Session(ctx, vault.SessionUnlocked, server); err != nil {
-		t.Fatal(err)
+	if sessionErr := driver.Session(ctx, vault.SessionUnlocked, server); sessionErr != nil {
+		t.Fatal(sessionErr)
 	}
-	if err := driver.Generation(ctx, note, "service.json.g0001", "marker-service-one"); err != nil {
-		t.Fatal(err)
+	if generationErr := driver.Generation(ctx, note, "service.json.g0001", "marker-service-one"); generationErr != nil {
+		t.Fatal(generationErr)
 	}
-	if err := driver.editVault(func(v *fakebw.Vault) error {
+	if editErr := driver.editVault(func(v *fakebw.Vault) error {
 		v.Corrupt = true
 		return nil
-	}); err != nil {
-		t.Fatal(err)
+	}); editErr != nil {
+		t.Fatal(editErr)
 	}
-	if err := driver.Local(ctx, "config/service.json", "marker-service-two"); err != nil {
-		t.Fatal(err)
+	if localErr := driver.Local(ctx, "config/service.json", "marker-service-two"); localErr != nil {
+		t.Fatal(localErr)
 	}
 	result, err := driver.Command(ctx, []string{"env", "push", "--overwrite"})
 	if err != nil {

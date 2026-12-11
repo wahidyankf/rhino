@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -271,11 +272,11 @@ func fileCannotBeOpened(ctx context.Context, path string) error {
 	if err != nil {
 		return err
 	}
-	if _, err := world.repoPath(path); err != nil {
-		return err
+	if _, repoErr := world.repoPath(path); repoErr != nil {
+		return repoErr
 	}
-	if err := world.writeRepoFile(path, "# Sealed\n"); err != nil {
-		return err
+	if writeErr := world.writeRepoFile(path, "# Sealed\n"); writeErr != nil {
+		return writeErr
 	}
 	location, err := world.repoPath(path)
 	if err != nil {
@@ -534,8 +535,8 @@ func modelCommandCannotStart(ctx context.Context, name string) error {
 	}
 	command := world.modelCommandPath(name)
 	body := "#!/bin/sh\n: > " + shellQuote(world.modelMarker(name)) + "\n"
-	if err := world.placeExecutable(command, body); err != nil {
-		return err
+	if placeErr := world.placeExecutable(command, body); placeErr != nil {
+		return placeErr
 	}
 	location := filepath.Join(world.bin, command)
 	if strings.Contains(command, "/") {
@@ -868,10 +869,8 @@ func gateReceivedEnvironment(ctx context.Context, ident, expected string) error 
 	if err != nil {
 		return err
 	}
-	for _, line := range strings.Split(record, "\n") {
-		if line == expected {
-			return nil
-		}
+	if slices.Contains(strings.Split(record, "\n"), expected) {
+		return nil
 	}
 	return fmt.Errorf("gate %q did not receive environment %q", ident, expected)
 }
@@ -1004,8 +1003,8 @@ func linkedWorktreeWithRelativeLinks(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if err := writeLinkedWorktree(world, "../..\n"); err != nil {
-		return err
+	if writeErr := writeLinkedWorktree(world, "../..\n"); writeErr != nil {
+		return writeErr
 	}
 	gitdir, err := filepath.EvalSymlinks(filepath.Join(primaryCheckoutRoot(world), ".git", "worktrees", "wt"))
 	if err != nil {

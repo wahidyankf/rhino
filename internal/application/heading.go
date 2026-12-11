@@ -1,4 +1,5 @@
 // Heading-hierarchy validation: one level-1 heading and bounded drops.
+
 package application
 
 import (

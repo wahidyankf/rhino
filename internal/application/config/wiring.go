@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -134,12 +135,7 @@ func validRepositoryDirectory(value string) bool {
 	if strings.TrimSpace(value) == "" || strings.HasPrefix(value, "/") {
 		return false
 	}
-	for _, segment := range strings.Split(value, "/") {
-		if segment == ".." {
-			return false
-		}
-	}
-	return true
+	return !slices.Contains(strings.Split(value, "/"), "..")
 }
 
 // unknownKeys returns the first key of a mapping that the allowed names do not

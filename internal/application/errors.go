@@ -173,7 +173,7 @@ var (
 	errTierFieldsNamesNoTier                         = errors.New("tier-fields names no tier fields")
 	errTierFieldsNamesUnknownKey                     = errors.New("tier-fields names unknown key")
 	errToolchainsEntriesNamesNoExecutable            = errors.New("toolchains.entries names no executable")
-	errToolchainsEntriesNamesNoId                    = errors.New("toolchains.entries names no id")
+	errToolchainsEntriesNamesNoID                    = errors.New("toolchains.entries names no id")
 	errToolchainsEntriesNamesNoParser                = errors.New("toolchains.entries names no parser")
 	errToolchainsEntriesNamesNoProbe                 = errors.New("toolchains.entries names no probe")
 	errToolchainsEntriesNamesNoRequired              = errors.New("toolchains.entries names no required value")

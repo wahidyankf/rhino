@@ -36,21 +36,21 @@ const (
 // Write installs file under root. It refuses an existing target unless
 // file.Replace is set, and a target that is a directory always.
 func (s DiskVaultFileStore) Write(root string, file application.VaultFile) (err error) {
-	if _, err := environmentRoot(root); err != nil {
-		return err
+	if _, environmentErr := environmentRoot(root); environmentErr != nil {
+		return environmentErr
 	}
 	if !isNormalPath(file.Path) {
 		return fmt.Errorf("%w `%s`", errInvalidTarget, file.Path)
 	}
-	if err := ensureEnvironmentPathIsSafe(root, file.Path); err != nil {
-		return err
+	if ensureErr := ensureEnvironmentPathIsSafe(root, file.Path); ensureErr != nil {
+		return ensureErr
 	}
 	target := filepath.Join(root, filepath.FromSlash(file.Path))
 	parent := filepath.Dir(target)
-	if err := hostFiles.MkdirAll(parent, 0o700); err != nil {
-		return fmt.Errorf("%w `%s`: %s", errCannotCreateTheParentOf, file.Path, err.Error())
+	if mkdirErr := hostFiles.MkdirAll(parent, 0o700); mkdirErr != nil {
+		return fmt.Errorf("%w `%s`: %s", errCannotCreateTheParentOf, file.Path, mkdirErr.Error())
 	}
-	if info, err := hostFiles.Lstat(target); err == nil {
+	if info, lstatErr := hostFiles.Lstat(target); lstatErr == nil {
 		if info.IsDir() {
 			return fmt.Errorf("`%s` %w", file.Path, errIsADirectory)
 		}
@@ -58,8 +58,8 @@ func (s DiskVaultFileStore) Write(root string, file application.VaultFile) (err 
 			return fmt.Errorf("`%s` %w", file.Path, errAlreadyExists)
 		}
 	}
-	if err := s.step(stepStage); err != nil {
-		return fmt.Errorf("%w `%s`: %s", errCannotStage, file.Path, err.Error())
+	if stepErr := s.step(stepStage); stepErr != nil {
+		return fmt.Errorf("%w `%s`: %s", errCannotStage, file.Path, stepErr.Error())
 	}
 	staged, err := hostFiles.CreateTemp(parent, ".rhino-vault-*")
 	if err != nil {

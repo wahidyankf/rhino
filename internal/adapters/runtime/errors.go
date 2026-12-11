@@ -137,6 +137,6 @@ var (
 	errTheModelCommandSExecutable        = errors.New("the model command's executable is invalid")
 	errTheMutatorPathCannotBe            = errors.New("the mutator PATH cannot be represented safely")
 	errTheRepositoryRootIsNot            = errors.New("the repository root is not a non-link directory")
-	errTrailingContentAfterTheJson       = errors.New("trailing content after the JSON value")
+	errTrailingContentAfterTheJSON       = errors.New("trailing content after the JSON value")
 	errWasEndedByASignal                 = errors.New("was ended by a signal")
 )

@@ -2,6 +2,7 @@
 // scenarios, the tags above each one, and the line directly above each tag. A
 // `.feature.md` file contributes only the lines of its gherkin fences. Nothing
 // here runs a scenario or a test.
+
 package application
 
 import (

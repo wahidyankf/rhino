@@ -5,6 +5,7 @@
 // reach by a local link. A name the configuration never declared, or a shape
 // the configuration never described, fails the run closed: a check that
 // silently ignored what it could not read would be a check that never ran.
+
 package application
 
 import (

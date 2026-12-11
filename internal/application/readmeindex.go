@@ -5,6 +5,7 @@
 // an index in every directory under the tree, each linking its direct
 // Markdown files and indexed subdirectories, with every relative link
 // resolving. Annotations are exact text a named README must carry.
+
 package application
 
 import (

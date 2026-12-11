@@ -124,8 +124,8 @@ func TestDiskEnvironmentStoreCreatesOnlyAbsentTargets(t *testing.T) {
 	if err != nil || string(created) != "EXAMPLE_KEY=placeholder\n" {
 		t.Fatalf("create wrote wrong bytes: %q %v", created, err)
 	}
-	if err := store.Create(dir, []application.EnvironmentFile{{Path: ".env.generated", Contents: "other\n"}}); err == nil || !strings.Contains(err.Error(), "already exists") {
-		t.Fatalf("repeat create did not refuse: %v", err)
+	if createErr := store.Create(dir, []application.EnvironmentFile{{Path: ".env.generated", Contents: "other\n"}}); createErr == nil || !strings.Contains(createErr.Error(), "already exists") {
+		t.Fatalf("repeat create did not refuse: %v", createErr)
 	}
 	entries, err := os.ReadDir(dir)
 	if err != nil {

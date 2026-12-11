@@ -9,6 +9,7 @@ import (
 // ErrorCode is the closed refusal vocabulary in rhino.area.reason form.
 type ErrorCode int
 
+// The refusal codes; Code renders each in rhino.area.reason form.
 const (
 	ArgsUnrecognized ErrorCode = iota
 	ArgsIncomplete
@@ -107,6 +108,7 @@ func (c ErrorCode) String() string {
 // Format selects the refusal rendering.
 type Format int
 
+// The two refusal renderings: plain text or one JSON document.
 const (
 	Text Format = iota
 	JSON

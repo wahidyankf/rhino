@@ -13,6 +13,7 @@ import (
 // Format re-exports the domain format at the consumer boundary.
 type Format = domain.Format
 
+// The two refusal renderings, re-exported with Format.
 const (
 	Text = domain.Text
 	JSON = domain.JSON
@@ -21,6 +22,7 @@ const (
 // Accepts names one flag a leaf may take.
 type Accepts int
 
+// The flags a leaf may accept, one per command-line option.
 const (
 	AcceptFile Accepts = iota
 	AcceptDirectory

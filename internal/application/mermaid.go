@@ -7,6 +7,7 @@
 // Which diagram syntaxes RHINO can parse is a property of the tool; which
 // colours and label lengths are acceptable is a property of the repository,
 // and every one of them arrives from configuration.
+
 package application
 
 import (
@@ -1225,7 +1226,7 @@ func quoted(line string) (string, bool) {
 }
 
 // between returns every run of text between a delimiter pair, innermost first.
-func between(line string, open, close rune) []string {
+func between(line string, open, closing rune) []string {
 	var found []string
 	depth := 0
 	start := 0
@@ -1235,7 +1236,7 @@ func between(line string, open, close rune) []string {
 				start = index + len(string(character))
 			}
 			depth++
-		} else if character == close && depth > 0 {
+		} else if character == closing && depth > 0 {
 			depth--
 			if depth == 0 {
 				found = append(found, strings.Trim(line[start:index], "\""))

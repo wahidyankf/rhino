@@ -595,8 +595,8 @@ func environmentRoot(root string) (string, error) {
 }
 
 func installEnvironmentFiles(root string, files map[string]string) (err error) {
-	if _, err := environmentRoot(root); err != nil {
-		return err
+	if _, environmentErr := environmentRoot(root); environmentErr != nil {
+		return environmentErr
 	}
 	ordered := make([]string, 0, len(files))
 	for path := range files {
@@ -672,8 +672,8 @@ func failWithRollback(failure, rollback error) error {
 }
 
 func restoreEnvironmentFiles(root string, files map[string]restoreDesired) (err error) {
-	if _, err := environmentRoot(root); err != nil {
-		return err
+	if _, environmentErr := environmentRoot(root); environmentErr != nil {
+		return environmentErr
 	}
 	ordered := make([]string, 0, len(files))
 	for path := range files {

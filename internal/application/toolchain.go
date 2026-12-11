@@ -6,6 +6,7 @@
 // --apply, running each declared no-shell vector in declaration order and
 // stopping after the first failure. Process spawning stays in the narrow
 // ToolchainRunner boundary the process entry point supplies.
+
 package application
 
 import (
@@ -61,7 +62,7 @@ func (e *ChildStartError) Unwrap() error { return e.Err }
 // unavailable, and an applied provision refuses that it could not start.
 type closedRunner struct{}
 
-func (closedRunner) Run(launch ToolchainLaunch) (ToolchainResult, error) {
+func (closedRunner) Run(_ ToolchainLaunch) (ToolchainResult, error) {
 	return ToolchainResult{}, errNoToolchainBoundary
 }
 
@@ -367,7 +368,7 @@ func decodeToolchainEntry(entry map[string]any) (toolchain, error) {
 	}
 	ident, ok := toolchainString(entry, "id")
 	if !ok {
-		return toolchain{}, errToolchainsEntriesNamesNoId
+		return toolchain{}, errToolchainsEntriesNamesNoID
 	}
 	executable, ok := toolchainString(entry, "executable")
 	if !ok {
