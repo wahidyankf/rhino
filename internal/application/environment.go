@@ -293,23 +293,23 @@ func matchAny(patterns []string, path string) bool {
 }
 
 // refuseEnvironment renders a decode refusal for the requested format.
-func refuseEnvironment(format Format, refusal *Refusal) Outcome {
+func refuseEnvironment(format Format, refusal *RefusalError) Outcome {
 	return Refused(domain.Body(format, refusal.Code, refusal.Message))
 }
 
 // decodeEnvironment projects the declared environment group. Unknown keys
 // refuse: a policy the tool silently ignored would be a check that never ran.
-func decodeEnvironment(document *config.Document) (*environmentPolicy, *Refusal) {
+func decodeEnvironment(document *config.Document) (*environmentPolicy, *RefusalError) {
 	mapping, ok := document.Environment()
 	if !ok {
-		return nil, &Refusal{Code: domain.ConfigUndeclared, Message: "environment section is not declared"}
+		return nil, &RefusalError{Code: domain.ConfigUndeclared, Message: "environment section is not declared"}
 	}
 	policy := &environmentPolicy{}
 	for key := range mapping {
 		switch key {
 		case "examples", "staged", "contracts", "detectors", "allowlists", "vault":
 		default:
-			return nil, &Refusal{
+			return nil, &RefusalError{
 				Code:    domain.ConfigUnusable,
 				Message: fmt.Sprintf("environment names unknown key `%s`", key),
 			}
@@ -317,19 +317,19 @@ func decodeEnvironment(document *config.Document) (*environmentPolicy, *Refusal)
 	}
 	var err error
 	if policy.examples, err = decodeEnvironmentExamples(mapping); err != nil {
-		return nil, &Refusal{Code: domain.ConfigUnusable, Message: err.Error()}
+		return nil, &RefusalError{Code: domain.ConfigUnusable, Message: err.Error()}
 	}
 	if policy.staged, err = decodeStagedPolicy(mapping); err != nil {
-		return nil, &Refusal{Code: domain.ConfigUnusable, Message: err.Error()}
+		return nil, &RefusalError{Code: domain.ConfigUnusable, Message: err.Error()}
 	}
 	if policy.contracts, err = decodeEnvironmentContracts(mapping); err != nil {
-		return nil, &Refusal{Code: domain.ConfigUnusable, Message: err.Error()}
+		return nil, &RefusalError{Code: domain.ConfigUnusable, Message: err.Error()}
 	}
 	if policy.detectors, err = decodeEnvironmentDetectors(mapping); err != nil {
-		return nil, &Refusal{Code: domain.ConfigUnusable, Message: err.Error()}
+		return nil, &RefusalError{Code: domain.ConfigUnusable, Message: err.Error()}
 	}
 	if policy.allowlists, err = decodeEnvironmentAllowlists(mapping); err != nil {
-		return nil, &Refusal{Code: domain.ConfigUnusable, Message: err.Error()}
+		return nil, &RefusalError{Code: domain.ConfigUnusable, Message: err.Error()}
 	}
 	return policy, nil
 }
@@ -404,7 +404,7 @@ func environmentScalar(raw any) (string, bool) {
 func decodeStagedPolicy(mapping map[string]any) (*stagedPolicy, error) {
 	raw, present := mapping["staged"]
 	if !present {
-		return nil, nil
+		return nil, nil //nolint:nilnil // An absent optional declaration decodes to nil with no error.
 	}
 	entry, ok := raw.(map[string]any)
 	if !ok {

@@ -238,12 +238,12 @@ func TestDiskTreeIndexedFilesReadsOnlyTheGitIndex(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
-	if err := exec.Command("git", "-C", dir, "init", "-q").Run(); err != nil {
+	if err := exec.CommandContext(t.Context(), "git", "-C", dir, "init", "-q").Run(); err != nil {
 		t.Fatal("git unavailable")
 	}
 	write(t, dir, "staged.md", "staged\n")
 	write(t, dir, "unstaged.md", "unstaged\n")
-	if err := exec.Command("git", "-C", dir, "add", "staged.md").Run(); err != nil {
+	if err := exec.CommandContext(t.Context(), "git", "-C", dir, "add", "staged.md").Run(); err != nil {
 		t.Fatal("git staging unavailable")
 	}
 	tree := &runtime.DiskTree{Dir: dir}
@@ -264,7 +264,7 @@ func TestDiskTreeIndexedFilesReadsOnlyTheGitIndex(t *testing.T) {
 func runFixtureGit(t *testing.T, dir string, args ...string) {
 	t.Helper()
 	full := append([]string{"-C", dir, "-c", "user.name=rhino-test", "-c", "user.email=rhino-test@example.invalid"}, args...)
-	if out, err := exec.Command("git", full...).CombinedOutput(); err != nil {
+	if out, err := exec.CommandContext(t.Context(), "git", full...).CombinedOutput(); err != nil {
 		t.Fatalf("git %v: %v: %s", args, err, out)
 	}
 }

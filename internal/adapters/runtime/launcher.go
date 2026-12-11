@@ -34,7 +34,7 @@ const (
 // does: a signal death never appears in an outcome, and the CLI boundary
 // translates a cancelled run to 128+N. A nil Ctx runs to completion.
 type OSLauncher struct {
-	Ctx context.Context
+	Ctx context.Context //nolint:containedctx // The launcher port takes no context, so the adapter built per invocation holds it.
 }
 
 // Launch runs the declared vector in its directory and maps the result to

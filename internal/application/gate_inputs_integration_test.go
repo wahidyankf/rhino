@@ -97,7 +97,7 @@ func writeGateFile(t *testing.T, dir, name, contents string) {
 
 func gitSh(t *testing.T, dir string, args ...string) string {
 	t.Helper()
-	command := exec.Command("git", append([]string{"-C", dir}, args...)...)
+	command := exec.CommandContext(t.Context(), "git", append([]string{"-C", dir}, args...)...)
 	output, err := command.CombinedOutput()
 	if err != nil {
 		t.Fatalf("git unavailable: %s", string(output))

@@ -1,6 +1,7 @@
 package bdd
 
 import (
+	"context"
 	"fmt"
 	"log"
 	"os"
@@ -65,7 +66,7 @@ func buildRhino(output string) error {
 	if err != nil {
 		return fmt.Errorf("locate go toolchain: %w", err)
 	}
-	command := exec.Command(goTool, "build", "-o", output, "./cmd/rhino")
+	command := exec.CommandContext(context.Background(), goTool, "build", "-o", output, "./cmd/rhino")
 	command.Dir = filepath.Join("..", "..")
 	if out, err := command.CombinedOutput(); err != nil {
 		return fmt.Errorf("go build ./cmd/rhino: %w\n%s", err, out)

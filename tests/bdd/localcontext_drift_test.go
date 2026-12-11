@@ -42,16 +42,16 @@ func TestSchemaContextAcceptsNullAsTheReaderDoes(t *testing.T) {
 	if err := json.Unmarshal(text, &schema); err != nil {
 		t.Fatal(err)
 	}
-	properties, ok := schema["properties"].(map[string]any)
-	if !ok {
+	properties, isMapping := schema["properties"].(map[string]any)
+	if !isMapping {
 		t.Fatal("schema has no properties mapping")
 	}
-	context, ok := properties["context"].(map[string]any)
-	if !ok {
+	context, isMapping := properties["context"].(map[string]any)
+	if !isMapping {
 		t.Fatal("schema has no context property")
 	}
-	branches, ok := context["anyOf"].([]any)
-	if !ok {
+	branches, isList := context["anyOf"].([]any)
+	if !isList {
 		t.Fatal("schema context property has no anyOf")
 	}
 	for _, branch := range branches {

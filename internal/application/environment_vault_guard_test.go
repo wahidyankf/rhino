@@ -33,7 +33,7 @@ func TestEnvironmentVaultNeverPullsAnOlderGenerationForANewestOneThatWillNotRead
 	t.Parallel()
 
 	v, inner := fixtureVault()
-	addNote(v, "example/fixture/api/local/service-config", map[string]string{
+	addNote(v, map[string]string{
 		"service.json.g0001": "marker-service-one",
 		"service.json.g0002": "marker-service-two",
 	})

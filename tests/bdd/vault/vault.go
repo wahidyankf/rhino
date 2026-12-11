@@ -24,6 +24,8 @@ import (
 
 // Driver is one scenario's repository and the command under test, as one
 // adapter builds them. Every method receives the scenario context.
+//
+//nolint:interfacebloat // One scenario drives every vault step through this one adapter-neutral surface.
 type Driver interface {
 	// Declare writes the repository's environment configuration and makes the
 	// repository a Git repository.

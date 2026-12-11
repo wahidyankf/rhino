@@ -29,6 +29,10 @@ func leafFlags(accepts []application.Accepts) []string {
 			out = append(out, "--surface", "pre-commit")
 		case application.AcceptJSON:
 			out = append(out, "--json")
+		case application.AcceptMessageFile, application.AcceptPushUpdatesStdin, application.AcceptRange,
+			application.AcceptEntry, application.AcceptOverwrite, application.AcceptRules,
+			application.AcceptGateEntry, application.AcceptExample, application.AcceptLocal:
+			// Routing does not depend on these, so they are not supplied.
 		}
 	}
 	return out

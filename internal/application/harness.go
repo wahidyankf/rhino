@@ -220,10 +220,10 @@ type harnessConfig struct {
 // is undeclared; an explicitly empty mapping is a declared empty policy,
 // which the planner refuses with its own reason. Unknown keys refuse: a
 // policy the tool silently ignored would be a check that never ran.
-func decodeHarness(document *config.Document) (*harnessConfig, *Refusal) {
+func decodeHarness(document *config.Document) (*harnessConfig, *RefusalError) {
 	mapping, ok := document.Harness()
 	if !ok {
-		return nil, &Refusal{
+		return nil, &RefusalError{
 			Code:    domain.ConfigUndeclared,
 			Message: "[harness-adapters] harness: no adapter profiles are declared",
 		}
@@ -233,7 +233,7 @@ func decodeHarness(document *config.Document) (*harnessConfig, *Refusal) {
 		switch key {
 		case "canonical", "agents-root", "requirements", "profiles", "marker-surfaces", "machine-local":
 		default:
-			return nil, &Refusal{
+			return nil, &RefusalError{
 				Code:    domain.ConfigUnusable,
 				Message: fmt.Sprintf("harness names unknown key `%s`", key),
 			}
@@ -241,28 +241,28 @@ func decodeHarness(document *config.Document) (*harnessConfig, *Refusal) {
 	}
 	file, example, declared, err := document.HarnessLocalFiles()
 	if err != nil {
-		return nil, &Refusal{Code: domain.ConfigUnusable, Message: err.Error()}
+		return nil, &RefusalError{Code: domain.ConfigUnusable, Message: err.Error()}
 	}
 	if declared {
 		decoded.localFiles = &harnessLocalFiles{file: file, example: example}
 	}
 	if decoded.canonical, err = decodeHarnessCanonical(mapping); err != nil {
-		return nil, &Refusal{Code: domain.ConfigUnusable, Message: err.Error()}
+		return nil, &RefusalError{Code: domain.ConfigUnusable, Message: err.Error()}
 	}
 	if decoded.agentsRoot, err = decodeHarnessAgentsRoot(mapping); err != nil {
-		return nil, &Refusal{Code: domain.ConfigUnusable, Message: err.Error()}
+		return nil, &RefusalError{Code: domain.ConfigUnusable, Message: err.Error()}
 	}
 	if decoded.requirements, err = decodeHarnessRequirements(mapping, "harness.requirements"); err != nil {
-		return nil, &Refusal{Code: domain.ConfigUnusable, Message: err.Error()}
+		return nil, &RefusalError{Code: domain.ConfigUnusable, Message: err.Error()}
 	}
 	if decoded.profiles, err = decodeHarnessProfiles(mapping, decoded.localFiles != nil); err != nil {
-		return nil, &Refusal{Code: domain.ConfigUnusable, Message: err.Error()}
+		return nil, &RefusalError{Code: domain.ConfigUnusable, Message: err.Error()}
 	}
 	if decoded.markerSurfaces, err = decodeHarnessStringList(mapping, "marker-surfaces", "marker surfaces"); err != nil {
-		return nil, &Refusal{Code: domain.ConfigUnusable, Message: err.Error()}
+		return nil, &RefusalError{Code: domain.ConfigUnusable, Message: err.Error()}
 	}
 	if err := validateHarnessTiers(decoded); err != nil {
-		return nil, &Refusal{Code: domain.ConfigUnusable, Message: err.Error()}
+		return nil, &RefusalError{Code: domain.ConfigUnusable, Message: err.Error()}
 	}
 	return decoded, nil
 }
@@ -372,7 +372,7 @@ func isModelPattern(value string) bool {
 func decodeHarnessCanonical(mapping map[string]any) (*harnessCanonical, error) {
 	raw, present := mapping["canonical"]
 	if !present || raw == nil {
-		return nil, nil
+		return nil, nil //nolint:nilnil // An absent optional declaration decodes to nil with no error.
 	}
 	entry, ok := raw.(map[string]any)
 	if !ok {
@@ -448,7 +448,7 @@ func decodeHarnessCanonical(mapping map[string]any) (*harnessCanonical, error) {
 func decodeHarnessAgentsRoot(mapping map[string]any) (*string, error) {
 	raw, present := mapping["agents-root"]
 	if !present || raw == nil {
-		return nil, nil
+		return nil, nil //nolint:nilnil // An absent optional declaration decodes to nil with no error.
 	}
 	root, ok := raw.(string)
 	if !ok {
@@ -574,7 +574,7 @@ func harnessRequiredString(mapping map[string]any, key, reason string) (string, 
 func harnessOptionalString(mapping map[string]any, key, reason string) (*string, error) {
 	raw, present := mapping[key]
 	if !present || raw == nil {
-		return nil, nil
+		return nil, nil //nolint:nilnil // An absent optional declaration decodes to nil with no error.
 	}
 	value, ok := raw.(string)
 	if !ok {
@@ -651,7 +651,7 @@ func decodeHarnessUnsupported(entry map[string]any) (*harnessRequirements, error
 	const key = "harness.profiles unsupported"
 	raw, present := entry["unsupported"]
 	if !present || raw == nil {
-		return nil, nil
+		return nil, nil //nolint:nilnil // An absent optional declaration decodes to nil with no error.
 	}
 	decoded, err := decodeHarnessAxes(raw, key)
 	if err != nil {
@@ -666,7 +666,7 @@ func decodeHarnessUnsupported(entry map[string]any) (*harnessRequirements, error
 func decodeHarnessInstructionAdapter(entry map[string]any) (*harnessInstructionAdapter, error) {
 	raw, present := entry["instruction-adapter"]
 	if !present || raw == nil {
-		return nil, nil
+		return nil, nil //nolint:nilnil // An absent optional declaration decodes to nil with no error.
 	}
 	mapping, ok := raw.(map[string]any)
 	if !ok {
@@ -695,7 +695,7 @@ func decodeHarnessInstructionAdapter(entry map[string]any) (*harnessInstructionA
 func decodeHarnessAdapter(entry map[string]any, key string, machineLocal bool) (*harnessAdapter, error) {
 	raw, present := entry[key]
 	if !present || raw == nil {
-		return nil, nil
+		return nil, nil //nolint:nilnil // An absent optional declaration decodes to nil with no error.
 	}
 	mapping, ok := raw.(map[string]any)
 	if !ok {
@@ -816,7 +816,7 @@ func decodeHarnessStringMap(mapping map[string]any, key, adapter string, value f
 func decodeHarnessTierFields(mapping map[string]any, adapter string, machineLocal bool) (*harnessTierFields, error) {
 	raw, present := mapping["tier-fields"]
 	if !present || raw == nil {
-		return nil, nil
+		return nil, nil //nolint:nilnil // An absent optional declaration decodes to nil with no error.
 	}
 	entry, ok := raw.(map[string]any)
 	if !ok {
@@ -876,7 +876,7 @@ func decodeHarnessEffortValues(mapping map[string]any, adapter string) ([]string
 func decodeHarnessEmptyTier(mapping map[string]any, adapter string) (*harnessEmptyTier, error) {
 	raw, present := mapping["empty-tier"]
 	if !present || raw == nil {
-		return nil, nil
+		return nil, nil //nolint:nilnil // An absent optional declaration decodes to nil with no error.
 	}
 	entry, ok := raw.(map[string]any)
 	if !ok {
@@ -901,7 +901,7 @@ func decodeHarnessEmptyTier(mapping map[string]any, adapter string) (*harnessEmp
 func decodeHarnessDispatches(mapping map[string]any, adapter string) (*harnessDispatches, error) {
 	raw, present := mapping["dispatches"]
 	if !present || raw == nil {
-		return nil, nil
+		return nil, nil //nolint:nilnil // An absent optional declaration decodes to nil with no error.
 	}
 	entry, ok := raw.(map[string]any)
 	if !ok {
@@ -926,7 +926,7 @@ func decodeHarnessDispatches(mapping map[string]any, adapter string) (*harnessDi
 func decodeHarnessAgentSelection(mapping map[string]any, adapter string) (*[]string, error) {
 	raw, present := mapping["agents"]
 	if !present || raw == nil {
-		return nil, nil
+		return nil, nil //nolint:nilnil // An absent optional declaration decodes to nil with no error.
 	}
 	items, ok := raw.([]any)
 	if !ok {
@@ -1018,7 +1018,7 @@ func decodeHarnessTranslation(entry map[string]any, adapter string) (harnessTran
 func decodeHarnessTiers(entry map[string]any) (map[string]harnessTier, error) {
 	raw, present := entry["tiers"]
 	if !present || raw == nil {
-		return nil, nil
+		return nil, nil //nolint:nilnil // An absent optional declaration decodes to nil with no error.
 	}
 	mapping, ok := raw.(map[string]any)
 	if !ok {
@@ -1216,7 +1216,8 @@ func harnessGenerate(document *config.Document, tree Tree, adapters AdapterStore
 	if failed {
 		return refusalOutcome
 	}
-	transaction, changed := plan.transaction, false
+	transaction := plan.transaction
+	var changed bool
 	if decoded.localFiles != nil {
 		recorded := harnessRecordedAdapters(decoded, tree)
 		transaction = harnessScopedTransaction(decoded, tree, plan, recorded, localOnly)
@@ -1255,7 +1256,7 @@ func harnessGenerate(document *config.Document, tree Tree, adapters AdapterStore
 // already carries its own prefix, and a structural refusal follows the
 // sibling convention of naming only the offending key. A semantic tier
 // refusal names the asking leaf, the way the oracle's parse errors do.
-func harnessDecodeRefused(category string, format Format, refusal *Refusal) Outcome {
+func harnessDecodeRefused(category string, format Format, refusal *RefusalError) Outcome {
 	if strings.HasPrefix(refusal.Message, "[harness-adapters]") {
 		return RefuseWith(format, refusal.Code, refusal.Message)
 	}
@@ -3152,8 +3153,8 @@ func harnessTOMLString(value string) string {
 	escape, escapeCodes, newline := false, false, false
 	maxSingle, maxDouble := 0, 0
 	runSingle, runDouble := 0, 0
-	for _, byte := range bytes {
-		if byte == '\'' {
+	for _, char := range bytes {
+		if char == '\'' {
 			runSingle++
 			if maxSingle < runSingle {
 				maxSingle = runSingle
@@ -3161,7 +3162,7 @@ func harnessTOMLString(value string) string {
 		} else {
 			runSingle = 0
 		}
-		if byte == '"' {
+		if char == '"' {
 			runDouble++
 			if maxDouble < runDouble {
 				maxDouble = runDouble
@@ -3170,13 +3171,13 @@ func harnessTOMLString(value string) string {
 			runDouble = 0
 		}
 		switch {
-		case byte == '\\':
+		case char == '\\':
 			escape = true
-		case byte == '\t':
+		case char == '\t':
 			// A tab is always allowed; it stays neutral here.
-		case byte == '\n':
+		case char == '\n':
 			newline = true
-		case byte <= 0x1f || byte == 0x7f:
+		case char <= 0x1f || char == 0x7f:
 			escapeCodes = true
 		}
 	}

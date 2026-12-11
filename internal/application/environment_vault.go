@@ -740,11 +740,13 @@ func (read workflowRead) label() string {
 // workflowBodies returns the expression bodies a workflow text holds: each
 // ${{ }} expression and each bare if: value.
 func workflowBodies(text string) []string {
-	var bodies []string
-	for _, match := range workflowExpression.FindAllStringSubmatch(text, -1) {
+	expressions := workflowExpression.FindAllStringSubmatch(text, -1)
+	conditions := workflowIf.FindAllStringSubmatch(text, -1)
+	bodies := make([]string, 0, len(expressions)+len(conditions))
+	for _, match := range expressions {
 		bodies = append(bodies, match[1])
 	}
-	for _, match := range workflowIf.FindAllStringSubmatch(text, -1) {
+	for _, match := range conditions {
 		bodies = append(bodies, match[1])
 	}
 	return bodies

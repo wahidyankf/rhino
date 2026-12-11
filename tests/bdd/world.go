@@ -336,7 +336,7 @@ func takeSnapshot(root string) (snapshot, error) {
 			data, err := os.ReadFile(path)
 			if err != nil {
 				result[rel] = "unreadable " + mode.Perm().String()
-				return nil
+				return nil //nolint:nilerr // The snapshot records an unreadable file rather than failing.
 			}
 			result[rel] = fmt.Sprintf("file %s %x", mode.Perm(), sha256.Sum256(data))
 		default:

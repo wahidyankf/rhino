@@ -1,4 +1,5 @@
-// Package application also owns execution dispatch.
+// This file owns execution dispatch.
+
 package application
 
 import (
@@ -305,7 +306,7 @@ func gateRun(document *config.Document, invocation *Invocation, tree Tree, stdin
 	}
 	selected, unnamed := narrowGates(document.GatesOn(surface), surface, invocation.Entries)
 	if unnamed != "" {
-		return gateRefused(invocation.Format, 2, domain.ConfigUndeclared, unnamed)
+		return gateRefused(invocation.Format, domain.ConfigUndeclared, unnamed)
 	}
 	var report strings.Builder
 	var completed []string
@@ -323,16 +324,16 @@ func gateRun(document *config.Document, invocation *Invocation, tree Tree, stdin
 			continue
 		}
 		if refusal != nil {
-			return gateRefused(invocation.Format, 2, refusal.code,
+			return gateRefused(invocation.Format, refusal.code,
 				"gate `"+gate.ID+"`: "+refusal.reason)
 		}
 		if gate.Executable == "" {
-			return gateRefused(invocation.Format, 2, domain.GateUndeclared,
+			return gateRefused(invocation.Format, domain.GateUndeclared,
 				"gate `"+gate.ID+"` declares no executable command")
 		}
 		argv, environment, reason := projectGateCommand(gate.Executable, gate.Args, gate.Environment, resolved)
 		if reason != "" {
-			return gateRefused(invocation.Format, 2, domain.ConfigUnusable,
+			return gateRefused(invocation.Format, domain.ConfigUnusable,
 				"gate `"+gate.ID+"`: "+reason)
 		}
 		if gate.Kind == "mutation" {
@@ -526,8 +527,8 @@ func gateOutcome(format Format, code int, surface string, completed, changes []s
 // empty, so a caller parsing the result never mistakes progress for a
 // verdict. Used for resolve, command, and projection refusals, which drop
 // the accumulated progress the way the oracle does.
-func gateRefused(format Format, status int, code domain.ErrorCode, message string) Outcome {
-	return Outcome{ExitCode: status, Stderr: domain.Body(format, code, message)}
+func gateRefused(format Format, code domain.ErrorCode, message string) Outcome {
+	return Outcome{ExitCode: 2, Stderr: domain.Body(format, code, message)}
 }
 
 // gateRefusal renders a run that reached a child but never reached a
@@ -553,6 +554,3 @@ func reportRefused(category string, format Format, reason string) Outcome {
 	report := Refuse(category, reason)
 	return report.Render(format)
 }
-
-//go:fix inline
-func strptr(value string) *string { return new(value) }

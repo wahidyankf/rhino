@@ -35,7 +35,7 @@ func TestRunArgsReportsASignalAs128PlusN(t *testing.T) {
 			t.Parallel()
 
 			ctx, cancel := context.WithCancelCause(context.Background())
-			cancel(signalCause(test.signal))
+			cancel(signalCauseError(test.signal))
 			app := Application{Stdout: io.Discard, Stderr: io.Discard, Repository: func() (application.Tree, error) {
 				return runtime.AtCurrentDirectory()
 			}}
@@ -62,7 +62,7 @@ func TestSignalContextCarriesTheSignal(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("termination signal did not cancel the context")
 	}
-	if cause := context.Cause(ctx); !errors.Is(cause, signalCause(syscall.SIGTERM)) {
+	if cause := context.Cause(ctx); !errors.Is(cause, signalCauseError(syscall.SIGTERM)) {
 		t.Fatalf("cause = %v, want SIGTERM", cause)
 	}
 }

@@ -62,6 +62,7 @@ func TestLaunchKillsChildOnCancellation(t *testing.T) {
 	defer cancel()
 	done := make(chan application.Launched, 1)
 	go func() {
+		//nolint:contextcheck // Launch takes its context from the adapter's Ctx field.
 		done <- runtime.OSLauncher{Ctx: ctx}.Launch(application.GateLaunch{Argv: []string{child}, Directory: t.TempDir()})
 	}()
 	time.Sleep(200 * time.Millisecond)

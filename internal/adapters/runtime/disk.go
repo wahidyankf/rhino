@@ -73,7 +73,7 @@ func (t *DiskTree) Files() []string {
 	// error here, and Read names an unreadable path when it is asked for one.
 	walked := hostFiles.WalkDir(t.Dir, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
-			return nil
+			return nil //nolint:nilerr // An entry the walk cannot read is skipped; the listing holds what it can read.
 		}
 		if entry.Type()&fs.ModeSymlink != 0 {
 			if entry.IsDir() {
@@ -164,7 +164,7 @@ func (t *DiskTree) Links() []application.TreeLink {
 	// as Files: the port has no error to return.
 	walked := hostFiles.WalkDir(t.Dir, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
-			return nil
+			return nil //nolint:nilerr // An entry the walk cannot read is skipped; the listing holds what it can read.
 		}
 		if entry.Type()&fs.ModeSymlink != 0 {
 			rel, relErr := filepath.Rel(t.Dir, path)
@@ -583,19 +583,19 @@ type restoreDesired struct {
 	replace  bool
 }
 
-func environmentRoot(root string) (string, error) {
+func environmentRoot(root string) error {
 	info, err := hostFiles.Lstat(root)
 	if err != nil {
-		return "", fmt.Errorf("%w: %s", errCannotInspectEnvironmentRoot, err.Error())
+		return fmt.Errorf("%w: %s", errCannotInspectEnvironmentRoot, err.Error())
 	}
 	if !info.IsDir() || info.Mode()&fs.ModeSymlink != 0 {
-		return "", errTheRepositoryRootIsNot
+		return errTheRepositoryRootIsNot
 	}
-	return root, nil
+	return nil
 }
 
 func installEnvironmentFiles(root string, files map[string]string) (err error) {
-	if _, environmentErr := environmentRoot(root); environmentErr != nil {
+	if environmentErr := environmentRoot(root); environmentErr != nil {
 		return environmentErr
 	}
 	ordered := make([]string, 0, len(files))
@@ -672,7 +672,7 @@ func failWithRollback(failure, rollback error) error {
 }
 
 func restoreEnvironmentFiles(root string, files map[string]restoreDesired) (err error) {
-	if _, environmentErr := environmentRoot(root); environmentErr != nil {
+	if environmentErr := environmentRoot(root); environmentErr != nil {
 		return environmentErr
 	}
 	ordered := make([]string, 0, len(files))

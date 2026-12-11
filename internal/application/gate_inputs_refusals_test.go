@@ -158,7 +158,7 @@ func TestMutationWriteSetIgnoresCommitMessageBindings(t *testing.T) {
 	t.Parallel()
 
 	tree := gateTree(mutationMessageConfig)
-	tree.setChangedFiles("aaaaaaa", "bbbbbbb", "c.md")
+	tree.setChangedFiles("c.md")
 	tree.setCommitMessages("aaaaaaa", "bbbbbbb", "feat: a message\n")
 	mutations := &recordingMutations{}
 	outcome := runMutationGate(tree, mutations, &stubLauncher{},

@@ -110,18 +110,19 @@ func matchBytes(pattern, name []byte) bool {
 			}
 			return false
 		}
-		if patternAt < len(pattern) && (pattern[patternAt] == '?' || pattern[patternAt] == name[nameAt]) {
+		switch {
+		case patternAt < len(pattern) && (pattern[patternAt] == '?' || pattern[patternAt] == name[nameAt]):
 			patternAt++
 			nameAt++
-		} else if patternAt < len(pattern) && pattern[patternAt] == '*' {
+		case patternAt < len(pattern) && pattern[patternAt] == '*':
 			star = patternAt
 			mark = nameAt
 			patternAt++
-		} else if star != -1 {
+		case star != -1:
 			patternAt = star + 1
 			mark++
 			nameAt = mark
-		} else {
+		default:
 			return false
 		}
 	}

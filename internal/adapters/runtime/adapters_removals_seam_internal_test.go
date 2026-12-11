@@ -61,6 +61,8 @@ func TestDiskAdapterStoreReplaceRefusesEachUnsafeRemoval(t *testing.T) {
 func TestDiskAdapterStoreReplaceRollsBackAFailedRemoval(t *testing.T) {
 	// The final Remove only tidies an emptied directory, so its failure changes no outcome.
 	faultSweep(t, func(t *testing.T, log *callLog) func() error {
+		t.Helper()
+
 		useDoubles(t, removalRepository(log), nil, nil)
 		return func() error { return (DiskAdapterStore{}).Replace("/repo", removalTransaction()) }
 	}, "Stat", "Remove")

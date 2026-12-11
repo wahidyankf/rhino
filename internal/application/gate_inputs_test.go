@@ -121,7 +121,7 @@ func TestGateRunResolvesExplicitRangeFiles(t *testing.T) {
 	t.Parallel()
 
 	tree := gateTree(explicitFilesGateConfig)
-	tree.setChangedFiles("aaaaaaa", "bbbbbbb", "docs/b.md", "docs/a.md")
+	tree.setChangedFiles("docs/b.md", "docs/a.md")
 	launcher := &stubLauncher{}
 	outcome := application.ExecuteWithLauncher(tree,
 		args("gate", "run", "--surface", "pull-request", "--base", "aaaaaaa", "--head", "bbbbbbb"), nil, launcher)
@@ -320,7 +320,7 @@ func TestGateRunRefusesSingleProjectionOfSequence(t *testing.T) {
 
 	config := strings.Replace(explicitFilesGateConfig, "expand: repeat", "expand: single", 1)
 	tree := gateTree(config)
-	tree.setChangedFiles("aaaaaaa", "bbbbbbb", "a.md", "b.md")
+	tree.setChangedFiles("a.md", "b.md")
 	outcome := application.ExecuteWithLauncher(tree,
 		args("gate", "run", "--surface", "pull-request", "--base", "aaaaaaa", "--head", "bbbbbbb"), nil, &stubLauncher{})
 	if outcome.ExitCode != 2 ||
@@ -336,7 +336,7 @@ func TestGateRunRefusesSequenceIntoEnvironment(t *testing.T) {
 
 	config := "schema: rhino/repo-config/v2\ngates:\n  entries:\n    - id: files-check\n      type: check\n      inputs:\n        files: { kind: files }\n      command:\n        executable: ./check\n        environment:\n          FILES: { input: files.paths }\n      run-on:\n        pull-request:\n          reason: runs only in the disposable pull-request replay\n          bind:\n            files: { source: explicit-range, range: explicit }\n  composition:\n    pull-request:\n      relation: at-least\n"
 	tree := gateTree(config)
-	tree.setChangedFiles("aaaaaaa", "bbbbbbb", "a.md", "b.md")
+	tree.setChangedFiles("a.md", "b.md")
 	outcome := application.ExecuteWithLauncher(tree,
 		args("gate", "run", "--surface", "pull-request", "--base", "aaaaaaa", "--head", "bbbbbbb"), nil, &stubLauncher{})
 	if outcome.ExitCode != 2 ||
@@ -366,7 +366,7 @@ func TestGateRunRefusesBadReferences(t *testing.T) {
 	}
 	for _, testCase := range cases {
 		tree := gateTree(testCase.config)
-		tree.setChangedFiles("aaaaaaa", "bbbbbbb", "a.md")
+		tree.setChangedFiles("a.md")
 		outcome := application.ExecuteWithLauncher(tree,
 			args("gate", "run", "--surface", "pull-request", "--base", "aaaaaaa", "--head", "bbbbbbb"), nil, &stubLauncher{})
 		if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, testCase.want) {
@@ -375,7 +375,7 @@ func TestGateRunRefusesBadReferences(t *testing.T) {
 	}
 	envConfig := build("{ input: files.paths, expand: single }", "        environment:\n          ONE: { input: files.paths }\n")
 	tree := gateTree(envConfig)
-	tree.setChangedFiles("aaaaaaa", "bbbbbbb", "only.md")
+	tree.setChangedFiles("only.md")
 	launcher := &stubLauncher{}
 	if outcome := application.ExecuteWithLauncher(tree,
 		args("gate", "run", "--surface", "pull-request", "--base", "aaaaaaa", "--head", "bbbbbbb"), nil, launcher); outcome.ExitCode != 0 {

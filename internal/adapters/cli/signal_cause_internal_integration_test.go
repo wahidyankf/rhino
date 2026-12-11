@@ -14,7 +14,7 @@ import (
 func TestSignalCauseNamesTheSignalItCarries(t *testing.T) {
 	t.Parallel()
 
-	if got := signalCause(syscall.SIGTERM).Error(); got != "terminated signal received" {
+	if got := signalCauseError(syscall.SIGTERM).Error(); got != "terminated signal received" {
 		t.Fatalf("signalCause(SIGTERM).Error() = %q", got)
 	}
 }

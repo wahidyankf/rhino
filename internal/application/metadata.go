@@ -65,6 +65,8 @@ func schemaKeys(kind metadataSchema) (required, optional []string) {
 		return []string{"name", "description", "when_to_use"}, nil
 	case schemaSkill:
 		return []string{"name", "description", "when_to_use"}, []string{"compatibility"}
+	case schemaAgent:
+		fallthrough
 	default:
 		return []string{"name", "description", "when_to_use", "tier", "capabilities"},
 			[]string{"skills", "constraints", "dispatches"}
@@ -324,6 +326,8 @@ func metadataValues(path string, entries []*metaEntry, kind metadataSchema) []Fi
 			findings = append(findings, metaAt("metadata-empty-value", path, entry.line, entry.key,
 				"is declared with no value; an omitted key and an empty one have to stay different things"))
 			continue
+		case metaScalar, metaList:
+			// A value is checked below.
 		}
 
 		if metadataIsList(entry.key) {
@@ -615,7 +619,7 @@ func readMetadata(text string) (entries []metaEntry, malformed []int, block int,
 		// content is supposed to be declarations.
 		var key, rest string
 		var declared bool
-		if !startsWithSpace(raw) && (len(raw) <= 0 || raw[0] != '-') {
+		if !startsWithSpace(raw) && (len(raw) == 0 || raw[0] != '-') {
 			key, rest, declared = strings.Cut(raw, ":")
 		}
 		if !declared {
@@ -628,11 +632,13 @@ func readMetadata(text string) (entries []metaEntry, malformed []int, block int,
 		index++
 
 		var value metaValue
-		if form, ok := metadataBlockForm(rest); ok {
+		form, isBlock := metadataBlockForm(rest)
+		switch {
+		case isBlock:
 			collected, next := metadataIndented(body, index)
 			index = next
 			value = metaValue{kind: metaScalar, text: collected, form: form}
-		} else if rest == "" {
+		case rest == "":
 			items, next := metadataMembers(body, index, offset)
 			if next == index {
 				value = metaValue{kind: metaEmpty}
@@ -640,13 +646,13 @@ func readMetadata(text string) (entries []metaEntry, malformed []int, block int,
 				index = next
 				value = metaValue{kind: metaList, items: items}
 			}
-		} else if rest == "null" || rest == "~" {
+		case rest == "null" || rest == "~":
 			value = metaValue{kind: metaNull}
-		} else if rest == "[]" {
+		case rest == "[]":
 			value = metaValue{kind: metaList}
-		} else if rest == "''" || rest == `""` {
+		case rest == "''" || rest == `""`:
 			value = metaValue{kind: metaEmpty}
-		} else {
+		default:
 			value = metaValue{kind: metaScalar, text: metadataUnquote(rest), form: metaPlain}
 		}
 

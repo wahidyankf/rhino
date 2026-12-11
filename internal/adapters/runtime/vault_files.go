@@ -36,7 +36,7 @@ const (
 // Write installs file under root. It refuses an existing target unless
 // file.Replace is set, and a target that is a directory always.
 func (s DiskVaultFileStore) Write(root string, file application.VaultFile) (err error) {
-	if _, environmentErr := environmentRoot(root); environmentErr != nil {
+	if environmentErr := environmentRoot(root); environmentErr != nil {
 		return environmentErr
 	}
 	if !isNormalPath(file.Path) {

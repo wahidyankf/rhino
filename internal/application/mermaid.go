@@ -398,25 +398,36 @@ func fencedBlocks(text string) []fencedBlock {
 	var openChar rune
 	openLen := 0
 	var info string
-	var lines []fencedLine
+	start := 0
 	open := false
-	for index, line := range strings.Split(text, "\n") {
+	rows := strings.Split(text, "\n")
+	for index, line := range rows {
 		char, length := fenceOf(line)
 		switch {
 		case !open && length > 0:
 			trimmed := strings.TrimLeftFunc(line, unicode.IsSpace)
 			info = strings.TrimSpace(strings.TrimLeft(trimmed, string(char)))
-			lines = nil
+			start = index + 1
 			openChar, openLen, open = char, length, true
 		case open && length > 0 && char == openChar && length >= openLen:
-			blocks = append(blocks, fencedBlock{info: info, lines: lines})
-			lines = nil
+			blocks = append(blocks, fencedBlock{info: info, lines: fencedLines(rows, start, index)})
 			openChar, openLen, open = 0, 0, false
-		case open:
-			lines = append(lines, fencedLine{number: index + 1, text: line})
 		}
 	}
 	return blocks
+}
+
+// fencedLines returns the rows from start up to end as numbered block lines,
+// or nil when the block is empty.
+func fencedLines(rows []string, start, end int) []fencedLine {
+	if start == end {
+		return nil
+	}
+	lines := make([]fencedLine, 0, end-start)
+	for index := start; index < end; index++ {
+		lines = append(lines, fencedLine{number: index + 1, text: rows[index]})
+	}
+	return lines
 }
 
 // readDiagram reads a fenced block as a diagram, or declines it. Declining
@@ -467,12 +478,13 @@ func inspectDiagram(diagram *diagram, rules mermaidRules) []Finding {
 	if finding, refused := undeclaredType(diagram, rules); refused {
 		return []Finding{finding}
 	}
-	var findings []Finding
-	findings = append(findings, diagramAccessibility(diagram, rules)...)
-	findings = append(findings, diagramColors(diagram, rules)...)
-	findings = append(findings, defaultClass(diagram, rules)...)
-	findings = append(findings, themeOverrides(diagram, rules)...)
-	findings = append(findings, diagramLegibility(diagram, rules)...)
+	findings := slices.Concat(
+		diagramAccessibility(diagram, rules),
+		diagramColors(diagram, rules),
+		defaultClass(diagram, rules),
+		themeOverrides(diagram, rules),
+		diagramLegibility(diagram, rules),
+	)
 	sort.SliceStable(findings, func(i, inner int) bool {
 		left, right := 0, 0
 		if findings[i].Line != nil {
@@ -1134,6 +1146,8 @@ func lineLabels(kind mermaidKind, line string) []labeledText {
 			return []labeledText{{segment: segNode, label: name}}
 		}
 		return nil
+	case kindOther:
+		fallthrough
 	default:
 		// No grammar is known, so no label can be told from other text.
 		return nil

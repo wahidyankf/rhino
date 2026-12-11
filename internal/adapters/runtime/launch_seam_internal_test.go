@@ -24,13 +24,13 @@ func TestOSLauncherClassifiesEachChildOutcome(t *testing.T) {
 		name string
 		argv []string
 		err  error
-		ctx  context.Context
+		ctx  context.Context //nolint:containedctx // Each case names the context its launch runs under.
 		want application.Launched
 	}{
 		{name: "no executable", want: application.Launched{Refused: "declares no executable command"}},
 		{name: "success", argv: []string{"gate"}, want: application.Launched{Code: 0}},
 		{name: "exit status", argv: []string{"gate"}, err: execFailure(), want: application.Launched{Code: -1}},
-		{name: "not found", argv: []string{"gate"}, err: hostErrNotFound, want: application.Launched{NotFound: true}},
+		{name: "not found", argv: []string{"gate"}, err: errHostNotFound, want: application.Launched{NotFound: true}},
 		{name: "not executable", argv: []string{"gate"}, err: fs.ErrPermission, want: application.Launched{NotExecutable: true}},
 		{name: "refused", argv: []string{"gate"}, err: errInjected, want: application.Launched{Refused: "injected failure"}},
 		{
@@ -96,7 +96,7 @@ func TestStartStatusMapsOnlyTheTwoRequiredStatuses(t *testing.T) {
 	t.Parallel()
 
 	cases := map[error]int{
-		hostErrNotFound: statusChildNotFound,
+		errHostNotFound: statusChildNotFound,
 		fmt.Errorf("wrapped: %w", fs.ErrNotExist): statusChildNotFound,
 		fs.ErrPermission: statusChildNotExecutable,
 		errInjected:      0,
@@ -121,7 +121,7 @@ func TestDiskToolchainRunnerRefusesInvalidAndUnstartableVectors(t *testing.T) {
 		status  int
 		wrapped bool
 	}{
-		{name: "not found", err: hostErrNotFound, status: statusChildNotFound, wrapped: true},
+		{name: "not found", err: errHostNotFound, status: statusChildNotFound, wrapped: true},
 		{name: "not executable", err: fs.ErrPermission, status: statusChildNotExecutable, wrapped: true},
 		{name: "other start failure", err: errInjected},
 	}

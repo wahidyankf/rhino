@@ -61,9 +61,10 @@ func (m *memoryTree) setIndexedRegularFiles(paths ...string) {
 	m.hasRegularIndex = true
 }
 
-// setChangedFiles stages the changed paths one explicit range reports.
-func (m *memoryTree) setChangedFiles(base, head string, paths ...string) {
-	m.changed[[2]string{base, head}] = stagePaths(paths)
+// setChangedFiles stages the changed paths the explicit range
+// aaaaaaa..bbbbbbb reports.
+func (m *memoryTree) setChangedFiles(paths ...string) {
+	m.changed[[2]string{"aaaaaaa", "bbbbbbb"}] = stagePaths(paths)
 }
 
 // setChangedRegularFiles stages the regular-file paths one range reports.
@@ -100,7 +101,7 @@ func (m *memoryTree) markBinary(path string) {
 func (m *memoryTree) Root() string { return m.root }
 
 func (m *memoryTree) Files() []string {
-	var out []string
+	out := make([]string, 0, len(m.files))
 	for path := range m.files {
 		out = append(out, path)
 	}

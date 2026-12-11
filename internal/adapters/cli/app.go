@@ -48,7 +48,7 @@ func signalContext(parent context.Context, source signalSource) (context.Context
 		select {
 		case received := <-signals:
 			if sig, ok := received.(syscall.Signal); ok {
-				cancel(signalCause(sig))
+				cancel(signalCauseError(sig))
 			} else {
 				cancel(context.Canceled)
 			}
@@ -70,10 +70,10 @@ func orDefault[T comparable](value, fallback T) T {
 	return value
 }
 
-// signalCause is the cancellation cause of a run ended by a signal.
-type signalCause syscall.Signal
+// signalCauseError is the cancellation cause of a run ended by a signal.
+type signalCauseError syscall.Signal
 
-func (c signalCause) Error() string { return syscall.Signal(c).String() + " signal received" }
+func (c signalCauseError) Error() string { return syscall.Signal(c).String() + " signal received" }
 
 // Application wires one invocation to its streams.
 type Application struct {
@@ -126,7 +126,7 @@ const interruptedExit = 130
 // cancelledExit is the status for a run a signal ended: 128 plus the signal
 // number, so an interrupt is 130 and a termination is 143.
 func cancelledExit(ctx context.Context) int {
-	if cause, ok := errors.AsType[signalCause](context.Cause(ctx)); ok {
+	if cause, ok := errors.AsType[signalCauseError](context.Cause(ctx)); ok {
 		return 128 + int(cause)
 	}
 	return interruptedExit

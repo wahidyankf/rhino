@@ -50,7 +50,7 @@ func TestEmojiFindingJourney(t *testing.T) {
 // status and both output streams. A start failure stops the test.
 func runRhino(t *testing.T, dir string, args ...string) (int, string, string) {
 	t.Helper()
-	command := exec.Command(rhinoBinary, args...)
+	command := exec.CommandContext(t.Context(), rhinoBinary, args...)
 	command.Dir = dir
 	var stdout, stderr bytes.Buffer
 	command.Stdout = &stdout

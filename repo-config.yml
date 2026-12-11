@@ -761,7 +761,7 @@ policies:
       - tests/bdd/**/*_test.go
       - tests/e2e/**/*_test.go
       - internal/application/environment_vault_behaviour_test.go
-      - internal/adapters/cli/unit_corpus_test.go
+      - internal/adapters/cli/unit_corpus_internal_test.go
 
 gates:
   composition:

@@ -207,14 +207,11 @@ func TestExecuteFrontmatterKindsInJSON(t *testing.T) {
 	}
 }
 
+//nolint:dupl // Two validators share a refusal-table shape; their cases differ.
 func TestExecuteFrontmatterRefusals(t *testing.T) {
 	t.Parallel()
 
-	cases := []struct {
-		name   string
-		config string
-		stderr []string
-	}{
+	cases := []refusalCase{
 		{
 			name:   "undeclared policy is refused at its owner",
 			config: "schema: rhino/repo-config/v2\npolicies:\n  markdown: {}\n",
@@ -281,20 +278,5 @@ func TestExecuteFrontmatterRefusals(t *testing.T) {
 			stderr: []string{"no forbid"},
 		},
 	}
-	for _, testCase := range cases {
-		t.Run(testCase.name, func(t *testing.T) {
-			t.Parallel()
-
-			outcome := application.Execute(frontmatterTree(testCase.config, nil),
-				args("md", "frontmatter", "validate"), nil)
-			if outcome.ExitCode != 2 {
-				t.Fatalf("expected refusal: %+v", outcome)
-			}
-			for _, want := range testCase.stderr {
-				if !strings.Contains(outcome.Stderr, want) {
-					t.Fatalf("stderr misses %q: %+v", want, outcome)
-				}
-			}
-		})
-	}
+	runRefusalCases(t, cases, frontmatterTree, "md", "frontmatter", "validate")
 }

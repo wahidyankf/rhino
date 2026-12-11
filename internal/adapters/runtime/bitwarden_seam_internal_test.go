@@ -60,6 +60,8 @@ func faultError(f *application.VaultFault) error {
 // vaultScenario runs one Bitwarden call against a fresh double for faultSweep.
 func vaultScenario(status string, run func(v BitwardenVault, m *memFS) error) func(t *testing.T, log *callLog) func() error {
 	return func(t *testing.T, log *callLog) func() error {
+		t.Helper()
+
 		m := repository(log, map[string]string{"README.md": "r"})
 		commands := &fakeCommands{log: log, respond: bwAnswers(m, status)}
 		useDoubles(t, m, commands, fakeEnv{"BW_SESSION": "session", "PATH": "/usr/bin"})
@@ -125,10 +127,10 @@ func TestBitwardenVaultLocatesTheExecutableOrSaysWhy(t *testing.T) {
 		exit   int
 		reason string
 	}{
-		{"absent everywhere", func(_ string) (string, error) { return "", hostErrNotFound }, statusChildNotFound, reasonNoExecutable},
+		{"absent everywhere", func(_ string) (string, error) { return "", errHostNotFound }, statusChildNotFound, reasonNoExecutable},
 		{"present but not executable", func(file string) (string, error) {
 			if file == bitwardenExecutable {
-				return "", hostErrNotFound
+				return "", errHostNotFound
 			}
 			return "", fs.ErrPermission
 		}, statusChildNotExecutable, reasonNotExecutable},

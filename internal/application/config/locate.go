@@ -31,6 +31,8 @@ func childNode(node *yaml.Node, segment string) *yaml.Node {
 				return item
 			}
 		}
+	case yaml.DocumentNode, yaml.ScalarNode, yaml.AliasNode:
+		// None of these holds a named child.
 	}
 	return nil
 }

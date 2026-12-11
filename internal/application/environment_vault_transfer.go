@@ -143,7 +143,7 @@ func environmentTransfer(document *config.Document, tree Tree, ports VaultPorts,
 		operation: operation, format: format, manifest: manifest, tree: tree,
 		vault: ports.Vault, files: ports.Files,
 		force: invocation.Force, overwrite: invocation.Overwrite,
-		tally: map[entryStatus]int{},
+		tally: make(map[entryStatus]int),
 	}
 	if failure := run.plan(entries); failure != nil {
 		return failure.refusal(format)
@@ -218,13 +218,13 @@ func (t *transfer) plan(entries []config.VaultEntry) *vaultFailure {
 		case entry.Form == "resident" && t.operation != vaultOperationDiff:
 			continue
 		case entry.Form == "resident":
-			findings, changed, failure = t.planResident(entry)
+			findings, failure = t.planResident(entry)
 		case t.operation == vaultOperationPull:
 			findings, changed, failure = t.planPull(entry)
 		case t.operation == vaultOperationPush:
 			findings, changed, failure = t.planPush(entry)
 		default:
-			findings, changed, failure = t.planDiff(entry)
+			findings, failure = t.planDiff(entry)
 		}
 		if failure != nil {
 			return failure
@@ -317,13 +317,13 @@ func (t *transfer) planPush(entry config.VaultEntry) ([]transferFinding, bool, *
 // planDiff compares one entry with the vault and reports every difference by
 // name. A local file whose permission bits differ from the declared or default
 // mode is a difference of its own, whether or not its bytes match.
-func (t *transfer) planDiff(entry config.VaultEntry) ([]transferFinding, bool, *vaultFailure) {
+func (t *transfer) planDiff(entry config.VaultEntry) ([]transferFinding, *vaultFailure) {
 	local, failure := t.readLocal(entry.Path)
 	if failure != nil {
-		return nil, false, failure
+		return nil, failure
 	}
 	if !local.exists {
-		return []transferFinding{{class: classLocalMissing, name: entry.Path}}, false, nil
+		return []transferFinding{{class: classLocalMissing, name: entry.Path}}, nil
 	}
 	var findings []transferFinding
 	if entry.Form == "file" {
@@ -332,26 +332,26 @@ func (t *transfer) planDiff(entry config.VaultEntry) ([]transferFinding, bool, *
 		findings, failure = t.diffEnv(entry, local.text)
 	}
 	if failure != nil {
-		return nil, false, failure
+		return nil, failure
 	}
 	if local.mode != entryMode(entry) {
 		findings = append(findings, transferFinding{class: classModeDiffers, name: entry.Path})
 	}
-	return findings, false, nil
+	return findings, nil
 }
 
 // planResident checks that one resident entry's login item is held exactly once
 // under its name. No file is read or written, and no value is compared.
-func (t *transfer) planResident(entry config.VaultEntry) ([]transferFinding, bool, *vaultFailure) {
+func (t *transfer) planResident(entry config.VaultEntry) ([]transferFinding, *vaultFailure) {
 	name := fileItemName(t.manifest, entry)
 	_, class, failure := t.lookup(name, vaultLoginKind)
 	if failure != nil {
-		return nil, false, failure
+		return nil, failure
 	}
 	if class != "" {
-		return []transferFinding{{class: class, name: name}}, false, nil
+		return []transferFinding{{class: class, name: name}}, nil
 	}
-	return nil, false, nil
+	return nil, nil
 }
 
 // lookup returns the one item of kind held under name exactly. Any other answer

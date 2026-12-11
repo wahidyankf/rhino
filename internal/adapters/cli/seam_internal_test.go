@@ -36,8 +36,8 @@ func TestSignalContextCancelsWithTheDeliveredSignal(t *testing.T) {
 		signal    os.Signal
 		wantCause error
 	}{
-		{name: "interrupt", signal: syscall.SIGINT, wantCause: signalCause(syscall.SIGINT)},
-		{name: "termination", signal: syscall.SIGTERM, wantCause: signalCause(syscall.SIGTERM)},
+		{name: "interrupt", signal: syscall.SIGINT, wantCause: signalCauseError(syscall.SIGINT)},
+		{name: "termination", signal: syscall.SIGTERM, wantCause: signalCauseError(syscall.SIGTERM)},
 		{name: "other signal", signal: otherSignal("custom"), wantCause: context.Canceled},
 	}
 	for _, test := range tests {
@@ -80,7 +80,7 @@ func TestOrDefaultKeepsTheCallersValueOrTheFallback(t *testing.T) {
 	t.Parallel()
 
 	var nilWriter io.Writer
-	if got := orDefault(nilWriter, io.Writer(io.Discard)); got != io.Discard {
+	if got := orDefault(nilWriter, io.Discard); got != io.Discard {
 		t.Fatalf("orDefault(nil) = %v, want the fallback", got)
 	}
 	if got := orDefault[io.Writer](io.Discard, os.Stdout); got != io.Discard {

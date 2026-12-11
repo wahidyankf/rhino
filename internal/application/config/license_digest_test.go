@@ -18,12 +18,12 @@ func TestLicenseDigestKeepsItsWrittenText(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parse failed: %v", err)
 	}
-	license, ok := document.PolicyGroup("conventions", "license")
-	if !ok {
+	license, found := document.PolicyGroup("conventions", "license")
+	if !found {
 		t.Fatal("license policy not found")
 	}
-	paths, ok := license["paths"].([]any)
-	if !ok || len(paths) != 1 {
+	paths, isList := license["paths"].([]any)
+	if !isList || len(paths) != 1 {
 		t.Fatalf("expected one license path, got %v", license["paths"])
 	}
 	entry, ok := paths[0].(map[string]any)

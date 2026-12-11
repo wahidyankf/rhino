@@ -14,6 +14,8 @@ import (
 // doubles, so the adapter bodies run without touching the host.
 
 // fileSystem is the file-system boundary every adapter reaches.
+//
+//nolint:interfacebloat // One seam mirrors every os call the adapters make, so a test replaces them together.
 type fileSystem interface {
 	Getwd() (string, error)
 	Lstat(name string) (fs.FileInfo, error)
@@ -174,5 +176,5 @@ type (
 	hostExitError = exec.ExitError
 )
 
-// hostErrNotFound is the failure a runner reports for an absent executable.
-var hostErrNotFound = exec.ErrNotFound
+// errHostNotFound is the failure a runner reports for an absent executable.
+var errHostNotFound = exec.ErrNotFound

@@ -633,11 +633,12 @@ func (a *qualityAudit) moduleDirectory(directory string) (*string, domain.ErrorC
 	for _, entry := range a.tree.Children(directory) {
 		file := !a.tree.IsDirectory(entry)
 		name := baseName(entry)
-		if file && name == qualityIndexName {
+		switch {
+		case file && name == qualityIndexName:
 			indexed = true
-		} else if file && isModuleName(name) {
+		case file && isModuleName(name):
 			modules = append(modules, entry)
-		} else {
+		default:
 			a.found("QG10", NewFinding("unexpected-workflow-module-entry", entry,
 				"a module directory holds only README.md and NNN-*.md modules"))
 		}
@@ -1057,13 +1058,14 @@ func qualityTableRow(line string) ([]string, bool) {
 
 // qualityIntegers lists every unsigned integer a table cell holds.
 func qualityIntegers(text string) []int {
-	var out []int
-	for _, field := range strings.FieldsFunc(text, func(character rune) bool {
+	fields := strings.FieldsFunc(text, func(character rune) bool {
 		return character < '0' || character > '9'
-	}) {
+	})
+	out := make([]int, 0, len(fields))
+	for _, field := range fields {
 		value := 0
-		for i := 0; i < len(field); i++ {
-			value = value*10 + int(field[i]-'0')
+		for index := range len(field) {
+			value = value*10 + int(field[index]-'0')
 		}
 		out = append(out, value)
 	}

@@ -119,14 +119,14 @@ type Parsed struct {
 	Help *Help
 }
 
-// Refusal is why an invocation cannot run.
-type Refusal struct {
+// RefusalError is why an invocation cannot run.
+type RefusalError struct {
 	Code    domain.ErrorCode
 	Message string
 	Format  Format
 }
 
-func (r *Refusal) Error() string { return "rhino: " + r.Message }
+func (r *RefusalError) Error() string { return "rhino: " + r.Message }
 
 func partialFormat(output *string, jsonFlag bool) Format {
 	if jsonFlag || (output != nil && *output == "json") {
@@ -137,7 +137,7 @@ func partialFormat(output *string, jsonFlag bool) Format {
 
 // Parse implements the command line. Flags may appear before or after the
 // command path; an unknown flag, command, or flag-for-leaf refuses with 2.
-func Parse(args []string) (Parsed, *Refusal) {
+func Parse(args []string) (Parsed, *RefusalError) {
 	var path []string
 	var wantsHelp, wantsVersion bool
 	var root, format, directory, backupDir, surface, messageFile, base, head *string
@@ -145,10 +145,10 @@ func Parse(args []string) (Parsed, *Refusal) {
 	var rules *string
 	var pushStdin, apply, force, overwrite, jsonFlag, example, localOnly bool
 
-	set := func(name string, held **string, rest []string, i *int, seen Format) *Refusal {
+	set := func(name string, held **string, rest []string, i *int, seen Format) *RefusalError {
 		*i++
 		if *i >= len(rest) {
-			return &Refusal{Code: domain.ArgsIncomplete, Message: "`" + name + "` needs a value", Format: seen}
+			return &RefusalError{Code: domain.ArgsIncomplete, Message: "`" + name + "` needs a value", Format: seen}
 		}
 		value := rest[*i]
 		*held = &value
@@ -232,7 +232,7 @@ func Parse(args []string) (Parsed, *Refusal) {
 		default:
 			if strings.HasPrefix(arg, "-") {
 				seenNow := partialFormat(format, jsonFlag)
-				return Parsed{}, &Refusal{Code: domain.ArgsUnrecognized, Message: "unrecognized option `" + arg + "`", Format: seenNow}
+				return Parsed{}, &RefusalError{Code: domain.ArgsUnrecognized, Message: "unrecognized option `" + arg + "`", Format: seenNow}
 			}
 			path = append(path, arg)
 		}
@@ -250,7 +250,7 @@ func Parse(args []string) (Parsed, *Refusal) {
 		text, ok := HelpFor(path)
 		if !ok {
 			seen := partialFormat(format, jsonFlag)
-			return Parsed{}, &Refusal{Code: domain.ArgsUnrecognized, Message: unrecognized(path), Format: seen}
+			return Parsed{}, &RefusalError{Code: domain.ArgsUnrecognized, Message: unrecognized(path), Format: seen}
 		}
 		return Parsed{Help: &Help{Text: text}}, nil
 	}
@@ -264,7 +264,7 @@ func Parse(args []string) (Parsed, *Refusal) {
 	}
 	if leaf == nil {
 		seen := partialFormat(format, jsonFlag)
-		return Parsed{}, &Refusal{Code: domain.ArgsUnrecognized, Message: unrecognized(path), Format: seen}
+		return Parsed{}, &RefusalError{Code: domain.ArgsUnrecognized, Message: unrecognized(path), Format: seen}
 	}
 
 	formatGiven := format != nil
@@ -277,7 +277,7 @@ func Parse(args []string) (Parsed, *Refusal) {
 			resolved = JSON
 		default:
 			seen := partialFormat(nil, jsonFlag)
-			return Parsed{}, &Refusal{
+			return Parsed{}, &RefusalError{
 				Code:    domain.ArgsUnrecognized,
 				Message: "`--output " + *format + "` is not a format this build writes; expected `text` or `json`",
 				Format:  seen,
@@ -285,7 +285,7 @@ func Parse(args []string) (Parsed, *Refusal) {
 		}
 	}
 
-	accepted := map[Accepts]bool{}
+	accepted := make(map[Accepts]bool)
 	for _, flag := range leaf.Accepts {
 		accepted[flag] = true
 	}
@@ -314,7 +314,7 @@ func Parse(args []string) (Parsed, *Refusal) {
 	}
 	for _, check := range checks {
 		if check.given && !accepted[check.flag] {
-			return Parsed{}, &Refusal{
+			return Parsed{}, &RefusalError{
 				Code:    domain.ArgsUnrecognized,
 				Message: "`" + check.name + "` is not accepted by `" + strings.Join(leaf.Path, " ") + "`",
 				Format:  resolved,
@@ -324,7 +324,7 @@ func Parse(args []string) (Parsed, *Refusal) {
 
 	if directory != nil {
 		if reason := notRepositoryRelative(*directory); reason != "" {
-			return Parsed{}, &Refusal{
+			return Parsed{}, &RefusalError{
 				Code:    domain.PathEscapesRoot,
 				Message: "`--directory " + *directory + "` " + reason, Format: resolved,
 			}
@@ -335,7 +335,7 @@ func Parse(args []string) (Parsed, *Refusal) {
 			continue
 		}
 		if reason := notRepositoryRelative(selected); reason != "" {
-			return Parsed{}, &Refusal{
+			return Parsed{}, &RefusalError{
 				Code:    domain.PathEscapesRoot,
 				Message: "`--file " + selected + "` " + reason, Format: resolved,
 			}
@@ -343,20 +343,20 @@ func Parse(args []string) (Parsed, *Refusal) {
 	}
 	for _, selected := range entries {
 		if reason := notRepositoryRelative(selected); reason != "" {
-			return Parsed{}, &Refusal{
+			return Parsed{}, &RefusalError{
 				Code:    domain.PathEscapesRoot,
 				Message: "`--entry " + selected + "` " + reason, Format: resolved,
 			}
 		}
 	}
 	if jsonFlag && formatGiven && resolved == Text {
-		return Parsed{}, &Refusal{
+		return Parsed{}, &RefusalError{
 			Code:    domain.ArgsIncomplete,
 			Message: "`--json` and `--output text` ask for different things", Format: resolved,
 		}
 	}
 	if (base != nil) != (head != nil) {
-		return Parsed{}, &Refusal{
+		return Parsed{}, &RefusalError{
 			Code:    domain.ArgsIncomplete,
 			Message: "`--base` and `--head` must be supplied together", Format: resolved,
 		}
@@ -367,19 +367,19 @@ func Parse(args []string) (Parsed, *Refusal) {
 			selected = *surface
 		}
 		if messageFile != nil && selected != "commit-msg" {
-			return Parsed{}, &Refusal{
+			return Parsed{}, &RefusalError{
 				Code:    domain.ArgsIncomplete,
 				Message: "`--message-file` is accepted only with `--surface commit-msg`", Format: resolved,
 			}
 		}
 		if pushStdin && selected != "pre-push" {
-			return Parsed{}, &Refusal{
+			return Parsed{}, &RefusalError{
 				Code:    domain.ArgsIncomplete,
 				Message: "`--push-updates-stdin` is accepted only with `--surface pre-push`", Format: resolved,
 			}
 		}
 		if base != nil && selected != "pull-request" {
-			return Parsed{}, &Refusal{
+			return Parsed{}, &RefusalError{
 				Code:    domain.ArgsIncomplete,
 				Message: "`--base` and `--head` are accepted only with `--surface pull-request`", Format: resolved,
 			}
@@ -449,13 +449,14 @@ func HelpFor(segments []string) (string, bool) {
 	out.WriteString("  --quiet, --verbose, --no-color\n")
 	out.WriteString("                         Accepted everywhere; presentation only.\n")
 
-	union := map[Accepts]bool{}
+	union := make(map[Accepts]bool)
 	for _, leaf := range matching {
 		for _, flag := range leaf.Accepts {
 			union[flag] = true
 		}
 	}
 	order := []Accepts{AcceptFile, AcceptDirectory, AcceptBackupDirectory, AcceptApply, AcceptForce, AcceptSurface, AcceptMessageFile, AcceptPushUpdatesStdin, AcceptRange, AcceptJSON, AcceptEntry, AcceptGateEntry, AcceptOverwrite, AcceptExample, AcceptLocal}
+	//nolint:exhaustive // The help lists only the flags in its order, and --rules is not one of them.
 	texts := map[Accepts]string{
 		AcceptFile:             "  --file <path>          Inspect these paths instead of the declared surface.\n                         Repeatable; `-` reads standard input.\n",
 		AcceptDirectory:        "  --directory <path>     Inspect this directory instead of the declared trees.\n",

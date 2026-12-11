@@ -59,6 +59,8 @@ func decodeTriggers(workflow *Workflow, node *yaml.Node) {
 		return
 	}
 	switch node.Kind {
+	case yaml.DocumentNode, yaml.AliasNode:
+		// Neither shape declares an event.
 	case yaml.ScalarNode:
 		workflow.Triggers[node.Value] = true
 	case yaml.SequenceNode:

@@ -84,7 +84,7 @@ func productSources(t *testing.T) []string {
 func dependencyGraph(t *testing.T, packages ...string) []string {
 	t.Helper()
 	args := append([]string{"list", "-deps", "-f", "{{.ImportPath}}"}, packages...)
-	output, err := exec.Command("go", args...).Output()
+	output, err := exec.CommandContext(t.Context(), "go", args...).Output()
 	if err != nil {
 		t.Fatalf("go list -deps %v: %v", packages, err)
 	}

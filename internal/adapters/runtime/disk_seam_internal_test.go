@@ -49,6 +49,8 @@ func answering(out []byte, err error) func(*hostCommand) ([]byte, error) {
 //nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestDiskTreeAtCurrentDirectoryReadsTheWorkingDirectory(t *testing.T) {
 	faultSweep(t, func(t *testing.T, log *callLog) func() error {
+		t.Helper()
+
 		useDoubles(t, newMemFS(log), nil, nil)
 		return func() error {
 			tree, err := AtCurrentDirectory()
@@ -93,6 +95,8 @@ func TestDiskTreeRootedAtAcceptsOnlyAUsableDirectory(t *testing.T) {
 		})
 	}
 	faultSweep(t, func(t *testing.T, log *callLog) func() error {
+		t.Helper()
+
 		useDoubles(t, linkedRepository(log), nil, nil)
 		return func() error {
 			_, err := (&DiskTree{Dir: "/repo"}).RootedAt("dirlink")
@@ -151,6 +155,8 @@ func TestDiskTreeReadClassifiesEachAnswer(t *testing.T) {
 		t.Fatalf("Read of binary = %v, want not-text", readErr)
 	}
 	faultSweep(t, func(t *testing.T, log *callLog) func() error {
+		t.Helper()
+
 		useDoubles(t, linkedRepository(log), nil, nil)
 		return func() error {
 			_, readErr := (&DiskTree{Dir: "/repo"}).Read("dir/b.txt")
@@ -175,6 +181,8 @@ func TestDiskTreeFileModeReportsPermissionBits(t *testing.T) {
 		t.Fatalf("FileMode of a missing path = %v, want missing", err)
 	}
 	faultSweep(t, func(t *testing.T, log *callLog) func() error {
+		t.Helper()
+
 		useDoubles(t, linkedRepository(log), nil, nil)
 		return func() error {
 			_, err := (&DiskTree{Dir: "/repo"}).FileMode("a.txt")
@@ -207,6 +215,8 @@ func TestDiskTreeLinksClassifiesEachLink(t *testing.T) {
 		}
 	}
 	faultSweep(t, func(t *testing.T, log *callLog) func() error {
+		t.Helper()
+
 		useDoubles(t, linkedRepository(log), nil, nil)
 		return func() error {
 			(&DiskTree{Dir: "/repo"}).Links()
@@ -234,6 +244,8 @@ func TestDiskTreeExistsAndLinkPassage(t *testing.T) {
 		}
 	}
 	faultSweep(t, func(t *testing.T, log *callLog) func() error {
+		t.Helper()
+
 		useDoubles(t, linkedRepository(log), nil, nil)
 		return func() error {
 			if !(&DiskTree{Dir: "/repo"}).Exists("a.txt") {
@@ -305,6 +317,8 @@ func TestDiskTreeGitQueriesRefuseEachFailure(t *testing.T) {
 	for _, query := range queries {
 		t.Run(query.name, func(t *testing.T) {
 			faultSweep(t, func(t *testing.T, log *callLog) func() error {
+				t.Helper()
+
 				commands := &fakeCommands{log: log, respond: answering(query.good, nil)}
 				useDoubles(t, gitRepository(log), commands, nil)
 				return func() error { return query.run(DiskTree{Dir: "/repo"}) }
@@ -421,6 +435,8 @@ func TestDiskTreeHookMessageFileReadsOnlyGitsCanonicalFile(t *testing.T) {
 		})
 	}
 	faultSweep(t, func(t *testing.T, log *callLog) func() error {
+		t.Helper()
+
 		useDoubles(t, gitRepository(log), &fakeCommands{log: log, respond: answering([]byte(canonical), nil)}, nil)
 		return func() error {
 			_, err := (&DiskTree{Dir: "/repo"}).HookMessageFile(".git/COMMIT_EDITMSG")
@@ -469,6 +485,8 @@ func TestDiskEnvironmentStoreCreateInstallsNewTargetsOnly(t *testing.T) {
 		})
 	}
 	faultSweep(t, func(t *testing.T, log *callLog) func() error {
+		t.Helper()
+
 		useDoubles(t, repository(log, map[string]string{"keep": "old"}), nil, nil)
 		return func() error {
 			return (DiskEnvironmentStore{}).Create("/repo", []application.EnvironmentFile{envTarget("config/.env", "X=1")})
@@ -524,6 +542,8 @@ func TestDiskEnvironmentStoreRestoreReplacesOnlyWhenAuthorized(t *testing.T) {
 		})
 	}
 	faultSweep(t, func(t *testing.T, log *callLog) func() error {
+		t.Helper()
+
 		useDoubles(t, repository(log, map[string]string{"keep": "old"}), nil, nil)
 		return func() error { return (DiskEnvironmentStore{}).Restore("/repo", restore(true)) }
 	}, "Lstat")

@@ -84,7 +84,9 @@ type unitWorld struct {
 	models       map[string]*unitModel
 	modelStarted map[string]bool
 	signals      *unitSignals
-	ctx          context.Context
+	// ctx is the running invocation's context. Launch implements a port that
+	// takes no context, so a signalled child waits on this one.
+	ctx context.Context //nolint:containedctx // The launcher port takes no context, so the world keeps the run's.
 	// identities holds the entries a step noted, so a later step can tell whether a run replaced them.
 	identities map[string]*memEntry
 }
@@ -298,6 +300,8 @@ func (w *unitWorld) snapshot() map[string]string {
 			result[rel] = "link " + entry.target
 		case memDir:
 			result[rel] = fmt.Sprintf("dir %o", entry.perm.Perm())
+		case memFile:
+			fallthrough
 		default:
 			result[rel] = fmt.Sprintf("file %o %q", entry.perm.Perm(), entry.content)
 		}
@@ -323,7 +327,7 @@ func sameSnapshot(before, after map[string]string) bool {
 
 // invoke runs the CLI with the pipe-separated arguments in the repository. The
 // placeholders {base} and {head} resolve to the scenario's commit names.
-func (w *unitWorld) invoke(joined string) error {
+func (w *unitWorld) invoke(parent context.Context, joined string) error {
 	var args []string
 	if joined != "" {
 		args = strings.Split(joined, "|")
@@ -361,7 +365,7 @@ func (w *unitWorld) invoke(joined string) error {
 		Mutations:   w,
 	}
 	app.Repository = func() (application.Tree, error) { return repository, nil }
-	ctx, stop := signalContext(context.Background(), w.signals)
+	ctx, stop := signalContext(parent, w.signals)
 	w.ctx = ctx
 	code := app.RunArgs(ctx, args)
 	stop()
@@ -566,7 +570,7 @@ func (w *unitWorld) Run(launch application.ToolchainLaunch) (application.Toolcha
 func unitEnvironment(projected map[string]string, surface string) []string {
 	merged := map[string]string{"RHINO_GATE_SURFACE": surface}
 	maps.Copy(merged, projected)
-	var out []string
+	out := make([]string, 0, len(merged))
 	for name, value := range merged {
 		out = append(out, name+"="+value)
 	}

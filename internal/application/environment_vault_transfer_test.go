@@ -151,14 +151,13 @@ func addLogin(v *fakebw.Vault, name, password string) {
 	v.Create(fakebw.Item{Name: name, Type: 1, Login: &fakebw.Login{Password: &password}})
 }
 
-// addNote stores a secure note under name, holding one attachment per entry of
-// generations, keyed by file name.
-func addNote(v *fakebw.Vault, name string, generations map[string]string) fakebw.Item {
-	note := v.Create(fakebw.Item{Name: name, Type: 2})
+// addNote stores the fixture's secure note, holding one attachment per entry
+// of generations, keyed by file name.
+func addNote(v *fakebw.Vault, generations map[string]string) {
+	note := v.Create(fakebw.Item{Name: "example/fixture/api/local/service-config", Type: 2})
 	for _, fileName := range sortedKeysOf(generations) {
 		note, _ = v.AddAttachment(note.ID, fileName, []byte(generations[fileName]))
 	}
-	return note
 }
 
 func sortedKeysOf(values map[string]string) []string {
@@ -355,8 +354,8 @@ func TestEnvironmentVaultPullWritesOnlyWhatMatches(t *testing.T) {
 		t.Parallel()
 
 		v, vault := fixtureVault()
-		addNote(v, "example/fixture/api/local/service-config", map[string]string{"service.json.g0001": "a"})
-		addNote(v, "example/fixture/api/local/service-config", map[string]string{"service.json.g0001": "b"})
+		addNote(v, map[string]string{"service.json.g0001": "a"})
+		addNote(v, map[string]string{"service.json.g0001": "b"})
 		tree := transferTree(fixtureConfig(fixtureFileEntry))
 		outcome := runTransfer(tree, vault, &recordingStore{tree: tree}, "env", "pull")
 		if outcome.ExitCode != 1 || !strings.Contains(outcome.Stderr, "item-ambiguous config/service.json") {
@@ -367,7 +366,7 @@ func TestEnvironmentVaultPullWritesOnlyWhatMatches(t *testing.T) {
 		t.Parallel()
 
 		v, vault := fixtureVault()
-		addNote(v, "example/fixture/api/local/service-config", map[string]string{"other.txt": "a"})
+		addNote(v, map[string]string{"other.txt": "a"})
 		tree := transferTree(fixtureConfig(fixtureFileEntry))
 		outcome := runTransfer(tree, vault, &recordingStore{tree: tree}, "env", "pull")
 		if outcome.ExitCode != 1 || !strings.Contains(outcome.Stderr, "attachment-missing config/service.json") {
@@ -378,7 +377,7 @@ func TestEnvironmentVaultPullWritesOnlyWhatMatches(t *testing.T) {
 		t.Parallel()
 
 		v, inner := fixtureVault()
-		addNote(v, "example/fixture/api/local/service-config", map[string]string{"service.json.g0001": "x"})
+		addNote(v, map[string]string{"service.json.g0001": "x"})
 		tree := transferTree(fixtureConfig(fixtureFileEntry))
 		vault := newFaultyVault(inner, map[string]*application.VaultFault{
 			"ReadAttachment": {Code: domain.VaultUnavailable, Reason: "the vault provider did not complete the call"},
@@ -561,7 +560,7 @@ func TestEnvironmentVaultPushSeedsAndReports(t *testing.T) {
 		t.Parallel()
 
 		value, vault := fixtureVault()
-		addNote(value, "example/fixture/api/local/service-config", map[string]string{"other.txt": "x"})
+		addNote(value, map[string]string{"other.txt": "x"})
 		tree := transferTree(fixtureConfig(fixtureFileEntry))
 		tree.files["config/service.json"] = "marker-service-new"
 		outcome := runTransfer(tree, vault, &recordingStore{tree: tree}, "env", "push")
@@ -577,7 +576,7 @@ func TestEnvironmentVaultPushSeedsAndReports(t *testing.T) {
 		t.Parallel()
 
 		v, vault := fixtureVault()
-		addNote(v, "example/fixture/api/local/service-config", map[string]string{"service.json.g0001": "marker-same"})
+		addNote(v, map[string]string{"service.json.g0001": "marker-same"})
 		tree := transferTree(fixtureConfig(fixtureFileEntry))
 		tree.files["config/service.json"] = "marker-same"
 		outcome := runTransfer(tree, vault, &recordingStore{tree: tree}, "env", "push", "--overwrite")
@@ -589,7 +588,7 @@ func TestEnvironmentVaultPushSeedsAndReports(t *testing.T) {
 		t.Parallel()
 
 		v, vault := fixtureVault()
-		addNote(v, "example/fixture/api/local/service-config", map[string]string{"service.json.g0001": "marker-old"})
+		addNote(v, map[string]string{"service.json.g0001": "marker-old"})
 		tree := transferTree(fixtureConfig(fixtureFileEntry))
 		tree.files["config/service.json"] = "marker-new"
 		outcome := runTransfer(tree, vault, &recordingStore{tree: tree}, "env", "push")
@@ -601,7 +600,7 @@ func TestEnvironmentVaultPushSeedsAndReports(t *testing.T) {
 		t.Parallel()
 
 		value, vault := fixtureVault()
-		addNote(value, "example/fixture/api/local/service-config", map[string]string{"service.json.g0001": "marker-old"})
+		addNote(value, map[string]string{"service.json.g0001": "marker-old"})
 		tree := transferTree(fixtureConfig(fixtureFileEntry))
 		tree.files["config/service.json"] = "marker-new"
 		outcome := runTransfer(tree, vault, &recordingStore{tree: tree}, "env", "push", "--overwrite")
@@ -617,7 +616,7 @@ func TestEnvironmentVaultPushSeedsAndReports(t *testing.T) {
 		t.Parallel()
 
 		value, vault := fixtureVault()
-		addNote(value, "example/fixture/api/local/service-config", map[string]string{"service.json.g0001": "marker-old"})
+		addNote(value, map[string]string{"service.json.g0001": "marker-old"})
 		value.Corrupt = true
 		tree := transferTree(fixtureConfig(fixtureFileEntry))
 		tree.files["config/service.json"] = "marker-new"
@@ -666,7 +665,7 @@ func TestEnvironmentVaultPushSeedsAndReports(t *testing.T) {
 		t.Parallel()
 
 		v, inner := fixtureVault()
-		addNote(v, "example/fixture/api/local/service-config", map[string]string{
+		addNote(v, map[string]string{
 			"service.json.g0001": "marker-first", "service.json.g0002": "marker-second",
 		})
 		tree := transferTree(fixtureConfig(fixtureFileEntry))
@@ -693,7 +692,7 @@ func TestEnvironmentVaultPushSeedsAndReports(t *testing.T) {
 		t.Parallel()
 
 		v, inner := fixtureVault()
-		addNote(v, "example/fixture/api/local/service-config", map[string]string{"service.json.g0001": "marker-old"})
+		addNote(v, map[string]string{"service.json.g0001": "marker-old"})
 		tree := transferTree(fixtureConfig(fixtureFileEntry))
 		tree.files["config/service.json"] = "marker-new"
 		vault := newFaultyVault(inner, map[string]*application.VaultFault{
@@ -706,8 +705,8 @@ func TestEnvironmentVaultPushSeedsAndReports(t *testing.T) {
 		t.Parallel()
 
 		v, vault := fixtureVault()
-		addNote(v, "example/fixture/api/local/service-config", map[string]string{"service.json.g0001": "a"})
-		addNote(v, "example/fixture/api/local/service-config", map[string]string{"service.json.g0001": "b"})
+		addNote(v, map[string]string{"service.json.g0001": "a"})
+		addNote(v, map[string]string{"service.json.g0001": "b"})
 		tree := transferTree(fixtureConfig(fixtureFileEntry))
 		tree.files["config/service.json"] = "marker-new"
 		outcome := runTransfer(tree, vault, &recordingStore{tree: tree}, "env", "push")
@@ -821,7 +820,7 @@ func TestEnvironmentVaultDiffReportsByName(t *testing.T) {
 		if !strings.Contains(outcome.Stderr, "item-missing config/service.json") {
 			t.Fatalf("stderr %q", outcome.Stderr)
 		}
-		addNote(value, "example/fixture/api/local/service-config", map[string]string{"other.txt": "x"})
+		addNote(value, map[string]string{"other.txt": "x"})
 		outcome = runTransfer(tree, vault, &recordingStore{tree: tree}, "env", "diff")
 		if !strings.Contains(outcome.Stderr, "attachment-missing config/service.json") {
 			t.Fatalf("stderr %q", outcome.Stderr)
@@ -831,8 +830,8 @@ func TestEnvironmentVaultDiffReportsByName(t *testing.T) {
 		t.Parallel()
 
 		v, vault := fixtureVault()
-		addNote(v, "example/fixture/api/local/service-config", map[string]string{"service.json.g0001": "a"})
-		addNote(v, "example/fixture/api/local/service-config", map[string]string{"service.json.g0001": "b"})
+		addNote(v, map[string]string{"service.json.g0001": "a"})
+		addNote(v, map[string]string{"service.json.g0001": "b"})
 		tree := transferTree(fixtureConfig(fixtureFileEntry))
 		tree.files["config/service.json"] = "a"
 		outcome := runTransfer(tree, vault, &recordingStore{tree: tree}, "env", "diff")
@@ -844,7 +843,7 @@ func TestEnvironmentVaultDiffReportsByName(t *testing.T) {
 		t.Parallel()
 
 		v, vault := fixtureVault()
-		addNote(v, "example/fixture/api/local/service-config", map[string]string{"service.json.g0001": "marker-vault"})
+		addNote(v, map[string]string{"service.json.g0001": "marker-vault"})
 		tree := transferTree(fixtureConfig(fixtureFileEntry))
 		tree.files["config/service.json"] = "marker-local"
 		outcome := runTransfer(tree, vault, &recordingStore{tree: tree}, "env", "diff")
@@ -861,7 +860,7 @@ func TestEnvironmentVaultDiffReportsByName(t *testing.T) {
 		t.Parallel()
 
 		v, inner := fixtureVault()
-		addNote(v, "example/fixture/api/local/service-config", map[string]string{"service.json.g0001": "a"})
+		addNote(v, map[string]string{"service.json.g0001": "a"})
 		tree := transferTree(fixtureConfig(fixtureFileEntry))
 		tree.files["config/service.json"] = "a"
 		vault := newFaultyVault(inner, map[string]*application.VaultFault{

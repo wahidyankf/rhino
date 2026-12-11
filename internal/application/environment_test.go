@@ -27,7 +27,7 @@ func newEnvTree() *envTree {
 func (m *envTree) Root() string { return m.root }
 
 func (m *envTree) Files() []string {
-	var out []string
+	out := make([]string, 0, len(m.files))
 	for path := range m.files {
 		out = append(out, path)
 	}

@@ -175,7 +175,7 @@ func (d *unitVaultDriver) Command(_ context.Context, arguments []string) (vault.
 
 // localDigest fingerprints every in-memory file and its mode, sorted by path.
 func (d *unitVaultDriver) localDigest() string {
-	var paths []string
+	paths := make([]string, 0, len(d.tree.files))
 	for path := range d.tree.files {
 		paths = append(paths, path)
 	}
@@ -243,8 +243,9 @@ func (m *memorySecretVault) Status(server string) *application.VaultFault {
 
 func (m *memorySecretVault) Find(name string) ([]application.VaultItem, *application.VaultFault) {
 	m.record("find")
-	var found []application.VaultItem
-	for _, item := range m.vault.Search(name) {
+	items := m.vault.Search(name)
+	found := make([]application.VaultItem, 0, len(items))
+	for _, item := range items {
 		found = append(found, memoryItemView(item))
 	}
 	return found, nil

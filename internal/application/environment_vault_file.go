@@ -192,7 +192,7 @@ func generationsBelow(generations map[int]VaultAttachment, newest int) []VaultAt
 		}
 	}
 	sort.Ints(numbers)
-	var older []VaultAttachment
+	older := make([]VaultAttachment, 0, len(numbers))
 	for _, number := range numbers {
 		older = append(older, generations[number])
 	}

@@ -66,11 +66,11 @@ type failingReader struct{}
 
 func (failingReader) Read([]byte) (int, error) { return 0, errBoom }
 
-var errBoom = errorString("boom")
+var errBoom = stringError("boom")
 
-type errorString string
+type stringError string
 
-func (e errorString) Error() string { return string(e) }
+func (e stringError) Error() string { return string(e) }
 
 func TestRunArgsReadsStdinOnlyWhenSelected(t *testing.T) {
 	dir := t.TempDir()

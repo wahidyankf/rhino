@@ -874,6 +874,7 @@ func TestHarnessUnreadableAndForeignBytesRefuse(t *testing.T) {
 		tree.files["docs/notes.md"] = "rhino generated\n"
 		tree.unreadable["docs/notes.md"] = true
 		outcome := runHarnessValidate(tree, "harness", "adapters", "validate")
+		//nolint:dupword // The refusal names the path twice: the finding's path, then the read error's.
 		if outcome.ExitCode != 2 || outcome.Stderr != "rhino: [harness-adapters] docs/notes.md: docs/notes.md: permission denied\n" {
 			t.Fatalf("outcome = %+v", outcome)
 		}

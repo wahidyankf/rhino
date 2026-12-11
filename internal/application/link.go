@@ -37,6 +37,8 @@ func (fault linkFault) kind() string {
 		return "internal-link-malformed"
 	case linkOutside:
 		return "internal-link-outside-repository"
+	case linkMissing:
+		fallthrough
 	default:
 		return "internal-link-missing"
 	}
@@ -49,6 +51,8 @@ func (fault linkFault) message(destination string) string {
 		return "`" + readable + "` is not a usable path"
 	case linkOutside:
 		return "`" + readable + "` resolves outside the repository"
+	case linkMissing:
+		fallthrough
 	default:
 		return "`" + readable + "` does not exist"
 	}

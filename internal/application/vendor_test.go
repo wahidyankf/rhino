@@ -209,16 +209,7 @@ func TestExecuteVendorCleanJSON(t *testing.T) {
 func TestExecuteVendorRefusals(t *testing.T) {
 	t.Parallel()
 
-	cases := []struct {
-		name     string
-		config   string
-		files    map[string]string
-		unread   []string
-		binary   []string
-		links    []string
-		exitCode int
-		contains []string
-	}{
+	cases := []treeRefusalCase{
 		{
 			name:     "an undeclared vendor section refuses rather than defaulting",
 			config:   "schema: rhino/repo-config/v2\npolicies:\n  governance: {}\n",
@@ -312,33 +303,5 @@ func TestExecuteVendorRefusals(t *testing.T) {
 			contains: []string{"rhino.config.unusable"},
 		},
 	}
-	for _, testCase := range cases {
-		t.Run(testCase.name, func(t *testing.T) {
-			t.Parallel()
-
-			tree := vendorTree(testCase.config, testCase.files)
-			for _, path := range testCase.unread {
-				tree.unreadable[path] = true
-			}
-			for _, path := range testCase.binary {
-				tree.binary[path] = true
-			}
-			for _, path := range testCase.links {
-				tree.links[path] = true
-			}
-			format := args("governance", "vendor", "validate")
-			if strings.Contains(testCase.name, "as JSON") {
-				format = args("governance", "vendor", "validate", "--output", "json")
-			}
-			outcome := application.Execute(tree, format, nil)
-			if outcome.ExitCode != testCase.exitCode {
-				t.Fatalf("expected exit %d: %+v", testCase.exitCode, outcome)
-			}
-			for _, want := range testCase.contains {
-				if !strings.Contains(outcome.Stdout+outcome.Stderr, want) {
-					t.Fatalf("expected %q in %+v", want, outcome)
-				}
-			}
-		})
-	}
+	runTreeRefusalCases(t, cases, vendorTree, "governance", "vendor", "validate")
 }

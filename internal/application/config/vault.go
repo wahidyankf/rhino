@@ -88,11 +88,11 @@ type VaultGitHubVariable struct {
 func (d *Document) Vault() (*VaultManifest, error) {
 	environment, ok := d.Environment()
 	if !ok {
-		return nil, nil
+		return nil, nil //nolint:nilnil // An absent optional declaration decodes to nil with no error.
 	}
 	raw, present := environment["vault"]
 	if !present || raw == nil {
-		return nil, nil
+		return nil, nil //nolint:nilnil // An absent optional declaration decodes to nil with no error.
 	}
 	return decodeVault(raw)
 }

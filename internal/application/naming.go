@@ -269,7 +269,7 @@ func inspectName(path string, surface namingSurface, root string) (Finding, bool
 			"is not named in the declared kebab-case style"), true
 	}
 	expected := encodedPrefix(directory, root)
-	named := false
+	var named bool
 	if prefix, content, ok := strings.Cut(stem, surface.separator); ok {
 		named = prefix == expected && isKebabCase(content)
 	} else {

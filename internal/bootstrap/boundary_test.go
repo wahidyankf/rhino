@@ -54,7 +54,7 @@ func importsOf(t *testing.T, name string, source any) []string {
 	if err != nil {
 		t.Fatalf("parse imports of %s: %v", name, err)
 	}
-	var paths []string
+	paths := make([]string, 0, len(file.Imports))
 	for _, spec := range file.Imports {
 		paths = append(paths, strings.Trim(spec.Path.Value, `"`))
 	}

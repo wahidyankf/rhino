@@ -139,7 +139,7 @@ func readLocalFile(path string, primary bool) ([]byte, error) {
 // ownedByCurrentUser reports whether the file's owner is the user running RHINO.
 func ownedByCurrentUser(info fs.FileInfo) bool {
 	status, ok := info.Sys().(*syscall.Stat_t)
-	return ok && uint32(status.Uid) == uint32(os.Geteuid())
+	return ok && status.Uid == uint32(os.Geteuid())
 }
 
 // MachineHostname reports this machine's operating-system hostname. No environment variable overrides it.

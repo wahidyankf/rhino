@@ -97,12 +97,11 @@ func applyLaunch(selected ...string) application.MutationLaunch {
 }
 
 // mutationScenario builds one mutation run for faultSweep.
-func mutationScenario(script gitScript, fixture func(m *memFS), mutate func(m *memFS, dir string) error, run func(runner DiskMutationRunner) error) func(t *testing.T, log *callLog) func() error {
+func mutationScenario(script gitScript, mutate func(m *memFS, dir string) error, run func(runner DiskMutationRunner) error) func(t *testing.T, log *callLog) func() error {
 	return func(t *testing.T, log *callLog) func() error {
+		t.Helper()
+
 		m := mutationRepository(log)
-		if fixture != nil {
-			fixture(m)
-		}
 		commands := &fakeCommands{log: log, respond: gitResponder(m, script, mutate)}
 		useDoubles(t, m, commands, fakeEnv{"PATH": "/usr/bin"})
 		return func() error { return run(DiskMutationRunner{}) }
@@ -209,7 +208,7 @@ func TestDiskMutationApplyIndexSweepsEveryCall(t *testing.T) {
 		_, err := runner.ApplyIndex(applyLaunch("a.txt"))
 		return err
 	}
-	faultSweep(t, mutationScenario(defaultScript, nil, editA, apply), "ReadFile", "Stat")
+	faultSweep(t, mutationScenario(defaultScript, editA, apply), "ReadFile", "Stat")
 	remove := func(runner DiskMutationRunner) error {
 		_, err := runner.ApplyIndex(applyLaunch("b.txt"))
 		return err
@@ -218,7 +217,7 @@ func TestDiskMutationApplyIndexSweepsEveryCall(t *testing.T) {
 		delete(m.nodes, dir+"/b.txt")
 		return nil
 	}
-	faultSweep(t, mutationScenario(defaultScript, nil, deleteB, remove), "ReadFile", "Stat")
+	faultSweep(t, mutationScenario(defaultScript, deleteB, remove), "ReadFile", "Stat")
 }
 
 //nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
@@ -260,8 +259,8 @@ func TestDiskMutationVerifyCleanReportsWhatTheReplayChanged(t *testing.T) {
 		_, err := runner.VerifyClean(launch)
 		return err
 	}
-	faultSweep(t, mutationScenario(defaultScript, nil, noMutation, withRevision), "Stat")
-	faultSweep(t, mutationScenario(gitScript{index: defaultScript.index, diff: "a.txt\x00"}, nil, noMutation, withRevision), "Stat")
+	faultSweep(t, mutationScenario(defaultScript, noMutation, withRevision), "Stat")
+	faultSweep(t, mutationScenario(gitScript{index: defaultScript.index, diff: "a.txt\x00"}, noMutation, withRevision), "Stat")
 
 	refusals := map[string]struct {
 		script gitScript
@@ -369,6 +368,8 @@ func TestDiskMutationSelectedPathsAreNeverLinked(t *testing.T) {
 		t.Fatalf("a write into a plain directory = %v", err)
 	}
 	faultSweep(t, func(t *testing.T, log *callLog) func() error {
+		t.Helper()
+
 		useDoubles(t, repository(log, map[string]string{"snap/dir/x.txt": "x"}), nil, nil)
 		return func() error { return ensureSelectedNotLinked("/repo/snap", []string{"dir/x.txt"}) }
 	}, "Lstat")
@@ -395,6 +396,8 @@ func TestDiskMutationDigestsReportEveryDifference(t *testing.T) {
 		t.Fatalf("digestOf(absent) = %v, %v; want absent, nil", present, err)
 	}
 	faultSweep(t, func(t *testing.T, log *callLog) func() error {
+		t.Helper()
+
 		useDoubles(t, repository(log, map[string]string{"snap/a": "1"}), nil, nil)
 		return func() error {
 			_, err := snapshotDigests("/repo/snap")

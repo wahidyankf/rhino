@@ -84,7 +84,7 @@ func TestBitwardenNamesANoteAndFindsAnExecutableBehindAnEmptyPathEntry(t *testin
 		case "./" + bitwardenExecutable:
 			return "", fs.ErrPermission
 		default:
-			return "", hostErrNotFound
+			return "", errHostNotFound
 		}
 	}
 	useDoubles(t, memFS, &fakeCommands{log: &callLog{}, lookPath: lookup}, fakeEnv{"BW_SESSION": "s", "PATH": ":/usr/bin"})

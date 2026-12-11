@@ -36,7 +36,7 @@ func (r *recordingMutations) VerifyClean(launch application.MutationLaunch) (app
 func mutationTree() *memoryTree {
 	tree := gateTree(mutationGateConfig)
 	tree.setIndexedFiles("a.md", "b.md")
-	tree.setChangedFiles("aaaaaaa", "bbbbbbb", "c.md")
+	tree.setChangedFiles("c.md")
 	return tree
 }
 

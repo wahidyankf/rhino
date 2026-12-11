@@ -15,7 +15,7 @@ func TestCancelledExitNamesTheSignalOrDefaultsToInterrupt(t *testing.T) {
 	t.Parallel()
 
 	signalled, cancelSignalled := context.WithCancelCause(context.Background())
-	cancelSignalled(signalCause(syscall.SIGTERM))
+	cancelSignalled(signalCauseError(syscall.SIGTERM))
 	if got := cancelledExit(signalled); got != 143 {
 		t.Fatalf("cancelledExit(SIGTERM) = %d, want 143", got)
 	}

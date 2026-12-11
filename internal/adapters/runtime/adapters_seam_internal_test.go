@@ -136,6 +136,8 @@ func TestDiskAdapterStoreReplaceRollsBackEveryFailedFault(t *testing.T) {
 		return repository(log, map[string]string{"config/agents/old.md": "old", "AGENTS.md": "prior"})
 	}
 	faultSweep(t, func(t *testing.T, log *callLog) func() error {
+		t.Helper()
+
 		useDoubles(t, prior(log), nil, nil)
 		return func() error { return (DiskAdapterStore{}).Replace("/repo", adapterTransaction()) }
 	}, "Stat")

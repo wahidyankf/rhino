@@ -116,7 +116,7 @@ func DecodeLocalOverlay(file string, text []byte) (*LocalOverlay, error) {
 // overlayMapping reads one mapping of the file. An optional section may be absent or empty.
 func overlayMapping(file, where string, value any, optional bool) (map[string]any, error) {
 	if value == nil && optional {
-		return nil, nil
+		return nil, nil //nolint:nilnil // An absent optional declaration decodes to nil with no error.
 	}
 	mapping, ok := value.(map[string]any)
 	if !ok {

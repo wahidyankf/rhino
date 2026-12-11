@@ -404,23 +404,24 @@ var (
 	sharedFakeBWOnce sync.Once
 	sharedFakeBWDir  string
 	sharedFakeBWPath string
-	sharedFakeBWErr  error
+	errSharedFakeBW  error
 )
 
 // sharedFakeBW builds the fake bw once per test binary and returns its path.
 func sharedFakeBW(t *testing.T) string {
 	t.Helper()
 	sharedFakeBWOnce.Do(func() {
+		//nolint:usetesting // Every test in the binary shares this build, and TestMain removes it after the last one.
 		dir, err := os.MkdirTemp("", "rhino-fake-bw-")
 		if err != nil {
-			sharedFakeBWErr = err
+			errSharedFakeBW = err
 			return
 		}
 		sharedFakeBWDir = dir
-		sharedFakeBWPath, sharedFakeBWErr = fakebw.Build(dir)
+		sharedFakeBWPath, errSharedFakeBW = fakebw.Build(dir)
 	})
-	if sharedFakeBWErr != nil {
-		t.Fatal(sharedFakeBWErr)
+	if errSharedFakeBW != nil {
+		t.Fatal(errSharedFakeBW)
 	}
 	return sharedFakeBWPath
 }
@@ -439,7 +440,7 @@ func TestMain(m *testing.M) {
 // bwProcesses names each bw call a run made as a process of the run. The
 // program is bw; the arguments are the call's own, and only the program is printed.
 func bwProcesses(argv [][]string) []vault.Process {
-	var processes []vault.Process
+	processes := make([]vault.Process, 0, len(argv))
 	for _, call := range argv {
 		processes = append(processes, vault.Process{Program: "bw", Args: call})
 	}

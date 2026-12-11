@@ -319,14 +319,14 @@ func validateToolchainPolicy(toolchains []toolchain) error {
 
 // decodeToolchains projects the declared toolchains group. Unknown keys
 // refuse: a policy the tool silently ignored would be a check that never ran.
-func decodeToolchains(document *config.Document) ([]toolchain, *Refusal) {
+func decodeToolchains(document *config.Document) ([]toolchain, *RefusalError) {
 	mapping, found := document.Toolchains()
 	if !found {
-		return nil, &Refusal{Code: domain.ConfigUndeclared, Message: "toolchains section is not declared"}
+		return nil, &RefusalError{Code: domain.ConfigUndeclared, Message: "toolchains section is not declared"}
 	}
 	for key := range mapping {
 		if key != "entries" {
-			return nil, &Refusal{
+			return nil, &RefusalError{
 				Code:    domain.ConfigUnusable,
 				Message: fmt.Sprintf("toolchains names unknown key `%s`", key),
 			}
@@ -338,22 +338,22 @@ func decodeToolchains(document *config.Document) ([]toolchain, *Refusal) {
 	}
 	items, found := raw.([]any)
 	if !found {
-		return nil, &Refusal{Code: domain.ConfigUnusable, Message: "toolchains.entries names no entries"}
+		return nil, &RefusalError{Code: domain.ConfigUnusable, Message: "toolchains.entries names no entries"}
 	}
 	entries := make([]toolchain, 0, len(items))
 	for _, item := range items {
 		entry, ok := item.(map[string]any)
 		if !ok {
-			return nil, &Refusal{Code: domain.ConfigUnusable, Message: "toolchains.entries names no entries"}
+			return nil, &RefusalError{Code: domain.ConfigUnusable, Message: "toolchains.entries names no entries"}
 		}
 		decoded, err := decodeToolchainEntry(entry)
 		if err != nil {
-			return nil, &Refusal{Code: domain.ConfigUnusable, Message: err.Error()}
+			return nil, &RefusalError{Code: domain.ConfigUnusable, Message: err.Error()}
 		}
 		entries = append(entries, decoded)
 	}
 	if err := validateToolchainPolicy(entries); err != nil {
-		return nil, &Refusal{Code: domain.ConfigUnusable, Message: "toolchain policy: " + err.Error()}
+		return nil, &RefusalError{Code: domain.ConfigUnusable, Message: "toolchain policy: " + err.Error()}
 	}
 	return entries, nil
 }

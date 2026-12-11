@@ -518,7 +518,7 @@ func containsWhitespace(value string) bool {
 func strictGateShapes(text string) error {
 	var root yaml.Node
 	if err := yaml.Unmarshal([]byte(text), &root); err != nil {
-		return nil
+		return nil //nolint:nilerr // The caller parsed this text first and reports any parse error itself.
 	}
 	gates := gateEntriesNodes(&root)
 	if err := checkRunOnMembership(gates); err != nil {
@@ -660,10 +660,10 @@ func mappingValue(node *yaml.Node, key string) *yaml.Node {
 // the mismatched type in its malformed errors.
 func serdeTypeName(node *yaml.Node, structure string) string {
 	switch node.Kind {
-	case yaml.SequenceNode:
+	case yaml.SequenceNode, yaml.AliasNode:
 		return "invalid type: sequence, expected struct " + structure
-	case yaml.AliasNode:
-		return "invalid type: sequence, expected struct " + structure
+	case yaml.DocumentNode, yaml.MappingNode, yaml.ScalarNode:
+		fallthrough
 	default:
 		switch node.Tag {
 		case "!!int":

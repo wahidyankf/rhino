@@ -30,8 +30,9 @@ type binding struct {
 // steps this package owns plus the shared environment vault registry, which the
 // command-line adapter binds through its own driver.
 func bindings() []binding {
-	var shared []binding
-	for _, step := range vault.Bindings() {
+	steps := vault.Bindings()
+	shared := make([]binding, 0, len(steps))
+	for _, step := range steps {
 		shared = append(shared, binding{pattern: step.Pattern, handler: step.Handler})
 	}
 	return append(corpusBindings(), shared...)

@@ -107,7 +107,7 @@ func scanAdapter(t *testing.T, name string, source any) adapterScan {
 }
 
 func namesOf(values map[string][]string) []string {
-	var names []string
+	names := make([]string, 0, len(values))
 	for name := range values {
 		names = append(names, name)
 	}

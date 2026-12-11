@@ -5,6 +5,7 @@
 package runtime_test
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -494,7 +495,7 @@ func mutationLaunch(argv []string, dir string, selected ...string) application.M
 
 // gitOutput runs one Git command in dir and returns its trimmed output.
 func gitOutput(dir string, args ...string) (string, error) {
-	output, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput()
+	output, err := exec.CommandContext(context.Background(), "git", append([]string{"-C", dir}, args...)...).CombinedOutput()
 	return strings.TrimSpace(string(output)), err
 }
 

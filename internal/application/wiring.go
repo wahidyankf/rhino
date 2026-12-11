@@ -442,9 +442,6 @@ func isLockFile(file string) bool {
 	return strings.HasSuffix(file, ".lock")
 }
 
-//go:fix inline
-func intPtr(value int) *int { return new(value) }
-
 // renderRuleReport renders a rule run. JSON keeps the report's sorted
 // violation document; text names each finding as its path, its line, its rule,
 // its field, and its message, in the same order.

@@ -604,7 +604,7 @@ func (e fakeEnv) LookupEnv(key string) (string, bool) {
 func (e fakeEnv) Getpid() int { return 4242 }
 
 func (e fakeEnv) Environ() []string {
-	var out []string
+	out := make([]string, 0, len(e))
 	for key, value := range e {
 		out = append(out, key+"="+value)
 	}

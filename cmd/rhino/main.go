@@ -1,4 +1,3 @@
-// Command rhino validates repository hygiene from repo-config.yml.
 package main
 
 import (

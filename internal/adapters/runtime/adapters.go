@@ -249,7 +249,6 @@ func adapterRemovals(roots []string, desired map[string]string, removals []strin
 func restoreAdapterEntries(moved []movedAdapter) error {
 	var failures []error
 	for _, entry := range slices.Backward(moved) {
-
 		if entry.installed {
 			if _, err := hostFiles.Stat(entry.target); err == nil {
 				switch entry.kind {

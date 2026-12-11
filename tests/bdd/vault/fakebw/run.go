@@ -288,7 +288,7 @@ type record struct {
 }
 
 func appendRecord(logPath string, words []string, env map[string]bool) error {
-	var names []string
+	names := make([]string, 0, len(env))
 	for name := range env {
 		names = append(names, name)
 	}

@@ -488,7 +488,7 @@ func unitInvoke(ctx context.Context, joined string) error {
 	if err != nil {
 		return err
 	}
-	return w.invoke(joined)
+	return w.invoke(ctx, joined)
 }
 
 // unitValidatorCommands maps the validator names the corpus uses to the leaves
@@ -510,7 +510,7 @@ func unitRunValidator(ctx context.Context, name string) error {
 	if !ok {
 		return fmt.Errorf("the corpus names unknown validator %q", name)
 	}
-	return unitWorld.invoke(command)
+	return unitWorld.invoke(ctx, command)
 }
 
 func unitExitCodeIs(ctx context.Context, expected string) error {

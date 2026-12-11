@@ -31,7 +31,7 @@ import (
 //   - standard error is discarded, and no provider answer reaches the output.
 type BitwardenVault struct {
 	// Ctx cancels every call the adapter starts; nil means background.
-	Ctx context.Context
+	Ctx context.Context //nolint:containedctx // The vault port takes no context, so the adapter built per invocation holds it.
 }
 
 // bitwardenExecutable is the program name the adapter resolves on PATH.
