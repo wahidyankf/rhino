@@ -21,7 +21,7 @@ import (
 func TestValidatorCoresImportNoOperatingSystemProcessNetworkOrRawPackage(t *testing.T) {
 	t.Parallel()
 
-	for _, core := range validatorCores {
+	for _, core := range validatorCores() {
 		dir := filepath.Join("..", strings.TrimPrefix(core, modulePath+"/internal/"))
 		entries, err := os.ReadDir(dir)
 		if err != nil {
@@ -46,14 +46,18 @@ const modulePath = "github.com/wahidyankf/rhino"
 const productCommand = modulePath + "/cmd/rhino"
 
 // validatorCores are the packages every tree validator runs through.
-var validatorCores = []string{
-	modulePath + "/internal/domain",
-	modulePath + "/internal/application",
-	modulePath + "/internal/application/config",
+func validatorCores() []string {
+	return []string{
+		modulePath + "/internal/domain",
+		modulePath + "/internal/application",
+		modulePath + "/internal/application/config",
+	}
 }
 
 // productRoots hold every product source file, relative to this package.
-var productRoots = []string{"../../cmd", "../../internal"}
+func productRoots() []string {
+	return []string{"../../cmd", "../../internal"}
+}
 
 // runtimeAdapter is the only directory allowed to start child processes.
 const runtimeAdapter = "internal/adapters/runtime"
@@ -62,7 +66,7 @@ const runtimeAdapter = "internal/adapters/runtime"
 func productSources(t *testing.T) []string {
 	t.Helper()
 	var files []string
-	for _, root := range productRoots {
+	for _, root := range productRoots() {
 		err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
 			if err != nil {
 				return err
@@ -94,7 +98,7 @@ func dependencyGraph(t *testing.T, packages ...string) []string {
 func TestValidatorCoreDependencyGraphStartsNoProcessAndOpensNoSocket(t *testing.T) {
 	t.Parallel()
 
-	graph := dependencyGraph(t, validatorCores...)
+	graph := dependencyGraph(t, validatorCores()...)
 	if found := banned(graph, isProcess); len(found) != 0 {
 		t.Errorf("validator cores depend on %v", found)
 	}

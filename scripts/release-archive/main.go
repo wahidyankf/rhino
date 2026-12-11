@@ -60,6 +60,8 @@ func (osFiles) Create(name string) (io.WriteCloser, error) {
 }
 
 // hostFiles is the file access production uses.
+//
+//nolint:gochecknoglobals // Tests replace this seam with a double; production never reassigns it.
 var hostFiles fileSystem = osFiles{}
 
 func main() {

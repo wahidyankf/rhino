@@ -20,6 +20,8 @@ import (
 // compiled fake of the Bitwarden CLI that vault scenarios install as bw.
 // TestMain builds both once, before any test runs, and no test writes them
 // afterwards.
+//
+//nolint:gochecknoglobals // TestMain builds both binaries once, and every test reads their paths.
 var (
 	rhinoBinary  string
 	fakeBWBinary string

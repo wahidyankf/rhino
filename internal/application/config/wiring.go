@@ -6,9 +6,11 @@ import (
 	"strings"
 )
 
-// LocalSurfaces are the surfaces a repository runs in its own hooks, before a
+// LocalSurfaces returns the surfaces a repository runs in its own hooks, before a
 // change reaches a remote. Wiring rule W07 reads each one's allowed list.
-var LocalSurfaces = []string{"pre-commit", "commit-msg", "pre-push"}
+func LocalSurfaces() []string {
+	return []string{"pre-commit", "commit-msg", "pre-push"}
+}
 
 // Wiring is the declared gates.wiring section: where the hook files and the
 // workflow files live, the reason a repository without workflows gives, and the
@@ -99,7 +101,7 @@ func decodeLocalSurfaces(wiring *Wiring, raw any) error {
 		return fmt.Errorf("%s: %w", Path, errGatesWiringLocalSurfacesMust)
 	}
 	for _, surface := range sortedKeys(lists) {
-		if !containsString(LocalSurfaces, surface) {
+		if !containsString(LocalSurfaces(), surface) {
 			return fmt.Errorf("%s: %w `%s`, which is not a local surface", Path, errGatesWiringLocalSurfacesNames, surface)
 		}
 		items, ok := lists[surface].([]any)

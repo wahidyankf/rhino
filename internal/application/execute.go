@@ -12,6 +12,8 @@ import (
 )
 
 // Version identity, stamped at release time via ldflags.
+//
+//nolint:gochecknoglobals // The release build stamps these with -ldflags -X, which needs package variables.
 var (
 	Version = "v0.0.0-dev"
 	Commit  = "0000000000000000000000000000000000000000"
@@ -230,8 +232,10 @@ func ExecuteWithVault(tree Tree, args []string, stdin *string, launcher Launcher
 	}
 }
 
-// Surfaces is the closed lifecycle surface set.
-var Surfaces = []string{"pre-commit", "commit-msg", "pre-push", "pull-request", "main", "scheduled", "manual"}
+// Surfaces returns the closed lifecycle surface set.
+func Surfaces() []string {
+	return []string{"pre-commit", "commit-msg", "pre-push", "pull-request", "main", "scheduled", "manual"}
+}
 
 func gateList(document *config.Document, format Format) Outcome {
 	if !document.HasGates() {
@@ -242,7 +246,7 @@ func gateList(document *config.Document, format Format) Outcome {
 	}
 	if format == JSON {
 		var surfaces []string
-		for _, surface := range Surfaces {
+		for _, surface := range Surfaces() {
 			ids := document.GateIDsOn(surface)
 			quoted := make([]string, 0, len(ids))
 			for _, id := range ids {
@@ -255,7 +259,7 @@ func gateList(document *config.Document, format Format) Outcome {
 			strings.Join(surfaces, ",")))
 	}
 	var out strings.Builder
-	for _, surface := range Surfaces {
+	for _, surface := range Surfaces() {
 		ids := document.GateIDsOn(surface)
 		listed := "no gates"
 		if len(ids) > 0 {
@@ -291,7 +295,7 @@ func gateRun(document *config.Document, invocation *Invocation, tree Tree, stdin
 		surface = *invocation.Surface
 	}
 	known := false
-	for _, candidate := range Surfaces {
+	for _, candidate := range Surfaces() {
 		if candidate == surface {
 			known = true
 		}
@@ -302,7 +306,7 @@ func gateRun(document *config.Document, invocation *Invocation, tree Tree, stdin
 			code = domain.ArgsUnrecognized
 		}
 		return RefuseWith(invocation.Format, code,
-			"`--surface` must name one of "+strings.Join(Surfaces, ", "))
+			"`--surface` must name one of "+strings.Join(Surfaces(), ", "))
 	}
 	selected, unnamed := narrowGates(document.GatesOn(surface), surface, invocation.Entries)
 	if unnamed != "" {

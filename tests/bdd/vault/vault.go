@@ -133,7 +133,9 @@ type Process struct {
 
 // readOnlyGitVerbs are the Git verbs a validation run may start. Every name
 // query is ls-files, and no other verb reads the repository without a write.
-var readOnlyGitVerbs = map[string]bool{"ls-files": true}
+func readOnlyGitVerbs() map[string]bool {
+	return map[string]bool{"ls-files": true}
+}
 
 // gitVerb returns the Git subcommand in argv, skipping the `-C <dir>` pair an
 // adapter prefixes, or an empty string when none is present.
@@ -297,7 +299,7 @@ func startedOnlyReadOnlyQueries(ctx context.Context) error {
 		if process.Program != "git" {
 			return fmt.Errorf("the last run started %q, which is not a Git query", process.Program)
 		}
-		if verb := gitVerb(process.Args); !readOnlyGitVerbs[verb] {
+		if verb := gitVerb(process.Args); !readOnlyGitVerbs()[verb] {
 			return fmt.Errorf("the last run started git %q, which is not a read-only query", verb)
 		}
 	}

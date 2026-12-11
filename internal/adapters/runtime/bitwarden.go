@@ -381,14 +381,16 @@ func bitwardenNotExecutableOnPath() bool {
 // environment never reaches bw. BW_SESSION is the only BW_* variable kept, and
 // BW_CLEANEXIT and BW_RESPONSE, which change the exit code and the output shape,
 // are dropped with the rest.
-var childVariables = map[string]bool{
-	"BW_SESSION": true, "PATH": true, "HOME": true, "TMPDIR": true, "LANG": true,
-	"TZ": true, "USER": true, "LOGNAME": true, "BITWARDENCLI_APPDATA_DIR": true,
-	"HTTP_PROXY": true, "HTTPS_PROXY": true, "NO_PROXY": true,
-	"http_proxy": true, "https_proxy": true, "no_proxy": true,
-	"SSL_CERT_FILE": true, "SSL_CERT_DIR": true, "NODE_EXTRA_CA_CERTS": true,
-	"SystemRoot": true, "APPDATA": true, "LOCALAPPDATA": true, "USERPROFILE": true,
-	"ComSpec": true, "PATHEXT": true, "TEMP": true, "TMP": true,
+func childVariables() map[string]bool {
+	return map[string]bool{
+		"BW_SESSION": true, "PATH": true, "HOME": true, "TMPDIR": true, "LANG": true,
+		"TZ": true, "USER": true, "LOGNAME": true, "BITWARDENCLI_APPDATA_DIR": true,
+		"HTTP_PROXY": true, "HTTPS_PROXY": true, "NO_PROXY": true,
+		"http_proxy": true, "https_proxy": true, "no_proxy": true,
+		"SSL_CERT_FILE": true, "SSL_CERT_DIR": true, "NODE_EXTRA_CA_CERTS": true,
+		"SystemRoot": true, "APPDATA": true, "LOCALAPPDATA": true, "USERPROFILE": true,
+		"ComSpec": true, "PATHEXT": true, "TEMP": true, "TMP": true,
+	}
 }
 
 // childEnvironment keeps only the allowlisted variables of the parent environment.
@@ -406,7 +408,7 @@ func childEnvironment(parent []string) []string {
 // keepChildVariable reports whether a variable reaches the provider: an
 // allowlisted name, a locale variable, or an XDG base-directory variable.
 func keepChildVariable(name string) bool {
-	return childVariables[name] || strings.HasPrefix(name, "LC_") || strings.HasPrefix(name, "XDG_")
+	return childVariables()[name] || strings.HasPrefix(name, "LC_") || strings.HasPrefix(name, "XDG_")
 }
 
 // decodeStrict reads exactly one JSON value and refuses any trailing content.

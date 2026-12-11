@@ -493,12 +493,14 @@ func unitInvoke(ctx context.Context, joined string) error {
 
 // unitValidatorCommands maps the validator names the corpus uses to the leaves
 // that run them.
-var unitValidatorCommands = map[string]string{
-	"repo-config":       "repo-config|validate",
-	"heading-hierarchy": "md|heading-hierarchy|validate",
-	"naming":            "md|naming|validate",
-	"metadata":          "metadata|validate",
-	"emoji":             "convention|emoji|validate",
+func unitValidatorCommands() map[string]string {
+	return map[string]string{
+		"repo-config":       "repo-config|validate",
+		"heading-hierarchy": "md|heading-hierarchy|validate",
+		"naming":            "md|naming|validate",
+		"metadata":          "metadata|validate",
+		"emoji":             "convention|emoji|validate",
+	}
 }
 
 func unitRunValidator(ctx context.Context, name string) error {
@@ -506,7 +508,7 @@ func unitRunValidator(ctx context.Context, name string) error {
 	if err != nil {
 		return err
 	}
-	command, ok := unitValidatorCommands[name]
+	command, ok := unitValidatorCommands()[name]
 	if !ok {
 		return fmt.Errorf("the corpus names unknown validator %q", name)
 	}

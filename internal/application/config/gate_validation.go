@@ -8,16 +8,25 @@ import (
 	"strings"
 )
 
-// The closed vocabularies below are the ones the oracle deserializes into
-// enums. A value outside them is an unknown variant, reported before any
-// binding rule is applied.
 var (
-	gateInputKinds   = []string{"files", "regular-files", "commit-message", "commit-range", "repository-state"}
-	gateInputSources = []string{"git-index", "hook-message-file", "push-updates", "explicit-range", "checkout"}
-	gateExpansions   = []string{"single", "repeat"}
-	portableNameRe   = regexp.MustCompile(`^[a-z][a-z0-9]*(-[a-z0-9]+)*$`)
-	environmentRe    = regexp.MustCompile(`^[A-Z][A-Z0-9_]*$`)
+	portableNameRe = regexp.MustCompile(`^[a-z][a-z0-9]*(-[a-z0-9]+)*$`)
+	environmentRe  = regexp.MustCompile(`^[A-Z][A-Z0-9_]*$`)
 )
+
+// gateInputKinds, gateInputSources, and gateExpansions are the closed
+// vocabularies the oracle deserializes into enums. A value outside them is an
+// unknown variant, reported before any binding rule is applied.
+func gateInputKinds() []string {
+	return []string{"files", "regular-files", "commit-message", "commit-range", "repository-state"}
+}
+
+func gateInputSources() []string {
+	return []string{"git-index", "hook-message-file", "push-updates", "explicit-range", "checkout"}
+}
+
+func gateExpansions() []string {
+	return []string{"single", "repeat"}
+}
 
 // sourceAccepts is the oracle's source_accepts table: which generic source
 // may supply which input kind.
@@ -65,8 +74,8 @@ func validateGateInputs(gate Gate) error {
 		if !portableNameRe.MatchString(name) {
 			return fail(name, "is not a portable input name; expected lowercase kebab-case")
 		}
-		if kind := gate.Inputs[name].Kind; !containsString(gateInputKinds, kind) {
-			return fmt.Errorf("%s: line 1: %s: %w `%s`, expected one of %s", Path, name, errUnknownVariant, kind, quoteList(gateInputKinds))
+		if kind := gate.Inputs[name].Kind; !containsString(gateInputKinds(), kind) {
+			return fmt.Errorf("%s: line 1: %s: %w `%s`, expected one of %s", Path, name, errUnknownVariant, kind, quoteList(gateInputKinds()))
 		}
 	}
 	for _, surface := range sortedSurfaces(gate.RunOn) {
@@ -76,8 +85,8 @@ func validateGateInputs(gate Gate) error {
 			if _, declared := gate.Inputs[name]; !declared {
 				return fail(name, fmt.Sprintf("binds an input not declared by `%s` at %s", gate.ID, surface))
 			}
-			if !containsString(gateInputSources, binding.Source) {
-				return fmt.Errorf("%s: line 1: %s: %w `%s`, expected one of %s", Path, name, errUnknownVariant, binding.Source, quoteList(gateInputSources))
+			if !containsString(gateInputSources(), binding.Source) {
+				return fmt.Errorf("%s: line 1: %s: %w `%s`, expected one of %s", Path, name, errUnknownVariant, binding.Source, quoteList(gateInputSources()))
 			}
 		}
 		for _, name := range inputNames {
@@ -137,8 +146,8 @@ func validateGateCommand(gate Gate) error {
 		case arg.HasInput && !arg.HasLiteral && arg.Expand == "":
 			return fail("args", "omits the closed expansion mode from an input argv item")
 		case arg.HasInput && !arg.HasLiteral:
-			if !containsString(gateExpansions, arg.Expand) {
-				return fmt.Errorf("%s: line 1: %s: %w `%s`, expected one of %s", Path, gate.ID, errUnknownVariant, arg.Expand, quoteList(gateExpansions))
+			if !containsString(gateExpansions(), arg.Expand) {
+				return fmt.Errorf("%s: line 1: %s: %w `%s`, expected one of %s", Path, gate.ID, errUnknownVariant, arg.Expand, quoteList(gateExpansions()))
 			}
 			name, kind, field, err := resolveGateReference(gate, arg.Input)
 			if err != nil {

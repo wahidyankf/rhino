@@ -33,28 +33,30 @@ const (
 	VaultRefused
 )
 
-// All lists every member in --help publication order.
-var All = []ErrorCode{
-	ArgsUnrecognized,
-	ArgsIncomplete,
-	InputUnreadable,
-	RepositoryUnusable,
-	ConfigUnusable,
-	ConfigUndeclared,
-	PathEscapesRoot,
-	FileMissing,
-	FileUnreadable,
-	FileExists,
-	FileUnwritable,
-	GateChildNotFound,
-	GateChildNotExecutable,
-	GateChildRefused,
-	GateUndeclared,
-	ToolchainFailed,
-	ToolchainUndeclared,
-	HarnessRefused,
-	VaultUnavailable,
-	VaultRefused,
+// All returns every member in --help publication order.
+func All() []ErrorCode {
+	return []ErrorCode{
+		ArgsUnrecognized,
+		ArgsIncomplete,
+		InputUnreadable,
+		RepositoryUnusable,
+		ConfigUnusable,
+		ConfigUndeclared,
+		PathEscapesRoot,
+		FileMissing,
+		FileUnreadable,
+		FileExists,
+		FileUnwritable,
+		GateChildNotFound,
+		GateChildNotExecutable,
+		GateChildRefused,
+		GateUndeclared,
+		ToolchainFailed,
+		ToolchainUndeclared,
+		HarnessRefused,
+		VaultUnavailable,
+		VaultRefused,
+	}
 }
 
 // String returns the dotted code.

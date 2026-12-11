@@ -32,7 +32,9 @@ var (
 )
 
 // fragments are the closed mechanical shapes of half a document.
-var namingFragments = []string{"-part-", "-continuation-", "-continued"}
+func namingFragments() []string {
+	return []string{"-part-", "-continuation-", "-continued"}
+}
 
 // namingSurface is one declared surface: a glob plus its filename style.
 type namingSurface struct {
@@ -222,7 +224,7 @@ func namingFragment(path string) (Finding, bool) {
 		stem = stem[:dot]
 	}
 	fragmented := false
-	for _, shape := range namingFragments {
+	for _, shape := range namingFragments() {
 		if shape == "-continued" {
 			if strings.HasSuffix(stem, shape) {
 				fragmented = true

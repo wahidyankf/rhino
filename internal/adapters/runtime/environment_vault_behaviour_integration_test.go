@@ -400,6 +400,8 @@ func TestEnvironmentVaultCommandsAtIntegrationAdapter(t *testing.T) {
 
 // sharedFakeBWDir holds the one fake bw build every integration test in this
 // binary shares; TestMain removes it after the last test.
+//
+//nolint:gochecknoglobals // One build is shared by every test in the binary, and TestMain removes it.
 var (
 	sharedFakeBWOnce sync.Once
 	sharedFakeBWDir  string

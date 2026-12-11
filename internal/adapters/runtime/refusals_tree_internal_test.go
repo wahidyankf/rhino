@@ -100,7 +100,7 @@ func TestLinkListingFailsLoudlyOnAPathItCannotPlace(t *testing.T) {
 func TestMutatorPathRefusesARootThatCannotBeRepresented(t *testing.T) {
 	m := mutationRepository(&callLog{})
 	m.seedDir("/re:po/node_modules/.bin", 0o755)
-	respond := gitResponder(m, defaultScript, noMutation)
+	respond := gitResponder(m, defaultScript(), noMutation)
 	useDoubles(t, m, &fakeCommands{log: &callLog{}, respond: respond}, fakeEnv{"PATH": "/usr/bin"})
 	_, err := runMutator("/re:po", application.MutationLaunch{Argv: []string{"mutator"}, Directory: "/re:po", Environment: nil, SelectedPaths: nil, Surface: "", Revision: ""})
 	if err == nil || !strings.Contains(err.Error(), "cannot be represented safely") {

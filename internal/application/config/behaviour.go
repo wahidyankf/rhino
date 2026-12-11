@@ -5,8 +5,10 @@ import (
 	"strings"
 )
 
-// BehaviourLevels are the three levels a behaviour reference or exemption names.
-var BehaviourLevels = []string{"unit", "integration", "e2e"}
+// BehaviourLevels returns the three levels a behaviour reference or exemption names.
+func BehaviourLevels() []string {
+	return []string{"unit", "integration", "e2e"}
+}
 
 // Behaviour is the declared policies.behaviour section: the corpus roots, the
 // fixture directories, the whole-file globs a `*` reference may sit in, and the
@@ -47,10 +49,10 @@ func (d *Document) Behaviour() (*Behaviour, bool, error) {
 	if !found {
 		return nil, true, fmt.Errorf("%s: %w", Path, errPoliciesBehaviourLevelsNamesNo)
 	}
-	if unknown := unknownKeys(levels, BehaviourLevels...); unknown != "" {
+	if unknown := unknownKeys(levels, BehaviourLevels()...); unknown != "" {
 		return nil, true, fmt.Errorf("%s: %w `%s`", Path, errPoliciesBehaviourLevelsNamesUnknown, unknown)
 	}
-	for _, level := range BehaviourLevels {
+	for _, level := range BehaviourLevels() {
 		globs, err := behaviourItems(levels, level, true)
 		if err != nil {
 			return nil, true, err

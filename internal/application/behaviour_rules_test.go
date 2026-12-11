@@ -20,7 +20,7 @@ func behaviourTree(replace map[string]string, remove ...string) map[string]strin
 }
 
 // exemptionBlock is the integration and e2e exemption pair a scenario carries.
-var exemptionBlock = integrationExemption + e2eExemption
+const exemptionBlock = integrationExemption + e2eExemption
 
 // TestBehaviourCoverageRulesOnEachShape proves each feature and comment shape the
 // rules read: fenced `.feature.md` files, scenario outlines and examples, a

@@ -18,16 +18,18 @@ type emojiBlock struct {
 	last  rune
 }
 
-var emojiBlocks = []emojiBlock{
-	{0x1F000, 0x1FAFF},
-	{0x2600, 0x27BF},
-	{0x2B00, 0x2BFF},
-	{0xFE00, 0xFE0F},
-	{0x3297, 0x3299},
+func emojiBlocks() []emojiBlock {
+	return []emojiBlock{
+		{0x1F000, 0x1FAFF},
+		{0x2600, 0x27BF},
+		{0x2B00, 0x2BFF},
+		{0xFE00, 0xFE0F},
+		{0x3297, 0x3299},
+	}
 }
 
 func isEmoji(character rune) bool {
-	for _, block := range emojiBlocks {
+	for _, block := range emojiBlocks() {
 		if character >= block.first && character <= block.last {
 			return true
 		}

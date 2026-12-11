@@ -559,12 +559,14 @@ func invokeCLI(ctx context.Context, joined string) error {
 
 // validatorCommands maps the validator names the corpus uses to the leaves
 // that run them.
-var validatorCommands = map[string]string{
-	"repo-config":       "repo-config|validate",
-	"heading-hierarchy": "md|heading-hierarchy|validate",
-	"naming":            "md|naming|validate",
-	"metadata":          "metadata|validate",
-	"emoji":             "convention|emoji|validate",
+func validatorCommands() map[string]string {
+	return map[string]string{
+		"repo-config":       "repo-config|validate",
+		"heading-hierarchy": "md|heading-hierarchy|validate",
+		"naming":            "md|naming|validate",
+		"metadata":          "metadata|validate",
+		"emoji":             "convention|emoji|validate",
+	}
 }
 
 func runNamedValidator(ctx context.Context, name string) error {
@@ -572,7 +574,7 @@ func runNamedValidator(ctx context.Context, name string) error {
 	if err != nil {
 		return err
 	}
-	command, ok := validatorCommands[name]
+	command, ok := validatorCommands()[name]
 	if !ok {
 		return fmt.Errorf("the corpus names unknown validator %q", name)
 	}

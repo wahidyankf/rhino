@@ -33,7 +33,7 @@ func TestDiskMutationApplyIndexFormatsOnlyTheSelectedBlob(t *testing.T) {
 	write(t, dir, "b.md", "keep edit\n")
 	run("add", "a.md")
 
-	outcome, err := (runtime.DiskMutationRunner{}).ApplyIndex(mutationLaunch(writeFormatter, dir, "a.md"))
+	outcome, err := (runtime.DiskMutationRunner{}).ApplyIndex(mutationLaunch(writeFormatter(), dir, "a.md"))
 	if err != nil || outcome.Code != 0 {
 		t.Fatalf("apply-index failed: %+v %v", outcome, err)
 	}
@@ -65,7 +65,7 @@ func TestDiskMutationApplyIndexPreservesUnstagedEdits(t *testing.T) {
 	run("add", "a.md")
 	write(t, dir, "a.md", "unstaged edit\n")
 
-	outcome, err := (runtime.DiskMutationRunner{}).ApplyIndex(mutationLaunch(writeFormatter, dir, "a.md"))
+	outcome, err := (runtime.DiskMutationRunner{}).ApplyIndex(mutationLaunch(writeFormatter(), dir, "a.md"))
 	if err != nil || outcome.Code != 0 {
 		t.Fatalf("apply-index failed: %+v %v", outcome, err)
 	}
@@ -98,7 +98,7 @@ func TestDiskMutationApplyIndexKeepsTheExecutableBit(t *testing.T) {
 	}
 	run("add", "run.sh")
 
-	outcome, err := (runtime.DiskMutationRunner{}).ApplyIndex(mutationLaunch(writeFormatter, dir, "run.sh"))
+	outcome, err := (runtime.DiskMutationRunner{}).ApplyIndex(mutationLaunch(writeFormatter(), dir, "run.sh"))
 	if err != nil || outcome.Code != 0 {
 		t.Fatalf("apply-index failed: %+v %v", outcome, err)
 	}
@@ -186,7 +186,7 @@ func TestDiskMutationApplyIndexRefusesOutsideGit(t *testing.T) {
 
 	dir := t.TempDir()
 	write(t, dir, "a.md", "a\n")
-	_, err := (runtime.DiskMutationRunner{}).ApplyIndex(mutationLaunch(writeFormatter, dir, "a.md"))
+	_, err := (runtime.DiskMutationRunner{}).ApplyIndex(mutationLaunch(writeFormatter(), dir, "a.md"))
 	if err == nil || !strings.Contains(err.Error(), "this entry point has no index mutation boundary") {
 		t.Fatalf("outside git not refused: %v", err)
 	}
@@ -205,7 +205,7 @@ func TestDiskMutationVerifyCleanReportsTheReplayAgainstItsRevision(t *testing.T)
 	revision := run("rev-parse", "HEAD")
 
 	outcome, err := (runtime.DiskMutationRunner{}).VerifyClean(application.MutationLaunch{
-		Argv: mutationLaunch(writeFormatter, dir, "a.md").Argv, Directory: dir,
+		Argv: mutationLaunch(writeFormatter(), dir, "a.md").Argv, Directory: dir,
 		SelectedPaths: []string{"a.md"}, Revision: revision,
 		Environment: nil,
 		Surface:     "",
@@ -302,7 +302,7 @@ func TestDiskMutationApplyIndexHandlesAwkwardNames(t *testing.T) {
 	write(t, dir, "x,y.md", "draft two\n")
 	run("add", "x,y.md")
 
-	outcome, err := (runtime.DiskMutationRunner{}).ApplyIndex(mutationLaunch(writeFormatter, dir, "x,y.md"))
+	outcome, err := (runtime.DiskMutationRunner{}).ApplyIndex(mutationLaunch(writeFormatter(), dir, "x,y.md"))
 	if err != nil || outcome.Code != 0 {
 		t.Fatalf("apply-index failed: %+v %v", outcome, err)
 	}
@@ -322,7 +322,7 @@ func TestDiskMutationApplyIndexRefusesEscapingSelections(t *testing.T) {
 	run("commit", "-q", "-m", "base")
 	for _, selected := range []string{"../escape.md", "/absolute.md", "dir/../a.md", "a//b"} {
 		_, err := (runtime.DiskMutationRunner{}).ApplyIndex(application.MutationLaunch{
-			Argv: writeFormatter, Directory: dir, SelectedPaths: []string{selected},
+			Argv: writeFormatter(), Directory: dir, SelectedPaths: []string{selected},
 			Environment: nil,
 			Surface:     "",
 			Revision:    "",
@@ -435,7 +435,7 @@ func TestDiskMutationVerifyCleanRequiresARevision(t *testing.T) {
 	write(t, dir, "a.md", "a\n")
 	run("add", "a.md")
 	run("commit", "-q", "-m", "base")
-	_, err := (runtime.DiskMutationRunner{}).VerifyClean(application.MutationLaunch{Argv: writeFormatter, Directory: dir, Environment: nil, SelectedPaths: nil, Surface: "", Revision: ""})
+	_, err := (runtime.DiskMutationRunner{}).VerifyClean(application.MutationLaunch{Argv: writeFormatter(), Directory: dir, Environment: nil, SelectedPaths: nil, Surface: "", Revision: ""})
 	if err == nil || !strings.Contains(err.Error(), "requires an explicit candidate revision") {
 		t.Fatalf("missing revision not refused: %v", err)
 	}
@@ -508,7 +508,9 @@ func TestDiskMutationExposesTheSelectingSurface(t *testing.T) {
 
 // writeFormatter is a declared mutator that rewrites every path it is given.
 // It runs from the snapshot, so its relative paths are repository paths.
-var writeFormatter = []string{"/bin/sh", "-c", `for f in "$@"; do printf 'formatted\n' > "$f"; done`, "fmt"}
+func writeFormatter() []string {
+	return []string{"/bin/sh", "-c", `for f in "$@"; do printf 'formatted\n' > "$f"; done`, "fmt"}
+}
 
 func mutationLaunch(argv []string, dir string, selected ...string) application.MutationLaunch {
 	full := append(append([]string(nil), argv...), selected...)

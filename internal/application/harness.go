@@ -3092,15 +3092,17 @@ func harnessYAMLScalarOf(value string) (string, bool) {
 }
 
 // harnessReservedPlain are the words YAML parsers read as something other than text when written plain.
-var harnessReservedPlain = map[string]bool{
-	"null": true, "true": true, "false": true, "yes": true, "no": true, "on": true, "off": true, "y": true, "n": true,
+func harnessReservedPlain() map[string]bool {
+	return map[string]bool{
+		"null": true, "true": true, "false": true, "yes": true, "no": true, "on": true, "off": true, "y": true, "n": true,
+	}
 }
 
 // harnessYAMLBindingScalar writes a model or effort plain only when it starts with a letter, holds only letters,
 // digits, `.`, `_`, `/`, and `-`, and is not a reserved word. Anything else, such as a value holding `#` or `:`, is
 // a double-quoted scalar.
 func harnessYAMLBindingScalar(value string) string {
-	plain := value != "" && !harnessReservedPlain[strings.ToLower(value)]
+	plain := value != "" && !harnessReservedPlain()[strings.ToLower(value)]
 	for i, character := range value {
 		letter := character >= 'a' && character <= 'z' || character >= 'A' && character <= 'Z'
 		other := character >= '0' && character <= '9' || strings.ContainsRune("._/-", character)

@@ -15,10 +15,14 @@ import (
 
 // rhinoBinary is the compiled executable under test. TestMain assigns it once,
 // before any test runs, and no test writes it afterwards.
+//
+//nolint:gochecknoglobals // TestMain builds the binary once, and every test reads its path.
 var rhinoBinary string
 
 // fakeBWBinary is the compiled fake of the Bitwarden CLI that vault scenarios
 // install as bw. TestMain assigns it once, as it does rhinoBinary.
+//
+//nolint:gochecknoglobals // TestMain builds the fake once, and every test reads its path.
 var fakeBWBinary string
 
 // TestMain builds the rhino command and the fake bw once into a temporary

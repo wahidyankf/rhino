@@ -23,12 +23,14 @@ import (
 // the vocabulary rather than a formatting preference: a list that may be
 // written in any order is a list two repositories will write two ways, and
 // every diff between them is then about nothing.
-var metadataCapabilities = []string{
-	"repository-read",
-	"repository-write",
-	"shell",
-	"network",
-	"subagent",
+func metadataCapabilities() []string {
+	return []string{
+		"repository-read",
+		"repository-write",
+		"shell",
+		"network",
+		"subagent",
+	}
 }
 
 // The bounds the shared value rules put on the two routing fields.
@@ -418,7 +420,7 @@ func metadataArray(path string, entry *metaEntry) []Finding {
 			continue
 		}
 		position := -1
-		for i, known := range metadataCapabilities {
+		for i, known := range metadataCapabilities() {
 			if known == item.text {
 				position = i
 				break
@@ -440,11 +442,13 @@ func metadataArray(path string, entry *metaEntry) []Finding {
 	return findings
 }
 
-var metadataTiers = []string{"ultra", "plan", "execution", "fast"}
+func metadataTiers() []string {
+	return []string{"ultra", "plan", "execution", "fast"}
+}
 
 // metadataTier applies the tier a portable agent declares.
 func metadataTier(path string, entry *metaEntry, declared string) []Finding {
-	if slices.Contains(metadataTiers, declared) {
+	if slices.Contains(metadataTiers(), declared) {
 		return nil
 	}
 	return []Finding{metaAt("metadata-tier-unknown", path, entry.line, entry.key,

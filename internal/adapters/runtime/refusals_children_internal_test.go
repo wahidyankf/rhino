@@ -91,13 +91,13 @@ func TestToolchainRunRefusesAnUnusableCommandOrOutput(t *testing.T) {
 //
 //nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestMutationHelpersRefuseWhatTheyCannotVerify(t *testing.T) {
-	signalled := gitResponder(mutationRepository(&callLog{}), defaultScript, func(*memFS, string) error { return execFailure() })
+	signalled := gitResponder(mutationRepository(&callLog{}), defaultScript(), func(*memFS, string) error { return execFailure() })
 	m := mutationRepository(&callLog{})
 	useDoubles(t, m, &fakeCommands{log: &callLog{}, respond: signalled}, fakeEnv{"PATH": "/usr/bin"})
 	if _, err := runMutator("/repo", application.MutationLaunch{Argv: []string{"mutator"}, Directory: "/repo", Environment: nil, SelectedPaths: nil, Surface: "", Revision: ""}); err == nil || !strings.Contains(err.Error(), "ended by a signal") {
 		t.Fatalf("runMutator with a signalled child = %v, want an ended-by-signal refusal", err)
 	}
-	refused := gitResponder(mutationRepository(&callLog{}), defaultScript, func(*memFS, string) error { return errInjected })
+	refused := gitResponder(mutationRepository(&callLog{}), defaultScript(), func(*memFS, string) error { return errInjected })
 	useDoubles(t, mutationRepository(&callLog{}), &fakeCommands{log: &callLog{}, respond: refused}, fakeEnv{"PATH": "/usr/bin"})
 	if _, err := runMutator("/repo", application.MutationLaunch{Argv: []string{"mutator"}, Directory: "/repo", Environment: nil, SelectedPaths: nil, Surface: "", Revision: ""}); err == nil || !strings.Contains(err.Error(), "could not be started") {
 		t.Fatalf("runMutator with a refused child = %v, want a could-not-start refusal", err)

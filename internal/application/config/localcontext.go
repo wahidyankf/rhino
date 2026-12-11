@@ -50,11 +50,17 @@ var (
 )
 
 // localFileKeys, localEntryKeys, and localMachineKeys are the only keys each mapping of the file may hold.
-var (
-	localFileKeys    = []string{"projects_root", "contexts", "machines"}
-	localEntryKeys   = []string{"name", "when_to_use", "path", "access", "notes", "hosts"}
-	localMachineKeys = []string{"name", "when_to_use", "ssh", "path", "notes", "hosts", "hostname"}
-)
+func localFileKeys() []string {
+	return []string{"projects_root", "contexts", "machines"}
+}
+
+func localEntryKeys() []string {
+	return []string{"name", "when_to_use", "path", "access", "notes", "hosts"}
+}
+
+func localMachineKeys() []string {
+	return []string{"name", "when_to_use", "ssh", "path", "notes", "hosts", "hostname"}
+}
 
 // DecodeLocalContext decodes and validates one machine-local agent-context file. The file argument names it in
 // every refusal, and a refusal names the entry number and the field, never a value. An absent or empty
@@ -73,7 +79,7 @@ func DecodeLocalContext(file string, text []byte) (*LocalContext, error) {
 	default:
 		return nil, fmt.Errorf("%s: %w", file, errHoldsMoreThanOneYaml)
 	}
-	if position := unknownPosition(raw, localFileKeys...); position > 0 {
+	if position := unknownPosition(raw, localFileKeys()...); position > 0 {
 		return nil, fmt.Errorf("%s: %w %d: unknown field", file, errFieldAtPosition, position)
 	}
 	local := &LocalContext{}
@@ -159,7 +165,7 @@ func decodeLocalEntry(file string, number int, item any) (LocalContextEntry, err
 	if !ok {
 		return LocalContextEntry{}, fmt.Errorf("%s: %s: %w", file, where, errExpectedAMapping)
 	}
-	if position := unknownPosition(mapping, localEntryKeys...); position > 0 {
+	if position := unknownPosition(mapping, localEntryKeys()...); position > 0 {
 		return LocalContextEntry{}, fmt.Errorf("%s: %s, %w %d: unknown field", file, where, errFieldAtPosition, position)
 	}
 	entry := LocalContextEntry{}
@@ -199,7 +205,7 @@ func decodeLocalMachine(file string, number int, item any) (LocalMachine, error)
 	if !ok {
 		return LocalMachine{}, fmt.Errorf("%s: %s: %w", file, where, errExpectedAMapping)
 	}
-	if position := unknownPosition(mapping, localMachineKeys...); position > 0 {
+	if position := unknownPosition(mapping, localMachineKeys()...); position > 0 {
 		return LocalMachine{}, fmt.Errorf("%s: %s, %w %d: unknown field", file, where, errFieldAtPosition, position)
 	}
 	machine := LocalMachine{}

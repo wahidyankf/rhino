@@ -71,6 +71,8 @@ type environment interface {
 // so a unit test can forward a wrapper to a recorder and check that the wrapper
 // passes its arguments and results through unchanged. Production keeps the real
 // calls, and no wrapper adds behaviour of its own.
+//
+//nolint:gochecknoglobals // A test forwards each call to a recorder; production never reassigns them.
 var (
 	sysGetwd          = os.Getwd
 	sysLstat          = os.Lstat
@@ -167,6 +169,8 @@ func (osEnvironment) Environ() []string                   { return sysEnviron() 
 func (osEnvironment) Getpid() int                         { return sysGetpid() }
 
 // The seams production code reaches. Tests replace them with doubles.
+//
+//nolint:gochecknoglobals // Tests replace these seams with doubles; production never reassigns them.
 var (
 	hostFiles    fileSystem    = osFileSystem{}
 	hostCommands commandRunner = osCommands{}

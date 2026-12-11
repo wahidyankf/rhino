@@ -15,10 +15,14 @@ import (
 )
 
 // behaviourRules lists the rule identifiers in order.
-var behaviourRules = []string{"B01", "B02", "B03", "B04", "B05", "B06", "B07", "B08", "B09"}
+func behaviourRules() []string {
+	return []string{"B01", "B02", "B03", "B04", "B05", "B06", "B07", "B08", "B09"}
+}
 
 // exemptionLevels maps each exemption tag the spec names to the level it exempts.
-var exemptionLevels = map[string]string{"@integration-exempt": "integration", "@e2e-exempt": "e2e"}
+func exemptionLevels() map[string]string {
+	return map[string]string{"@integration-exempt": "integration", "@e2e-exempt": "e2e"}
+}
 
 // exemptionComment matches the comment that must sit directly above an exemption tag.
 var exemptionComment = regexp.MustCompile(`^#\s*Exemption\(([^)]*)\):\s*(.*?);\s*alternative-proof:\s*(.*)$`)
@@ -94,14 +98,14 @@ func behaviourCoverageValidate(document *config.Document, tree Tree, rules *stri
 func selectedRules(rules *string) (map[string]bool, string) {
 	enabled := map[string]bool{}
 	if rules == nil {
-		for _, rule := range behaviourRules {
+		for _, rule := range behaviourRules() {
 			enabled[rule] = true
 		}
 		return enabled, ""
 	}
 	for name := range strings.SplitSeq(*rules, ",") {
 		rule := strings.TrimSpace(name)
-		if !contains(behaviourRules, rule) {
+		if !contains(behaviourRules(), rule) {
 			return nil, fmt.Sprintf("`--rules` names no rule `%s`; expected B01 to B09, separated by commas", rule)
 		}
 		enabled[rule] = true
@@ -114,7 +118,7 @@ func selectedRules(rules *string) (map[string]bool, string) {
 // any file is read.
 func readBehaviour(behaviour *config.Behaviour, tree Tree, files []string) (*behaviourCorpus, *ruleFault) {
 	globs := append([]string{}, behaviour.WholeFile...)
-	for _, level := range config.BehaviourLevels {
+	for _, level := range config.BehaviourLevels() {
 		globs = append(globs, behaviour.Levels[level]...)
 	}
 	for _, glob := range globs {
@@ -150,7 +154,7 @@ func readBehaviour(behaviour *config.Behaviour, tree Tree, files []string) (*beh
 	}
 	tests := map[string]*behaviourTest{}
 	var order []string
-	for _, level := range config.BehaviourLevels {
+	for _, level := range config.BehaviourLevels() {
 		for _, file := range files {
 			if isFeatureFile(file) || !matchesAnyGlob(behaviour.Levels[level], file) {
 				continue
@@ -312,7 +316,7 @@ func bindingFindings(feature featureFile, scenario featureScenario, valid map[st
 // when the tag is valid, or a problem when it is not; a tag that is not an
 // exemption returns neither.
 func exemptionProblem(feature featureFile, tag featureTag) (string, string) {
-	level, known := exemptionLevels[tag.Name]
+	level, known := exemptionLevels()[tag.Name]
 	if !known {
 		if !strings.HasSuffix(tag.Name, "-exempt") {
 			return "", ""
@@ -396,7 +400,7 @@ func emptyFindings(document *config.Document, behaviour *config.Behaviour, corpu
 			findings = append(findings, finding)
 		}
 	}
-	for _, level := range config.BehaviourLevels {
+	for _, level := range config.BehaviourLevels() {
 		if corpus.levelFiles[level] > 0 {
 			continue
 		}

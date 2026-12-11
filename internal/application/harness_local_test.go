@@ -65,10 +65,15 @@ func runOverlay(tree application.Tree, store application.AdapterStore, resolver 
 	return application.ExecuteWithHarness(tree, words, nil, nil, nil, nil, store, resolver)
 }
 
-var (
-	overlayGenerate = []string{"harness", "adapters", "generate"}
-	overlayValidate = []string{"harness", "adapters", "validate"}
-)
+// overlayGenerate and overlayValidate are the two harness leaves the overlay
+// scenarios run.
+func overlayGenerate() []string {
+	return []string{"harness", "adapters", "generate"}
+}
+
+func overlayValidate() []string {
+	return []string{"harness", "adapters", "validate"}
+}
 
 func TestHarnessLocalDeclarationRefusals(t *testing.T) {
 	t.Parallel()
@@ -94,7 +99,7 @@ func TestHarnessLocalDeclarationRefusals(t *testing.T) {
 		"supported and unsupported":         {adapter(`tier-fields: {model: model}`) + "      supports: {grants: [network]}\n      unsupported: {grants: [network]}\n", "both supported and unsupported"},
 		"reserved profile id":               {strings.Replace(adapter(`tier-fields: {model: model}`), "id: alpha", "id: tier", 1), "reserved"},
 	} {
-		outcome := runOverlay(overlayTree{memoryTree: overlayRepository(overlayHead + testCase.profile)}, nil, nil, overlayGenerate...)
+		outcome := runOverlay(overlayTree{memoryTree: overlayRepository(overlayHead + testCase.profile)}, nil, nil, overlayGenerate()...)
 		if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, testCase.want) {
 			t.Errorf("%s: outcome = %+v, want %q", name, outcome, testCase.want)
 		}
@@ -112,7 +117,7 @@ func TestHarnessKeysThatNeedTheLocalDeclarationStayUnknownWithoutIt(t *testing.T
 		"unknown key `effort-values`": adapter + "tier-fields: {model: model, effort: effort}, effort-values: [low]}\n",
 		"unknown key `effort-suffix`": adapter + "tier-fields: {model: model, effort-suffix: \":\"}}\n",
 	} {
-		outcome := runOverlay(overlayTree{memoryTree: overlayRepository(head + profile)}, nil, nil, overlayGenerate...)
+		outcome := runOverlay(overlayTree{memoryTree: overlayRepository(head + profile)}, nil, nil, overlayGenerate()...)
 		if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, want) {
 			t.Errorf("outcome = %+v, want %q", outcome, want)
 		}
@@ -129,12 +134,12 @@ func TestHarnessLocalBindingRefusalsAndNotes(t *testing.T) {
 `
 	tree := overlayRepository(overlayHead + profiles)
 	tree.files["local.yml"] = "agent_tiers: {fast: {plain: {model: m}}}\n"
-	outcome := runOverlay(overlayTree{memoryTree: tree}, nil, nil, overlayGenerate...)
+	outcome := runOverlay(overlayTree{memoryTree: tree}, nil, nil, overlayGenerate()...)
 	if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "declares no tier fields") {
 		t.Fatalf("binding on a profile with no tier fields = %+v", outcome)
 	}
 	tree.files["local.yml"] = "agents: {builder: {narrow: {model: m}}}\n"
-	outcome = runOverlay(overlayTree{memoryTree: tree}, &memoryHarnessStore{tree: tree}, nil, overlayGenerate...)
+	outcome = runOverlay(overlayTree{memoryTree: tree}, &memoryHarnessStore{tree: tree}, nil, overlayGenerate()...)
 	if outcome.ExitCode != 0 || !strings.Contains(outcome.Stderr, "its local binding has no effect") {
 		t.Fatalf("binding on an agent the profile does not render = %+v", outcome)
 	}
@@ -147,7 +152,7 @@ func TestHarnessLocalAgentWithoutATierTakesItsOwnBinding(t *testing.T) {
 	tree := overlayRepository(configuration)
 	tree.files[".agents/agents/builder.md"] = "---\nname: builder\ndescription: Build\n---\nBody"
 	tree.files["local.yml"] = "agents: {builder: {alpha: {model: \"true\", effort: \"7\"}}}\n"
-	outcome := runOverlay(overlayTree{memoryTree: tree}, &memoryHarnessStore{tree: tree}, nil, overlayGenerate...)
+	outcome := runOverlay(overlayTree{memoryTree: tree}, &memoryHarnessStore{tree: tree}, nil, overlayGenerate()...)
 	written := tree.files[".alpha/agents/builder.md"]
 	if outcome.ExitCode != 0 || !strings.Contains(written, "model: \"true\"\n") || !strings.Contains(written, "effort: \"7\"\n") {
 		t.Fatalf("outcome = %+v, adapter = %q", outcome, written)
@@ -165,27 +170,27 @@ func TestHarnessLocalBoundaryFailures(t *testing.T) {
 		}
 	}
 	check("generate without a boundary",
-		runOverlay(overlayRepository(configuration), nil, nil, overlayGenerate...), "no machine-local file boundary")
+		runOverlay(overlayRepository(configuration), nil, nil, overlayGenerate()...), "no machine-local file boundary")
 	check("validate without a boundary",
-		runOverlay(overlayRepository(configuration), nil, nil, overlayValidate...), "no machine-local file boundary")
+		runOverlay(overlayRepository(configuration), nil, nil, overlayValidate()...), "no machine-local file boundary")
 	check("validate without tracked names",
-		runOverlay(boundaryTree{overlayRepository(configuration)}, nil, nil, overlayValidate...), "which files Git tracks")
+		runOverlay(boundaryTree{overlayRepository(configuration)}, nil, nil, overlayValidate()...), "which files Git tracks")
 	check("validate when Git fails",
-		runOverlay(overlayTree{memoryTree: overlayRepository(configuration), trackedError: errors.New("not a repository")}, nil, nil, overlayValidate...),
+		runOverlay(overlayTree{memoryTree: overlayRepository(configuration), trackedError: errors.New("not a repository")}, nil, nil, overlayValidate()...),
 		"not a repository")
 	check("example that cannot be read",
-		runOverlay(overlayTree{memoryTree: overlayRepository(configuration), localError: application.ErrLocalFileUnsafe}, nil, nil, overlayValidate...),
+		runOverlay(overlayTree{memoryTree: overlayRepository(configuration), localError: application.ErrLocalFileUnsafe}, nil, nil, overlayValidate()...),
 		"example.yml: invalid-example: must be a regular file")
 	broken := overlayRepository(configuration)
 	broken.files["example.yml"] = "unknown: 1\n"
 	check("example with an unknown key",
-		runOverlay(overlayTree{memoryTree: broken}, nil, nil, overlayValidate...), "invalid-example: unknown: unknown key")
+		runOverlay(overlayTree{memoryTree: broken}, nil, nil, overlayValidate()...), "invalid-example: unknown: unknown key")
 	check("context declaration that is unusable",
-		runOverlay(overlayTree{memoryTree: overlayRepository("context: 7\n" + configuration)}, nil, nil, overlayValidate...),
+		runOverlay(overlayTree{memoryTree: overlayRepository("context: 7\n" + configuration)}, nil, nil, overlayValidate()...),
 		"context must be a mapping")
 	context := overlayRepository(configuration + "context: {file: c.yml, example: c.example.yml}\n")
 	check("context example that is absent",
-		runOverlay(overlayTree{memoryTree: context}, nil, nil, overlayValidate...), "c.example.yml: missing-example")
+		runOverlay(overlayTree{memoryTree: context}, nil, nil, overlayValidate()...), "c.example.yml: missing-example")
 }
 
 func TestHarnessLocalModelResolution(t *testing.T) {
@@ -199,7 +204,7 @@ func TestHarnessLocalModelResolution(t *testing.T) {
 	tree.files[".alpha/agents/provenance.json"] = `{"schemaVersion":1,"sources":[],"resolvedModels":{"fast":"model-7"}}`
 	tree.files["local.yml"] = "agents: {builder: {alpha: {model: private}}}\n"
 	resolver := &stubModelResolver{}
-	outcome := runOverlay(overlayTree{memoryTree: tree}, &memoryHarnessStore{tree: tree}, resolver, overlayGenerate...)
+	outcome := runOverlay(overlayTree{memoryTree: tree}, &memoryHarnessStore{tree: tree}, resolver, overlayGenerate()...)
 	provenance := tree.files[".alpha/agents/provenance.json"]
 	if outcome.ExitCode != 0 || len(resolver.launches) != 0 || !strings.Contains(provenance, "model-7") || strings.Contains(provenance, "private") {
 		t.Fatalf("outcome = %+v, launches = %v, provenance = %q", outcome, resolver.launches, provenance)
@@ -226,7 +231,7 @@ func TestHarnessLocalPruningTrustsOnlyAReadableCatalog(t *testing.T) {
 		tree.files[".agents/agents/hand/AGENT.md"] = "written by hand"
 		tree.files[".agents/agents/catalog.json"] = testCase.catalog
 		store := &memoryHarnessStore{tree: tree}
-		outcome := runOverlay(overlayTree{memoryTree: tree}, store, nil, overlayGenerate...)
+		outcome := runOverlay(overlayTree{memoryTree: tree}, store, nil, overlayGenerate()...)
 		if outcome.ExitCode != testCase.exit || len(store.last.Removals) != 0 || (testCase.exit != 0 && len(store.last.Files) != 0) {
 			t.Errorf("%s: outcome = %+v, transaction = %+v", name, outcome, store.last)
 		}
@@ -234,7 +239,7 @@ func TestHarnessLocalPruningTrustsOnlyAReadableCatalog(t *testing.T) {
 	tree := overlayRepository(configuration)
 	tree.files["local.yml"] = ""
 	outcome := runOverlay(overlayTree{memoryTree: tree, tracked: []string{".agents/agents/x/AGENT.md", ".agents/agents/builder.md", ".agents/agents/x/other.md", ".agents/agents/catalog.json"}},
-		nil, nil, overlayValidate...)
+		nil, nil, overlayValidate()...)
 	for _, want := range []string{".agents/agents/x/AGENT.md: tracked-adapter", ".agents/agents/catalog.json: tracked-adapter"} {
 		if !strings.Contains(outcome.Stderr, want) {
 			t.Errorf("validate = %+v, want %q", outcome, want)
@@ -267,7 +272,7 @@ func TestHarnessLocalModelsReadBackThroughAYAMLParser(t *testing.T) {
 			t.Fatal(err)
 		}
 		tree.files["local.yml"] = string(quoted)
-		outcome := runOverlay(overlayTree{memoryTree: tree}, &memoryHarnessStore{tree: tree}, nil, overlayGenerate...)
+		outcome := runOverlay(overlayTree{memoryTree: tree}, &memoryHarnessStore{tree: tree}, nil, overlayGenerate()...)
 		if outcome.ExitCode != 0 {
 			t.Errorf("%q: outcome = %+v", model, outcome)
 			continue
@@ -289,7 +294,7 @@ func TestHarnessLocalMarkerSurfacesSkipMachineLocalPaths(t *testing.T) {
 
 	tree := overlayRepository(overlayHead + overlayProfile + "  marker-surfaces: [\".alpha/**\"]\n")
 	tree.files[".alpha/agents/removed.md"] = "<!-- rhino generated -->\n"
-	outcome := runOverlay(overlayTree{memoryTree: tree}, nil, nil, overlayValidate...)
+	outcome := runOverlay(overlayTree{memoryTree: tree}, nil, nil, overlayValidate()...)
 	if strings.Contains(outcome.Stderr, "stale-marker") {
 		t.Fatalf("outcome = %+v", outcome)
 	}
@@ -299,7 +304,7 @@ func TestHarnessRefusesAnUnusableLocalDeclaration(t *testing.T) {
 	t.Parallel()
 
 	tree := overlayRepository("schema: rhino/repo-config/v2\nharness:\n  machine-local: {file: a/b, example: example.yml}\n  profiles: []\n")
-	outcome := runOverlay(overlayTree{memoryTree: tree}, nil, nil, overlayValidate...)
+	outcome := runOverlay(overlayTree{memoryTree: tree}, nil, nil, overlayValidate()...)
 	if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "harness.machine-local.file") {
 		t.Fatalf("outcome = %+v", outcome)
 	}
@@ -310,7 +315,7 @@ func TestHarnessLocalStoreFailureIsRefused(t *testing.T) {
 
 	tree := overlayRepository(overlayHead + overlayProfile)
 	store := &memoryHarnessStore{tree: tree, replaceError: errors.New("disk full")}
-	outcome := runOverlay(overlayTree{memoryTree: tree}, store, nil, overlayGenerate...)
+	outcome := runOverlay(overlayTree{memoryTree: tree}, store, nil, overlayGenerate()...)
 	if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "disk full") {
 		t.Fatalf("outcome = %+v", outcome)
 	}
@@ -320,7 +325,7 @@ func TestHarnessLocalStoreFailureIsRefused(t *testing.T) {
 func TestHarnessLocalGenerationRefusesWhenItCannotAskGit(t *testing.T) {
 	t.Parallel()
 
-	localOnly := append(append([]string(nil), overlayGenerate...), "--local")
+	localOnly := append(append([]string(nil), overlayGenerate()...), "--local")
 	tree := overlayRepository(overlayHead + overlayProfile)
 	for name, testCase := range map[string]struct {
 		tree application.Tree
@@ -343,7 +348,7 @@ func TestHarnessRefusesAnUnusableContextDeclaration(t *testing.T) {
 	t.Parallel()
 
 	tree := overlayRepository(overlayHead + overlayProfile + "context: {file: a/b, example: example.yml}\n")
-	for _, words := range [][]string{overlayGenerate, overlayValidate} {
+	for _, words := range [][]string{overlayGenerate(), overlayValidate()} {
 		outcome := runOverlay(overlayTree{memoryTree: tree}, nil, nil, words...)
 		if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "context.file") {
 			t.Errorf("%v: outcome = %+v", words, outcome)
@@ -372,7 +377,7 @@ func TestHarnessEmptiedAllowMapKeepsATranslatedField(t *testing.T) {
 		tree.files[".agents/agents/builder.md"] = "---\nname: builder\ndescription: Build\ntier: fast\ndispatches:\n  - online\n---\nBody"
 		tree.files[".agents/agents/online.md"] = "---\nname: online\ndescription: Look\ntier: fast\ncapabilities:\n  - network\n---\nBody"
 		store := &memoryHarnessStore{tree: tree}
-		outcome := runOverlay(overlayTree{memoryTree: tree}, store, nil, overlayGenerate...)
+		outcome := runOverlay(overlayTree{memoryTree: tree}, store, nil, overlayGenerate()...)
 		got := tree.files[".alpha/agents/builder.md"]
 		if outcome.ExitCode != 0 || !strings.Contains(got, testCase.want) || strings.Contains(got, "online") {
 			t.Errorf("%s: outcome = %+v, adapter = %q", name, outcome, got)

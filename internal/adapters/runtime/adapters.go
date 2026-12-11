@@ -24,6 +24,8 @@ const maxModelOutput = 8 * 1024 * 1024
 
 // adapterTransactionOrdinal numbers staged adapter transactions inside this
 // process, so two generations never share a stage directory.
+//
+//nolint:gochecknoglobals // The counter must be shared across the process for its numbers to stay unique.
 var adapterTransactionOrdinal atomic.Uint64
 
 // DiskAdapterStore is the narrow write port only canonical adapter

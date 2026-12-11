@@ -589,7 +589,9 @@ func diagramColors(diagram *diagram, rules mermaidRules) []Finding {
 
 // defaultClassRoles are what a `classDef default` must set for every node to
 // be legible with no class of its own.
-var defaultClassRoles = []string{"fill", "stroke", "color"}
+func defaultClassRoles() []string {
+	return []string{"fill", "stroke", "color"}
+}
 
 // appliesDefaultClass reports whether the renderer applies `classDef
 // default` to a diagram of this kind. A state diagram ignores it, so
@@ -619,7 +621,7 @@ func defaultClass(diagram *diagram, rules mermaidRules) []Finding {
 		return []Finding{finding}
 	}
 	var findings []Finding
-	for _, role := range defaultClassRoles {
+	for _, role := range defaultClassRoles() {
 		set := false
 		for assignment := range strings.SplitSeq(declared, ",") {
 			name, _, ok := strings.Cut(assignment, ":")

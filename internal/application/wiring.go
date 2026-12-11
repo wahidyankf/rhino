@@ -23,15 +23,19 @@ var releaseVersion = regexp.MustCompile(`v[0-9]+\.[0-9]+\.[0-9]+`)
 // triggeredBy names the workflow trigger a surface a hook never runs needs. A
 // workflow with the trigger counts as calling the surface; any other caller
 // does not.
-var triggeredBy = map[string]string{"main": "push", "scheduled": "schedule", "manual": "workflow_dispatch"}
+func triggeredBy() map[string]string {
+	return map[string]string{"main": "push", "scheduled": "schedule", "manual": "workflow_dispatch"}
+}
 
 // defaultAllowed is the allowed list of each local surface a repository does
 // not declare: staged-file formatting, the commit-message lint, and the leak
 // scan.
-var defaultAllowed = map[string][]string{
-	"pre-commit": {"format-staged"},
-	"commit-msg": {"commit-message-lint"},
-	"pre-push":   {"leak-scan"},
+func defaultAllowed() map[string][]string {
+	return map[string][]string{
+		"pre-commit": {"format-staged"},
+		"commit-msg": {"commit-message-lint"},
+		"pre-push":   {"leak-scan"},
+	}
 }
 
 // wiringCall is one `gate run --surface` call: the surface it names, the file
@@ -95,7 +99,7 @@ func gateWiringValidate(document *config.Document, tree Tree, format Format) Out
 	}
 	declaredSurfaces := 0
 	findings := scan.findings
-	for _, surface := range Surfaces {
+	for _, surface := range Surfaces() {
 		if len(document.GateIDsOn(surface)) > 0 {
 			declaredSurfaces++
 		}
@@ -226,7 +230,7 @@ func (s *wiringScan) scanWorkflow(path string, workflow *config.Workflow) {
 // its lock).
 func wiringSurfaceFindings(document *config.Document, wiring *config.Wiring, scan *wiringScan) []Finding {
 	var findings []Finding
-	for _, surface := range Surfaces {
+	for _, surface := range Surfaces() {
 		ids := document.GateIDsOn(surface)
 		if len(ids) == 0 {
 			continue
@@ -250,7 +254,7 @@ func wiringSurfaceFindings(document *config.Document, wiring *config.Wiring, sca
 			"gates.entries."+ids[0]+".run-on.pull-request",
 			"the pull-request surface holds entries, and no workflow step calls `gate run --surface pull-request`"))
 	}
-	for _, surface := range config.LocalSurfaces {
+	for _, surface := range config.LocalSurfaces() {
 		ids := document.GateIDsOn(surface)
 		if len(ids) == 0 {
 			continue
@@ -278,7 +282,7 @@ func calledOn(calls []wiringCall, surface string, workflowOnly bool) bool {
 		if workflowOnly && call.workflow == nil {
 			continue
 		}
-		if _, triggered := triggeredBy[surface]; !triggered {
+		if _, triggered := triggeredBy()[surface]; !triggered {
 			return true
 		}
 		if call.workflow != nil && triggerMatches(call.workflow, surface) {
@@ -294,7 +298,7 @@ func triggerMatches(workflow *config.Workflow, surface string) bool {
 	if surface == "main" {
 		return workflow.Triggers["push"] && contains(workflow.PushBranches, "main")
 	}
-	return workflow.Triggers[triggeredBy[surface]]
+	return workflow.Triggers[triggeredBy()[surface]]
 }
 
 // releaseFindings is W06: a workflow step that names a release by name must
@@ -330,10 +334,10 @@ func wiringEntryFindings(document *config.Document, wiring *config.Wiring, _ *wi
 		return nil
 	}
 	var findings []Finding
-	for _, surface := range config.LocalSurfaces {
+	for _, surface := range config.LocalSurfaces() {
 		allowed, declared := wiring.LocalAllowed[surface]
 		if !declared {
-			allowed = defaultAllowed[surface]
+			allowed = defaultAllowed()[surface]
 		}
 		for _, gate := range document.GatesOn(surface) {
 			kind := gate.Kind

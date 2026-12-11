@@ -50,42 +50,44 @@ type Leaf struct {
 	Summary  string
 }
 
-// Leaves is the closed command table. Adding is free; moving is not.
-var Leaves = []Leaf{
-	{Path: []string{"repo-config", "validate"}, Category: "repo-config", Accepts: []Accepts{}, Summary: "Check that repo-config.yml is complete and usable."},
-	{Path: []string{"gate", "run"}, Category: "gate", Accepts: []Accepts{AcceptSurface, AcceptMessageFile, AcceptPushUpdatesStdin, AcceptRange, AcceptGateEntry}, Summary: "Run the gates the declared surface selects, in declaration order."},
-	{Path: []string{"gate", "list"}, Category: "gate-list", Accepts: []Accepts{}, Summary: "List the declared v0.4 lifecycle gates for each closed surface."},
-	{Path: []string{"gate", "validate"}, Category: "gate-validate", Accepts: []Accepts{}, Summary: "Validate v0.4 lifecycle membership and pull-request composition."},
-	{Path: []string{"behaviour", "coverage", "validate"}, Category: "behaviour-coverage", Accepts: []Accepts{AcceptRules}, Summary: "Check that every corpus scenario is bound to a unit test and bound or exempt at the integration and e2e levels."},
-	{Path: []string{"gate", "wiring", "validate"}, Category: "gate-wiring", Accepts: []Accepts{}, Summary: "Check that hook files, workflow files, and the declared registry agree on surfaces and local entries."},
-	{Path: []string{"governance", "vendor", "validate"}, Category: "vendor", Accepts: []Accepts{}, Summary: "Check declared roots for declared vendor terms and exact exceptions."},
-	{Path: []string{"governance", "layers", "validate"}, Category: "layers", Accepts: []Accepts{}, Summary: "Check the declared governance layer and category structure."},
-	{Path: []string{"governance", "traceability", "validate"}, Category: "traceability", Accepts: []Accepts{}, Summary: "Check declared artifacts and their declared local links."},
-	{Path: []string{"governance", "quality-gates", "validate"}, Category: "quality-gates", Accepts: []Accepts{}, Summary: "Check the declared quality-gate layout, headings, verdicts, and cycle ceiling."},
-	{Path: []string{"governance", "word-budget", "validate"}, Category: "word-budget", Accepts: []Accepts{}, Summary: "Check every declared surface against its declared word budget."},
-	{Path: []string{"governance", "directory-map", "validate"}, Category: "directory-map", Accepts: []Accepts{AcceptDirectory}, Summary: "Check that every mapped tree's READMEs list their siblings."},
-	{Path: []string{"context", "list"}, Category: "context-list", Accepts: []Accepts{AcceptExample}, Summary: "List the machine-local agent context that applies to this machine, from the declared local file."},
-	{Path: []string{"harness", "adapters", "validate"}, Category: "harness-adapters-validate", Accepts: []Accepts{}, Summary: "Validate canonical harness adapters without writing them."},
-	{Path: []string{"harness", "adapters", "generate"}, Category: "harness-adapters-generate", Accepts: []Accepts{AcceptLocal}, Summary: "Generate canonical harness adapters in one declared transaction."},
-	{Path: []string{"env", "backup"}, Category: "environment-backup", Accepts: []Accepts{AcceptBackupDirectory}, Summary: "Copy declared environment targets into an explicit backup destination."},
-	{Path: []string{"env", "validate"}, Category: "environment-validate", Accepts: []Accepts{}, Summary: "Validate declared environment policy without reporting values."},
-	{Path: []string{"env", "init"}, Category: "environment-init", Accepts: []Accepts{AcceptApply}, Summary: "Initialize declared environment targets only with explicit authorization."},
-	{Path: []string{"env", "restore"}, Category: "environment-restore", Accepts: []Accepts{AcceptBackupDirectory, AcceptForce}, Summary: "Restore declared environment targets from an explicit backup directory."},
-	{Path: []string{"env", "pull"}, Category: "environment-pull", Accepts: []Accepts{AcceptEntry, AcceptForce}, Summary: "Write declared vault-held files from an unlocked vault session."},
-	{Path: []string{"env", "push"}, Category: "environment-push", Accepts: []Accepts{AcceptEntry, AcceptOverwrite}, Summary: "Seed or overwrite declared vault items from local files, by name."},
-	{Path: []string{"env", "diff"}, Category: "environment-diff", Accepts: []Accepts{AcceptEntry}, Summary: "Compare declared vault items with local files, reporting names only."},
-	{Path: []string{"toolchain", "validate"}, Category: "toolchain-validate", Accepts: []Accepts{}, Summary: "Probe declared toolchains without installing or reporting their output."},
-	{Path: []string{"toolchain", "provision"}, Category: "toolchain-provision", Accepts: []Accepts{AcceptApply}, Summary: "Provision declared toolchains only with explicit authorization."},
-	{Path: []string{"md", "frontmatter", "validate"}, Category: "frontmatter", Accepts: []Accepts{}, Summary: "Check every declared surface's front matter against its declared schema."},
-	{Path: []string{"md", "heading-hierarchy", "validate"}, Category: "heading-hierarchy", Accepts: []Accepts{}, Summary: "Check every declared surface's heading structure."},
-	{Path: []string{"metadata", "validate"}, Category: "metadata", Accepts: []Accepts{}, Summary: "Check every declared surface against its path-selected metadata schema."},
-	{Path: []string{"md", "internal-link", "validate"}, Category: "internal-link", Accepts: []Accepts{}, Summary: "Check that every local Markdown link resolves inside the repository."},
-	{Path: []string{"md", "mermaid", "validate"}, Category: "mermaid", Accepts: []Accepts{AcceptFile}, Summary: "Check Mermaid diagrams for label length and colour contrast."},
-	{Path: []string{"md", "naming", "validate"}, Category: "naming", Accepts: []Accepts{}, Summary: "Check every declared surface's filenames against its declared style."},
-	{Path: []string{"md", "readme-index", "validate"}, Category: "readme-index", Accepts: []Accepts{}, Summary: "Check that every directory in a declared tree carries a README."},
-	{Path: []string{"convention", "emoji", "validate"}, Category: "emoji", Accepts: []Accepts{}, Summary: "Check that no declared file carries an emoji code point."},
-	{Path: []string{"convention", "license", "validate"}, Category: "license", Accepts: []Accepts{}, Summary: "Check configured license paths, identifiers, and digests."},
-	{Path: []string{"version"}, Category: "version", Accepts: []Accepts{AcceptJSON}, Summary: "Report this build's release identity."},
+// Leaves returns the closed command table. Adding is free; moving is not.
+func Leaves() []Leaf {
+	return []Leaf{
+		{Path: []string{"repo-config", "validate"}, Category: "repo-config", Accepts: []Accepts{}, Summary: "Check that repo-config.yml is complete and usable."},
+		{Path: []string{"gate", "run"}, Category: "gate", Accepts: []Accepts{AcceptSurface, AcceptMessageFile, AcceptPushUpdatesStdin, AcceptRange, AcceptGateEntry}, Summary: "Run the gates the declared surface selects, in declaration order."},
+		{Path: []string{"gate", "list"}, Category: "gate-list", Accepts: []Accepts{}, Summary: "List the declared v0.4 lifecycle gates for each closed surface."},
+		{Path: []string{"gate", "validate"}, Category: "gate-validate", Accepts: []Accepts{}, Summary: "Validate v0.4 lifecycle membership and pull-request composition."},
+		{Path: []string{"behaviour", "coverage", "validate"}, Category: "behaviour-coverage", Accepts: []Accepts{AcceptRules}, Summary: "Check that every corpus scenario is bound to a unit test and bound or exempt at the integration and e2e levels."},
+		{Path: []string{"gate", "wiring", "validate"}, Category: "gate-wiring", Accepts: []Accepts{}, Summary: "Check that hook files, workflow files, and the declared registry agree on surfaces and local entries."},
+		{Path: []string{"governance", "vendor", "validate"}, Category: "vendor", Accepts: []Accepts{}, Summary: "Check declared roots for declared vendor terms and exact exceptions."},
+		{Path: []string{"governance", "layers", "validate"}, Category: "layers", Accepts: []Accepts{}, Summary: "Check the declared governance layer and category structure."},
+		{Path: []string{"governance", "traceability", "validate"}, Category: "traceability", Accepts: []Accepts{}, Summary: "Check declared artifacts and their declared local links."},
+		{Path: []string{"governance", "quality-gates", "validate"}, Category: "quality-gates", Accepts: []Accepts{}, Summary: "Check the declared quality-gate layout, headings, verdicts, and cycle ceiling."},
+		{Path: []string{"governance", "word-budget", "validate"}, Category: "word-budget", Accepts: []Accepts{}, Summary: "Check every declared surface against its declared word budget."},
+		{Path: []string{"governance", "directory-map", "validate"}, Category: "directory-map", Accepts: []Accepts{AcceptDirectory}, Summary: "Check that every mapped tree's READMEs list their siblings."},
+		{Path: []string{"context", "list"}, Category: "context-list", Accepts: []Accepts{AcceptExample}, Summary: "List the machine-local agent context that applies to this machine, from the declared local file."},
+		{Path: []string{"harness", "adapters", "validate"}, Category: "harness-adapters-validate", Accepts: []Accepts{}, Summary: "Validate canonical harness adapters without writing them."},
+		{Path: []string{"harness", "adapters", "generate"}, Category: "harness-adapters-generate", Accepts: []Accepts{AcceptLocal}, Summary: "Generate canonical harness adapters in one declared transaction."},
+		{Path: []string{"env", "backup"}, Category: "environment-backup", Accepts: []Accepts{AcceptBackupDirectory}, Summary: "Copy declared environment targets into an explicit backup destination."},
+		{Path: []string{"env", "validate"}, Category: "environment-validate", Accepts: []Accepts{}, Summary: "Validate declared environment policy without reporting values."},
+		{Path: []string{"env", "init"}, Category: "environment-init", Accepts: []Accepts{AcceptApply}, Summary: "Initialize declared environment targets only with explicit authorization."},
+		{Path: []string{"env", "restore"}, Category: "environment-restore", Accepts: []Accepts{AcceptBackupDirectory, AcceptForce}, Summary: "Restore declared environment targets from an explicit backup directory."},
+		{Path: []string{"env", "pull"}, Category: "environment-pull", Accepts: []Accepts{AcceptEntry, AcceptForce}, Summary: "Write declared vault-held files from an unlocked vault session."},
+		{Path: []string{"env", "push"}, Category: "environment-push", Accepts: []Accepts{AcceptEntry, AcceptOverwrite}, Summary: "Seed or overwrite declared vault items from local files, by name."},
+		{Path: []string{"env", "diff"}, Category: "environment-diff", Accepts: []Accepts{AcceptEntry}, Summary: "Compare declared vault items with local files, reporting names only."},
+		{Path: []string{"toolchain", "validate"}, Category: "toolchain-validate", Accepts: []Accepts{}, Summary: "Probe declared toolchains without installing or reporting their output."},
+		{Path: []string{"toolchain", "provision"}, Category: "toolchain-provision", Accepts: []Accepts{AcceptApply}, Summary: "Provision declared toolchains only with explicit authorization."},
+		{Path: []string{"md", "frontmatter", "validate"}, Category: "frontmatter", Accepts: []Accepts{}, Summary: "Check every declared surface's front matter against its declared schema."},
+		{Path: []string{"md", "heading-hierarchy", "validate"}, Category: "heading-hierarchy", Accepts: []Accepts{}, Summary: "Check every declared surface's heading structure."},
+		{Path: []string{"metadata", "validate"}, Category: "metadata", Accepts: []Accepts{}, Summary: "Check every declared surface against its path-selected metadata schema."},
+		{Path: []string{"md", "internal-link", "validate"}, Category: "internal-link", Accepts: []Accepts{}, Summary: "Check that every local Markdown link resolves inside the repository."},
+		{Path: []string{"md", "mermaid", "validate"}, Category: "mermaid", Accepts: []Accepts{AcceptFile}, Summary: "Check Mermaid diagrams for label length and colour contrast."},
+		{Path: []string{"md", "naming", "validate"}, Category: "naming", Accepts: []Accepts{}, Summary: "Check every declared surface's filenames against its declared style."},
+		{Path: []string{"md", "readme-index", "validate"}, Category: "readme-index", Accepts: []Accepts{}, Summary: "Check that every directory in a declared tree carries a README."},
+		{Path: []string{"convention", "emoji", "validate"}, Category: "emoji", Accepts: []Accepts{}, Summary: "Check that no declared file carries an emoji code point."},
+		{Path: []string{"convention", "license", "validate"}, Category: "license", Accepts: []Accepts{}, Summary: "Check configured license paths, identifiers, and digests."},
+		{Path: []string{"version"}, Category: "version", Accepts: []Accepts{AcceptJSON}, Summary: "Report this build's release identity."},
+	}
 }
 
 // Invocation is one runnable request.
@@ -256,9 +258,10 @@ func Parse(args []string) (Parsed, *RefusalError) {
 	}
 
 	var leaf *Leaf
-	for i := range Leaves {
-		if equalPath(Leaves[i].Path, path) {
-			leaf = &Leaves[i]
+	leaves := Leaves()
+	for i := range leaves {
+		if equalPath(leaves[i].Path, path) {
+			leaf = &leaves[i]
 			break
 		}
 	}
@@ -422,9 +425,10 @@ func unrecognized(segments []string) string {
 // HelpFor builds usage for a path prefix.
 func HelpFor(segments []string) (string, bool) {
 	var matching []*Leaf
-	for i := range Leaves {
-		if hasPrefix(Leaves[i].Path, segments) {
-			matching = append(matching, &Leaves[i])
+	leaves := Leaves()
+	for i := range leaves {
+		if hasPrefix(leaves[i].Path, segments) {
+			matching = append(matching, &leaves[i])
 		}
 	}
 	if len(matching) == 0 {

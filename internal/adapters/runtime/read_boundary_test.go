@@ -15,17 +15,21 @@ import (
 // verbs it may start. Each finder has a positive control.
 
 // osWriteFunctions are the os calls that create, change, or remove a file.
-var osWriteFunctions = map[string]bool{
-	"Chmod": true, "Chown": true, "Chtimes": true, "Create": true, "CreateTemp": true,
-	"Lchown": true, "Link": true, "Mkdir": true, "MkdirAll": true, "MkdirTemp": true,
-	"OpenFile": true, "Remove": true, "RemoveAll": true, "Rename": true, "Symlink": true,
-	"Truncate": true, "WriteFile": true,
+func osWriteFunctions() map[string]bool {
+	return map[string]bool{
+		"Chmod": true, "Chown": true, "Chtimes": true, "Create": true, "CreateTemp": true,
+		"Lchown": true, "Link": true, "Mkdir": true, "MkdirAll": true, "MkdirTemp": true,
+		"OpenFile": true, "Remove": true, "RemoveAll": true, "Rename": true, "Symlink": true,
+		"Truncate": true, "WriteFile": true,
+	}
 }
 
 // readOnlyGitVerbs are the only Git subcommands the tree adapter may start.
 // ls-files reads the index's tracked and ignored names for the environment
 // vault rules; it lists names and reads no file content.
-var readOnlyGitVerbs = map[string]bool{"diff": true, "log": true, "rev-parse": true, "ls-files": true}
+func readOnlyGitVerbs() map[string]bool {
+	return map[string]bool{"diff": true, "log": true, "rev-parse": true, "ls-files": true}
+}
 
 // adapterScan records, per function, the os write calls it makes and the Git
 // verb each exec.Command call starts. A verb that is not a literal is "?".
@@ -95,7 +99,7 @@ func scanAdapter(t *testing.T, name string, source any) adapterScan {
 				return true
 			}
 			switch {
-			case (pkg.Name == "os" || pkg.Name == "hostFiles") && osWriteFunctions[selector.Sel.Name]:
+			case (pkg.Name == "os" || pkg.Name == "hostFiles") && osWriteFunctions()[selector.Sel.Name]:
 				scan.writes[owner] = append(scan.writes[owner], selector.Sel.Name)
 			case (pkg.Name == "exec" || pkg.Name == "hostCommands") && selector.Sel.Name == "Command":
 				scan.gitVerbs[owner] = append(scan.gitVerbs[owner], gitVerb(call.Args))
@@ -186,7 +190,7 @@ func TestTreeAdapterStartsOnlyReadOnlyGitQueries(t *testing.T) {
 	}
 	for owner, verbs := range scan.gitVerbs {
 		for _, verb := range verbs {
-			if !readOnlyGitVerbs[verb] {
+			if !readOnlyGitVerbs()[verb] {
 				t.Errorf("%s starts git %q, which is not a read-only query", owner, verb)
 			}
 		}

@@ -14,23 +14,32 @@ import (
 // every corpus in suiteCorpora, and no Test function may skip before that call.
 // The compliance check proves the shared registry binds each corpus; this check
 // proves each runner uses the registry on every corpus and cannot skip it.
-var suiteRunners = []string{
-	"../../../internal/application/environment_vault_behaviour_test.go",
-	"../../../internal/adapters/runtime/environment_vault_behaviour_integration_test.go",
+func suiteRunners() []string {
+	return []string{
+		"../../../internal/application/environment_vault_behaviour_test.go",
+		"../../../internal/adapters/runtime/environment_vault_behaviour_integration_test.go",
+	}
 }
 
 // suiteCorpora are the constants each runner passes to vault.RunSuite as the
 // corpus path: the validation corpus and the command corpus.
-var suiteCorpora = []string{"environmentVaultCorpus", "environmentVaultCommandsCorpus"}
+func suiteCorpora() []string {
+	return []string{"environmentVaultCorpus", "environmentVaultCommandsCorpus"}
+}
+
+// wiringText is one runner file and the text it must hold.
+type wiringText struct {
+	file     string
+	required []string
+}
 
 // textWiring names, for each runner that does not call RunSuite, the text that
 // proves it drives this corpus through the shared registry.
-var textWiring = []struct {
-	file     string
-	required []string
-}{
-	{file: "../corpus.go", required: []string{"vault.WithDriver("}},
-	{file: "../steps.go", required: []string{"vault.Bindings()"}},
+func textWiring() []wiringText {
+	return []wiringText{
+		{file: "../corpus.go", required: []string{"vault.WithDriver("}},
+		{file: "../steps.go", required: []string{"vault.Bindings()"}},
+	}
 }
 
 // missingText returns every required text the source lacks.
@@ -115,16 +124,16 @@ func isSkip(method string) bool {
 func TestEveryRunnerDrivesTheCorpus(t *testing.T) {
 	t.Parallel()
 
-	for _, file := range suiteRunners {
+	for _, file := range suiteRunners() {
 		source, err := os.ReadFile(file)
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, problem := range suiteProblems(string(source), suiteCorpora) {
+		for _, problem := range suiteProblems(string(source), suiteCorpora()) {
 			t.Errorf("%s: %s", file, problem)
 		}
 	}
-	for _, runner := range textWiring {
+	for _, runner := range textWiring() {
 		source, err := os.ReadFile(runner.file)
 		if err != nil {
 			t.Fatal(err)

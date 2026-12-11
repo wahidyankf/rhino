@@ -38,6 +38,9 @@ func (osLocalOpener) OpenLocal(path string) (localHandle, error) {
 	return file, nil
 }
 
+// The local-file seams. Tests replace them with doubles.
+//
+//nolint:gochecknoglobals // Tests replace these seams with doubles; production never reassigns them.
 var (
 	hostLocalFiles  localOpener            = osLocalOpener{}
 	hostMachineName func() (string, error) = os.Hostname

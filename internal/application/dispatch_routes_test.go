@@ -45,7 +45,7 @@ func leafFlags(accepts []application.Accepts) []string {
 func TestEveryLeafInTheCommandTableRoutesToItsCore(t *testing.T) {
 	t.Parallel()
 
-	for _, leaf := range application.Leaves {
+	for _, leaf := range application.Leaves() {
 		t.Run(strings.Join(leaf.Path, " "), func(t *testing.T) {
 			t.Parallel()
 

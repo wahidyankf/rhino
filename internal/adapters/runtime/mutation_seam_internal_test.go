@@ -28,7 +28,9 @@ type gitScript struct {
 	failDiff   bool
 }
 
-var defaultScript = gitScript{index: map[string]string{"a.txt": "old", "b.txt": "keep"}}
+func defaultScript() gitScript {
+	return gitScript{index: map[string]string{"a.txt": "old", "b.txt": "keep"}}
+}
 
 // answerGit answers one Git command from the script. checkout-index writes the
 // index into the snapshot it names, as Git does.
@@ -111,7 +113,7 @@ func mutationScenario(script gitScript, mutate func(m *memFS, dir string) error,
 //nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestDiskMutationApplyIndexWritesBackOnlyTheSelectedChange(t *testing.T) {
 	memFS := mutationRepository(&callLog{})
-	commands := &fakeCommands{log: &callLog{}, respond: gitResponder(memFS, defaultScript, editA)}
+	commands := &fakeCommands{log: &callLog{}, respond: gitResponder(memFS, defaultScript(), editA)}
 	useDoubles(t, memFS, commands, fakeEnv{"PATH": "/usr/bin"})
 	outcome, err := (DiskMutationRunner{}).ApplyIndex(applyLaunch("a.txt"))
 	if err != nil || len(outcome.Changes) != 1 || outcome.Changes[0] != "a.txt" || len(outcome.Divergences) != 0 {
@@ -132,7 +134,7 @@ func TestDiskMutationApplyIndexDeletesAndKeepsUserEdits(t *testing.T) {
 		return nil
 	}
 	m := mutationRepository(&callLog{})
-	commands := &fakeCommands{log: &callLog{}, respond: gitResponder(m, defaultScript, deleteB)}
+	commands := &fakeCommands{log: &callLog{}, respond: gitResponder(m, defaultScript(), deleteB)}
 	useDoubles(t, m, commands, fakeEnv{"PATH": "/usr/bin"})
 	outcome, err := (DiskMutationRunner{}).ApplyIndex(applyLaunch("b.txt"))
 	if err != nil || len(outcome.Changes) != 1 || m.get("/repo/b.txt") != nil {
@@ -141,7 +143,7 @@ func TestDiskMutationApplyIndexDeletesAndKeepsUserEdits(t *testing.T) {
 
 	edited := mutationRepository(&callLog{})
 	edited.get("/repo/a.txt").data = []byte("user")
-	commands = &fakeCommands{log: &callLog{}, respond: gitResponder(edited, defaultScript, editA)}
+	commands = &fakeCommands{log: &callLog{}, respond: gitResponder(edited, defaultScript(), editA)}
 	useDoubles(t, edited, commands, fakeEnv{"PATH": "/usr/bin"})
 	outcome, err = (DiskMutationRunner{}).ApplyIndex(applyLaunch("a.txt"))
 	if err != nil || len(outcome.Divergences) != 1 || outcome.Divergences[0] != "a.txt" {
@@ -163,25 +165,25 @@ func TestDiskMutationApplyIndexRefusesEachUnsafeRun(t *testing.T) {
 			script: gitScript{notRepo: true}, launch: applyLaunch("a.txt"), mutate: noMutation,
 		},
 		"escaping selection": {
-			script: defaultScript, launch: applyLaunch("../x"), mutate: noMutation,
+			script: defaultScript(), launch: applyLaunch("../x"), mutate: noMutation,
 		},
 		"no declared command": {
-			script: defaultScript, launch: application.MutationLaunch{Directory: "/repo", SelectedPaths: []string{"a.txt"}, Argv: nil, Environment: nil, Surface: "", Revision: ""}, mutate: noMutation,
+			script: defaultScript(), launch: application.MutationLaunch{Directory: "/repo", SelectedPaths: []string{"a.txt"}, Argv: nil, Environment: nil, Surface: "", Revision: ""}, mutate: noMutation,
 		},
 		"unknown executable": {
-			script: defaultScript, launch: application.MutationLaunch{Argv: []string{"missing"}, Directory: "/repo", SelectedPaths: []string{"a.txt"}, Environment: nil, Surface: "", Revision: ""}, mutate: noMutation,
+			script: defaultScript(), launch: application.MutationLaunch{Argv: []string{"missing"}, Directory: "/repo", SelectedPaths: []string{"a.txt"}, Environment: nil, Surface: "", Revision: ""}, mutate: noMutation,
 		},
 		"change outside the selection": {
-			script: defaultScript, launch: applyLaunch("a.txt"), mutate: func(m *memFS, dir string) error {
+			script: defaultScript(), launch: applyLaunch("a.txt"), mutate: func(m *memFS, dir string) error {
 				m.get(dir + "/b.txt").data = []byte("changed")
 				return nil
 			},
 		},
 		"mutator ended by a signal": {
-			script: defaultScript, launch: applyLaunch("a.txt"), mutate: func(*memFS, string) error { return execFailure() },
+			script: defaultScript(), launch: applyLaunch("a.txt"), mutate: func(*memFS, string) error { return execFailure() },
 		},
 		"mutator could not start": {
-			script: defaultScript, launch: applyLaunch("a.txt"), mutate: func(*memFS, string) error { return errInjected },
+			script: defaultScript(), launch: applyLaunch("a.txt"), mutate: func(*memFS, string) error { return errInjected },
 		},
 	}
 	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
@@ -208,7 +210,7 @@ func TestDiskMutationApplyIndexSweepsEveryCall(t *testing.T) {
 		_, err := runner.ApplyIndex(applyLaunch("a.txt"))
 		return err
 	}
-	faultSweep(t, mutationScenario(defaultScript, editA, apply), "ReadFile", "Stat")
+	faultSweep(t, mutationScenario(defaultScript(), editA, apply), "ReadFile", "Stat")
 	remove := func(runner DiskMutationRunner) error {
 		_, err := runner.ApplyIndex(applyLaunch("b.txt"))
 		return err
@@ -217,7 +219,7 @@ func TestDiskMutationApplyIndexSweepsEveryCall(t *testing.T) {
 		delete(m.nodes, dir+"/b.txt")
 		return nil
 	}
-	faultSweep(t, mutationScenario(defaultScript, deleteB, remove), "ReadFile", "Stat")
+	faultSweep(t, mutationScenario(defaultScript(), deleteB, remove), "ReadFile", "Stat")
 }
 
 //nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
@@ -229,13 +231,13 @@ func TestDiskMutationVerifyCleanReportsWhatTheReplayChanged(t *testing.T) {
 		code    int
 		changes []string
 	}{
-		{name: "clean replay", script: defaultScript, mutate: noMutation, code: 0},
+		{name: "clean replay", script: defaultScript(), mutate: noMutation, code: 0},
 		{
-			name: "created path", script: gitScript{index: defaultScript.index, untracked: "new.txt\x00"},
+			name: "created path", script: gitScript{index: defaultScript().index, untracked: "new.txt\x00"},
 			mutate: noMutation, code: 1, changes: []string{"new.txt"},
 		},
 		{
-			name: "tracked path", script: gitScript{index: defaultScript.index, diff: "a.txt\x00"},
+			name: "tracked path", script: gitScript{index: defaultScript().index, diff: "a.txt\x00"},
 			mutate: noMutation, code: 1, changes: []string{"a.txt"},
 		},
 	}
@@ -259,19 +261,19 @@ func TestDiskMutationVerifyCleanReportsWhatTheReplayChanged(t *testing.T) {
 		_, err := runner.VerifyClean(launch)
 		return err
 	}
-	faultSweep(t, mutationScenario(defaultScript, noMutation, withRevision), "Stat")
-	faultSweep(t, mutationScenario(gitScript{index: defaultScript.index, diff: "a.txt\x00"}, noMutation, withRevision), "Stat")
+	faultSweep(t, mutationScenario(defaultScript(), noMutation, withRevision), "Stat")
+	faultSweep(t, mutationScenario(gitScript{index: defaultScript().index, diff: "a.txt\x00"}, noMutation, withRevision), "Stat")
 
 	refusals := map[string]struct {
 		script gitScript
 		mutate func(m *memFS, dir string) error
 		revise bool
 	}{
-		"no revision":      {script: defaultScript, mutate: noMutation},
-		"replay refused":   {script: gitScript{index: defaultScript.index, failAdd: true}, mutate: noMutation, revise: true},
-		"mutator failed":   {script: defaultScript, mutate: func(*memFS, string) error { return execFailure() }, revise: true},
-		"cleanup refused":  {script: gitScript{index: defaultScript.index, failRemove: true}, mutate: noMutation, revise: true},
-		"replay diff lost": {script: gitScript{index: defaultScript.index, failDiff: true}, mutate: noMutation, revise: true},
+		"no revision":      {script: defaultScript(), mutate: noMutation},
+		"replay refused":   {script: gitScript{index: defaultScript().index, failAdd: true}, mutate: noMutation, revise: true},
+		"mutator failed":   {script: defaultScript(), mutate: func(*memFS, string) error { return execFailure() }, revise: true},
+		"cleanup refused":  {script: gitScript{index: defaultScript().index, failRemove: true}, mutate: noMutation, revise: true},
+		"replay diff lost": {script: gitScript{index: defaultScript().index, failDiff: true}, mutate: noMutation, revise: true},
 	}
 	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	for name, testCase := range refusals {
