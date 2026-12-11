@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/signal"
 	"runtime"
+	"slices"
 	"syscall"
 
 	"github.com/wahidyankf/rhino/internal/application"
@@ -190,12 +191,7 @@ func unwiredRepository() (application.Tree, error) {
 }
 
 func hasStdinFile(files []string) bool {
-	for _, file := range files {
-		if file == "-" {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(files, "-")
 }
 
 // emit writes both streams and maps a closed reader to 141, the status a

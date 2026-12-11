@@ -3,6 +3,7 @@ package application
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -274,9 +275,11 @@ func Parse(args []string) (Parsed, *Refusal) {
 			resolved = JSON
 		default:
 			seen := partialFormat(nil, jsonFlag)
-			return Parsed{}, &Refusal{Code: domain.ArgsUnrecognized,
+			return Parsed{}, &Refusal{
+				Code:    domain.ArgsUnrecognized,
 				Message: "`--output " + *format + "` is not a format this build writes; expected `text` or `json`",
-				Format:  seen}
+				Format:  seen,
+			}
 		}
 	}
 
@@ -309,16 +312,20 @@ func Parse(args []string) (Parsed, *Refusal) {
 	}
 	for _, check := range checks {
 		if check.given && !accepted[check.flag] {
-			return Parsed{}, &Refusal{Code: domain.ArgsUnrecognized,
+			return Parsed{}, &Refusal{
+				Code:    domain.ArgsUnrecognized,
 				Message: "`" + check.name + "` is not accepted by `" + strings.Join(leaf.Path, " ") + "`",
-				Format:  resolved}
+				Format:  resolved,
+			}
 		}
 	}
 
 	if directory != nil {
 		if reason := notRepositoryRelative(*directory); reason != "" {
-			return Parsed{}, &Refusal{Code: domain.PathEscapesRoot,
-				Message: "`--directory " + *directory + "` " + reason, Format: resolved}
+			return Parsed{}, &Refusal{
+				Code:    domain.PathEscapesRoot,
+				Message: "`--directory " + *directory + "` " + reason, Format: resolved,
+			}
 		}
 	}
 	for _, selected := range files {
@@ -326,23 +333,31 @@ func Parse(args []string) (Parsed, *Refusal) {
 			continue
 		}
 		if reason := notRepositoryRelative(selected); reason != "" {
-			return Parsed{}, &Refusal{Code: domain.PathEscapesRoot,
-				Message: "`--file " + selected + "` " + reason, Format: resolved}
+			return Parsed{}, &Refusal{
+				Code:    domain.PathEscapesRoot,
+				Message: "`--file " + selected + "` " + reason, Format: resolved,
+			}
 		}
 	}
 	for _, selected := range entries {
 		if reason := notRepositoryRelative(selected); reason != "" {
-			return Parsed{}, &Refusal{Code: domain.PathEscapesRoot,
-				Message: "`--entry " + selected + "` " + reason, Format: resolved}
+			return Parsed{}, &Refusal{
+				Code:    domain.PathEscapesRoot,
+				Message: "`--entry " + selected + "` " + reason, Format: resolved,
+			}
 		}
 	}
 	if jsonFlag && formatGiven && resolved == Text {
-		return Parsed{}, &Refusal{Code: domain.ArgsIncomplete,
-			Message: "`--json` and `--output text` ask for different things", Format: resolved}
+		return Parsed{}, &Refusal{
+			Code:    domain.ArgsIncomplete,
+			Message: "`--json` and `--output text` ask for different things", Format: resolved,
+		}
 	}
 	if (base != nil) != (head != nil) {
-		return Parsed{}, &Refusal{Code: domain.ArgsIncomplete,
-			Message: "`--base` and `--head` must be supplied together", Format: resolved}
+		return Parsed{}, &Refusal{
+			Code:    domain.ArgsIncomplete,
+			Message: "`--base` and `--head` must be supplied together", Format: resolved,
+		}
 	}
 	if leaf.Category == "gate" {
 		selected := ""
@@ -350,16 +365,22 @@ func Parse(args []string) (Parsed, *Refusal) {
 			selected = *surface
 		}
 		if messageFile != nil && selected != "commit-msg" {
-			return Parsed{}, &Refusal{Code: domain.ArgsIncomplete,
-				Message: "`--message-file` is accepted only with `--surface commit-msg`", Format: resolved}
+			return Parsed{}, &Refusal{
+				Code:    domain.ArgsIncomplete,
+				Message: "`--message-file` is accepted only with `--surface commit-msg`", Format: resolved,
+			}
 		}
 		if pushStdin && selected != "pre-push" {
-			return Parsed{}, &Refusal{Code: domain.ArgsIncomplete,
-				Message: "`--push-updates-stdin` is accepted only with `--surface pre-push`", Format: resolved}
+			return Parsed{}, &Refusal{
+				Code:    domain.ArgsIncomplete,
+				Message: "`--push-updates-stdin` is accepted only with `--surface pre-push`", Format: resolved,
+			}
 		}
 		if base != nil && selected != "pull-request" {
-			return Parsed{}, &Refusal{Code: domain.ArgsIncomplete,
-				Message: "`--base` and `--head` are accepted only with `--surface pull-request`", Format: resolved}
+			return Parsed{}, &Refusal{
+				Code:    domain.ArgsIncomplete,
+				Message: "`--base` and `--head` are accepted only with `--surface pull-request`", Format: resolved,
+			}
 		}
 	}
 
@@ -377,7 +398,7 @@ func Parse(args []string) (Parsed, *Refusal) {
 	}}, nil
 }
 
-func equalPath(a []string, b []string) bool {
+func equalPath(a, b []string) bool {
 	if len(a) != len(b) {
 		return false
 	}
@@ -461,7 +482,7 @@ func HelpFor(segments []string) (string, bool) {
 	return out.String(), true
 }
 
-func hasPrefix(path []string, prefix []string) bool {
+func hasPrefix(path, prefix []string) bool {
 	if len(prefix) > len(path) {
 		return false
 	}
@@ -476,11 +497,8 @@ func hasPrefix(path []string, prefix []string) bool {
 func scopeNote(matching []*Leaf, flag Accepts) string {
 	var accepting []string
 	for _, leaf := range matching {
-		for _, candidate := range leaf.Accepts {
-			if candidate == flag {
-				accepting = append(accepting, "`"+strings.Join(leaf.Path, " ")+"`")
-				break
-			}
+		if slices.Contains(leaf.Accepts, flag) {
+			accepting = append(accepting, "`"+strings.Join(leaf.Path, " ")+"`")
 		}
 	}
 	if len(accepting) == len(matching) {
@@ -498,7 +516,7 @@ func notRepositoryRelative(value string) string {
 		return "is absolute, and a selection is relative to the repository root"
 	}
 	depth := 0
-	for _, segment := range strings.Split(value, "/") {
+	for segment := range strings.SplitSeq(value, "/") {
 		switch segment {
 		case "..":
 			depth--

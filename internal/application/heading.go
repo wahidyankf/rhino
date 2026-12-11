@@ -2,6 +2,7 @@
 package application
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"unicode"
@@ -30,7 +31,7 @@ func headingValidate(document *config.Document, tree Tree, format Format) Outcom
 	mapping, ok := document.PolicyGroup("markdown", "heading-hierarchy")
 	if !ok {
 		report := NewReport("heading-hierarchy", "file")
-		report.Refusal = strptr("policies.markdown.heading-hierarchy is not declared, and RHINO holds no default for it")
+		report.Refusal = new("policies.markdown.heading-hierarchy is not declared, and RHINO holds no default for it")
 		report.RefusalCode = domain.ConfigUndeclared
 		return report.Render(format)
 	}
@@ -89,12 +90,12 @@ func decodeHeading(mapping map[string]any) (headingRules, error) {
 	}
 	rawSurfaces, ok := mapping["surfaces"].([]any)
 	if !ok {
-		return rules, fmt.Errorf("md-heading-hierarchy.surfaces names no surfaces")
+		return rules, errors.New("md-heading-hierarchy.surfaces names no surfaces")
 	}
 	for _, item := range rawSurfaces {
 		entry, ok := item.(map[string]any)
 		if !ok {
-			return rules, fmt.Errorf("md-heading-hierarchy.surfaces names no surface")
+			return rules, errors.New("md-heading-hierarchy.surfaces names no surface")
 		}
 		for key := range entry {
 			if key != "glob" {
@@ -103,18 +104,18 @@ func decodeHeading(mapping map[string]any) (headingRules, error) {
 		}
 		glob, _ := entry["glob"].(string)
 		if strings.TrimSpace(glob) == "" {
-			return rules, fmt.Errorf("md-heading-hierarchy.surfaces names no glob")
+			return rules, errors.New("md-heading-hierarchy.surfaces names no glob")
 		}
 		rules.surfaces = append(rules.surfaces, glob)
 	}
 	single, ok := mapping["single-h1"].(bool)
 	if !ok {
-		return rules, fmt.Errorf("policies.markdown.heading-hierarchy names no single-h1")
+		return rules, errors.New("policies.markdown.heading-hierarchy names no single-h1")
 	}
 	rules.singleH1 = single
 	jump, ok := mapping["max-level-jump"].(int)
 	if !ok || jump < 0 {
-		return rules, fmt.Errorf("policies.markdown.heading-hierarchy names no max-level-jump")
+		return rules, errors.New("policies.markdown.heading-hierarchy names no max-level-jump")
 	}
 	rules.maxJump = jump
 	return rules, nil

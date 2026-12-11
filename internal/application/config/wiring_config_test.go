@@ -27,38 +27,70 @@ func TestWiringDeclarationRefusals(t *testing.T) {
 		message string
 	}{
 		{name: "a wiring section that is not a mapping", gates: "  wiring: [x]\n", message: "gates.wiring must be a mapping"},
-		{name: "an unknown key in the wiring section", message: "unknown key `bogus`",
-			gates: "  wiring:\n    hooks:\n      directory: .husky\n    ci:\n      none: no workflows\n    bogus: 1\n"},
-		{name: "hooks with no directory", message: "gates.wiring.hooks.directory",
-			gates: "  wiring:\n    hooks: {}\n    ci:\n      none: no workflows\n"},
-		{name: "an absolute hook directory", message: "gates.wiring.hooks.directory",
-			gates: "  wiring:\n    hooks:\n      directory: /abs\n    ci:\n      none: no workflows\n"},
-		{name: "a hook directory that climbs out of the root", message: "gates.wiring.hooks.directory",
-			gates: "  wiring:\n    hooks:\n      directory: ../hooks\n    ci:\n      none: no workflows\n"},
-		{name: "a ci section that is not a mapping", message: "gates.wiring.ci declares neither",
-			gates: "  wiring:\n    hooks:\n      directory: .husky\n    ci: [x]\n"},
-		{name: "a missing ci section", message: "gates.wiring.ci declares neither",
-			gates: "  wiring:\n    hooks:\n      directory: .husky\n"},
-		{name: "an unknown key in the ci section", message: "gates.wiring.ci names unknown key `other`",
-			gates: "  wiring:\n    hooks:\n      directory: .husky\n    ci:\n      other: x\n"},
-		{name: "a ci section that names both a directory and a reason", message: "declares both directory and none",
-			gates: "  wiring:\n    hooks:\n      directory: .husky\n    ci:\n      directory: .github/workflows\n      none: x\n"},
-		{name: "a ci reason that is blank", message: "gates.wiring.ci.none needs a reason",
-			gates: "  wiring:\n    hooks:\n      directory: .husky\n    ci:\n      none: \"   \"\n"},
-		{name: "a ci directory that climbs out of the root", message: "gates.wiring.ci.directory names no repository directory",
-			gates: "  wiring:\n    hooks:\n      directory: .husky\n    ci:\n      directory: ../workflows\n"},
-		{name: "a ci section that names neither a directory nor a reason", message: "gates.wiring.ci declares neither",
-			gates: "  wiring:\n    hooks:\n      directory: .husky\n    ci: {}\n"},
-		{name: "local surfaces that are not a mapping", message: "local-surfaces must be a mapping",
-			gates: "  wiring:\n    hooks:\n      directory: .husky\n    ci:\n      none: no workflows\n    local-surfaces: [x]\n"},
-		{name: "a local surface that is not a local surface", message: "`post-merge`, which is not a local surface",
-			gates: "  wiring:\n    hooks:\n      directory: .husky\n    ci:\n      none: no workflows\n    local-surfaces:\n      post-merge: [x]\n"},
-		{name: "an allowed list that is not a list", message: "local-surfaces.pre-push names no entry or kind",
-			gates: "  wiring:\n    hooks:\n      directory: .husky\n    ci:\n      none: no workflows\n    local-surfaces:\n      pre-push: leak-scan\n"},
-		{name: "an allowed entry that is not a string", message: "local-surfaces.pre-push names no entry or kind",
-			gates: "  wiring:\n    hooks:\n      directory: .husky\n    ci:\n      none: no workflows\n    local-surfaces:\n      pre-push: [1]\n"},
-		{name: "an allowed entry that is blank", message: "local-surfaces.pre-push names no entry or kind",
-			gates: "  wiring:\n    hooks:\n      directory: .husky\n    ci:\n      none: no workflows\n    local-surfaces:\n      pre-push: [\"\"]\n"},
+		{
+			name: "an unknown key in the wiring section", message: "unknown key `bogus`",
+			gates: "  wiring:\n    hooks:\n      directory: .husky\n    ci:\n      none: no workflows\n    bogus: 1\n",
+		},
+		{
+			name: "hooks with no directory", message: "gates.wiring.hooks.directory",
+			gates: "  wiring:\n    hooks: {}\n    ci:\n      none: no workflows\n",
+		},
+		{
+			name: "an absolute hook directory", message: "gates.wiring.hooks.directory",
+			gates: "  wiring:\n    hooks:\n      directory: /abs\n    ci:\n      none: no workflows\n",
+		},
+		{
+			name: "a hook directory that climbs out of the root", message: "gates.wiring.hooks.directory",
+			gates: "  wiring:\n    hooks:\n      directory: ../hooks\n    ci:\n      none: no workflows\n",
+		},
+		{
+			name: "a ci section that is not a mapping", message: "gates.wiring.ci declares neither",
+			gates: "  wiring:\n    hooks:\n      directory: .husky\n    ci: [x]\n",
+		},
+		{
+			name: "a missing ci section", message: "gates.wiring.ci declares neither",
+			gates: "  wiring:\n    hooks:\n      directory: .husky\n",
+		},
+		{
+			name: "an unknown key in the ci section", message: "gates.wiring.ci names unknown key `other`",
+			gates: "  wiring:\n    hooks:\n      directory: .husky\n    ci:\n      other: x\n",
+		},
+		{
+			name: "a ci section that names both a directory and a reason", message: "declares both directory and none",
+			gates: "  wiring:\n    hooks:\n      directory: .husky\n    ci:\n      directory: .github/workflows\n      none: x\n",
+		},
+		{
+			name: "a ci reason that is blank", message: "gates.wiring.ci.none needs a reason",
+			gates: "  wiring:\n    hooks:\n      directory: .husky\n    ci:\n      none: \"   \"\n",
+		},
+		{
+			name: "a ci directory that climbs out of the root", message: "gates.wiring.ci.directory names no repository directory",
+			gates: "  wiring:\n    hooks:\n      directory: .husky\n    ci:\n      directory: ../workflows\n",
+		},
+		{
+			name: "a ci section that names neither a directory nor a reason", message: "gates.wiring.ci declares neither",
+			gates: "  wiring:\n    hooks:\n      directory: .husky\n    ci: {}\n",
+		},
+		{
+			name: "local surfaces that are not a mapping", message: "local-surfaces must be a mapping",
+			gates: "  wiring:\n    hooks:\n      directory: .husky\n    ci:\n      none: no workflows\n    local-surfaces: [x]\n",
+		},
+		{
+			name: "a local surface that is not a local surface", message: "`post-merge`, which is not a local surface",
+			gates: "  wiring:\n    hooks:\n      directory: .husky\n    ci:\n      none: no workflows\n    local-surfaces:\n      post-merge: [x]\n",
+		},
+		{
+			name: "an allowed list that is not a list", message: "local-surfaces.pre-push names no entry or kind",
+			gates: "  wiring:\n    hooks:\n      directory: .husky\n    ci:\n      none: no workflows\n    local-surfaces:\n      pre-push: leak-scan\n",
+		},
+		{
+			name: "an allowed entry that is not a string", message: "local-surfaces.pre-push names no entry or kind",
+			gates: "  wiring:\n    hooks:\n      directory: .husky\n    ci:\n      none: no workflows\n    local-surfaces:\n      pre-push: [1]\n",
+		},
+		{
+			name: "an allowed entry that is blank", message: "local-surfaces.pre-push names no entry or kind",
+			gates: "  wiring:\n    hooks:\n      directory: .husky\n    ci:\n      none: no workflows\n    local-surfaces:\n      pre-push: [\"\"]\n",
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -138,28 +170,50 @@ func TestBehaviourDeclarationRefusals(t *testing.T) {
 		message   string
 	}{
 		{name: "a behaviour section that is not a mapping", behaviour: "    [x]\n", message: "policies.behaviour must be a mapping"},
-		{name: "an unknown key in the behaviour section", message: "unknown key `bogus`",
-			behaviour: "    corpus: [specs/behaviours]\n    bogus: 1\n" + behaviourLevels},
-		{name: "no corpus", message: "policies.behaviour.corpus names no entry",
-			behaviour: behaviourLevels},
-		{name: "a corpus that is not a list", message: "policies.behaviour.corpus must be a list",
-			behaviour: "    corpus: specs/behaviours\n" + behaviourLevels},
-		{name: "a corpus root that is absolute", message: "is not a repository directory",
-			behaviour: "    corpus: [/specs]\n" + behaviourLevels},
-		{name: "a fixtures list that is not a list", message: "policies.behaviour.fixtures must be a list",
-			behaviour: "    corpus: [specs/behaviours]\n    fixtures: test/fixtures\n" + behaviourLevels},
-		{name: "a whole-file glob that is blank", message: "policies.behaviour.whole-file names an empty entry",
-			behaviour: "    corpus: [specs/behaviours]\n    whole-file: [\"\"]\n" + behaviourLevels},
-		{name: "no levels", message: "policies.behaviour.levels names no unit",
-			behaviour: "    corpus: [specs/behaviours]\n"},
-		{name: "levels that are not a mapping", message: "policies.behaviour.levels names no unit",
-			behaviour: "    corpus: [specs/behaviours]\n    levels: [x]\n"},
-		{name: "a level that names no such level", message: "unknown level `smoke`",
-			behaviour: "    corpus: [specs/behaviours]\n    levels:\n      unit: []\n      integration: []\n      e2e: []\n      smoke: []\n"},
-		{name: "a level with no glob list", message: "policies.behaviour.e2e names no entry",
-			behaviour: "    corpus: [specs/behaviours]\n    levels:\n      unit: []\n      integration: []\n"},
-		{name: "a level whose list is not a list", message: "policies.behaviour.unit must be a list",
-			behaviour: "    corpus: [specs/behaviours]\n    levels:\n      unit: internal/**/*_test.go\n      integration: []\n      e2e: []\n"},
+		{
+			name: "an unknown key in the behaviour section", message: "unknown key `bogus`",
+			behaviour: "    corpus: [specs/behaviours]\n    bogus: 1\n" + behaviourLevels,
+		},
+		{
+			name: "no corpus", message: "policies.behaviour.corpus names no entry",
+			behaviour: behaviourLevels,
+		},
+		{
+			name: "a corpus that is not a list", message: "policies.behaviour.corpus must be a list",
+			behaviour: "    corpus: specs/behaviours\n" + behaviourLevels,
+		},
+		{
+			name: "a corpus root that is absolute", message: "is not a repository directory",
+			behaviour: "    corpus: [/specs]\n" + behaviourLevels,
+		},
+		{
+			name: "a fixtures list that is not a list", message: "policies.behaviour.fixtures must be a list",
+			behaviour: "    corpus: [specs/behaviours]\n    fixtures: test/fixtures\n" + behaviourLevels,
+		},
+		{
+			name: "a whole-file glob that is blank", message: "policies.behaviour.whole-file names an empty entry",
+			behaviour: "    corpus: [specs/behaviours]\n    whole-file: [\"\"]\n" + behaviourLevels,
+		},
+		{
+			name: "no levels", message: "policies.behaviour.levels names no unit",
+			behaviour: "    corpus: [specs/behaviours]\n",
+		},
+		{
+			name: "levels that are not a mapping", message: "policies.behaviour.levels names no unit",
+			behaviour: "    corpus: [specs/behaviours]\n    levels: [x]\n",
+		},
+		{
+			name: "a level that names no such level", message: "unknown level `smoke`",
+			behaviour: "    corpus: [specs/behaviours]\n    levels:\n      unit: []\n      integration: []\n      e2e: []\n      smoke: []\n",
+		},
+		{
+			name: "a level with no glob list", message: "policies.behaviour.e2e names no entry",
+			behaviour: "    corpus: [specs/behaviours]\n    levels:\n      unit: []\n      integration: []\n",
+		},
+		{
+			name: "a level whose list is not a list", message: "policies.behaviour.unit must be a list",
+			behaviour: "    corpus: [specs/behaviours]\n    levels:\n      unit: internal/**/*_test.go\n      integration: []\n      e2e: []\n",
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

@@ -530,7 +530,7 @@ func strictGateShapes(text string) error {
 			continue
 		}
 		if args := mappingValue(command, "args"); args != nil && args.Kind == yaml.SequenceNode {
-			for position := 0; position < len(args.Content); position++ {
+			for position := range len(args.Content) {
 				item := args.Content[position]
 				path := fmt.Sprintf("gates.entries[%d].command.args[%d]", index, position)
 				if item.Kind != yaml.MappingNode {
@@ -673,7 +673,7 @@ func serdeTypeName(node *yaml.Node, structure string) string {
 		case "!!bool":
 			return fmt.Sprintf("invalid type: boolean `%s`, expected struct %s", node.Value, structure)
 		case "!!null":
-			return fmt.Sprintf("invalid type: unit value, expected struct %s", structure)
+			return "invalid type: unit value, expected struct " + structure
 		default:
 			return fmt.Sprintf("invalid type: string %s, expected struct %s", quoteSerdeString(node.Value), structure)
 		}

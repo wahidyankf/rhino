@@ -100,7 +100,6 @@ func TestRenderHarnessAdapterRefusesAFixedOrListFieldThatRepeatsAnIdentity(t *te
 	list := base
 	list.lists = map[string]string{"title": "skills"}
 	for name, adapter := range map[string]harnessAdapter{"fixed": fixed, "list": list} {
-		adapter := adapter
 		_, reason, failed := renderHarnessAdapter(profile, &adapter, &source, map[string]string{})
 		if !failed || reason != "adapter output repeats field `title`" {
 			t.Fatalf("%s field repeating an identity not refused: %q, %v", name, reason, failed)

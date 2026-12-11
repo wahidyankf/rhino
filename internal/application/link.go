@@ -2,6 +2,7 @@
 package application
 
 import (
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -63,7 +64,7 @@ func internalLinkValidate(document *config.Document, tree Tree, format Format) O
 	mapping, ok := document.PolicyGroup("markdown", "internal-link")
 	if !ok {
 		report := NewReport("internal-link", "link")
-		report.Refusal = strptr("policies.markdown.internal-link is not declared, and RHINO holds no default for it")
+		report.Refusal = new("policies.markdown.internal-link is not declared, and RHINO holds no default for it")
 		report.RefusalCode = domain.ConfigUndeclared
 		return report.Render(format)
 	}
@@ -137,13 +138,13 @@ func decodeInternalLink(mapping map[string]any) ([]string, error) {
 	}
 	items, ok := raw.([]any)
 	if !ok {
-		return nil, fmt.Errorf("md-internal-link.exclude-sources names no glob")
+		return nil, errors.New("md-internal-link.exclude-sources names no glob")
 	}
 	var excluded []string
 	for _, item := range items {
 		pattern, ok := item.(string)
 		if !ok {
-			return nil, fmt.Errorf("md-internal-link.exclude-sources names no glob")
+			return nil, errors.New("md-internal-link.exclude-sources names no glob")
 		}
 		excluded = append(excluded, pattern)
 	}
@@ -179,21 +180,21 @@ func linkLocal(destination string) (string, bool) {
 	if destination == "" || strings.HasPrefix(destination, "#") || hasLinkScheme(destination) {
 		return "", false
 	}
-	withoutFragment := strings.SplitN(destination, "#", 2)[0]
-	path := strings.SplitN(withoutFragment, "?", 2)[0]
+	withoutFragment, _, _ := strings.Cut(destination, "#")
+	path, _, _ := strings.Cut(withoutFragment, "?")
 	return path, true
 }
 
 func hasLinkScheme(destination string) bool {
-	position := strings.IndexByte(destination, ':')
-	if position < 0 {
+	before, _, ok := strings.Cut(destination, ":")
+	if !ok {
 		return false
 	}
-	scheme := destination[:position]
+	scheme := before
 	if scheme == "" || !isAlpha(scheme[0]) {
 		return false
 	}
-	for i := 0; i < len(scheme); i++ {
+	for i := range len(scheme) {
 		character := scheme[i]
 		if !isAlpha(character) && (character < '0' || character > '9') && character != '+' && character != '.' && character != '-' {
 			return false
@@ -220,7 +221,7 @@ func resolveLink(tree Tree, source, target string) (linkFault, bool) {
 	}
 	segments := strings.Split(source, "/")
 	segments = segments[:len(segments)-1]
-	for _, segment := range strings.Split(target, "/") {
+	for segment := range strings.SplitSeq(target, "/") {
 		switch segment {
 		case "", ".":
 		case "..":

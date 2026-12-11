@@ -8,7 +8,7 @@
 // supplies. Read-only entry points never receive it, so they fail closed.
 package application
 
-import "fmt"
+import "errors"
 
 // MutationLaunch is one projected mutation: the declared argv and environment,
 // the repository it belongs to, the paths the Git index or the reviewed range
@@ -49,9 +49,9 @@ type MutationRunner interface {
 type closedMutations struct{}
 
 func (closedMutations) ApplyIndex(MutationLaunch) (MutationOutcome, error) {
-	return MutationOutcome{}, fmt.Errorf("this entry point has no index mutation boundary")
+	return MutationOutcome{}, errors.New("this entry point has no index mutation boundary")
 }
 
 func (closedMutations) VerifyClean(MutationLaunch) (MutationOutcome, error) {
-	return MutationOutcome{}, fmt.Errorf("this entry point has no disposable pull-request replay boundary")
+	return MutationOutcome{}, errors.New("this entry point has no disposable pull-request replay boundary")
 }

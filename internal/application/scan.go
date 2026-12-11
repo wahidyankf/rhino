@@ -2,6 +2,7 @@
 package application
 
 import (
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -42,7 +43,7 @@ func checkBrackets(pattern string) error {
 			j++
 		}
 		if j >= len(pattern) {
-			return fmt.Errorf("unterminated character class")
+			return errors.New("unterminated character class")
 		}
 		i = j
 	}
@@ -189,7 +190,7 @@ func scanExcluded(path string, excluded []string) bool {
 // scanFiles returns the walked files outside every shared-excluded directory,
 // in walk order: the shared selection every scan-based validator starts from.
 // An omitted scan section excludes nothing; the walk itself is unchanged.
-func scanFiles(files []string, excluded []string) []string {
+func scanFiles(files, excluded []string) []string {
 	if len(excluded) == 0 {
 		return files
 	}
@@ -204,7 +205,7 @@ func scanFiles(files []string, excluded []string) []string {
 
 // scanMarkdown returns the Markdown files outside every shared-excluded
 // directory, in walk order: the shared corpus every Markdown validator reads.
-func scanMarkdown(files []string, excluded []string) []string {
+func scanMarkdown(files, excluded []string) []string {
 	var out []string
 	for _, file := range files {
 		if isMarkdown(file) && !scanExcluded(file, excluded) {

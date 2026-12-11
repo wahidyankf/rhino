@@ -81,14 +81,14 @@ func gateWiringValidate(document *config.Document, tree Tree, format Format) Out
 	}
 	if !declared {
 		report := NewReport("gate-wiring", "surface")
-		report.Refusal = strptr("gates.wiring is not declared, and RHINO holds no default for it")
+		report.Refusal = new("gates.wiring is not declared, and RHINO holds no default for it")
 		report.RefusalCode = domain.ConfigUndeclared
 		return report.Render(format)
 	}
 	scan, fault := scanWiring(wiring, tree)
 	if fault != nil {
 		report := NewReport("gate-wiring", "surface")
-		report.Refusal = strptr(fault.reason)
+		report.Refusal = new(fault.reason)
 		report.RefusalCode = fault.code
 		return report.Render(format)
 	}
@@ -238,8 +238,10 @@ func wiringSurfaceFindings(document *config.Document, wiring *config.Wiring, sca
 	}
 	for _, call := range scan.calls {
 		if len(document.GateIDsOn(call.surface)) == 0 {
-			findings = append(findings, Finding{Kind: "W02", Path: call.path, Line: intPtr(call.line),
-				Message: fmt.Sprintf("`gate run --surface %s` names a surface the registry does not declare", call.surface)})
+			findings = append(findings, Finding{
+				Kind: "W02", Path: call.path, Line: new(call.line),
+				Message: fmt.Sprintf("`gate run --surface %s` names a surface the registry does not declare", call.surface),
+			})
 		}
 	}
 	if ids := document.GateIDsOn("pull-request"); len(ids) > 0 && wiring.Workflows && !calledOn(scan.calls, "pull-request", true) {
@@ -309,8 +311,10 @@ func releaseFindings(scan *wiringScan) []Finding {
 				if release == lock.version {
 					continue
 				}
-				findings = append(findings, Finding{Kind: "W06", Path: line.path, Line: intPtr(line.line),
-					Message: fmt.Sprintf("the step names release `%s` for `%s`, but `%s` names `%s`", release, lock.tool, lock.path, lock.version)})
+				findings = append(findings, Finding{
+					Kind: "W06", Path: line.path, Line: new(line.line),
+					Message: fmt.Sprintf("the step names release `%s` for `%s`, but `%s` names `%s`", release, lock.tool, lock.path, lock.version),
+				})
 			}
 		}
 	}
@@ -351,7 +355,7 @@ func wiringEntryFindings(document *config.Document, wiring *config.Wiring, scan 
 func entryFinding(document *config.Document, rule, gateID, field, message string) Finding {
 	finding := Finding{Kind: rule, Path: config.Path, Message: message}
 	if line := document.LineOf("gates", "entries", gateID); line > 0 {
-		finding.Line = intPtr(line)
+		finding.Line = new(line)
 	}
 	finding.Field = &field
 	return finding
@@ -359,7 +363,7 @@ func entryFinding(document *config.Document, rule, gateID, field, message string
 
 // suppressedFinding is W05 at one line of a hook or a workflow.
 func suppressedFinding(path string, line int, message string) Finding {
-	return Finding{Kind: "W05", Path: path, Line: intPtr(line), Message: message}
+	return Finding{Kind: "W05", Path: path, Line: new(line), Message: message}
 }
 
 // gateRunSurface returns the surface a line calls through `gate run`.
@@ -380,7 +384,7 @@ func suppressedCall(line string) bool {
 // lockVersion reads the `version=` line of a lock file, or returns the empty
 // string when it names none.
 func lockVersion(text string) string {
-	for _, raw := range strings.Split(text, "\n") {
+	for raw := range strings.SplitSeq(text, "\n") {
 		if value, ok := strings.CutPrefix(strings.TrimSpace(raw), "version="); ok {
 			return strings.TrimSpace(value)
 		}
@@ -437,7 +441,8 @@ func isLockFile(file string) bool {
 	return strings.HasSuffix(file, ".lock")
 }
 
-func intPtr(value int) *int { return &value }
+//go:fix inline
+func intPtr(value int) *int { return new(value) }
 
 // renderRuleReport renders a rule run. JSON keeps the report's sorted
 // violation document; text names each finding as its path, its line, its rule,

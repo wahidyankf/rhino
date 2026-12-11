@@ -8,6 +8,7 @@
 package application
 
 import (
+	"errors"
 	"fmt"
 	"sort"
 
@@ -31,7 +32,7 @@ func traceabilityValidate(document *config.Document, tree Tree, format Format) O
 	mapping, ok := document.PolicyGroup("governance", "traceability")
 	if !ok {
 		report := NewReport("traceability", "artifact")
-		report.Refusal = strptr("policies.governance.traceability is not declared, and RHINO holds no default for it")
+		report.Refusal = new("policies.governance.traceability is not declared, and RHINO holds no default for it")
 		report.RefusalCode = domain.ConfigUndeclared
 		return report.Render(format)
 	}
@@ -141,7 +142,7 @@ func decodeTraceabilityArtifacts(mapping map[string]any) ([]traceabilityArtifact
 	}
 	items, ok := raw.([]any)
 	if !ok {
-		return nil, fmt.Errorf("traceability.artifacts names no artifacts")
+		return nil, errors.New("traceability.artifacts names no artifacts")
 	}
 	artifacts := make([]traceabilityArtifact, 0, len(items))
 	for _, item := range items {
@@ -172,7 +173,7 @@ func decodeTraceabilityRelationships(mapping map[string]any) ([]traceabilityRela
 	}
 	items, ok := raw.([]any)
 	if !ok {
-		return nil, fmt.Errorf("traceability.relationships names no relationships")
+		return nil, errors.New("traceability.relationships names no relationships")
 	}
 	relationships := make([]traceabilityRelationship, 0, len(items))
 	for _, item := range items {

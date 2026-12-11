@@ -113,7 +113,7 @@ func NewReport(category, subject string) *Report {
 }
 
 // Refuse marks the run as not-having-happened.
-func Refuse(category string, reason string) *Report {
+func Refuse(category, reason string) *Report {
 	report := NewReport(category, "configuration file")
 	report.Refusal = &reason
 	return report
@@ -206,7 +206,7 @@ func plural(subject string, count int) string {
 	if count == 1 {
 		return subject
 	}
-	// `directory` -> `directories`, not `directorys`.
+	// `directory` -> `directories`, not `directors`.
 	if stem, ok := strings.CutSuffix(subject, "y"); ok {
 		return stem + "ies"
 	}
@@ -312,9 +312,11 @@ func (r *Report) asJSON() Outcome {
 		return strings.Join(out, ",")
 	}
 	measurements := ""
+	var measurementsSb315 strings.Builder
 	for _, measure := range r.Measurements {
-		measurements += fmt.Sprintf(",%s:%d", domain.Quote(measure.Key), measure.Value)
+		measurementsSb315.WriteString(fmt.Sprintf(",%s:%d", domain.Quote(measure.Key), measure.Value))
 	}
+	measurements += measurementsSb315.String()
 	code := 0
 	if len(r.Findings) > 0 {
 		code = 1

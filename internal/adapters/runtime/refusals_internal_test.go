@@ -94,6 +94,7 @@ func TestBitwardenNamesANoteAndFindsAnExecutableBehindAnEmptyPathEntry(t *testin
 // walkingFS is a file system double whose walk the test scripts.
 type walkingFS struct {
 	*memFS
+
 	walk func(visit fs.WalkDirFunc) error
 }
 

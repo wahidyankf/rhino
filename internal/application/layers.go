@@ -8,7 +8,9 @@
 package application
 
 import (
+	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -27,7 +29,7 @@ func layersValidate(document *config.Document, tree Tree, format Format) Outcome
 	mapping, ok := document.PolicyGroup("governance", "layers")
 	if !ok {
 		report := NewReport("layers", "governance directory")
-		report.Refusal = strptr("policies.governance.layers is not declared, and RHINO holds no default for it")
+		report.Refusal = new("policies.governance.layers is not declared, and RHINO holds no default for it")
 		report.RefusalCode = domain.ConfigUndeclared
 		return report.Render(format)
 	}
@@ -140,19 +142,19 @@ func decodeLayers(mapping map[string]any) (layerPolicy, error) {
 	if mapping["root"] != nil {
 		root, ok := mapping["root"].(string)
 		if !ok {
-			return layerPolicy{}, fmt.Errorf("layers.root names no layer root")
+			return layerPolicy{}, errors.New("layers.root names no layer root")
 		}
 		policy.root = root
 	}
 	if mapping["order"] != nil {
 		raw, ok := mapping["order"].([]any)
 		if !ok {
-			return layerPolicy{}, fmt.Errorf("layers.order names no layer order")
+			return layerPolicy{}, errors.New("layers.order names no layer order")
 		}
 		for _, item := range raw {
 			layer, ok := item.(string)
 			if !ok {
-				return layerPolicy{}, fmt.Errorf("layers.order names no layer")
+				return layerPolicy{}, errors.New("layers.order names no layer")
 			}
 			policy.order = append(policy.order, layer)
 		}
@@ -161,18 +163,18 @@ func decodeLayers(mapping map[string]any) (layerPolicy, error) {
 	if mapping["categories"] != nil {
 		raw, ok := mapping["categories"].(map[string]any)
 		if !ok {
-			return layerPolicy{}, fmt.Errorf("layers.categories names no categories")
+			return layerPolicy{}, errors.New("layers.categories names no categories")
 		}
 		for layer, value := range raw {
 			items, ok := value.([]any)
 			if value != nil && !ok {
-				return layerPolicy{}, fmt.Errorf("layers.categories names no categories")
+				return layerPolicy{}, errors.New("layers.categories names no categories")
 			}
 			var categories []string
 			for _, item := range items {
 				category, ok := item.(string)
 				if !ok {
-					return layerPolicy{}, fmt.Errorf("layers.categories names no category")
+					return layerPolicy{}, errors.New("layers.categories names no category")
 				}
 				categories = append(categories, category)
 			}
@@ -200,12 +202,7 @@ func isLayerSimpleName(value string) bool {
 
 // layerLists answers whether a declared category list names a category.
 func layerLists(categories []string, category string) bool {
-	for _, declared := range categories {
-		if declared == category {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(categories, category)
 }
 
 func layersRefused(format Format, code domain.ErrorCode, reason string) Outcome {

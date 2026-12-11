@@ -28,7 +28,7 @@ type surfaceRefusal struct {
 // loops or leads nowhere refuses as unreadable, because a surface that read
 // nothing there would report a clean policy it never checked. A link no glob
 // reaches is neither followed nor refused.
-func surfaceFiles(tree Tree, globs []string, excluded []string) ([]reachedFile, *surfaceRefusal) {
+func surfaceFiles(tree Tree, globs, excluded []string) ([]reachedFile, *surfaceRefusal) {
 	var walked []string
 	for _, path := range tree.Files() {
 		if !scanExcluded(path, excluded) {
@@ -73,11 +73,15 @@ type surfaceWalk struct {
 func (w surfaceWalk) follow(at string, link TreeLink, chain []string, reached *[]reachedFile) *surfaceRefusal {
 	switch link.Kind {
 	case LinkOutside:
-		return &surfaceRefusal{code: domain.PathEscapesRoot,
-			reason: at + ": a declared surface reaches a symbolic link that leads outside the repository root"}
+		return &surfaceRefusal{
+			code:   domain.PathEscapesRoot,
+			reason: at + ": a declared surface reaches a symbolic link that leads outside the repository root",
+		}
 	case LinkUnresolved:
-		return &surfaceRefusal{code: domain.FileUnreadable,
-			reason: at + ": a declared surface reaches a symbolic link whose target cannot be resolved"}
+		return &surfaceRefusal{
+			code:   domain.FileUnreadable,
+			reason: at + ": a declared surface reaches a symbolic link whose target cannot be resolved",
+		}
 	}
 	prefix := ""
 	if link.Target != "" {
@@ -104,8 +108,10 @@ func (w surfaceWalk) follow(at string, link TreeLink, chain []string, reached *[
 			continue
 		}
 		if contains(chain, next.Path) {
-			return &surfaceRefusal{code: domain.FileUnreadable,
-				reason: path + ": a declared surface reaches a symbolic-link cycle"}
+			return &surfaceRefusal{
+				code:   domain.FileUnreadable,
+				reason: path + ": a declared surface reaches a symbolic-link cycle",
+			}
 		}
 		if refusal := w.follow(path, next, append(chain, next.Path), reached); refusal != nil {
 			return refusal
@@ -129,12 +135,9 @@ func (w surfaceWalk) reaches(path string) bool {
 			literal = append(literal, segment)
 		}
 		wild := len(literal) < len(segments)
-		common := len(literal)
-		if len(at) < common {
-			common = len(at)
-		}
+		common := min(len(at), len(literal))
 		agree := true
-		for index := 0; index < common; index++ {
+		for index := range common {
 			if !strings.EqualFold(literal[index], at[index]) {
 				agree = false
 				break

@@ -10,14 +10,17 @@
 package application
 
 import (
+	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"unicode"
 
 	"github.com/rivo/uniseg"
+
 	"github.com/wahidyankf/rhino/internal/application/config"
 	"github.com/wahidyankf/rhino/internal/domain"
 )
@@ -111,7 +114,7 @@ func mermaidValidate(document *config.Document, tree Tree, files []string, stdin
 	mapping, ok := document.PolicyGroup("markdown", "mermaid")
 	if !ok {
 		report := NewReport("mermaid", "diagram")
-		report.Refusal = strptr("policies.markdown.mermaid is not declared, and RHINO holds no default for it")
+		report.Refusal = new("policies.markdown.mermaid is not declared, and RHINO holds no default for it")
 		report.RefusalCode = domain.ConfigUndeclared
 		return report.Render(format)
 	}
@@ -215,8 +218,10 @@ func mermaidSelect(tree Tree, files []string, stdin *string, excluded, shared []
 				continue
 			}
 			if tree.PassesThroughLink(path) {
-				return nil, &mermaidRefusal{domain.PathEscapesRoot,
-					path + ": passes through a symbolic link, which RHINO never follows"}
+				return nil, &mermaidRefusal{
+					domain.PathEscapesRoot,
+					path + ": passes through a symbolic link, which RHINO never follows",
+				}
 			}
 			text, readErr := tree.Read(path)
 			if readErr != nil {
@@ -279,7 +284,7 @@ func decodeMermaid(mapping map[string]any) (mermaidRules, error) {
 		if !ok || (rule != "rendered" && rule != "plain-text") {
 			name := fmt.Sprintf("%v", raw)
 			if !ok {
-				return rules, fmt.Errorf("policies.markdown.mermaid names no authoring-rule")
+				return rules, errors.New("policies.markdown.mermaid names no authoring-rule")
 			}
 			return rules, fmt.Errorf("md-mermaid.authoring-rule: unrecognized rule `%s`: expected `rendered` or `plain-text`", name)
 		}
@@ -305,12 +310,12 @@ func decodeMermaid(mapping map[string]any) (mermaidRules, error) {
 		rules.hasExclude = true
 		items, ok := raw.([]any)
 		if !ok {
-			return rules, fmt.Errorf("md-mermaid.exclude names no glob")
+			return rules, errors.New("md-mermaid.exclude names no glob")
 		}
 		for _, item := range items {
 			pattern, ok := item.(string)
 			if !ok {
-				return rules, fmt.Errorf("md-mermaid.exclude names no glob")
+				return rules, errors.New("md-mermaid.exclude names no glob")
 			}
 			rules.exclude = append(rules.exclude, pattern)
 		}
@@ -318,20 +323,20 @@ func decodeMermaid(mapping map[string]any) (mermaidRules, error) {
 	if raw, present := mapping["require-default-class"]; present {
 		required, ok := raw.(bool)
 		if !ok {
-			return rules, fmt.Errorf("policies.markdown.mermaid names no require-default-class")
+			return rules, errors.New("policies.markdown.mermaid names no require-default-class")
 		}
 		rules.requireDefaultClass = required
 	}
 	if raw, present := mapping["allowed-types"]; present {
 		items, ok := raw.([]any)
 		if !ok {
-			return rules, fmt.Errorf("md-mermaid.allowed-types names no type")
+			return rules, errors.New("md-mermaid.allowed-types names no type")
 		}
 		declared := []string{}
 		for _, item := range items {
 			name, ok := item.(string)
 			if !ok {
-				return rules, fmt.Errorf("md-mermaid.allowed-types names no type")
+				return rules, errors.New("md-mermaid.allowed-types names no type")
 			}
 			declared = append(declared, name)
 		}
@@ -340,19 +345,19 @@ func decodeMermaid(mapping map[string]any) (mermaidRules, error) {
 	if raw, present := mapping["forbid-theme-overrides"]; present {
 		forbid, ok := raw.(bool)
 		if !ok {
-			return rules, fmt.Errorf("policies.markdown.mermaid names no forbid-theme-overrides")
+			return rules, errors.New("policies.markdown.mermaid names no forbid-theme-overrides")
 		}
 		rules.forbidThemeOverrides = forbid
 	}
 	if raw, present := mapping["canvas-colors"]; present {
 		items, ok := raw.([]any)
 		if !ok {
-			return rules, fmt.Errorf("md-mermaid.canvas-colors names no color")
+			return rules, errors.New("md-mermaid.canvas-colors names no color")
 		}
 		for _, item := range items {
 			color, ok := item.(string)
 			if !ok {
-				return rules, fmt.Errorf("md-mermaid.canvas-colors names no color")
+				return rules, errors.New("md-mermaid.canvas-colors names no color")
 			}
 			rules.canvasColors = append(rules.canvasColors, color)
 		}
@@ -487,10 +492,8 @@ func undeclaredType(diagram *diagram, rules mermaidRules) (Finding, bool) {
 	if rules.allowedTypes == nil {
 		return Finding{}, false
 	}
-	for _, allowed := range *rules.allowedTypes {
-		if allowed == diagram.declaration {
-			return Finding{}, false
-		}
+	if slices.Contains(*rules.allowedTypes, diagram.declaration) {
+		return Finding{}, false
 	}
 	line := diagramFirstLine(diagram)
 	finding := NewFinding(mermaidAccessibilityKind, "",
@@ -606,7 +609,7 @@ func defaultClass(diagram *diagram, rules mermaidRules) []Finding {
 	var findings []Finding
 	for _, role := range defaultClassRoles {
 		set := false
-		for _, assignment := range strings.Split(declared, ",") {
+		for assignment := range strings.SplitSeq(declared, ",") {
 			name, _, ok := strings.Cut(assignment, ":")
 			if ok && strings.TrimSpace(name) == role {
 				set = true
@@ -665,7 +668,7 @@ func classDefinition(line int, rest string, rules mermaidRules) []Finding {
 	if _, tail, ok := cutOnSpace(rest); ok {
 		assignments = tail
 	}
-	for _, assignment := range strings.Split(assignments, ",") {
+	for assignment := range strings.SplitSeq(assignments, ",") {
 		role, value, ok := strings.Cut(assignment, ":")
 		if !ok {
 			continue
@@ -837,7 +840,7 @@ func isSixDigitHex(value string) bool {
 	if len(digits) != 6 {
 		return false
 	}
-	for i := 0; i < len(digits); i++ {
+	for i := range len(digits) {
 		character := digits[i]
 		if (character < '0' || character > '9') && (character < 'a' || character > 'f') && (character < 'A' || character > 'F') {
 			return false
@@ -872,7 +875,7 @@ func containsColor(line string, strict bool) bool {
 		}
 	}
 	// A colour named as a word rather than a value, in a role that sets one.
-	for _, assignment := range strings.Split(line, ",") {
+	for assignment := range strings.SplitSeq(line, ",") {
 		role, value, ok := strings.Cut(assignment, ":")
 		if !ok {
 			continue
@@ -1149,13 +1152,13 @@ func flowLabels(line string) []labeledText {
 			break
 		}
 		after := rest[start+1:]
-		end := strings.Index(after, "|")
-		if end < 0 {
+		before, after0, ok := strings.Cut(after, "|")
+		if !ok {
 			break
 		}
-		found = append(found, labeledText{segment: segEdge, label: after[:end]})
+		found = append(found, labeledText{segment: segEdge, label: before})
 		remainder.WriteString(rest[:start])
-		rest = after[end+1:]
+		rest = after0
 	}
 	remainder.WriteString(rest)
 	// A text edge writes its label between the dashes: `A -- label --> B`.
@@ -1176,11 +1179,11 @@ func flowLabels(line string) []labeledText {
 func entityLabels(line string) []labeledText {
 	// `ALPHA ||--|| BETA : places` -- the entity names are what a reader sees.
 	head := line
-	if index := strings.Index(line, ":"); index >= 0 {
-		head = line[:index]
+	if before, _, ok := strings.Cut(line, ":"); ok {
+		head = before
 	}
 	var found []labeledText
-	for _, token := range strings.Fields(head) {
+	for token := range strings.FieldsSeq(head) {
 		plain := true
 		for _, character := range token {
 			if !unicode.IsLetter(character) && !unicode.IsDigit(character) && character != '_' && character != '-' {
@@ -1210,16 +1213,16 @@ func enclosedAfter(line, keyword string) (string, bool) {
 }
 
 func quoted(line string) (string, bool) {
-	start := strings.IndexByte(line, '"')
-	if start < 0 {
+	_, after, ok := strings.Cut(line, "\"")
+	if !ok {
 		return "", false
 	}
-	rest := line[start+1:]
-	end := strings.IndexByte(rest, '"')
-	if end < 0 {
+	rest := after
+	before0, _, ok0 := strings.Cut(rest, "\"")
+	if !ok0 {
 		return "", false
 	}
-	return rest[:end], true
+	return before0, true
 }
 
 // between returns every run of text between a delimiter pair, innermost first.
@@ -1335,7 +1338,7 @@ func numericEntity(entity string) (rune, bool) {
 	if !ok || digits == "" {
 		return 0, false
 	}
-	for i := 0; i < len(digits); i++ {
+	for i := range len(digits) {
 		if digits[i] == '+' || digits[i] == '-' {
 			return 0, false
 		}

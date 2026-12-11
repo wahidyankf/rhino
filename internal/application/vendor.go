@@ -8,7 +8,9 @@
 package application
 
 import (
+	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/wahidyankf/rhino/internal/application/config"
@@ -34,7 +36,7 @@ func vendorValidate(document *config.Document, tree Tree, format Format) Outcome
 	mapping, ok := document.PolicyGroup("governance", "vendor")
 	if !ok {
 		report := NewReport("vendor", "file")
-		report.Refusal = strptr("policies.governance.vendor is not declared, and RHINO holds no default for it")
+		report.Refusal = new("policies.governance.vendor is not declared, and RHINO holds no default for it")
 		report.RefusalCode = domain.ConfigUndeclared
 		return report.Render(format)
 	}
@@ -188,13 +190,13 @@ func decodeVendorExceptions(mapping map[string]any) ([]vendorException, error) {
 	}
 	items, ok := raw.([]any)
 	if !ok {
-		return nil, fmt.Errorf("vendor.vocabulary-exceptions names no exceptions")
+		return nil, errors.New("vendor.vocabulary-exceptions names no exceptions")
 	}
 	exceptions := make([]vendorException, 0, len(items))
 	for _, item := range items {
 		entry, ok := item.(map[string]any)
 		if !ok {
-			return nil, fmt.Errorf("vendor.vocabulary-exceptions names no exceptions")
+			return nil, errors.New("vendor.vocabulary-exceptions names no exceptions")
 		}
 		for key := range entry {
 			if key != "term" && key != "paths" {
@@ -203,18 +205,18 @@ func decodeVendorExceptions(mapping map[string]any) ([]vendorException, error) {
 		}
 		term, ok := entry["term"].(string)
 		if !ok {
-			return nil, fmt.Errorf("vendor.vocabulary-exceptions names no term")
+			return nil, errors.New("vendor.vocabulary-exceptions names no term")
 		}
 		var paths []string
 		if entry["paths"] != nil {
 			rawPaths, ok := entry["paths"].([]any)
 			if !ok {
-				return nil, fmt.Errorf("vendor.vocabulary-exceptions names no paths")
+				return nil, errors.New("vendor.vocabulary-exceptions names no paths")
 			}
 			for _, rawPath := range rawPaths {
 				path, ok := rawPath.(string)
 				if !ok {
-					return nil, fmt.Errorf("vendor.vocabulary-exceptions names no paths")
+					return nil, errors.New("vendor.vocabulary-exceptions names no paths")
 				}
 				paths = append(paths, path)
 			}
@@ -237,10 +239,8 @@ func vendorExcepted(policy vendorPolicy, path, term string) bool {
 		if exception.term != term {
 			continue
 		}
-		for _, allowed := range exception.paths {
-			if allowed == path {
-				return true
-			}
+		if slices.Contains(exception.paths, path) {
+			return true
 		}
 	}
 	return false

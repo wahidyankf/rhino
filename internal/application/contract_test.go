@@ -174,7 +174,7 @@ func (m *memoryTree) PassesThroughLink(path string) bool {
 		return false
 	}
 	current := ""
-	for _, segment := range strings.Split(trimmed, "/") {
+	for segment := range strings.SplitSeq(trimmed, "/") {
 		if segment == "" || segment == "." {
 			continue
 		}

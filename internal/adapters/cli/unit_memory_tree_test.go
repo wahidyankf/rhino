@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"io/fs"
 	"path"
@@ -255,7 +256,7 @@ func (g *memGit) diffTrees(base, head string, withDeletions bool) ([]string, err
 	before, okBefore := g.commits[base]
 	after, okAfter := g.commits[head]
 	if !okBefore || !okAfter {
-		return nil, fmt.Errorf("git refused the declared changed-file range")
+		return nil, errors.New("git refused the declared changed-file range")
 	}
 	var out []string
 	for p, blob := range after {
@@ -343,7 +344,7 @@ func (t *memTree) Files() []string {
 // operating system does. A path that names nothing, or names a file, is refused.
 func (t *memTree) RootedAt(p string) (application.Tree, error) {
 	if strings.TrimSpace(p) == "" {
-		return nil, fmt.Errorf("`--root` names nothing")
+		return nil, errors.New("`--root` names nothing")
 	}
 	candidate := p
 	if !path.IsAbs(candidate) {
@@ -563,7 +564,7 @@ func (t *memTree) IndexedRegularFiles() ([]string, error) {
 // ChangedFiles lists the paths changed between two declared commits.
 func (t *memTree) ChangedFiles(base, head string) ([]string, error) {
 	if t.git == nil {
-		return nil, fmt.Errorf("git refused the declared changed-file range")
+		return nil, errors.New("git refused the declared changed-file range")
 	}
 	return t.git.diffTrees(base, head, true)
 }
@@ -571,7 +572,7 @@ func (t *memTree) ChangedFiles(base, head string) ([]string, error) {
 // ChangedRegularFiles lists the regular files added or modified between two commits.
 func (t *memTree) ChangedRegularFiles(base, head string) ([]string, error) {
 	if t.git == nil {
-		return nil, fmt.Errorf("git refused the declared regular-file range")
+		return nil, errors.New("git refused the declared regular-file range")
 	}
 	return t.git.diffTrees(base, head, false)
 }
@@ -579,10 +580,10 @@ func (t *memTree) ChangedRegularFiles(base, head string) ([]string, error) {
 // ResolveGitRef resolves a declared comparison ref to a commit the scenario made.
 func (t *memTree) ResolveGitRef(reference string) (string, error) {
 	if t.git == nil {
-		return "", fmt.Errorf("the declared fallback ref does not resolve to a commit")
+		return "", errors.New("the declared fallback ref does not resolve to a commit")
 	}
 	if _, ok := t.git.commits[reference]; !ok {
-		return "", fmt.Errorf("the declared fallback ref does not resolve to a commit")
+		return "", errors.New("the declared fallback ref does not resolve to a commit")
 	}
 	return reference, nil
 }
@@ -591,13 +592,13 @@ func (t *memTree) ResolveGitRef(reference string) (string, error) {
 // range is empty, and the fixture message for each commit the head adds.
 func (t *memTree) CommitMessages(base, head string) (string, error) {
 	if t.git == nil {
-		return "", fmt.Errorf("git refused the declared commit-message range")
+		return "", errors.New("git refused the declared commit-message range")
 	}
 	if _, ok := t.git.commits[base]; !ok {
-		return "", fmt.Errorf("git refused the declared commit-message range")
+		return "", errors.New("git refused the declared commit-message range")
 	}
 	if _, ok := t.git.commits[head]; !ok {
-		return "", fmt.Errorf("git refused the declared commit-message range")
+		return "", errors.New("git refused the declared commit-message range")
 	}
 	if base == head {
 		return "", nil

@@ -2,6 +2,7 @@
 package application
 
 import (
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -235,7 +236,7 @@ var Surfaces = []string{"pre-commit", "commit-msg", "pre-push", "pull-request", 
 func gateList(document *config.Document, format Format) Outcome {
 	if !document.HasGates() {
 		report := NewReport("gate-list", "configuration file")
-		report.Refusal = strptr("gates section is not declared, and RHINO holds no default for it")
+		report.Refusal = new("gates section is not declared, and RHINO holds no default for it")
 		report.RefusalCode = domain.ConfigUndeclared
 		return report.Render(format)
 	}
@@ -268,7 +269,7 @@ func gateList(document *config.Document, format Format) Outcome {
 func gateValidate(document *config.Document, format Format) Outcome {
 	if !document.HasGates() {
 		report := NewReport("gate-validate", "configuration file")
-		report.Refusal = strptr("gates section is not declared, and RHINO holds no default for it")
+		report.Refusal = new("gates section is not declared, and RHINO holds no default for it")
 		report.RefusalCode = domain.ConfigUndeclared
 		return report.Render(format)
 	}
@@ -281,7 +282,7 @@ func gateValidate(document *config.Document, format Format) Outcome {
 func gateRun(document *config.Document, invocation *Invocation, tree Tree, stdin *string, launcher Launcher, mutations MutationRunner) Outcome {
 	if !document.HasGates() {
 		report := NewReport("gate", "configuration file")
-		report.Refusal = strptr("gates section is not declared, and RHINO holds no default for it")
+		report.Refusal = new("gates section is not declared, and RHINO holds no default for it")
 		report.RefusalCode = domain.ConfigUndeclared
 		return report.Render(invocation.Format)
 	}
@@ -362,7 +363,7 @@ func gateRun(document *config.Document, invocation *Invocation, tree Tree, stdin
 			case "pull-request":
 				mutated, mutateErr = mutations.VerifyClean(mutation)
 			default:
-				mutateErr = fmt.Errorf("a grouped mutation may run only at pre-commit or pull-request")
+				mutateErr = errors.New("a grouped mutation may run only at pre-commit or pull-request")
 			}
 			if mutateErr != nil {
 				report.WriteString("[gate] " + gate.ID + " could not run\n")
@@ -514,8 +515,10 @@ func quotedArray(values []string) string {
 
 func gateOutcome(format Format, code int, surface string, completed, changes []string, report, stderr string) Outcome {
 	if format == JSON {
-		return Outcome{ExitCode: code, Stdout: gateRunDocument("findings", code, surface, completed, changes),
-			Stderr: strings.TrimRight(stderr, "\n") + "\n"}
+		return Outcome{
+			ExitCode: code, Stdout: gateRunDocument("findings", code, surface, completed, changes),
+			Stderr: strings.TrimRight(stderr, "\n") + "\n",
+		}
 	}
 	return Outcome{ExitCode: code, Stdout: report, Stderr: stderr}
 }
@@ -552,4 +555,5 @@ func reportRefused(category string, format Format, reason string) Outcome {
 	return report.Render(format)
 }
 
-func strptr(value string) *string { return &value }
+//go:fix inline
+func strptr(value string) *string { return new(value) }

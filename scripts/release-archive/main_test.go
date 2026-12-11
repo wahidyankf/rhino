@@ -63,6 +63,7 @@ func (m memInfo) Sys() any           { return nil }
 // memDestination collects the archive bytes and reports its faults.
 type memDestination struct {
 	bytes.Buffer
+
 	writeErr error
 	closeErr error
 	closed   bool

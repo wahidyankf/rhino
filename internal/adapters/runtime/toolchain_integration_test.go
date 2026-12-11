@@ -31,6 +31,7 @@ func TestRunVectorWithinReportsARunPastItsDeadline(t *testing.T) {
 		t.Fatalf("the deadline did not stop the wait: %s", elapsed)
 	}
 }
+
 func TestDiskToolchainRunnerKillsAChildPastItsTimeout(t *testing.T) {
 	timeout := uint64(1)
 	started := time.Now()
@@ -168,16 +169,14 @@ func TestDiskToolchainRunnerKeepsOutputOfFastExitingChildren(t *testing.T) {
 		return !errors.Is(err, errRunDeadline)
 	}
 	var group sync.WaitGroup
-	for worker := 0; worker < workers; worker++ {
-		group.Add(1)
-		go func() {
-			defer group.Done()
-			for run := 0; run < runsPerWorker; run++ {
+	for range workers {
+		group.Go(func() {
+			for range runsPerWorker {
 				if !fastRun("echo", "fast\n", "/bin/echo", "fast") || !fastRun("true", "", trueTool) {
 					return
 				}
 			}
-		}()
+		})
 	}
 	group.Wait()
 	if failed > 0 {

@@ -59,7 +59,7 @@ func behaviourCoverageValidate(document *config.Document, tree Tree, rules *stri
 	}
 	if !declared {
 		report := NewReport("behaviour-coverage", "scenario")
-		report.Refusal = strptr("policies.behaviour is not declared, and RHINO holds no default for it")
+		report.Refusal = new("policies.behaviour is not declared, and RHINO holds no default for it")
 		report.RefusalCode = domain.ConfigUndeclared
 		return report.Render(format)
 	}
@@ -98,7 +98,7 @@ func selectedRules(rules *string) (map[string]bool, string) {
 		}
 		return enabled, ""
 	}
-	for _, name := range strings.Split(*rules, ",") {
+	for name := range strings.SplitSeq(*rules, ",") {
 		rule := strings.TrimSpace(name)
 		if !contains(behaviourRules, rule) {
 			return nil, fmt.Sprintf("`--rules` names no rule `%s`; expected B01 to B09, separated by commas", rule)
@@ -414,7 +414,7 @@ func emptyFindings(document *config.Document, behaviour *config.Behaviour, corpu
 func behaviourFinding(rule, path string, line int, message string) Finding {
 	finding := Finding{Kind: rule, Path: path, Message: message}
 	if line > 0 {
-		finding.Line = intPtr(line)
+		finding.Line = new(line)
 	}
 	return finding
 }

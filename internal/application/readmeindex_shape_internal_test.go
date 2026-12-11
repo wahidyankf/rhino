@@ -9,6 +9,7 @@ import (
 // tree reads from the tree it wraps.
 type listedTree struct {
 	Tree
+
 	files []string
 }
 

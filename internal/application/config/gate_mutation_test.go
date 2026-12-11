@@ -77,17 +77,25 @@ func TestMutationGateRefusesAMismatchedKindOrLifecycle(t *testing.T) {
 		text string
 		want string
 	}{
-		{"check with contract", mutationGate("      type: check\n" + contract + mutationCommand + mutationRunOn),
-			"format-staged: is a check but declares a mutation contract; use `type: mutation`"},
-		{"untyped gate with contract", mutationGate(contract + mutationCommand + mutationRunOn),
-			"format-staged: is a check but declares a mutation contract; use `type: mutation`"},
-		{"mutation without contract", mutationGate("      type: mutation\n" + mutationCommand + mutationRunOn),
-			"format-staged: is a mutation but does not declare paired `apply-index` and `verify-clean` behavior"},
+		{
+			"check with contract", mutationGate("      type: check\n" + contract + mutationCommand + mutationRunOn),
+			"format-staged: is a check but declares a mutation contract; use `type: mutation`",
+		},
+		{
+			"untyped gate with contract", mutationGate(contract + mutationCommand + mutationRunOn),
+			"format-staged: is a check but declares a mutation contract; use `type: mutation`",
+		},
+		{
+			"mutation without contract", mutationGate("      type: mutation\n" + mutationCommand + mutationRunOn),
+			"format-staged: is a mutation but does not declare paired `apply-index` and `verify-clean` behavior",
+		},
 		{"mutation without pull-request replay", mutationGate("      type: mutation\n" + contract + mutationCommand +
 			"      run-on:\n        pre-commit: {}\n"), "format-staged: is a mutation and must run at both pre-commit and pull-request"},
-		{"mutation on another surface", mutationGate("      type: mutation\n" + contract + mutationCommand +
-			"      run-on:\n        pre-commit: {}\n        pull-request: {}\n        main: {}\n"),
-			"format-staged: is a mutation outside its closed pre-commit and pull-request lifecycle"},
+		{
+			"mutation on another surface", mutationGate("      type: mutation\n" + contract + mutationCommand +
+				"      run-on:\n        pre-commit: {}\n        pull-request: {}\n        main: {}\n"),
+			"format-staged: is a mutation outside its closed pre-commit and pull-request lifecycle",
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

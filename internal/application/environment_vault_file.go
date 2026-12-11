@@ -131,8 +131,10 @@ func storeGeneration(vault SecretVault, itemID, base string, generation int, con
 	}
 	if !bytes.Equal(stored, contents) {
 		_ = vault.DeleteAttachment(itemID, attachment.ID)
-		return &vaultFailure{code: domain.VaultRefused,
-			message: "the uploaded `" + base + "` did not verify; the previous generations are kept"}
+		return &vaultFailure{
+			code:    domain.VaultRefused,
+			message: "the uploaded `" + base + "` did not verify; the previous generations are kept",
+		}
 	}
 	for _, old := range retired {
 		if fault := vault.DeleteAttachment(itemID, old.ID); fault != nil {

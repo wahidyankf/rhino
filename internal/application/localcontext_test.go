@@ -17,6 +17,7 @@ const localFullFile = "projects_root: \"~/example-projects\"\ncontexts:\n  - nam
 // the test.
 type localFileTree struct {
 	Tree
+
 	read     func(string) ([]byte, error)
 	primary  func(string) ([]byte, error)
 	hostname string

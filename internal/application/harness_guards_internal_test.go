@@ -10,6 +10,7 @@ import (
 // test that reaches an unplanned read fails loudly instead of passing.
 type harnessStubTree struct {
 	Tree
+
 	files  map[string]string
 	errors map[string]*ReadError
 	listed []string
@@ -111,8 +112,10 @@ func TestRenderHarnessAdapterRefusesARouteThatRepeatsAFieldOnTOML(t *testing.T) 
 		route:      "Read {path}.",
 		identity:   map[string]string{"description": "description"},
 	}
-	source := &harnessSource{id: "agent/x", path: ".agents/agents/x.md", kind: "agent",
-		metadata: &harnessMetadata{name: "x", description: "d"}}
+	source := &harnessSource{
+		id: "agent/x", path: ".agents/agents/x.md", kind: "agent",
+		metadata: &harnessMetadata{name: "x", description: "d"},
+	}
 	if _, reason, failed := renderHarnessAdapter(&harnessProfile{id: "alpha"}, adapter, source, map[string]string{}); !failed || reason != "adapter output repeats field `description`" {
 		t.Fatalf("a repeated TOML field was not refused: %q, %v", reason, failed)
 	}
@@ -164,12 +167,18 @@ func TestHarnessParseMetadataRefusesAMissingOrShapedField(t *testing.T) {
 		shape    *harnessCanonicalAgent
 		want     string
 	}{
-		{"a source with no name is refused", "---\ndescription: d\n---\n", base,
-			"canonical source `p.md` has no `name` metadata field"},
-		{"a tier written as a list is refused", "---\nname: n\ndescription: d\ntier:\n  - x\n---\n", withTier,
-			"canonical source `p.md` has a non-scalar `tier` metadata field"},
-		{"dispatches written as a scalar are refused", "---\nname: n\ndescription: d\ndispatches: x\n---\n", withDispatches,
-			"canonical source `p.md` has a non-list `dispatches` metadata field"},
+		{
+			"a source with no name is refused", "---\ndescription: d\n---\n", base,
+			"canonical source `p.md` has no `name` metadata field",
+		},
+		{
+			"a tier written as a list is refused", "---\nname: n\ndescription: d\ntier:\n  - x\n---\n", withTier,
+			"canonical source `p.md` has a non-scalar `tier` metadata field",
+		},
+		{
+			"dispatches written as a scalar are refused", "---\nname: n\ndescription: d\ndispatches: x\n---\n", withDispatches,
+			"canonical source `p.md` has a non-list `dispatches` metadata field",
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

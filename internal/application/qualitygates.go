@@ -15,8 +15,10 @@
 package application
 
 import (
+	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -102,7 +104,7 @@ func qualityGatesValidate(document *config.Document, tree Tree, format Format) O
 	mapping, ok := document.PolicyGroup("governance", "quality-gates")
 	if !ok {
 		report := NewReport(qualityGatesCategory, "file")
-		report.Refusal = strptr("policies.governance.quality-gates is not declared, and RHINO holds no default for it")
+		report.Refusal = new("policies.governance.quality-gates is not declared, and RHINO holds no default for it")
 		report.RefusalCode = domain.ConfigUndeclared
 		return report.Render(format)
 	}
@@ -254,7 +256,7 @@ func checkQualityDefaults(raw any) error {
 	}
 	mapping, ok := raw.(map[string]any)
 	if !ok {
-		return fmt.Errorf("quality-gates.defaults names no run defaults")
+		return errors.New("quality-gates.defaults names no run defaults")
 	}
 	for key := range mapping {
 		if key != "mode" && key != "max-cycles" {
@@ -265,7 +267,7 @@ func checkQualityDefaults(raw any) error {
 		switch mode {
 		case "lax", "normal", "strict", "all":
 		default:
-			return fmt.Errorf("quality-gates.defaults.mode names no gate mode")
+			return errors.New("quality-gates.defaults.mode names no gate mode")
 		}
 	}
 	if ceiling, present := mapping["max-cycles"]; present && ceiling != nil {
@@ -288,7 +290,7 @@ func decodeQualityFamilies(raw any) ([]qualityGateFamily, error) {
 	}
 	items, ok := raw.([]any)
 	if !ok {
-		return nil, fmt.Errorf("quality-gates.gates names no gate families")
+		return nil, errors.New("quality-gates.gates names no gate families")
 	}
 	families := make([]qualityGateFamily, 0, len(items))
 	for _, item := range items {
@@ -308,20 +310,20 @@ func decodeQualityFamilies(raw any) ([]qualityGateFamily, error) {
 		if judge, present := entry["judge"]; present && judge != nil {
 			text, ok := judge.(string)
 			if !ok {
-				return nil, fmt.Errorf("quality-gates.gates.judge names no agent")
+				return nil, errors.New("quality-gates.gates.judge names no agent")
 			}
 			family.judge, family.hasJudge = text, true
 		}
 		if repairer, present := entry["repairer"]; present && repairer != nil {
 			text, ok := repairer.(string)
 			if !ok {
-				return nil, fmt.Errorf("quality-gates.gates.repairer names no agent")
+				return nil, errors.New("quality-gates.gates.repairer names no agent")
 			}
 			family.repairer, family.hasFixer = text, true
 		}
 		if subject, present := entry["subject"]; present && subject != nil {
 			if _, ok := subject.(string); !ok {
-				return nil, fmt.Errorf("quality-gates.gates.subject names no subject")
+				return nil, errors.New("quality-gates.gates.subject names no subject")
 			}
 		}
 		families = append(families, family)
@@ -377,12 +379,7 @@ func uniqueSimpleNames(names []string) bool {
 
 // containsName answers whether a declared list names a value.
 func containsName(names []string, value string) bool {
-	for _, name := range names {
-		if name == value {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(names, value)
 }
 
 // uniqueText answers whether every value is non-blank exactly once.
@@ -425,7 +422,7 @@ func decodeWordBudget(mapping map[string]any) (*wordBudget, error) {
 	case "whitespace-separated":
 		budget.rule = wordsWhitespace
 	default:
-		return nil, fmt.Errorf("word-budget.count names no word rule")
+		return nil, errors.New("word-budget.count names no word rule")
 	}
 	raw, present := mapping["surfaces"]
 	if !present || raw == nil {
@@ -433,12 +430,12 @@ func decodeWordBudget(mapping map[string]any) (*wordBudget, error) {
 	}
 	items, ok := raw.([]any)
 	if !ok {
-		return nil, fmt.Errorf("word-budget.surfaces names no budget surfaces")
+		return nil, errors.New("word-budget.surfaces names no budget surfaces")
 	}
 	for _, item := range items {
 		entry, ok := item.(map[string]any)
 		if !ok {
-			return nil, fmt.Errorf("word-budget.surfaces names no budget surfaces")
+			return nil, errors.New("word-budget.surfaces names no budget surfaces")
 		}
 		for key := range entry {
 			if key != "glob" && key != "fail" && key != "warn" && key != "target" {
@@ -447,11 +444,11 @@ func decodeWordBudget(mapping map[string]any) (*wordBudget, error) {
 		}
 		glob, ok := entry["glob"].(string)
 		if !ok {
-			return nil, fmt.Errorf("word-budget.surfaces names no budget surfaces")
+			return nil, errors.New("word-budget.surfaces names no budget surfaces")
 		}
 		fail, ok := entry["fail"].(int)
 		if !ok {
-			return nil, fmt.Errorf("word-budget.surfaces names no budget surfaces")
+			return nil, errors.New("word-budget.surfaces names no budget surfaces")
 		}
 		budget.surfaces = append(budget.surfaces, wordBudgetSurface{glob: glob, fail: fail})
 	}
@@ -1037,7 +1034,7 @@ func isModuleName(name string) bool {
 	if name[3] != '-' {
 		return false
 	}
-	for i := 0; i < 3; i++ {
+	for i := range 3 {
 		if name[i] < '0' || name[i] > '9' {
 			return false
 		}

@@ -114,8 +114,10 @@ func environmentTransfer(document *config.Document, tree Tree, ports VaultPorts,
 	operation := strings.TrimPrefix(invocation.Category, "environment-")
 	manifest, failure := vaultManifest(document)
 	if failure == nil && manifest == nil {
-		failure = &vaultFailure{code: domain.ConfigUndeclared,
-			message: "environment vault is not declared in repo-config.yml"}
+		failure = &vaultFailure{
+			code:    domain.ConfigUndeclared,
+			message: "environment vault is not declared in repo-config.yml",
+		}
 	}
 	if failure == nil {
 		failure = transferUsable(manifest)
@@ -159,8 +161,10 @@ func transferUsable(manifest *config.VaultManifest) *vaultFailure {
 	rules.checkManifest()
 	rules.checkItems()
 	if len(rules.found) > 0 {
-		return &vaultFailure{code: domain.ConfigUnusable,
-			message: "environment vault manifest breaks its rules; run `rhino env validate` to see which"}
+		return &vaultFailure{
+			code:    domain.ConfigUnusable,
+			message: "environment vault manifest breaks its rules; run `rhino env validate` to see which",
+		}
 	}
 	return nil
 }
@@ -180,8 +184,10 @@ func selectVaultEntries(manifest *config.VaultManifest, selected []string) ([]co
 	}
 	for _, path := range selected {
 		if !vaultEntryNamed(manifest, path) {
-			return nil, &vaultFailure{code: domain.ConfigUndeclared,
-				message: "`--entry " + path + "` names no declared vault entry"}
+			return nil, &vaultFailure{
+				code:    domain.ConfigUndeclared,
+				message: "`--entry " + path + "` names no declared vault entry",
+			}
 		}
 	}
 	return entries, nil
@@ -240,8 +246,10 @@ func (t *transfer) plan(entries []config.VaultEntry) *vaultFailure {
 func (t *transfer) apply() *vaultFailure {
 	for _, file := range t.writes {
 		if err := t.files.Write(t.tree.Root(), file); err != nil {
-			return &vaultFailure{code: domain.FileUnwritable,
-				message: "cannot write `" + file.Path + "`: " + err.Error()}
+			return &vaultFailure{
+				code:    domain.FileUnwritable,
+				message: "cannot write `" + file.Path + "`: " + err.Error(),
+			}
 		}
 	}
 	for _, mutate := range t.mutations {
@@ -373,8 +381,10 @@ func (t *transfer) lookup(name, kind string) (VaultItem, string, *vaultFailure) 
 // value can be read from it, and an empty value would write a false KEY= line.
 func readablePassword(item VaultItem) *vaultFailure {
 	if item.NoPassword {
-		return &vaultFailure{code: domain.VaultRefused,
-			message: "the vault holds a login item with no password under a declared name; no value is read from it"}
+		return &vaultFailure{
+			code:    domain.VaultRefused,
+			message: "the vault holds a login item with no password under a declared name; no value is read from it",
+		}
 	}
 	return nil
 }
@@ -389,25 +399,35 @@ func (t *transfer) readLocal(path string) (localFile, *vaultFailure) {
 		case "missing":
 			return localFile{}, nil
 		case "escapes":
-			return localFile{}, &vaultFailure{code: domain.PathEscapesRoot,
-				message: "`" + path + "` crosses a symbolic link"}
+			return localFile{}, &vaultFailure{
+				code:    domain.PathEscapesRoot,
+				message: "`" + path + "` crosses a symbolic link",
+			}
 		case "not-text":
-			return localFile{}, &vaultFailure{code: domain.FileUnreadable,
-				message: "`" + path + "` holds no text"}
+			return localFile{}, &vaultFailure{
+				code:    domain.FileUnreadable,
+				message: "`" + path + "` holds no text",
+			}
 		default:
-			return localFile{}, &vaultFailure{code: domain.FileUnreadable,
-				message: "`" + path + "` cannot be read: " + readErr.Reason}
+			return localFile{}, &vaultFailure{
+				code:    domain.FileUnreadable,
+				message: "`" + path + "` cannot be read: " + readErr.Reason,
+			}
 		}
 	}
 	modes, ok := t.tree.(fileModeTree)
 	if !ok {
-		return localFile{}, &vaultFailure{code: domain.FileUnreadable,
-			message: "this tree cannot report the mode of `" + path + "`"}
+		return localFile{}, &vaultFailure{
+			code:    domain.FileUnreadable,
+			message: "this tree cannot report the mode of `" + path + "`",
+		}
 	}
 	mode, modeErr := modes.FileMode(path)
 	if modeErr != nil {
-		return localFile{}, &vaultFailure{code: domain.FileUnreadable,
-			message: "`" + path + "` cannot be read: " + modeErr.Reason}
+		return localFile{}, &vaultFailure{
+			code:    domain.FileUnreadable,
+			message: "`" + path + "` cannot be read: " + modeErr.Reason,
+		}
 	}
 	return localFile{exists: true, text: text, mode: mode}, nil
 }
@@ -475,12 +495,14 @@ func (t *transfer) render() Outcome {
 		fmt.Fprintf(&stderr, "[env-%s] %s %s\n", t.operation, finding.class, finding.name)
 	}
 	stdout := t.summary()
+	var stdoutSb478 strings.Builder
 	for _, finding := range findings {
 		if finding.class == classItemMissing && t.operation == vaultOperationDiff {
-			stdout += "[env-diff] an item is missing: sync the vault in your own session if you expect it, then diff again\n"
+			stdoutSb478.WriteString("[env-diff] an item is missing: sync the vault in your own session if you expect it, then diff again\n")
 			break
 		}
 	}
+	stdout += stdoutSb478.String()
 	return Outcome{ExitCode: code, Stdout: stdout, Stderr: stderr.String()}
 }
 

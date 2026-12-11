@@ -8,7 +8,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -42,7 +44,7 @@ func (t *DiskTree) Root() string { return t.Dir }
 // path. A path that names nothing, or names a file, is refused.
 func (t *DiskTree) RootedAt(path string) (application.Tree, error) {
 	if strings.TrimSpace(path) == "" {
-		return nil, fmt.Errorf("`--root` names nothing")
+		return nil, errors.New("`--root` names nothing")
 	}
 	candidate := path
 	if !filepath.IsAbs(candidate) {
@@ -254,7 +256,7 @@ func (t *DiskTree) PassesThroughLink(path string) bool {
 		return false
 	}
 	current := t.Dir
-	for _, segment := range strings.Split(trimmed, "/") {
+	for segment := range strings.SplitSeq(trimmed, "/") {
 		if segment == "" || segment == "." {
 			continue
 		}
@@ -290,17 +292,16 @@ func (t *DiskTree) IndexedPresentFiles() ([]string, error) {
 // repository-relative paths, and refuses a failed query or an unusable name.
 func indexedNamePaths(output []byte, err error) ([]string, error) {
 	if err != nil {
-		var exit *exec.ExitError
-		if errors.As(err, &exit) {
+		if exit, ok := errors.AsType[*exec.ExitError](err); ok {
 			return nil, fmt.Errorf("git refused the index query with status %d", exit.ExitCode())
 		}
 		return nil, fmt.Errorf("could not read the Git index: %s", err.Error())
 	}
 	if !utf8.Valid(output) {
-		return nil, fmt.Errorf("the Git index contains a non-UTF-8 path")
+		return nil, errors.New("the Git index contains a non-UTF-8 path")
 	}
 	var paths []string
-	for _, raw := range strings.Split(string(output), "\x00") {
+	for raw := range strings.SplitSeq(string(output), "\x00") {
 		if raw == "" {
 			continue
 		}
@@ -341,8 +342,7 @@ func (t *DiskTree) IgnoredFiles() ([]string, error) {
 
 // gitNameQueryError names a failed name query without printing its output.
 func gitNameQueryError(what string, err error) error {
-	var exit *exec.ExitError
-	if errors.As(err, &exit) {
+	if exit, ok := errors.AsType[*exec.ExitError](err); ok {
 		return fmt.Errorf("git refused the %s name query with status %d", what, exit.ExitCode())
 	}
 	return fmt.Errorf("could not read the %s names from Git: %s", what, err.Error())
@@ -355,7 +355,7 @@ func gitNamePaths(what string, output []byte) ([]string, error) {
 		return nil, fmt.Errorf("the %s names from Git contain a non-UTF-8 path", what)
 	}
 	var paths []string
-	for _, raw := range strings.Split(string(output), "\x00") {
+	for raw := range strings.SplitSeq(string(output), "\x00") {
 		if raw == "" {
 			continue
 		}
@@ -381,8 +381,7 @@ func (t *DiskTree) IndexedRegularFiles() ([]string, error) {
 	output, err := hostCommands.Output(hostCommands.Command("git", "-C", t.Dir, "diff", "--cached", "--raw",
 		"-z", "--no-renames", "--no-ext-diff", "--no-textconv", "--"))
 	if err != nil {
-		var exit *exec.ExitError
-		if errors.As(err, &exit) {
+		if exit, ok := errors.AsType[*exec.ExitError](err); ok {
 			return nil, fmt.Errorf("git refused the regular-file index query with status %d", exit.ExitCode())
 		}
 		return nil, fmt.Errorf("could not read regular files from the Git index: %s", err.Error())
@@ -398,15 +397,15 @@ func (t *DiskTree) ChangedFiles(base, head string) ([]string, error) {
 		"--no-renames", "--end-of-options", base+".."+head))
 	if err != nil {
 		if _, ok := err.(*exec.ExitError); ok {
-			return nil, fmt.Errorf("git refused the declared changed-file range")
+			return nil, errors.New("git refused the declared changed-file range")
 		}
 		return nil, fmt.Errorf("could not read changed files for the declared range: %s", err.Error())
 	}
 	if !utf8.Valid(output) {
-		return nil, fmt.Errorf("git returned a non-UTF-8 changed path")
+		return nil, errors.New("git returned a non-UTF-8 changed path")
 	}
 	var paths []string
-	for _, raw := range strings.Split(string(output), "\x00") {
+	for raw := range strings.SplitSeq(string(output), "\x00") {
 		if raw == "" {
 			continue
 		}
@@ -434,7 +433,7 @@ func (t *DiskTree) ChangedRegularFiles(base, head string) ([]string, error) {
 		"--end-of-options", base+".."+head, "--"))
 	if err != nil {
 		if _, ok := err.(*exec.ExitError); ok {
-			return nil, fmt.Errorf("git refused the declared regular-file range")
+			return nil, errors.New("git refused the declared regular-file range")
 		}
 		return nil, fmt.Errorf("could not read regular files for the declared Git range: %s", err.Error())
 	}
@@ -448,26 +447,26 @@ func (t *DiskTree) ResolveGitRef(reference string) (string, error) {
 	if reference == "" || strings.HasPrefix(reference, "-") || strings.ContainsFunc(reference, func(r rune) bool {
 		return r == ' ' || r == '\t' || r == '\n' || r == '\r' || r == '\v' || r == '\f'
 	}) {
-		return "", fmt.Errorf("the declared fallback ref is invalid")
+		return "", errors.New("the declared fallback ref is invalid")
 	}
 	output, err := hostCommands.Output(hostCommands.Command("git", "-C", t.Dir, "rev-parse", "--verify",
 		"--end-of-options", reference+"^{commit}"))
 	if err != nil {
 		if _, ok := err.(*exec.ExitError); ok {
-			return "", fmt.Errorf("the declared fallback ref does not resolve to a commit")
+			return "", errors.New("the declared fallback ref does not resolve to a commit")
 		}
 		return "", fmt.Errorf("could not resolve the declared fallback ref: %s", err.Error())
 	}
 	if !utf8.Valid(output) {
-		return "", fmt.Errorf("git returned a non-UTF-8 fallback commit")
+		return "", errors.New("git returned a non-UTF-8 fallback commit")
 	}
 	commit := strings.TrimSpace(string(output))
-	for i := 0; i < len(commit); i++ {
+	for i := range len(commit) {
 		character := commit[i]
 		if character >= '0' && character <= '9' || character >= 'a' && character <= 'f' || character >= 'A' && character <= 'F' {
 			continue
 		}
-		return "", fmt.Errorf("git returned an invalid fallback commit")
+		return "", errors.New("git returned an invalid fallback commit")
 	}
 	return commit, nil
 }
@@ -480,12 +479,12 @@ func (t *DiskTree) CommitMessages(base, head string) (string, error) {
 		"--no-merges", "--end-of-options", base+".."+head))
 	if err != nil {
 		if _, ok := err.(*exec.ExitError); ok {
-			return "", fmt.Errorf("git refused the declared commit-message range")
+			return "", errors.New("git refused the declared commit-message range")
 		}
 		return "", fmt.Errorf("could not read commit messages for the declared range: %s", err.Error())
 	}
 	if !utf8.Valid(output) {
-		return "", fmt.Errorf("git returned non-UTF-8 commit-message text")
+		return "", errors.New("git returned non-UTF-8 commit-message text")
 	}
 	return string(output), nil
 }
@@ -537,7 +536,7 @@ func gitRepositoryPath(path string) bool {
 	if path == "" || strings.HasPrefix(path, "/") {
 		return false
 	}
-	for _, segment := range strings.Split(path, "/") {
+	for segment := range strings.SplitSeq(path, "/") {
 		if segment == "" || segment == "." || segment == ".." {
 			return false
 		}
@@ -590,7 +589,7 @@ func environmentRoot(root string) (string, error) {
 		return "", fmt.Errorf("cannot inspect environment root: %s", err.Error())
 	}
 	if !info.IsDir() || info.Mode()&fs.ModeSymlink != 0 {
-		return "", fmt.Errorf("the repository root is not a non-link directory")
+		return "", errors.New("the repository root is not a non-link directory")
 	}
 	return root, nil
 }
@@ -711,12 +710,12 @@ func restoreEnvironmentFiles(root string, files map[string]restoreDesired) (err 
 	var done []installed
 	rollback := func() error {
 		var failures []error
-		for i := len(done) - 1; i >= 0; i-- {
-			if err := hostFiles.Remove(done[i].target); err != nil {
+		for _, d := range slices.Backward(done) {
+			if err := hostFiles.Remove(d.target); err != nil {
 				failures = append(failures, err)
 			}
-			if done[i].backup != "" {
-				if err := hostFiles.Rename(done[i].backup, done[i].target); err != nil {
+			if d.backup != "" {
+				if err := hostFiles.Rename(d.backup, d.target); err != nil {
 					failures = append(failures, err)
 				}
 			}
@@ -741,7 +740,7 @@ func restoreEnvironmentFiles(root string, files map[string]restoreDesired) (err 
 			if !files[path].replace {
 				return failWithRollback(fmt.Errorf("environment target `%s` already exists", path), rollback())
 			}
-			backup = filepath.Join(backups, fmt.Sprintf("%d", index))
+			backup = filepath.Join(backups, strconv.Itoa(index))
 			if err := hostFiles.Rename(target, backup); err != nil {
 				return failWithRollback(fmt.Errorf("cannot preserve environment target `%s`: %s", path, err.Error()), rollback())
 			}
@@ -779,8 +778,8 @@ func stageEnvironmentFile(stage, path, contents string) error {
 
 func removeEnvironmentFiles(root string, installed []string) error {
 	var failures []error
-	for i := len(installed) - 1; i >= 0; i-- {
-		if err := hostFiles.Remove(filepath.Join(root, filepath.FromSlash(installed[i]))); err != nil {
+	for _, i := range slices.Backward(installed) {
+		if err := hostFiles.Remove(filepath.Join(root, filepath.FromSlash(i))); err != nil {
 			failures = append(failures, err)
 		}
 	}
@@ -791,7 +790,7 @@ func removeEnvironmentFiles(root string, installed []string) error {
 // checked component by component from the link itself, never by following it.
 func ensureEnvironmentPathIsSafe(root, relative string) error {
 	current := root
-	for _, segment := range strings.Split(relative, "/") {
+	for segment := range strings.SplitSeq(relative, "/") {
 		current = filepath.Join(current, segment)
 		if info, err := hostFiles.Lstat(current); err == nil && info.Mode()&fs.ModeSymlink != 0 {
 			return fmt.Errorf("environment target `%s` crosses a symbolic link", relative)
@@ -805,7 +804,7 @@ func isNormalPath(path string) bool {
 	if trimmed == "" {
 		return false
 	}
-	for _, segment := range strings.Split(trimmed, "/") {
+	for segment := range strings.SplitSeq(trimmed, "/") {
 		if segment == "" || segment == "." || segment == ".." || strings.ContainsRune(segment, '\\') {
 			return false
 		}
@@ -818,7 +817,7 @@ func isRepositoryPath(path string) bool {
 		return false
 	}
 	depth := 0
-	for _, segment := range strings.Split(path, "/") {
+	for segment := range strings.SplitSeq(path, "/") {
 		switch segment {
 		case "..":
 			depth--
@@ -838,7 +837,7 @@ func leavesRoot(path string) bool {
 		return true
 	}
 	depth := 0
-	for _, segment := range strings.Split(path, "/") {
+	for segment := range strings.SplitSeq(path, "/") {
 		switch segment {
 		case "..":
 			depth--

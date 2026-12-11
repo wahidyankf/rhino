@@ -8,6 +8,7 @@ package application
 
 import (
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -27,7 +28,7 @@ func licenseValidate(document *config.Document, tree Tree, format Format) Outcom
 	mapping, ok := document.PolicyGroup("conventions", "license")
 	if !ok {
 		report := NewReport("license", "license file")
-		report.Refusal = strptr("policies.conventions.license is not declared, and RHINO holds no default for it")
+		report.Refusal = new("policies.conventions.license is not declared, and RHINO holds no default for it")
 		report.RefusalCode = domain.ConfigUndeclared
 		return report.Render(format)
 	}
@@ -116,12 +117,12 @@ func decodeLicense(mapping map[string]any) ([]licensePath, []string, error) {
 		var ok bool
 		rawPaths, ok = mapping["paths"].([]any)
 		if !ok {
-			return nil, nil, fmt.Errorf("policies.conventions.license.paths names no license paths")
+			return nil, nil, errors.New("policies.conventions.license.paths names no license paths")
 		}
 	}
 	rawExclusions, ok := mapping["exclusions"].([]any)
 	if mapping["exclusions"] != nil && !ok {
-		return nil, nil, fmt.Errorf("policies.conventions.license.exclusions names no exclusions")
+		return nil, nil, errors.New("policies.conventions.license.exclusions names no exclusions")
 	}
 	_ = rawExclusions
 	var exclusions []string
@@ -129,7 +130,7 @@ func decodeLicense(mapping map[string]any) ([]licensePath, []string, error) {
 		for _, item := range rawExclusions {
 			path, ok := item.(string)
 			if !ok || strings.TrimSpace(path) == "" {
-				return nil, nil, fmt.Errorf("policies.conventions.license.exclusions names no exclusion")
+				return nil, nil, errors.New("policies.conventions.license.exclusions names no exclusion")
 			}
 			exclusions = append(exclusions, path)
 		}
@@ -138,7 +139,7 @@ func decodeLicense(mapping map[string]any) ([]licensePath, []string, error) {
 	for _, item := range rawPaths {
 		entry, ok := item.(map[string]any)
 		if !ok {
-			return nil, nil, fmt.Errorf("policies.conventions.license.paths names no license path")
+			return nil, nil, errors.New("policies.conventions.license.paths names no license path")
 		}
 		for key := range entry {
 			if key != "path" && key != "identifiers" && key != "sha256" {
@@ -147,18 +148,18 @@ func decodeLicense(mapping map[string]any) ([]licensePath, []string, error) {
 		}
 		path, _ := entry["path"].(string)
 		if strings.TrimSpace(path) == "" {
-			return nil, nil, fmt.Errorf("policies.conventions.license.paths names no license path")
+			return nil, nil, errors.New("policies.conventions.license.paths names no license path")
 		}
 		var identifiers []string
 		if entry["identifiers"] != nil {
 			rawIdentifiers, ok := entry["identifiers"].([]any)
 			if !ok {
-				return nil, nil, fmt.Errorf("policies.conventions.license.paths names no license identifiers")
+				return nil, nil, errors.New("policies.conventions.license.paths names no license identifiers")
 			}
 			for _, raw := range rawIdentifiers {
 				identifier, ok := raw.(string)
 				if !ok || identifier == "" {
-					return nil, nil, fmt.Errorf("policies.conventions.license.paths names no license identifier")
+					return nil, nil, errors.New("policies.conventions.license.paths names no license identifier")
 				}
 				identifiers = append(identifiers, identifier)
 			}
@@ -168,7 +169,7 @@ func decodeLicense(mapping map[string]any) ([]licensePath, []string, error) {
 		if entry["sha256"] != nil {
 			text, ok := entry["sha256"].(string)
 			if !ok {
-				return nil, nil, fmt.Errorf("policies.conventions.license.paths names no license digest")
+				return nil, nil, errors.New("policies.conventions.license.paths names no license digest")
 			}
 			digest = &text
 			hasDigest = true
@@ -185,7 +186,7 @@ func licenseExactPath(path string) bool {
 	if strings.TrimSpace(path) == "" || strings.HasPrefix(path, "/") {
 		return false
 	}
-	for _, part := range strings.Split(path, "/") {
+	for part := range strings.SplitSeq(path, "/") {
 		if part == "" || part == "." || part == ".." {
 			return false
 		}
@@ -210,7 +211,7 @@ func isLicenseDigest(value string) bool {
 	if len(value) != 64 {
 		return false
 	}
-	for i := 0; i < len(value); i++ {
+	for i := range len(value) {
 		byte := value[i]
 		if (byte < '0' || byte > '9') && (byte < 'a' || byte > 'f') {
 			return false

@@ -2,6 +2,7 @@ package application_test
 
 import (
 	"encoding/json"
+	"maps"
 	"strconv"
 	"strings"
 	"testing"
@@ -32,9 +33,7 @@ const qualityPropagationFile = "# Propagation\n\n## Contract\n\n## Scope\n"
 func qualityTree(config string, files map[string]string) *memoryTree {
 	tree := newMemoryTree("/root")
 	tree.files["repo-config.yml"] = config
-	for path, content := range files {
-		tree.files[path] = content
-	}
+	maps.Copy(tree.files, files)
 	return tree
 }
 

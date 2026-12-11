@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/cucumber/godog"
+
 	"github.com/wahidyankf/rhino/tests/bdd/vault"
 )
 
@@ -449,7 +450,7 @@ func (w *world) childPrologue() (string, error) {
 
 // gateExits installs a gate child that records its argv, its environment, and
 // its working directory, then exits with the declared status.
-func gateExits(ctx context.Context, id string, code string) error {
+func gateExits(ctx context.Context, id, code string) error {
 	w, err := stepWorld(ctx)
 	if err != nil {
 		return err

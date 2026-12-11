@@ -454,15 +454,21 @@ func TestGateRunRefusesWithoutGitBoundary(t *testing.T) {
 		stdin  *string
 		want   string
 	}{
-		{"index", bound("files", "git-index", "{ input: data.paths, expand: repeat }"),
+		{
+			"index", bound("files", "git-index", "{ input: data.paths, expand: repeat }"),
 			args("gate", "run", "--surface", "pre-commit"), nil,
-			"cannot resolve the Git index: this tree has no Git index snapshot boundary"},
-		{"regular index", bound("regular-files", "git-index", "{ input: data.paths, expand: repeat }"),
+			"cannot resolve the Git index: this tree has no Git index snapshot boundary",
+		},
+		{
+			"regular index", bound("regular-files", "git-index", "{ input: data.paths, expand: repeat }"),
 			args("gate", "run", "--surface", "pre-commit"), nil,
-			"cannot resolve regular files from the Git index: this tree has no regular-file Git index snapshot boundary"},
-		{"hook file", "schema: rhino/repo-config/v2\ngates:\n  entries:\n    - id: check\n      type: check\n      inputs:\n        data: { kind: commit-message }\n      command:\n        executable: ./check\n        args:\n          - { input: data.text, expand: single }\n      run-on:\n        commit-msg:\n          bind:\n            data: { source: hook-message-file }\n        pull-request:\n          reason: replay\n          bind:\n            data: { source: explicit-range, range: explicit }\n  composition:\n    pull-request:\n      relation: at-least\n",
+			"cannot resolve regular files from the Git index: this tree has no regular-file Git index snapshot boundary",
+		},
+		{
+			"hook file", "schema: rhino/repo-config/v2\ngates:\n  entries:\n    - id: check\n      type: check\n      inputs:\n        data: { kind: commit-message }\n      command:\n        executable: ./check\n        args:\n          - { input: data.text, expand: single }\n      run-on:\n        commit-msg:\n          bind:\n            data: { source: hook-message-file }\n        pull-request:\n          reason: replay\n          bind:\n            data: { source: explicit-range, range: explicit }\n  composition:\n    pull-request:\n      relation: at-least\n",
 			args("gate", "run", "--surface", "commit-msg", "--message-file", "msg.txt"), nil,
-			"message file `msg.txt` cannot be read: the Git hook message-file boundary is unavailable"},
+			"message file `msg.txt` cannot be read: the Git hook message-file boundary is unavailable",
+		},
 	}
 	for _, tc := range cases {
 		tree := gateTree(tc.config)
@@ -479,18 +485,26 @@ func TestGateRunRefusesWithoutGitBoundary(t *testing.T) {
 		stdin  *string
 		want   string
 	}{
-		{"changed files", bound("files", "git-index", "{ input: data.paths, expand: repeat }"),
+		{
+			"changed files", bound("files", "git-index", "{ input: data.paths, expand: repeat }"),
 			args("gate", "run", "--surface", "pre-commit"), nil,
-			"cannot resolve the Git index: this tree has no Git index snapshot boundary"},
-		{"explicit files", "schema: rhino/repo-config/v2\ngates:\n  entries:\n    - id: check\n      type: check\n      inputs:\n        data: { kind: files }\n      command:\n        executable: ./check\n        args:\n          - { input: data.paths, expand: repeat }\n      run-on:\n        pull-request:\n          reason: replay\n          bind:\n            data: { source: explicit-range, range: explicit }\n  composition:\n    pull-request:\n      relation: at-least\n",
+			"cannot resolve the Git index: this tree has no Git index snapshot boundary",
+		},
+		{
+			"explicit files", "schema: rhino/repo-config/v2\ngates:\n  entries:\n    - id: check\n      type: check\n      inputs:\n        data: { kind: files }\n      command:\n        executable: ./check\n        args:\n          - { input: data.paths, expand: repeat }\n      run-on:\n        pull-request:\n          reason: replay\n          bind:\n            data: { source: explicit-range, range: explicit }\n  composition:\n    pull-request:\n      relation: at-least\n",
 			args("gate", "run", "--surface", "pull-request", "--base", "aaaaaaa", "--head", "bbbbbbb"), nil,
-			"cannot read changed files for the explicit range: this tree has no changed-file range boundary"},
-		{"explicit regular", "schema: rhino/repo-config/v2\ngates:\n  entries:\n    - id: check\n      type: check\n      inputs:\n        data: { kind: regular-files }\n      command:\n        executable: ./check\n        args:\n          - { input: data.paths, expand: repeat }\n      run-on:\n        pull-request:\n          reason: replay\n          bind:\n            data: { source: explicit-range, range: explicit }\n  composition:\n    pull-request:\n      relation: at-least\n",
+			"cannot read changed files for the explicit range: this tree has no changed-file range boundary",
+		},
+		{
+			"explicit regular", "schema: rhino/repo-config/v2\ngates:\n  entries:\n    - id: check\n      type: check\n      inputs:\n        data: { kind: regular-files }\n      command:\n        executable: ./check\n        args:\n          - { input: data.paths, expand: repeat }\n      run-on:\n        pull-request:\n          reason: replay\n          bind:\n            data: { source: explicit-range, range: explicit }\n  composition:\n    pull-request:\n      relation: at-least\n",
 			args("gate", "run", "--surface", "pull-request", "--base", "aaaaaaa", "--head", "bbbbbbb"), nil,
-			"cannot read regular files for the explicit range: this tree has no regular-file changed-file range boundary"},
-		{"explicit message", "schema: rhino/repo-config/v2\ngates:\n  entries:\n    - id: check\n      type: check\n      inputs:\n        data: { kind: commit-message }\n      command:\n        executable: ./check\n        args:\n          - { input: data.text, expand: single }\n      run-on:\n        pull-request:\n          reason: replay\n          bind:\n            data: { source: explicit-range, range: explicit }\n  composition:\n    pull-request:\n      relation: at-least\n",
+			"cannot read regular files for the explicit range: this tree has no regular-file changed-file range boundary",
+		},
+		{
+			"explicit message", "schema: rhino/repo-config/v2\ngates:\n  entries:\n    - id: check\n      type: check\n      inputs:\n        data: { kind: commit-message }\n      command:\n        executable: ./check\n        args:\n          - { input: data.text, expand: single }\n      run-on:\n        pull-request:\n          reason: replay\n          bind:\n            data: { source: explicit-range, range: explicit }\n  composition:\n    pull-request:\n      relation: at-least\n",
 			args("gate", "run", "--surface", "pull-request", "--base", "aaaaaaa", "--head", "bbbbbbb"), nil,
-			"cannot read commit messages for the explicit range: this tree has no commit-message range boundary"},
+			"cannot read commit messages for the explicit range: this tree has no commit-message range boundary",
+		},
 	}
 	for _, tc := range ranged {
 		tree := gateTree(tc.config)

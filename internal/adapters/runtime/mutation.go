@@ -19,9 +19,11 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -203,8 +205,7 @@ func runMutator(dir string, launch application.MutationLaunch) (int, error) {
 		Env:  mutatorEnvironment(launch.Surface, launch.Environment, pathValue, normalized),
 	}
 	if err := hostCommands.Run(command); err != nil {
-		var exit *exec.ExitError
-		if errors.As(err, &exit) {
+		if exit, ok := errors.AsType[*exec.ExitError](err); ok {
 			if exit.ExitCode() == -1 {
 				return 0, fmt.Errorf("`%s` was ended by a signal", program)
 			}
@@ -225,9 +226,7 @@ func mutatorEnvironment(surface string, projected map[string]string, pathValue s
 		merged[name] = value
 	}
 	merged[gateSurfaceVariable] = surface
-	for name, value := range projected {
-		merged[name] = value
-	}
+	maps.Copy(merged, projected)
 	if normalized {
 		merged["PATH"] = pathValue
 	}
@@ -254,7 +253,7 @@ func resolveProgram(program, dir, pathValue string, normalized bool) (string, er
 	if !normalized {
 		search = hostEnv.Getenv("PATH")
 	}
-	for _, entry := range strings.Split(search, ":") {
+	for entry := range strings.SplitSeq(search, ":") {
 		if entry == "" {
 			entry = dir
 		}
@@ -283,7 +282,7 @@ func mutatorPath(root string, environment map[string]string) (string, bool, erro
 		entries = append(entries, tools)
 	}
 	if present {
-		for _, entry := range strings.Split(path, ":") {
+		for entry := range strings.SplitSeq(path, ":") {
 			if !filepath.IsAbs(entry) {
 				entry = filepath.Join(root, entry)
 			}
@@ -341,7 +340,7 @@ func snapshotDigests(root string) (map[string]fileDigest, error) {
 		}
 		relative, err := filepath.Rel(root, path)
 		if err != nil {
-			return fmt.Errorf("snapshot path leaves its root")
+			return errors.New("snapshot path leaves its root")
 		}
 		relative = filepath.ToSlash(relative)
 		if !gitRepositoryPath(relative) {
@@ -406,12 +405,7 @@ func changedDigests(before, after map[string]fileDigest) []string {
 }
 
 func containsPath(paths []string, path string) bool {
-	for _, held := range paths {
-		if held == path {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(paths, path)
 }
 
 // updateIndexBlob records the snapshot's bytes as the staged blob for path,
@@ -509,8 +503,7 @@ func gitRun(root string, arguments ...string) ([]byte, error) {
 	command := hostCommands.Command("git", append([]string{"-C", root}, arguments...)...)
 	output, err := hostCommands.Output(command)
 	if err != nil {
-		var exit *exec.ExitError
-		if errors.As(err, &exit) {
+		if exit, ok := errors.AsType[*exec.ExitError](err); ok {
 			return nil, fmt.Errorf("git command failed with status %d", exit.ExitCode())
 		}
 		return nil, fmt.Errorf("git could not start: %s", err.Error())
@@ -525,7 +518,7 @@ func gitPaths(root string, arguments ...string) ([]string, error) {
 		return nil, err
 	}
 	var paths []string
-	for _, record := range strings.Split(string(output), "\x00") {
+	for record := range strings.SplitSeq(string(output), "\x00") {
 		if record == "" {
 			continue
 		}

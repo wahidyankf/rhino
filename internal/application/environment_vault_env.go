@@ -28,8 +28,10 @@ func (t *transfer) desiredEnv(entry config.VaultEntry) (string, []transferFindin
 			return "", nil, failure
 		}
 		if strings.ContainsAny(item.Password, "\r\n") {
-			return "", nil, &vaultFailure{code: domain.VaultRefused,
-				message: "the vault holds a value of `" + key.Key + "` that an env file cannot hold on one line"}
+			return "", nil, &vaultFailure{
+				code:    domain.VaultRefused,
+				message: "the vault holds a value of `" + key.Key + "` that an env file cannot hold on one line",
+			}
 		}
 		fmt.Fprintf(&out, "%s=%s\n", key.Key, encodeEnvValue(item.Password))
 	}
@@ -123,8 +125,10 @@ func (t *transfer) diffEnv(entry config.VaultEntry, text string) ([]transferFind
 func envValues(entry config.VaultEntry, text string) (map[string]string, *vaultFailure) {
 	values, bad := parseEnvDialect(text)
 	if bad > 0 {
-		return nil, &vaultFailure{code: domain.FileUnreadable,
-			message: "`" + entry.Path + "` line " + strconv.Itoa(bad) + " is not an env line this build reads"}
+		return nil, &vaultFailure{
+			code:    domain.FileUnreadable,
+			message: "`" + entry.Path + "` line " + strconv.Itoa(bad) + " is not an env line this build reads",
+		}
 	}
 	return values, nil
 }

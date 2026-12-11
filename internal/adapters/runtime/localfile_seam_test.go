@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"strings"
 	"syscall"
@@ -132,9 +133,7 @@ func linkedTree(primary map[string]fakeHandle) mapOpener {
 		"/primary/.git/worktrees/wt/commondir": regular("../..\n"),
 		"/primary/.git/worktrees/wt/gitdir":    regular("/work/.git\n"),
 	}
-	for name, handle := range primary {
-		files[name] = handle
-	}
+	maps.Copy(files, primary)
 	return files
 }
 

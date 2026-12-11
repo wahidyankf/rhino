@@ -57,6 +57,7 @@ func TestEnvironmentValidateReadsOnlyDeclaredSources(t *testing.T) {
 		t.Fatalf("dynamic finding reported a value: %+v", redacted)
 	}
 }
+
 func TestEnvironmentDetectorLanguagesReportOnlyNames(t *testing.T) {
 	for _, tc := range []struct {
 		name     string

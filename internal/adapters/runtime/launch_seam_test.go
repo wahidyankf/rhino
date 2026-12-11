@@ -32,8 +32,10 @@ func TestOSLauncherClassifiesEachChildOutcome(t *testing.T) {
 		{name: "not found", argv: []string{"gate"}, err: hostErrNotFound, want: application.Launched{NotFound: true}},
 		{name: "not executable", argv: []string{"gate"}, err: fs.ErrPermission, want: application.Launched{NotExecutable: true}},
 		{name: "refused", argv: []string{"gate"}, err: errInjected, want: application.Launched{Refused: "injected failure"}},
-		{name: "interrupted", argv: []string{"gate"}, err: errInjected, ctx: canceled,
-			want: application.Launched{Refused: "gate child interrupted"}},
+		{
+			name: "interrupted", argv: []string{"gate"}, err: errInjected, ctx: canceled,
+			want: application.Launched{Refused: "gate child interrupted"},
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

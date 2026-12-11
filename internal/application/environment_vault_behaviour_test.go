@@ -33,6 +33,7 @@ const environmentVaultCommandsCorpus = "../../specs/behaviours/environment-vault
 // declares, so no process starts and no file is read from disk.
 type vaultMemoryTree struct {
 	*memoryTree
+
 	tracked []string
 	ignored []string
 	asked   []vault.Process
@@ -49,7 +50,8 @@ func (m *vaultMemoryTree) TrackedFiles() ([]string, error) {
 // records the git invocation the disk tree would have started for it.
 func (m *vaultMemoryTree) IgnoredFiles() ([]string, error) {
 	m.asked = append(m.asked, vault.Process{Program: "git", Args: []string{
-		"-C", "/repository", "ls-files", "--others", "--ignored", "--exclude-standard", "-z", "--"}})
+		"-C", "/repository", "ls-files", "--others", "--ignored", "--exclude-standard", "-z", "--",
+	}})
 	return m.ignored, nil
 }
 
@@ -97,8 +99,10 @@ func (d *unitVaultDriver) Validate(_ context.Context, asJSON bool) (vault.Result
 	}
 	d.tree.asked = nil
 	outcome := application.Execute(d.tree, args, nil)
-	return vault.Result{ExitCode: outcome.ExitCode, Stdout: outcome.Stdout, Stderr: outcome.Stderr,
-		Processes: d.tree.asked}, nil
+	return vault.Result{
+		ExitCode: outcome.ExitCode, Stdout: outcome.Stdout, Stderr: outcome.Stderr,
+		Processes: d.tree.asked,
+	}, nil
 }
 
 // Session sets the state the in-memory vault reports. No key is a session the

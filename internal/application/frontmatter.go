@@ -2,7 +2,9 @@
 package application
 
 import (
+	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -32,7 +34,7 @@ func frontmatterValidate(document *config.Document, tree Tree, format Format) Ou
 	mapping, ok := document.PolicyGroup("markdown", "frontmatter")
 	if !ok {
 		report := NewReport("frontmatter", "file")
-		report.Refusal = strptr("policies.markdown.frontmatter is not declared, and RHINO holds no default for it")
+		report.Refusal = new("policies.markdown.frontmatter is not declared, and RHINO holds no default for it")
 		report.RefusalCode = domain.ConfigUndeclared
 		return report.Render(format)
 	}
@@ -103,13 +105,13 @@ func decodeFrontmatter(mapping map[string]any) ([]frontmatterSurface, error) {
 	}
 	rawSurfaces, ok := mapping["surfaces"].([]any)
 	if !ok {
-		return nil, fmt.Errorf("md-frontmatter.surfaces names no surfaces")
+		return nil, errors.New("md-frontmatter.surfaces names no surfaces")
 	}
 	surfaces := make([]frontmatterSurface, 0, len(rawSurfaces))
 	for _, item := range rawSurfaces {
 		entry, ok := item.(map[string]any)
 		if !ok {
-			return nil, fmt.Errorf("md-frontmatter.surfaces names no surface")
+			return nil, errors.New("md-frontmatter.surfaces names no surface")
 		}
 		for key := range entry {
 			if key != "glob" && key != "require" && key != "enum" && key != "iso-date" && key != "forbid" {
@@ -118,17 +120,17 @@ func decodeFrontmatter(mapping map[string]any) ([]frontmatterSurface, error) {
 		}
 		glob, _ := entry["glob"].(string)
 		if strings.TrimSpace(glob) == "" {
-			return nil, fmt.Errorf("md-frontmatter.surfaces names no glob")
+			return nil, errors.New("md-frontmatter.surfaces names no glob")
 		}
 		rawRequire, ok := entry["require"].([]any)
 		if !ok {
-			return nil, fmt.Errorf("md-frontmatter.surfaces names no require")
+			return nil, errors.New("md-frontmatter.surfaces names no require")
 		}
 		require := make([]string, 0, len(rawRequire))
 		for _, key := range rawRequire {
 			name, ok := key.(string)
 			if !ok {
-				return nil, fmt.Errorf("md-frontmatter.surfaces names no require")
+				return nil, errors.New("md-frontmatter.surfaces names no require")
 			}
 			require = append(require, name)
 		}
@@ -136,18 +138,18 @@ func decodeFrontmatter(mapping map[string]any) ([]frontmatterSurface, error) {
 		if rawEnum, present := entry["enum"]; present {
 			mapping, ok := rawEnum.(map[string]any)
 			if !ok {
-				return nil, fmt.Errorf("md-frontmatter.surfaces names no enum")
+				return nil, errors.New("md-frontmatter.surfaces names no enum")
 			}
 			for key, raw := range mapping {
 				rawPermitted, ok := raw.([]any)
 				if !ok {
-					return nil, fmt.Errorf("md-frontmatter.surfaces names no enum")
+					return nil, errors.New("md-frontmatter.surfaces names no enum")
 				}
 				var permitted []string
 				for _, value := range rawPermitted {
 					text, ok := value.(string)
 					if !ok {
-						return nil, fmt.Errorf("md-frontmatter.surfaces names no enum")
+						return nil, errors.New("md-frontmatter.surfaces names no enum")
 					}
 					permitted = append(permitted, text)
 				}
@@ -332,7 +334,7 @@ func isISODate(value string) bool {
 		return false
 	}
 	for _, part := range parts {
-		for i := 0; i < len(part); i++ {
+		for i := range len(part) {
 			if part[i] < '0' || part[i] > '9' {
 				return false
 			}
@@ -347,7 +349,7 @@ func isISODate(value string) bool {
 
 func digits(value string) int {
 	number := 0
-	for i := 0; i < len(value); i++ {
+	for i := range len(value) {
 		number = number*10 + int(value[i]-'0')
 	}
 	return number
@@ -368,12 +370,7 @@ func daysIn(year, month int) int {
 }
 
 func contains(values []string, want string) bool {
-	for _, value := range values {
-		if value == want {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(values, want)
 }
 
 func frontmatterRefused(format Format, code domain.ErrorCode, reason string) Outcome {

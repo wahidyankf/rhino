@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"path"
+	"slices"
 	"strings"
 	"syscall"
 
@@ -388,8 +389,10 @@ func unitMutationRewrites(ctx context.Context, rel, content, _ string) error {
 	if err := w.placeExecutable(gate.Command.Executable, body); err != nil {
 		return err
 	}
-	w.children[gate.Command.Executable] = &unitChild{id: gate.ID, mutation: true,
-		rewrite: &unitRewrite{path: path.Clean(rel), content: content}}
+	w.children[gate.Command.Executable] = &unitChild{
+		id: gate.ID, mutation: true,
+		rewrite: &unitRewrite{path: path.Clean(rel), content: content},
+	}
 	return w.trackDeclaredChild(gate.Command.Executable, true)
 }
 
@@ -787,10 +790,8 @@ func unitReceivedEnvironment(ctx context.Context, id, expected string) error {
 	if !ok {
 		return fmt.Errorf("gate %q wrote no environment record; it did not run", id)
 	}
-	for _, line := range record.env {
-		if line == expected {
-			return nil
-		}
+	if slices.Contains(record.env, expected) {
+		return nil
 	}
 	return fmt.Errorf("gate %q did not receive environment %q", id, expected)
 }

@@ -1,6 +1,7 @@
 package application_test
 
 import (
+	"maps"
 	"reflect"
 	"strings"
 	"testing"
@@ -127,9 +128,7 @@ func TestReadmeIndexRefusesAnUnreadableFile(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			tree := newMemoryTree("/root")
 			tree.files["repo-config.yml"] = tc.config
-			for path, text := range tc.files {
-				tree.files[path] = text
-			}
+			maps.Copy(tree.files, tc.files)
 			tree.unreadable[tc.broken] = true
 			outcome := application.Execute(tree, args("md", "readme-index", "validate"), nil)
 			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, tc.broken) {
@@ -181,9 +180,7 @@ func TestReadmeIndexLinkTargets(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			tree := newMemoryTree("/root")
 			tree.files["repo-config.yml"] = tc.config
-			for path, text := range tc.files {
-				tree.files[path] = text
-			}
+			maps.Copy(tree.files, tc.files)
 			outcome := application.Execute(tree, args("md", "readme-index", "validate"), nil)
 			if outcome.ExitCode != tc.exitCode {
 				t.Fatalf("exit = %d, want %d: %+v", outcome.ExitCode, tc.exitCode, outcome)

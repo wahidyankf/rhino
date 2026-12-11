@@ -2,6 +2,7 @@
 package application
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
@@ -34,7 +35,7 @@ func namingValidate(document *config.Document, tree Tree, format Format) Outcome
 	mapping, ok := document.PolicyGroup("markdown", "naming")
 	if !ok {
 		report := NewReport("naming", "file")
-		report.Refusal = strptr("policies.markdown.naming is not declared, and RHINO holds no default for it")
+		report.Refusal = new("policies.markdown.naming is not declared, and RHINO holds no default for it")
 		report.RefusalCode = domain.ConfigUndeclared
 		return report.Render(format)
 	}
@@ -116,17 +117,17 @@ func decodeNaming(mapping map[string]any) ([]namingSurface, []string, error) {
 	}
 	rawSurfaces, ok := mapping["surfaces"].([]any)
 	if !ok {
-		return nil, nil, fmt.Errorf("policies.markdown.naming.surfaces names no surfaces")
+		return nil, nil, errors.New("policies.markdown.naming.surfaces names no surfaces")
 	}
 	rawExempt, ok := mapping["exempt"].([]any)
 	if !ok {
-		return nil, nil, fmt.Errorf("policies.markdown.naming.exempt names no exemptions")
+		return nil, nil, errors.New("policies.markdown.naming.exempt names no exemptions")
 	}
 	surfaces := make([]namingSurface, 0, len(rawSurfaces))
 	for _, item := range rawSurfaces {
 		entry, ok := item.(map[string]any)
 		if !ok {
-			return nil, nil, fmt.Errorf("policies.markdown.naming.surfaces names no surface")
+			return nil, nil, errors.New("policies.markdown.naming.surfaces names no surface")
 		}
 		for key := range entry {
 			if key != "glob" && key != "style" && key != "separator" {
@@ -135,7 +136,7 @@ func decodeNaming(mapping map[string]any) ([]namingSurface, []string, error) {
 		}
 		glob, _ := entry["glob"].(string)
 		if strings.TrimSpace(glob) == "" {
-			return nil, nil, fmt.Errorf(namingSurfacesKey + " names no glob")
+			return nil, nil, errors.New(namingSurfacesKey + " names no glob")
 		}
 		style, _ := entry["style"].(string)
 		separator, _ := entry["separator"].(string)
@@ -143,12 +144,12 @@ func decodeNaming(mapping map[string]any) ([]namingSurface, []string, error) {
 		switch style {
 		case namingKebabStyle:
 			if hasSep {
-				return nil, nil, fmt.Errorf(namingSurfacesKey +
+				return nil, nil, errors.New(namingSurfacesKey +
 					": a kebab-case surface declares no separator")
 			}
 		case namingPrefixedStyle:
 			if !hasSep || strings.TrimSpace(separator) == "" {
-				return nil, nil, fmt.Errorf(namingSurfacesKey +
+				return nil, nil, errors.New(namingSurfacesKey +
 					": a path-prefixed surface declares no separator")
 			}
 		default:
@@ -161,7 +162,7 @@ func decodeNaming(mapping map[string]any) ([]namingSurface, []string, error) {
 	for _, item := range rawExempt {
 		pattern, ok := item.(string)
 		if !ok || strings.TrimSpace(pattern) == "" {
-			return nil, nil, fmt.Errorf(namingExemptKey + " names no glob")
+			return nil, nil, errors.New(namingExemptKey + " names no glob")
 		}
 		exempt = append(exempt, pattern)
 	}
@@ -282,7 +283,7 @@ func isKebabCase(name string) bool {
 	if name == "" {
 		return false
 	}
-	for _, part := range strings.Split(name, "-") {
+	for part := range strings.SplitSeq(name, "-") {
 		if part == "" {
 			return false
 		}
@@ -310,7 +311,7 @@ func encodedPrefix(directory, root string) string {
 	}
 	below = strings.Trim(below, "/")
 	var segments []string
-	for _, segment := range strings.Split(below, "/") {
+	for segment := range strings.SplitSeq(below, "/") {
 		if segment == "" {
 			continue
 		}
@@ -323,7 +324,7 @@ func encodedPrefix(directory, root string) string {
 // concatenated after encoding.
 func encodeSegment(segment string) string {
 	var out strings.Builder
-	for _, word := range strings.Split(segment, "-") {
+	for word := range strings.SplitSeq(segment, "-") {
 		if word == "" {
 			continue
 		}
@@ -348,7 +349,7 @@ func encodeWord(word string) string {
 // from the glob so the two cannot disagree.
 func literalRoot(glob string) string {
 	var segments []string
-	for _, segment := range strings.Split(glob, "/") {
+	for segment := range strings.SplitSeq(glob, "/") {
 		if strings.ContainsAny(segment, "*?[{") {
 			break
 		}

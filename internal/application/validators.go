@@ -38,7 +38,7 @@ func emojiValidate(document *config.Document, tree Tree, format Format) Outcome 
 	mapping, ok := document.PolicyGroup("conventions", "emoji")
 	if !ok {
 		report := NewReport("emoji", "file")
-		report.Refusal = strptr("policies.conventions.emoji is not declared, and RHINO holds no default for it")
+		report.Refusal = new("policies.conventions.emoji is not declared, and RHINO holds no default for it")
 		report.RefusalCode = domain.ConfigUndeclared
 		return report.Render(format)
 	}

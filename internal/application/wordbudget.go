@@ -16,7 +16,7 @@ func wordBudgetValidate(document *config.Document, tree Tree, format Format) Out
 	mapping, ok := document.PolicyGroup("governance", "word-budget")
 	if !ok {
 		report := NewReport("word-budget", "file")
-		report.Refusal = strptr("policies.governance.word-budget is not declared, and RHINO holds no default for it")
+		report.Refusal = new("policies.governance.word-budget is not declared, and RHINO holds no default for it")
 		report.RefusalCode = domain.ConfigUndeclared
 		return report.Render(format)
 	}

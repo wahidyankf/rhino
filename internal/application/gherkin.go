@@ -72,7 +72,7 @@ func parseFeature(path, text string) featureFile {
 			continue
 		}
 		if strings.HasPrefix(line, "@") {
-			for _, name := range strings.Fields(line) {
+			for name := range strings.FieldsSeq(line) {
 				if strings.HasPrefix(name, "@") {
 					pending = append(pending, featureTag{Name: name, Line: index + 1})
 				}

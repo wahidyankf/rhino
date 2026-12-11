@@ -3,10 +3,12 @@ package fakebw
 import (
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -243,26 +245,26 @@ func splitWrapperArgs(argv []string) (string, string, []string, error) {
 		switch argv[index] {
 		case "--state":
 			if index+1 >= len(argv) {
-				return "", "", nil, fmt.Errorf("--state needs a path")
+				return "", "", nil, errors.New("--state needs a path")
 			}
 			statePath = argv[index+1]
 			index++
 		case "--log":
 			if index+1 >= len(argv) {
-				return "", "", nil, fmt.Errorf("--log needs a path")
+				return "", "", nil, errors.New("--log needs a path")
 			}
 			logPath = argv[index+1]
 			index++
 		case "--":
 			if statePath == "" || logPath == "" {
-				return "", "", nil, fmt.Errorf("the wrapper must name --state and --log")
+				return "", "", nil, errors.New("the wrapper must name --state and --log")
 			}
 			return statePath, logPath, argv[index+1:], nil
 		default:
-			return "", "", nil, fmt.Errorf("unexpected wrapper argument")
+			return "", "", nil, errors.New("unexpected wrapper argument")
 		}
 	}
-	return "", "", nil, fmt.Errorf("the wrapper must end its flags with --")
+	return "", "", nil, errors.New("the wrapper must end its flags with --")
 }
 
 // environmentNames returns the set of variable names in environ, never their
@@ -314,7 +316,7 @@ func ReadLog(logPath string) ([]record, error) {
 		return nil, err
 	}
 	var calls []record
-	for _, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
+	for line := range strings.SplitSeq(strings.TrimSpace(string(data)), "\n") {
 		if line == "" {
 			continue
 		}
@@ -328,12 +330,7 @@ func ReadLog(logPath string) ([]record, error) {
 }
 
 func hasFlag(words []string, flag string) bool {
-	for _, word := range words {
-		if word == flag {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(words, flag)
 }
 
 func withoutFlags(words []string, flag string) []string {

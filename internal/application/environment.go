@@ -7,6 +7,7 @@
 package application
 
 import (
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -312,8 +313,10 @@ func decodeEnvironment(document *config.Document) (*environmentPolicy, *Refusal)
 		switch key {
 		case "examples", "staged", "contracts", "detectors", "allowlists", "vault":
 		default:
-			return nil, &Refusal{Code: domain.ConfigUnusable,
-				Message: fmt.Sprintf("environment names unknown key `%s`", key)}
+			return nil, &Refusal{
+				Code:    domain.ConfigUnusable,
+				Message: fmt.Sprintf("environment names unknown key `%s`", key),
+			}
 		}
 	}
 	var err error
@@ -342,13 +345,13 @@ func decodeEnvironmentExamples(mapping map[string]any) ([]environmentExample, er
 	}
 	items, ok := raw.([]any)
 	if !ok {
-		return nil, fmt.Errorf("environment.examples names no examples")
+		return nil, errors.New("environment.examples names no examples")
 	}
 	examples := make([]environmentExample, 0, len(items))
 	for _, item := range items {
 		entry, ok := item.(map[string]any)
 		if !ok {
-			return nil, fmt.Errorf("environment.examples names no source and target")
+			return nil, errors.New("environment.examples names no source and target")
 		}
 		for key := range entry {
 			if key != "source" && key != "target" {
@@ -357,11 +360,11 @@ func decodeEnvironmentExamples(mapping map[string]any) ([]environmentExample, er
 		}
 		source, ok := entry["source"].(string)
 		if !ok {
-			return nil, fmt.Errorf("environment.examples names no source and target")
+			return nil, errors.New("environment.examples names no source and target")
 		}
 		target, ok := entry["target"].(string)
 		if !ok {
-			return nil, fmt.Errorf("environment.examples names no source and target")
+			return nil, errors.New("environment.examples names no source and target")
 		}
 		examples = append(examples, environmentExample{source: source, target: target})
 	}
@@ -409,7 +412,7 @@ func decodeStagedPolicy(mapping map[string]any) (*stagedPolicy, error) {
 	}
 	entry, ok := raw.(map[string]any)
 	if !ok {
-		return nil, fmt.Errorf("environment.staged names no staged policy")
+		return nil, errors.New("environment.staged names no staged policy")
 	}
 	for key := range entry {
 		if key != "forbidden" && key != "allowed" {
@@ -434,13 +437,13 @@ func decodeEnvironmentContracts(mapping map[string]any) ([]environmentContract, 
 	}
 	items, ok := raw.([]any)
 	if !ok {
-		return nil, fmt.Errorf("environment.contracts names no contracts")
+		return nil, errors.New("environment.contracts names no contracts")
 	}
 	contracts := make([]environmentContract, 0, len(items))
 	for _, item := range items {
 		entry, ok := item.(map[string]any)
 		if !ok {
-			return nil, fmt.Errorf("environment.contracts names no contracts")
+			return nil, errors.New("environment.contracts names no contracts")
 		}
 		for key := range entry {
 			if key != "path" && key != "keys" {
@@ -449,7 +452,7 @@ func decodeEnvironmentContracts(mapping map[string]any) ([]environmentContract, 
 		}
 		path, ok := entry["path"].(string)
 		if !ok {
-			return nil, fmt.Errorf("environment.contracts names no path")
+			return nil, errors.New("environment.contracts names no path")
 		}
 		keys, err := decodeEnvironmentStrings(entry, "keys")
 		if err != nil {
@@ -467,13 +470,13 @@ func decodeEnvironmentDetectors(mapping map[string]any) ([]environmentDetector, 
 	}
 	items, ok := raw.([]any)
 	if !ok {
-		return nil, fmt.Errorf("environment.detectors names no detectors")
+		return nil, errors.New("environment.detectors names no detectors")
 	}
 	detectors := make([]environmentDetector, 0, len(items))
 	for _, item := range items {
 		entry, ok := item.(map[string]any)
 		if !ok {
-			return nil, fmt.Errorf("environment.detectors names no detectors")
+			return nil, errors.New("environment.detectors names no detectors")
 		}
 		for key := range entry {
 			if key != "language" && key != "paths" {
@@ -482,7 +485,7 @@ func decodeEnvironmentDetectors(mapping map[string]any) ([]environmentDetector, 
 		}
 		language, ok := entry["language"].(string)
 		if !ok {
-			return nil, fmt.Errorf("environment.detectors names no language")
+			return nil, errors.New("environment.detectors names no language")
 		}
 		switch language {
 		case "rust", "type-script", "f-sharp", "go", "terraform", "ansible":
@@ -505,13 +508,13 @@ func decodeEnvironmentAllowlists(mapping map[string]any) ([]environmentAllowlist
 	}
 	items, ok := raw.([]any)
 	if !ok {
-		return nil, fmt.Errorf("environment.allowlists names no allowlists")
+		return nil, errors.New("environment.allowlists names no allowlists")
 	}
 	allowlists := make([]environmentAllowlist, 0, len(items))
 	for _, item := range items {
 		entry, ok := item.(map[string]any)
 		if !ok {
-			return nil, fmt.Errorf("environment.allowlists names no allowlists")
+			return nil, errors.New("environment.allowlists names no allowlists")
 		}
 		for key := range entry {
 			switch key {
@@ -529,7 +532,7 @@ func decodeEnvironmentAllowlists(mapping map[string]any) ([]environmentAllowlist
 		allow.owner, okOwner = entry["owner"].(string)
 		allow.expiry, okExpiry = environmentScalar(entry["expiry"])
 		if !okRule || !okPath || !okKey || !okReason || !okOwner || !okExpiry {
-			return nil, fmt.Errorf("environment.allowlists names no rule, path, key, reason, owner, and expiry")
+			return nil, errors.New("environment.allowlists names no rule, path, key, reason, owner, and expiry")
 		}
 		allowlists = append(allowlists, allow)
 	}
@@ -542,11 +545,11 @@ func validateDetectorPolicy(policy *environmentPolicy) error {
 	pairs := map[[2]string]bool{}
 	for _, contract := range policy.contracts {
 		if !isExactPath(contract.path) {
-			return fmt.Errorf("contract paths must be exact repository-relative files")
+			return errors.New("contract paths must be exact repository-relative files")
 		}
 		for _, key := range contract.keys {
 			if !isEnvironmentKey(key) || pairs[[2]string{contract.path, key}] {
-				return fmt.Errorf("contract keys must be unique valid environment names")
+				return errors.New("contract keys must be unique valid environment names")
 			}
 			pairs[[2]string{contract.path, key}] = true
 		}
@@ -554,11 +557,11 @@ func validateDetectorPolicy(policy *environmentPolicy) error {
 	seen := map[[2]string]bool{}
 	for _, detector := range policy.detectors {
 		if len(detector.paths) == 0 {
-			return fmt.Errorf("each detector requires one or more exact source paths")
+			return errors.New("each detector requires one or more exact source paths")
 		}
 		for _, path := range detector.paths {
 			if !isExactPath(path) || seen[[2]string{detector.language, path}] {
-				return fmt.Errorf("detector source paths must be exact and unique per language")
+				return errors.New("detector source paths must be exact and unique per language")
 			}
 			seen[[2]string{detector.language, path}] = true
 		}
@@ -569,7 +572,7 @@ func validateDetectorPolicy(policy *environmentPolicy) error {
 			!isEnvironmentKey(allow.key) || strings.TrimSpace(allow.reason) == "" ||
 			strings.TrimSpace(allow.owner) == "" || !isISODate(allow.expiry) ||
 			rows[[3]string{allow.rule, allow.path, allow.key}] {
-			return fmt.Errorf("allowlists require unique exact rule, path, key, reason, owner, and ISO expiry")
+			return errors.New("allowlists require unique exact rule, path, key, reason, owner, and ISO expiry")
 		}
 		rows[[3]string{allow.rule, allow.path, allow.key}] = true
 	}
@@ -732,7 +735,7 @@ func isKeyByte(c byte) bool {
 }
 
 func isUpperKey(key string) bool {
-	for i := 0; i < len(key); i++ {
+	for i := range len(key) {
 		c := key[i]
 		if (c < 'A' || c > 'Z') && (c < '0' || c > '9') && c != '_' {
 			return false
@@ -865,7 +868,8 @@ func environmentInit(document *config.Document, tree Tree, store EnvironmentStor
 // environmentBackup copies declared targets into an explicit destination.
 // An explicitly empty policy is a valid zero-file plan.
 func environmentBackup(document *config.Document, tree Tree, store EnvironmentStore,
-	destination *string, format Format) Outcome {
+	destination *string, format Format,
+) Outcome {
 	policy, refusal := decodeEnvironment(document)
 	if refusal != nil {
 		return refuseEnvironment(format, refusal)
@@ -927,7 +931,8 @@ func backupPath(destination, target string) string {
 // environmentRestore copies declared targets back from an explicit backup
 // directory. A conflicting target is never overwritten without --force.
 func environmentRestore(document *config.Document, tree Tree, store EnvironmentStore,
-	directory *string, force bool, format Format) Outcome {
+	directory *string, force bool, format Format,
+) Outcome {
 	policy, refusal := decodeEnvironment(document)
 	if refusal != nil {
 		return refuseEnvironment(format, refusal)

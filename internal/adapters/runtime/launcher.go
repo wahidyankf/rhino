@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"sort"
@@ -69,8 +70,7 @@ func (launcher OSLauncher) Launch(launch application.GateLaunch) application.Lau
 		if ctx.Err() != nil {
 			return application.Launched{Refused: "gate child interrupted"}
 		}
-		var exit *exec.ExitError
-		if errors.As(err, &exit) {
+		if exit, ok := errors.AsType[*exec.ExitError](err); ok {
 			return application.Launched{Code: exit.ExitCode()}
 		}
 		switch startStatus(err) {
@@ -95,9 +95,7 @@ func gateEnvironment(launch application.GateLaunch) []string {
 		merged[name] = value
 	}
 	merged[gateSurfaceVariable] = launch.Surface
-	for name, value := range launch.Environment {
-		merged[name] = value
-	}
+	maps.Copy(merged, launch.Environment)
 	names := make([]string, 0, len(merged))
 	for name := range merged {
 		names = append(names, name)

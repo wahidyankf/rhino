@@ -119,9 +119,11 @@ func (osFileSystem) MkdirAll(name string, perm fs.FileMode) error { return sysMk
 func (osFileSystem) MkdirTemp(dir, pattern string) (string, error) {
 	return sysMkdirTemp(dir, pattern)
 }
+
 func (osFileSystem) CreateTemp(dir, pattern string) (stagedFile, error) {
 	return sysCreateTemp(dir, pattern)
 }
+
 func (osFileSystem) OpenFile(name string, flag int, perm fs.FileMode) (stagedFile, error) {
 	return sysOpenFile(name, flag, perm)
 }
@@ -140,6 +142,7 @@ type osCommands struct{}
 func (osCommands) Command(name string, arguments ...string) *exec.Cmd {
 	return sysCommand(name, arguments...)
 }
+
 func (osCommands) CommandContext(ctx context.Context, name string, arguments ...string) *exec.Cmd {
 	return sysCommandContext(ctx, name, arguments...)
 }

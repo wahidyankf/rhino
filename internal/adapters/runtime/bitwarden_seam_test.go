@@ -80,10 +80,14 @@ func TestBitwardenVaultStatusRefusesEveryUnfitVault(t *testing.T) {
 		{name: "no session", env: fakeEnv{"PATH": "/usr/bin"}, reason: reasonNoSession},
 		{name: "locked", env: fakeEnv{"BW_SESSION": "s", "PATH": "/usr/bin"}, status: "locked", server: "https://vault.example", reason: reasonLocked},
 		{name: "other server", env: fakeEnv{"BW_SESSION": "s", "PATH": "/usr/bin"}, status: "unlocked", server: "https://other.example", reason: reasonOtherServer},
-		{name: "unanswerable", env: fakeEnv{"BW_SESSION": "s", "PATH": "/usr/bin"}, server: "https://vault.example",
-			answer: func(*hostCommand) ([]byte, error) { return []byte("not json"), nil }, reason: reasonAnswer},
-		{name: "call failed", env: fakeEnv{"BW_SESSION": "s", "PATH": "/usr/bin"}, server: "https://vault.example",
-			answer: func(*hostCommand) ([]byte, error) { return nil, execFailure() }, reason: reasonCallFailed},
+		{
+			name: "unanswerable", env: fakeEnv{"BW_SESSION": "s", "PATH": "/usr/bin"}, server: "https://vault.example",
+			answer: func(*hostCommand) ([]byte, error) { return []byte("not json"), nil }, reason: reasonAnswer,
+		},
+		{
+			name: "call failed", env: fakeEnv{"BW_SESSION": "s", "PATH": "/usr/bin"}, server: "https://vault.example",
+			answer: func(*hostCommand) ([]byte, error) { return nil, execFailure() }, reason: reasonCallFailed,
+		},
 		{name: "matching server", env: fakeEnv{"BW_SESSION": "s", "PATH": "/usr/bin"}, status: "unlocked", server: "https://vault.example/", allowed: true},
 	}
 	for _, tc := range cases {

@@ -18,8 +18,7 @@ import (
 func TestGitNameQueryErrorNamesAGitRefusal(t *testing.T) {
 	// A directory outside any repository makes git ls-files exit with status 128.
 	err := exec.Command("git", "-C", t.TempDir(), "ls-files").Run()
-	var exit *exec.ExitError
-	if !errors.As(err, &exit) {
+	if _, ok := errors.AsType[*exec.ExitError](err); !ok {
 		t.Fatalf("setup: want an exit error from git outside a repository, got %v", err)
 	}
 	got := gitNameQueryError("tracked", err).Error()

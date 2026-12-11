@@ -7,6 +7,7 @@
 package application
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
@@ -24,7 +25,7 @@ func directoryMapValidate(document *config.Document, tree Tree, format Format, d
 	mapping, ok := document.PolicyGroup("governance", "directory-map")
 	if !ok {
 		report := NewReport("directory-map", "directory")
-		report.Refusal = strptr("policies.governance.directory-map is not declared, and RHINO holds no default for it")
+		report.Refusal = new("policies.governance.directory-map is not declared, and RHINO holds no default for it")
 		report.RefusalCode = domain.ConfigUndeclared
 		return report.Render(format)
 	}
@@ -93,13 +94,13 @@ func decodeDirectoryMap(mapping map[string]any) ([]string, error) {
 	}
 	items, ok := raw.([]any)
 	if !ok {
-		return nil, fmt.Errorf("directory-map.trees names no trees")
+		return nil, errors.New("directory-map.trees names no trees")
 	}
 	trees := make([]string, 0, len(items))
 	for _, item := range items {
 		entry, ok := item.(map[string]any)
 		if !ok {
-			return nil, fmt.Errorf("directory-map.trees names no trees")
+			return nil, errors.New("directory-map.trees names no trees")
 		}
 		for key := range entry {
 			if key != "path" {
@@ -116,7 +117,7 @@ func decodeDirectoryMap(mapping map[string]any) ([]string, error) {
 // order. Derived from the exclusion-filtered file list rather than from a
 // directory listing, because the read-only tree exposes files and a directory
 // holding nothing is not a directory a README can be missing from.
-func directoryMapDirectories(files []string, excluded []string, root string) []string {
+func directoryMapDirectories(files, excluded []string, root string) []string {
 	prefix := strings.TrimSuffix(root, "/") + "/"
 	slashes := strings.Count(prefix, "/")
 	seen := map[string]bool{}
@@ -268,7 +269,7 @@ func directoryMapResolve(tree Tree, directory, target string) (string, bool) {
 	withoutFragment, _, _ := strings.Cut(target, "#")
 	path, _, _ := strings.Cut(withoutFragment, "?")
 	var segments []string
-	for _, segment := range strings.Split(path, "/") {
+	for segment := range strings.SplitSeq(path, "/") {
 		switch segment {
 		case "", ".":
 		case "..":

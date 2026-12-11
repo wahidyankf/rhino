@@ -158,22 +158,29 @@ func TestDiskMutationApplyIndexRefusesEachUnsafeRun(t *testing.T) {
 		mutate func(m *memFS, dir string) error
 	}{
 		"not a work tree": {
-			script: gitScript{notRepo: true}, launch: applyLaunch("a.txt"), mutate: noMutation},
+			script: gitScript{notRepo: true}, launch: applyLaunch("a.txt"), mutate: noMutation,
+		},
 		"escaping selection": {
-			script: defaultScript, launch: applyLaunch("../x"), mutate: noMutation},
+			script: defaultScript, launch: applyLaunch("../x"), mutate: noMutation,
+		},
 		"no declared command": {
-			script: defaultScript, launch: application.MutationLaunch{Directory: "/repo", SelectedPaths: []string{"a.txt"}}, mutate: noMutation},
+			script: defaultScript, launch: application.MutationLaunch{Directory: "/repo", SelectedPaths: []string{"a.txt"}}, mutate: noMutation,
+		},
 		"unknown executable": {
-			script: defaultScript, launch: application.MutationLaunch{Argv: []string{"missing"}, Directory: "/repo", SelectedPaths: []string{"a.txt"}}, mutate: noMutation},
+			script: defaultScript, launch: application.MutationLaunch{Argv: []string{"missing"}, Directory: "/repo", SelectedPaths: []string{"a.txt"}}, mutate: noMutation,
+		},
 		"change outside the selection": {
 			script: defaultScript, launch: applyLaunch("a.txt"), mutate: func(m *memFS, dir string) error {
 				m.get(dir + "/b.txt").data = []byte("changed")
 				return nil
-			}},
+			},
+		},
 		"mutator ended by a signal": {
-			script: defaultScript, launch: applyLaunch("a.txt"), mutate: func(*memFS, string) error { return execFailure() }},
+			script: defaultScript, launch: applyLaunch("a.txt"), mutate: func(*memFS, string) error { return execFailure() },
+		},
 		"mutator could not start": {
-			script: defaultScript, launch: applyLaunch("a.txt"), mutate: func(*memFS, string) error { return errInjected }},
+			script: defaultScript, launch: applyLaunch("a.txt"), mutate: func(*memFS, string) error { return errInjected },
+		},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -218,10 +225,14 @@ func TestDiskMutationVerifyCleanReportsWhatTheReplayChanged(t *testing.T) {
 		changes []string
 	}{
 		{name: "clean replay", script: defaultScript, mutate: noMutation, code: 0},
-		{name: "created path", script: gitScript{index: defaultScript.index, untracked: "new.txt\x00"},
-			mutate: noMutation, code: 1, changes: []string{"new.txt"}},
-		{name: "tracked path", script: gitScript{index: defaultScript.index, diff: "a.txt\x00"},
-			mutate: noMutation, code: 1, changes: []string{"a.txt"}},
+		{
+			name: "created path", script: gitScript{index: defaultScript.index, untracked: "new.txt\x00"},
+			mutate: noMutation, code: 1, changes: []string{"new.txt"},
+		},
+		{
+			name: "tracked path", script: gitScript{index: defaultScript.index, diff: "a.txt\x00"},
+			mutate: noMutation, code: 1, changes: []string{"a.txt"},
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

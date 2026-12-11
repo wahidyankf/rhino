@@ -7,16 +7,19 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"syscall"
 
-	"github.com/wahidyankf/rhino/internal/application"
 	"gopkg.in/yaml.v3"
+
+	"github.com/wahidyankf/rhino/internal/application"
 )
 
 // The unit world runs one scenario in process. It builds the repository in the
@@ -511,7 +514,7 @@ type unitRun struct {
 // or a shebang does.
 func unitBody(body string) unitRun {
 	var run unitRun
-	for _, line := range strings.Split(body, "\n") {
+	for line := range strings.SplitSeq(body, "\n") {
 		fields := strings.Fields(line)
 		switch {
 		case strings.HasPrefix(line, "echo "):
@@ -537,21 +540,23 @@ func unitBody(body string) unitRun {
 // executable is looked up as a file in the repository, or on PATH for a bare name.
 func (w *unitWorld) Run(launch application.ToolchainLaunch) (application.ToolchainResult, error) {
 	if strings.TrimSpace(launch.Executable) == "" || strings.HasPrefix(launch.Executable, "-") {
-		return application.ToolchainResult{}, fmt.Errorf("the declared executable is invalid")
+		return application.ToolchainResult{}, errors.New("the declared executable is invalid")
 	}
 	argv := append([]string{launch.Executable}, launch.Arguments...)
 	run, status := w.undeclaredRun(argv, unitRepo)
 	if status != 0 {
-		return application.ToolchainResult{}, &application.ChildStartError{Status: status,
-			Err: fmt.Errorf("could not start declared toolchain: %s", launch.Executable)}
+		return application.ToolchainResult{}, &application.ChildStartError{
+			Status: status,
+			Err:    fmt.Errorf("could not start declared toolchain: %s", launch.Executable),
+		}
 	}
 	// A probe that sleeps past its declared timeout is cut short, and one that
 	// prints past the bound is refused; neither reports output or a status.
 	if launch.TimeoutSeconds != nil && run.sleep > *launch.TimeoutSeconds {
-		return application.ToolchainResult{}, fmt.Errorf("the declared toolchain exceeded its timeout")
+		return application.ToolchainResult{}, errors.New("the declared toolchain exceeded its timeout")
 	}
 	if run.emitted+len(run.output) > unitMaxOutput {
-		return application.ToolchainResult{}, fmt.Errorf("the declared toolchain emitted too much output")
+		return application.ToolchainResult{}, errors.New("the declared toolchain emitted too much output")
 	}
 	return application.ToolchainResult{Code: run.code, Stdout: run.output}, nil
 }
@@ -560,9 +565,7 @@ func (w *unitWorld) Run(launch application.ToolchainLaunch) (application.Toolcha
 // entries and the selecting surface, sorted as the launcher sorts them.
 func unitEnvironment(projected map[string]string, surface string) []string {
 	merged := map[string]string{"RHINO_GATE_SURFACE": surface}
-	for name, value := range projected {
-		merged[name] = value
-	}
+	maps.Copy(merged, projected)
 	var out []string
 	for name, value := range merged {
 		out = append(out, name+"="+value)
@@ -590,9 +593,7 @@ func (w *unitWorld) ApplyIndex(launch application.MutationLaunch) (application.M
 		before[p] = blob.content
 	}
 	snapshot := map[string]string{}
-	for p, content := range before {
-		snapshot[p] = content
-	}
+	maps.Copy(snapshot, before)
 	code, err := w.runMutator(launch.Argv, launch.Environment, launch.Surface, snapshot)
 	if err != nil {
 		return application.MutationOutcome{}, err
@@ -649,9 +650,7 @@ func (w *unitWorld) VerifyClean(launch application.MutationLaunch) (application.
 		before[p] = blob.content
 	}
 	replay := map[string]string{}
-	for p, content := range before {
-		replay[p] = content
-	}
+	maps.Copy(replay, before)
 	code, err := w.runMutator(launch.Argv, launch.Environment, launch.Surface, replay)
 	if err != nil {
 		return application.MutationOutcome{}, err
@@ -730,12 +729,7 @@ func diffContents(before, after map[string]string) []string {
 
 // contains reports whether a list names a value.
 func contains(list []string, value string) bool {
-	for _, item := range list {
-		if item == value {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(list, value)
 }
 
 // Resolve runs a declared model command in process. It starts only when the

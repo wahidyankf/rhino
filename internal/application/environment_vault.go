@@ -10,6 +10,7 @@ package application
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/wahidyankf/rhino/internal/application/config"
@@ -405,10 +406,8 @@ func (r *vaultRules) reference(label string, index int, entry config.VaultEntry,
 // entry at index: an own item resolves to the entry that references it, which
 // the rules refuse, and an item nobody owns resolves to nothing.
 func ownedByOtherEntry(ownerIndexes []int, index int) bool {
-	for _, owner := range ownerIndexes {
-		if owner == index {
-			return false
-		}
+	if slices.Contains(ownerIndexes, index) {
+		return false
 	}
 	return len(ownerIndexes) > 0
 }
@@ -466,8 +465,10 @@ func (r *vaultRules) checkGitHub() *vaultFailure {
 		}
 		text, readErr := r.tree.Read(path)
 		if readErr != nil {
-			return &vaultFailure{code: domain.FileUnreadable,
-				message: "environment vault workflow `" + path + "` could not be read: " + readErr.Reason}
+			return &vaultFailure{
+				code:    domain.FileUnreadable,
+				message: "environment vault workflow `" + path + "` could not be read: " + readErr.Reason,
+			}
 		}
 		r.inspected++
 		r.checkWorkflow(path, text, listedSecrets, listedVariables)
@@ -524,7 +525,7 @@ func validGlob(pattern string) bool {
 // `org/example-repo` or `example-repo`. How many segments a prefix carries is
 // the manifest's choice, so the rule does not fix a count.
 func isPrefix(prefix string) bool {
-	for _, segment := range strings.Split(prefix, "/") {
+	for segment := range strings.SplitSeq(prefix, "/") {
 		if !kebabSegment.MatchString(segment) {
 			return false
 		}

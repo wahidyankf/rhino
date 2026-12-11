@@ -1,7 +1,9 @@
 package application_test
 
 import (
+	"errors"
 	"fmt"
+	"maps"
 	"runtime"
 	"sort"
 	"strings"
@@ -399,7 +401,7 @@ func TestEnvironmentVaultPullWritesOnlyWhatMatches(t *testing.T) {
 		addLogin(v, "example/fixture/web/local/alpha-key", "marker-alpha")
 		addLogin(v, "example/fixture/web/local/beta-key", "marker-beta")
 		tree := transferTree(fixtureConfig(fixtureEnvEntry))
-		outcome := runTransfer(tree, vault, &recordingStore{tree: tree, err: fmt.Errorf("disk full")}, "env", "pull")
+		outcome := runTransfer(tree, vault, &recordingStore{tree: tree, err: errors.New("disk full")}, "env", "pull")
 		expectRefusal(t, outcome, domain.FileUnwritable)
 	})
 	t.Run("a file that already matches writes nothing and is identical", func(t *testing.T) {
@@ -589,9 +591,7 @@ func TestEnvironmentVaultPushSeedsAndReports(t *testing.T) {
 				v, inner := fixtureVault()
 				c.seed(v)
 				tree := transferTree(fixtureConfig(fixtureEnvEntry, fixtureFileEntry))
-				for path, content := range c.localFiles {
-					tree.files[path] = content
-				}
+				maps.Copy(tree.files, c.localFiles)
 				vault := newFaultyVault(inner, map[string]*application.VaultFault{c.fail: unavailable})
 				outcome := runTransfer(tree, vault, &recordingStore{tree: tree}, "env", "push", "--overwrite")
 				expectRefusal(t, outcome, domain.VaultUnavailable)

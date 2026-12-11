@@ -2,6 +2,8 @@ package application_test
 
 import (
 	"encoding/json"
+	"maps"
+	"slices"
 	"strings"
 	"testing"
 
@@ -116,9 +118,7 @@ func runCommand(t *testing.T, command []string, config string, files map[string]
 	t.Helper()
 	tree := newMemoryTree("/root")
 	tree.files["repo-config.yml"] = config
-	for path, content := range files {
-		tree.files[path] = content
-	}
+	maps.Copy(tree.files, files)
 	return runOnTree(t, tree, command, extra...)
 }
 
@@ -159,12 +159,7 @@ func runOnTree(t *testing.T, tree *memoryTree, command []string, extra ...string
 
 // wiringHasKind reports whether a rule identifier appears among the findings.
 func wiringHasKind(kinds []string, want string) bool {
-	for _, kind := range kinds {
-		if kind == want {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(kinds, want)
 }
 
 func setFile(path, content string) func(map[string]string) {
@@ -185,62 +180,94 @@ func TestGateWiringRules(t *testing.T) {
 		code   string
 	}{
 		{name: "W01 passes when every surface with entries is called", config: wiringConfig, exit: 0},
-		{name: "W01 fails when a surface with entries is called by nothing", config: wiringConfig,
-			mutate: setFile(".husky/pre-push", "exec echo pushed\n"), exit: 1, kinds: []string{"W01"}},
+		{
+			name: "W01 fails when a surface with entries is called by nothing", config: wiringConfig,
+			mutate: setFile(".husky/pre-push", "exec echo pushed\n"), exit: 1, kinds: []string{"W01"},
+		},
 		{name: "W02 passes when every hook call names a declared surface", config: wiringConfig, exit: 0},
-		{name: "W02 fails when a hook calls a surface nothing declares", config: wiringConfig,
+		{
+			name: "W02 fails when a hook calls a surface nothing declares", config: wiringConfig,
 			mutate: setFile(".husky/pre-rebase", "exec go run ./cmd/rhino gate run --surface main\n"),
-			exit:   1, kinds: []string{"W02"}},
+			exit:   1, kinds: []string{"W02"},
+		},
 		{name: "W03 passes when a workflow step calls the pull-request surface", config: wiringConfig, exit: 0},
-		{name: "W03 fails when no workflow step calls the pull-request surface", config: wiringConfig,
+		{
+			name: "W03 fails when no workflow step calls the pull-request surface", config: wiringConfig,
 			mutate: setFile(".github/workflows/pr-quality-gate.yml",
 				"on:\n  pull_request:\njobs:\n  quality-gate:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo checked\n"),
-			exit: 1, kinds: []string{"W03"}},
+			exit: 1, kinds: []string{"W03"},
+		},
 		{name: "W04 passes when each local surface has its own hook file", config: wiringConfig, exit: 0},
-		{name: "W04 fails when a local surface with entries has no hook file", config: wiringConfig,
-			mutate: dropFile(".husky/pre-commit"), exit: 1, kinds: []string{"W04"}},
-		{name: "W04 fails when the declared hook directory holds no file",
+		{
+			name: "W04 fails when a local surface with entries has no hook file", config: wiringConfig,
+			mutate: dropFile(".husky/pre-commit"), exit: 1, kinds: []string{"W04"},
+		},
+		{
+			name:   "W04 fails when the declared hook directory holds no file",
 			config: strings.Replace(wiringConfig, "directory: .husky", "directory: .git-hooks", 1),
-			exit:   1, kinds: []string{"W04"}},
+			exit:   1, kinds: []string{"W04"},
+		},
 		{name: "W05 passes when no gate call is suppressed", config: wiringConfig, exit: 0},
-		{name: "W05 fails when a hook appends an or-true to a gate call", config: wiringConfig,
+		{
+			name: "W05 fails when a hook appends an or-true to a gate call", config: wiringConfig,
 			mutate: setFile(".husky/pre-push", "exec go run ./cmd/rhino gate run --surface pre-push || true\n"),
-			exit:   1, kinds: []string{"W05"}},
-		{name: "W05 fails when a workflow step continues on error after a gate call", config: wiringConfig,
+			exit:   1, kinds: []string{"W05"},
+		},
+		{
+			name: "W05 fails when a workflow step continues on error after a gate call", config: wiringConfig,
 			mutate: setFile(".github/workflows/pr-quality-gate.yml",
 				"on:\n  pull_request:\njobs:\n  quality-gate:\n    runs-on: ubuntu-24.04\n    steps:\n"+
 					"      - run: go run ./cmd/rhino gate run --surface pull-request\n        continue-on-error: true\n"),
-			exit: 1, kinds: []string{"W05"}},
-		{name: "W06 passes when a workflow step installs the release its lock names", config: wiringConfig,
+			exit: 1, kinds: []string{"W05"},
+		},
+		{
+			name: "W06 passes when a workflow step installs the release its lock names", config: wiringConfig,
 			mutate: func(files map[string]string) {
 				files["hippo.lock"] = "version=v0.13.4\n"
 				files[".github/workflows/pr-quality-gate.yml"] = wiringWorkflow +
 					"      - run: gh release download v0.13.4 --repo wahidyankf/hippo\n"
-			}, exit: 0},
-		{name: "W06 fails when a workflow step installs a release other than its lock names", config: wiringConfig,
+			}, exit: 0,
+		},
+		{
+			name: "W06 fails when a workflow step installs a release other than its lock names", config: wiringConfig,
 			mutate: func(files map[string]string) {
 				files["hippo.lock"] = "version=v0.13.4\n"
 				files[".github/workflows/pr-quality-gate.yml"] = wiringWorkflow +
 					"      - run: gh release download v0.12.0 --repo wahidyankf/hippo\n"
-			}, exit: 1, kinds: []string{"W06"}},
+			}, exit: 1, kinds: []string{"W06"},
+		},
 		{name: "W07 passes when a local surface holds only entries its declared list allows", config: wiringDeclaredList, exit: 0},
-		{name: "W07 fails when a local surface holds an entry outside its default list", config: wiringScanConfig,
-			exit: 1, kinds: []string{"W07"}},
-		{name: "W07 fails when a declared list omits an entry the surface holds", config: wiringNarrowList,
-			exit: 1, kinds: []string{"W07"}},
-		{name: "a repository with no hosted workflows passes with a reason and no entries",
+		{
+			name: "W07 fails when a local surface holds an entry outside its default list", config: wiringScanConfig,
+			exit: 1, kinds: []string{"W07"},
+		},
+		{
+			name: "W07 fails when a declared list omits an entry the surface holds", config: wiringNarrowList,
+			exit: 1, kinds: []string{"W07"},
+		},
+		{
+			name:   "a repository with no hosted workflows passes with a reason and no entries",
 			config: "schema: rhino/repo-config/v2\ngates:\n  entries: []\n  wiring:\n    hooks:\n      directory: .git-hooks\n    ci:\n      none: This repository hosts no workflows.\n",
-			exit:   0},
-		{name: "a repository that declares no wiring is refused", config: "schema: rhino/repo-config/v2\ngates:\n  entries: []\n",
-			exit: 2, code: "rhino.config.undeclared"},
-		{name: "a workflow directory declared together with a reason of no workflows is refused",
-			config: wiringConfig + "      none: This repository hosts no workflows.\n", exit: 2, code: "rhino.config.unusable"},
-		{name: "a reason of no workflows with no text is refused",
+			exit:   0,
+		},
+		{
+			name: "a repository that declares no wiring is refused", config: "schema: rhino/repo-config/v2\ngates:\n  entries: []\n",
+			exit: 2, code: "rhino.config.undeclared",
+		},
+		{
+			name:   "a workflow directory declared together with a reason of no workflows is refused",
+			config: wiringConfig + "      none: This repository hosts no workflows.\n", exit: 2, code: "rhino.config.unusable",
+		},
+		{
+			name:   "a reason of no workflows with no text is refused",
 			config: "schema: rhino/repo-config/v2\ngates:\n  entries: []\n  wiring:\n    hooks:\n      directory: .husky\n    ci:\n      none: \"\"\n",
-			exit:   2, code: "rhino.config.unusable"},
-		{name: "a wiring section with no hook directory is refused",
+			exit:   2, code: "rhino.config.unusable",
+		},
+		{
+			name:   "a wiring section with no hook directory is refused",
 			config: "schema: rhino/repo-config/v2\ngates:\n  entries: []\n  wiring:\n    ci:\n      none: No workflows.\n",
-			exit:   2, code: "rhino.config.unusable"},
+			exit:   2, code: "rhino.config.unusable",
+		},
 	}
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
@@ -272,9 +299,7 @@ func TestGateWiringRules(t *testing.T) {
 func TestGateWiringTextNamesRuleAndEntry(t *testing.T) {
 	tree := newMemoryTree("/root")
 	tree.files["repo-config.yml"] = wiringScanConfig
-	for path, content := range wiringFiles() {
-		tree.files[path] = content
-	}
+	maps.Copy(tree.files, wiringFiles())
 	outcome := application.Execute(tree, []string{"gate", "wiring", "validate"}, nil)
 	if outcome.ExitCode != 1 {
 		t.Fatalf("exit %d; want 1\nstdout: %s\nstderr: %s", outcome.ExitCode, outcome.Stdout, outcome.Stderr)

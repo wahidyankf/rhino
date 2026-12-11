@@ -88,6 +88,7 @@ func dependencyGraph(t *testing.T, packages ...string) []string {
 	}
 	return strings.Fields(string(output))
 }
+
 func TestValidatorCoreDependencyGraphStartsNoProcessAndOpensNoSocket(t *testing.T) {
 	graph := dependencyGraph(t, validatorCores...)
 	if found := banned(graph, isProcess); len(found) != 0 {
@@ -103,12 +104,14 @@ func TestValidatorCoreDependencyGraphStartsNoProcessAndOpensNoSocket(t *testing.
 		t.Fatalf("control: product graph process packages = %v, want [os/exec]", found)
 	}
 }
+
 func TestProductDependencyGraphHasNoNetworkPackage(t *testing.T) {
 	product := dependencyGraph(t, productCommand)
 	if found := banned(product, isNetwork); len(found) != 0 {
 		t.Errorf("the rhino binary depends on %v, so it can open a socket", found)
 	}
 }
+
 func TestProductSourcesImportNoNetworkUnsafeOrCgo(t *testing.T) {
 	for _, path := range productSources(t) {
 		if found := banned(importsOf(t, path, nil), func(p string) bool {
@@ -135,6 +138,7 @@ func TestSyscallIsConfinedToSignalAndPipeHandling(t *testing.T) {
 		t.Errorf("product files importing syscall = %v, want %v", importers, want)
 	}
 }
+
 func TestProcessSpawningStaysInTheRuntimeAdapter(t *testing.T) {
 	var importers []string
 	for _, path := range productSources(t) {

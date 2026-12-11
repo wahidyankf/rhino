@@ -8,6 +8,7 @@
 package application
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
@@ -44,7 +45,7 @@ func readmeValidate(document *config.Document, tree Tree, format Format) Outcome
 	mapping, ok := document.PolicyGroup("markdown", "readme-index")
 	if !ok {
 		report := NewReport("readme-index", "directory")
-		report.Refusal = strptr("policies.markdown.readme-index is not declared, and RHINO holds no default for it")
+		report.Refusal = new("policies.markdown.readme-index is not declared, and RHINO holds no default for it")
 		report.RefusalCode = domain.ConfigUndeclared
 		return report.Render(format)
 	}
@@ -130,13 +131,13 @@ func decodeReadmeIndex(mapping map[string]any) ([]readmeTree, error) {
 	}
 	items, ok := raw.([]any)
 	if !ok {
-		return nil, fmt.Errorf("readme-index.trees names no trees")
+		return nil, errors.New("readme-index.trees names no trees")
 	}
 	trees := make([]readmeTree, 0, len(items))
 	for _, item := range items {
 		entry, ok := item.(map[string]any)
 		if !ok {
-			return nil, fmt.Errorf("readme-index.trees names no trees")
+			return nil, errors.New("readme-index.trees names no trees")
 		}
 		for key := range entry {
 			if key != "path" && key != "require-direct-children" && key != "annotations" && key != "exclusions" {
@@ -152,7 +153,7 @@ func decodeReadmeIndex(mapping map[string]any) ([]readmeTree, error) {
 		case "every-directory":
 			declared.children = readmeChildrenEvery
 		default:
-			return nil, fmt.Errorf("readme-index.require-direct-children must be a boolean or `every-directory`")
+			return nil, errors.New("readme-index.require-direct-children must be a boolean or `every-directory`")
 		}
 		annotations, err := decodeReadmeAnnotations(entry)
 		if err != nil {
@@ -181,13 +182,13 @@ func decodeReadmeAnnotations(entry map[string]any) ([]readmeAnnotation, error) {
 	}
 	items, ok := raw.([]any)
 	if !ok {
-		return nil, fmt.Errorf("readme-index.annotations name no annotation")
+		return nil, errors.New("readme-index.annotations name no annotation")
 	}
 	annotations := make([]readmeAnnotation, 0, len(items))
 	for _, item := range items {
 		member, ok := item.(map[string]any)
 		if !ok {
-			return nil, fmt.Errorf("readme-index.annotations name no annotation")
+			return nil, errors.New("readme-index.annotations name no annotation")
 		}
 		for key := range member {
 			if key != "path" && key != "text" {
@@ -197,7 +198,7 @@ func decodeReadmeAnnotations(entry map[string]any) ([]readmeAnnotation, error) {
 		annotation := readmeAnnotation{path: entryString(member, "path")}
 		text, ok := member["text"].(string)
 		if !ok {
-			return nil, fmt.Errorf("readme-index.annotations name no text")
+			return nil, errors.New("readme-index.annotations name no text")
 		}
 		annotation.text = text
 		annotations = append(annotations, annotation)
@@ -212,13 +213,13 @@ func decodeReadmeExclusions(entry map[string]any) ([]string, error) {
 	}
 	items, ok := raw.([]any)
 	if !ok {
-		return nil, fmt.Errorf("readme-index.exclusions names no path")
+		return nil, errors.New("readme-index.exclusions names no path")
 	}
 	exclusions := make([]string, 0, len(items))
 	for _, item := range items {
 		path, ok := item.(string)
 		if !ok {
-			return nil, fmt.Errorf("readme-index.exclusions names no path")
+			return nil, errors.New("readme-index.exclusions names no path")
 		}
 		exclusions = append(exclusions, path)
 	}
@@ -395,7 +396,7 @@ func isExactPath(path string) bool {
 	if strings.TrimSpace(path) == "" || strings.HasPrefix(path, "/") {
 		return false
 	}
-	for _, part := range strings.Split(path, "/") {
+	for part := range strings.SplitSeq(path, "/") {
 		if part == "" || part == "." || part == ".." {
 			return false
 		}
@@ -413,11 +414,11 @@ func readmeTargets(source, text string) map[string]bool {
 	linked := map[string]bool{}
 	tails := strings.Split(text, "](")[1:]
 	for _, tail := range tails {
-		end := strings.IndexByte(tail, ')')
-		if end < 0 {
+		before, _, ok := strings.Cut(tail, ")")
+		if !ok {
 			continue
 		}
-		target := tail[:end]
+		target := before
 		if fields := strings.Fields(target); len(fields) > 0 {
 			target = fields[0]
 		} else {
@@ -439,13 +440,13 @@ func readmeResolve(source, target string) (string, bool) {
 	}
 	var parts []string
 	if index := strings.LastIndexByte(source, '/'); index >= 0 {
-		for _, part := range strings.Split(source[:index], "/") {
+		for part := range strings.SplitSeq(source[:index], "/") {
 			if part != "" {
 				parts = append(parts, part)
 			}
 		}
 	}
-	for _, part := range strings.Split(target, "/") {
+	for part := range strings.SplitSeq(target, "/") {
 		switch part {
 		case "", ".":
 		case "..":
@@ -492,8 +493,8 @@ func ChildrenOf(files []string, directory string) []string {
 			continue
 		}
 		child := path
-		if index := strings.IndexByte(rest, '/'); index >= 0 {
-			child = prefix + rest[:index]
+		if before, _, ok := strings.Cut(rest, "/"); ok {
+			child = prefix + before
 		}
 		if !seen[child] {
 			seen[child] = true
@@ -511,6 +512,7 @@ func ChildrenOf(files []string, directory string) []string {
 // over the same list.
 type shapedTree struct {
 	Tree
+
 	files       []string
 	directories map[string]bool
 	children    map[string][]string

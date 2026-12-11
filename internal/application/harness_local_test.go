@@ -13,6 +13,7 @@ import (
 // overlayTree adds the machine-local file boundary and the tracked-name query to the memory tree.
 type overlayTree struct {
 	*memoryTree
+
 	localError   error
 	tracked      []string
 	trackedError error

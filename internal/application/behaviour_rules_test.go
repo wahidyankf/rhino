@@ -1,6 +1,7 @@
 package application_test
 
 import (
+	"maps"
 	"strings"
 	"testing"
 
@@ -14,9 +15,7 @@ func behaviourTree(replace map[string]string, remove ...string) map[string]strin
 	for _, path := range remove {
 		delete(files, path)
 	}
-	for path, content := range replace {
-		files[path] = content
-	}
+	maps.Copy(files, replace)
 	return files
 }
 
@@ -35,71 +34,95 @@ func TestBehaviourCoverageRulesOnEachShape(t *testing.T) {
 		exit  int
 		kind  string
 	}{
-		{name: "a fenced gherkin block in a .feature.md file is the corpus", exit: 0,
+		{
+			name: "a fenced gherkin block in a .feature.md file is the corpus", exit: 0,
 			files: behaviourTree(map[string]string{
 				"specs/behaviours/status.feature.md":  "# Status\n\n```gherkin\n" + statusFeature(exemptionBlock) + "```\n",
 				"internal/application/status_test.go": statusTest(statusRef),
-			}, "specs/behaviours/status.feature")},
-		{name: "a .feature.md file whose gherkin fence holds no scenario (B09)", exit: 1, kind: "B09",
+			}, "specs/behaviours/status.feature"),
+		},
+		{
+			name: "a .feature.md file whose gherkin fence holds no scenario (B09)", exit: 1, kind: "B09",
 			files: behaviourTree(map[string]string{
 				"specs/behaviours/status.feature.md": "# Status\n\n```gherkin\nFeature: Status\n```\n",
-			}, "specs/behaviours/status.feature")},
-		{name: "a scenario outline is one scenario and is bound", exit: 0,
+			}, "specs/behaviours/status.feature"),
+		},
+		{
+			name: "a scenario outline is one scenario and is bound", exit: 0,
 			files: behaviourTree(map[string]string{
 				"specs/behaviours/status.feature": "Feature: Status\n\n" + exemptionBlock +
 					"  Scenario Outline: Status shows queued work\n    Given <state>\n\n    Examples:\n      | state |\n      | queued |\n",
-			})},
-		{name: "an example with no binding is a scenario that needs one (B01)", exit: 1, kind: "B01",
+			}),
+		},
+		{
+			name: "an example with no binding is a scenario that needs one (B01)", exit: 1, kind: "B01",
 			files: behaviourTree(map[string]string{
 				"specs/behaviours/status.feature": "Feature: Status\n\n" + exemptionBlock +
 					"  Scenario: Status shows queued work\n    Given a queued job\n\n" +
 					"  Example: Status shows idle work\n    Given an idle job\n",
-			})},
-		{name: "an exemption tag on a Rule is refused (B04)", exit: 1, kind: "B04",
+			}),
+		},
+		{
+			name: "an exemption tag on a Rule is refused (B04)", exit: 1, kind: "B04",
 			files: behaviourTree(map[string]string{
 				"specs/behaviours/status.feature": "Feature: Status\n\n  @integration-exempt\n  Rule: Queue rules\n\n" +
 					statusFeature(e2eExemption)[len("Feature: Status\n\n"):],
-			})},
-		{name: "an exemption tag on a Background is refused (B04)", exit: 1, kind: "B04",
+			}),
+		},
+		{
+			name: "an exemption tag on a Background is refused (B04)", exit: 1, kind: "B04",
 			files: behaviourTree(map[string]string{
 				"specs/behaviours/status.feature": "Feature: Status\n\n  @e2e-exempt\n  Background:\n    Given a queue\n\n" +
 					statusFeature(integrationExemption)[len("Feature: Status\n\n"):],
-			})},
-		{name: "an exemption comment that names another level is refused (B04)", exit: 1, kind: "B04",
+			}),
+		},
+		{
+			name: "an exemption comment that names another level is refused (B04)", exit: 1, kind: "B04",
 			files: behaviourTree(map[string]string{
 				"specs/behaviours/status.feature": statusFeature(
 					"  # Exemption(e2e): the status view has no integration boundary; alternative-proof: internal/application/status_test.go\n"+
 						"  @integration-exempt\n", e2eExemption),
-			})},
-		{name: "an exemption comment with an empty reason is refused (B04)", exit: 1, kind: "B04",
+			}),
+		},
+		{
+			name: "an exemption comment with an empty reason is refused (B04)", exit: 1, kind: "B04",
 			files: behaviourTree(map[string]string{
 				"specs/behaviours/status.feature": statusFeature(
 					"  # Exemption(integration):  ; alternative-proof: internal/application/status_test.go\n"+
 						"  @integration-exempt\n", e2eExemption),
-			})},
-		{name: "an exemption comment with an empty target is refused (B04)", exit: 1, kind: "B04",
+			}),
+		},
+		{
+			name: "an exemption comment with an empty target is refused (B04)", exit: 1, kind: "B04",
 			files: behaviourTree(map[string]string{
 				"specs/behaviours/status.feature": statusFeature(
 					"  # Exemption(integration): the status view has no integration boundary; alternative-proof:\n"+
 						"  @integration-exempt\n", e2eExemption),
-			})},
-		{name: "an exemption tag on the first line has no comment above it (B04)", exit: 1, kind: "B04",
+			}),
+		},
+		{
+			name: "an exemption tag on the first line has no comment above it (B04)", exit: 1, kind: "B04",
 			files: behaviourTree(map[string]string{
 				"specs/behaviours/status.feature": "@integration-exempt\nScenario: Status shows queued work\n" +
 					"  Given a queued job\nFeature: Status\n",
-			})},
-		{name: "an exemption that a reference covers at the e2e level is stale (B06)", exit: 1, kind: "B06",
+			}),
+		},
+		{
+			name: "an exemption that a reference covers at the e2e level is stale (B06)", exit: 1, kind: "B06",
 			files: behaviourTree(map[string]string{
 				"specs/behaviours/status.feature": statusFeature(integrationExemption, e2eExemption),
 				"tests/e2e/status_test.go":        statusTest("specs/behaviours/status.feature: Status shows queued work"),
-			})},
-		{name: "a scenario-like line inside a docstring is text, not a scenario", exit: 0,
+			}),
+		},
+		{
+			name: "a scenario-like line inside a docstring is text, not a scenario", exit: 0,
 			files: behaviourTree(map[string]string{
 				"specs/behaviours/status.feature": "Feature: Status\n\n  Background:\n    Given file \"status.feature\" contains this Markdown:\n" +
 					"      \"\"\"\n      Feature: Status\n        Scenario: Status shows queued work\n      \"\"\"\n\n" +
 					exemptionBlock + "  Scenario: Status shows queued work\n    Given a queued job\n",
 				"internal/application/status_test.go": statusTest("specs/behaviours/status.feature: Status shows queued work"),
-			})},
+			}),
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -166,27 +189,35 @@ policies:
 		mutate func(*memoryTree)
 		code   domain.ErrorCode
 	}{
-		{name: "a level glob that cannot be matched", config: invalidGlobConfig, files: behaviourFiles(),
-			code: domain.ConfigUnusable},
-		{name: "a scan section that is not a mapping", config: badScanConfig, files: behaviourFiles(),
-			code: domain.ConfigUnusable},
-		{name: "a corpus feature with no Feature line", config: behaviourConfig,
+		{
+			name: "a level glob that cannot be matched", config: invalidGlobConfig, files: behaviourFiles(),
+			code: domain.ConfigUnusable,
+		},
+		{
+			name: "a scan section that is not a mapping", config: badScanConfig, files: behaviourFiles(),
+			code: domain.ConfigUnusable,
+		},
+		{
+			name: "a corpus feature with no Feature line", config: behaviourConfig,
 			files: behaviourTree(map[string]string{"specs/behaviours/status.feature": "Scenario: Lonely\n"}),
-			code:  domain.FileUnreadable},
-		{name: "an unreadable corpus feature", config: behaviourConfig, files: behaviourFiles(),
+			code:  domain.FileUnreadable,
+		},
+		{
+			name: "an unreadable corpus feature", config: behaviourConfig, files: behaviourFiles(),
 			mutate: func(tree *memoryTree) { tree.unreadable["specs/behaviours/status.feature"] = true },
-			code:   domain.FileUnreadable},
-		{name: "an unreadable test file", config: behaviourConfig, files: behaviourFiles(),
+			code:   domain.FileUnreadable,
+		},
+		{
+			name: "an unreadable test file", config: behaviourConfig, files: behaviourFiles(),
 			mutate: func(tree *memoryTree) { tree.unreadable["internal/application/status_test.go"] = true },
-			code:   domain.FileUnreadable},
+			code:   domain.FileUnreadable,
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			tree := newMemoryTree("/root")
 			tree.files["repo-config.yml"] = tc.config
-			for path, content := range tc.files {
-				tree.files[path] = content
-			}
+			maps.Copy(tree.files, tc.files)
 			if tc.mutate != nil {
 				tc.mutate(tree)
 			}

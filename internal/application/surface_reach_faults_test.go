@@ -21,6 +21,7 @@ func TestExecuteAnswersHelpFromTheCommandTable(t *testing.T) {
 // the named root reads the configuration of the tree it was given instead.
 type rootedTree struct {
 	*memoryTree
+
 	sub application.Tree
 }
 

@@ -8,7 +8,9 @@
 package application
 
 import (
+	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -90,7 +92,7 @@ func metadataValidate(document *config.Document, tree Tree, format Format) Outco
 	mapping, ok := document.PolicyGroup("markdown", "metadata")
 	if !ok {
 		report := NewReport("metadata", "file")
-		report.Refusal = strptr("policies.markdown.metadata is not declared, and RHINO holds no default for it")
+		report.Refusal = new("policies.markdown.metadata is not declared, and RHINO holds no default for it")
 		report.RefusalCode = domain.ConfigUndeclared
 		return report.Render(format)
 	}
@@ -165,13 +167,13 @@ func decodeMetadata(mapping map[string]any) ([]metadataSurface, error) {
 	}
 	rawSurfaces, ok := mapping["surfaces"].([]any)
 	if !ok {
-		return nil, fmt.Errorf("metadata.surfaces names no surfaces")
+		return nil, errors.New("metadata.surfaces names no surfaces")
 	}
 	surfaces := make([]metadataSurface, 0, len(rawSurfaces))
 	for _, item := range rawSurfaces {
 		entry, ok := item.(map[string]any)
 		if !ok {
-			return nil, fmt.Errorf("metadata.surfaces names no surface")
+			return nil, errors.New("metadata.surfaces names no surface")
 		}
 		for key := range entry {
 			if key != "glob" && key != "schema" {
@@ -180,7 +182,7 @@ func decodeMetadata(mapping map[string]any) ([]metadataSurface, error) {
 		}
 		glob, _ := entry["glob"].(string)
 		if strings.TrimSpace(glob) == "" {
-			return nil, fmt.Errorf("metadata.surfaces names no glob")
+			return nil, errors.New("metadata.surfaces names no glob")
 		}
 		rawSchema, _ := entry["schema"].(string)
 		schema := metadataSchema(rawSchema)
@@ -188,7 +190,7 @@ func decodeMetadata(mapping map[string]any) ([]metadataSurface, error) {
 		case schemaGovernance, schemaWorkflow, schemaSkill, schemaAgent:
 		default:
 			if strings.TrimSpace(rawSchema) == "" {
-				return nil, fmt.Errorf("metadata.surfaces names no schema")
+				return nil, errors.New("metadata.surfaces names no schema")
 			}
 			return nil, fmt.Errorf("metadata.surfaces names unknown schema `%s`: expected `governance`, `workflow`, `skill`, or `agent`", rawSchema)
 		}
@@ -401,13 +403,7 @@ func metadataArray(path string, entry *metaEntry) []Finding {
 	capabilities := entry.key == "capabilities"
 
 	for _, item := range entry.value.items {
-		duplicate := false
-		for _, held := range seen {
-			if held == item.text {
-				duplicate = true
-				break
-			}
-		}
+		duplicate := slices.Contains(seen, item.text)
 		if duplicate {
 			findings = append(findings, metaAt("metadata-array-duplicate", path, item.line, entry.key,
 				fmt.Sprintf("lists `%s` twice, and the second says nothing the first did not", item.text)))
@@ -445,10 +441,8 @@ var metadataTiers = []string{"ultra", "plan", "execution", "fast"}
 
 // metadataTier applies the tier a portable agent declares.
 func metadataTier(path string, entry *metaEntry, declared string) []Finding {
-	for _, tier := range metadataTiers {
-		if tier == declared {
-			return nil
-		}
+	if slices.Contains(metadataTiers, declared) {
+		return nil
 	}
 	return []Finding{metaAt("metadata-tier-unknown", path, entry.line, entry.key,
 		"is not one of the four portable tiers, which name a normal workload rather than a model")}
@@ -499,7 +493,7 @@ func isPortableName(value string) bool {
 	if value == "" {
 		return false
 	}
-	for _, word := range strings.Split(value, "-") {
+	for word := range strings.SplitSeq(value, "-") {
 		if word == "" {
 			return false
 		}

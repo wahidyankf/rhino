@@ -352,7 +352,7 @@ func unknownPosition(mapping map[string]any, allowed ...string) int {
 // isNumericAddress reports whether every dot-separated part is a decimal or 0x-hex number, with at most one trailing
 // dot. Such a value is an address form that name resolution accepts, so it is never an ssh alias.
 func isNumericAddress(value string) bool {
-	for _, part := range strings.Split(strings.TrimSuffix(value, "."), ".") {
+	for part := range strings.SplitSeq(strings.TrimSuffix(value, "."), ".") {
 		if !numericAddressPart.MatchString(part) {
 			return false
 		}
@@ -389,7 +389,7 @@ func tildePathReason(value string) string {
 	if !strings.HasPrefix(value, "~/") {
 		return "expected `~` or a path under `~/`"
 	}
-	for _, segment := range strings.Split(value[2:], "/") {
+	for segment := range strings.SplitSeq(value[2:], "/") {
 		switch {
 		case segment == "" || segment == "." || segment == "..":
 			return "has an empty, `.`, or `..` segment"

@@ -1,6 +1,7 @@
 package application_test
 
 import (
+	"maps"
 	"strings"
 	"testing"
 
@@ -115,9 +116,7 @@ func behaviourFiles() map[string]string {
 // withFiles returns the accepted tree with the given files replaced or added.
 func withFiles(replace map[string]string) map[string]string {
 	files := behaviourFiles()
-	for path, content := range replace {
-		files[path] = content
-	}
+	maps.Copy(files, replace)
 	return files
 }
 
@@ -134,9 +133,7 @@ func runBehaviour(t *testing.T, config string, files map[string]string, extra ..
 func behaviourText(config string, files map[string]string) application.Outcome {
 	tree := newMemoryTree("/root")
 	tree.files["repo-config.yml"] = config
-	for path, content := range files {
-		tree.files[path] = content
-	}
+	maps.Copy(tree.files, files)
 	return application.Execute(tree, []string{"behaviour", "coverage", "validate"}, nil)
 }
 
@@ -150,66 +147,100 @@ func TestBehaviourCoverageRules(t *testing.T) {
 		kinds  []string
 	}{
 		{name: "a bound and exempt corpus passes", config: behaviourConfig, files: behaviourFiles(), exit: 0},
-		{name: "B01 fails when a scenario has no unit reference", config: behaviourConfig,
+		{
+			name: "B01 fails when a scenario has no unit reference", config: behaviourConfig,
 			files: withFiles(map[string]string{"internal/application/status_test.go": "package application\n\nfunc TestStatusShowsQueuedWork() {}\n"}),
-			exit:  1, kinds: []string{"B01"}},
-		{name: "B02 passes with an integration reference and no integration exemption", config: behaviourConfig,
+			exit:  1, kinds: []string{"B01"},
+		},
+		{
+			name: "B02 passes with an integration reference and no integration exemption", config: behaviourConfig,
 			files: withFiles(map[string]string{
 				"specs/behaviours/status.feature":  statusFeature(e2eExemption),
 				"tests/integration/status_test.go": statusTest("specs/behaviours/status.feature: Status shows queued work"),
-			}), exit: 0},
-		{name: "B02 fails with neither an integration reference nor an exemption", config: behaviourConfig,
+			}), exit: 0,
+		},
+		{
+			name: "B02 fails with neither an integration reference nor an exemption", config: behaviourConfig,
 			files: withFiles(map[string]string{"specs/behaviours/status.feature": statusFeature(e2eExemption)}),
-			exit:  1, kinds: []string{"B02"}},
-		{name: "B03 passes with an end-to-end reference and no end-to-end exemption", config: behaviourConfig,
+			exit:  1, kinds: []string{"B02"},
+		},
+		{
+			name: "B03 passes with an end-to-end reference and no end-to-end exemption", config: behaviourConfig,
 			files: withFiles(map[string]string{
 				"specs/behaviours/status.feature": statusFeature(integrationExemption),
 				"tests/e2e/status_test.go":        statusTest("specs/behaviours/status.feature: Status shows queued work"),
-			}), exit: 0},
-		{name: "B03 fails with neither an end-to-end reference nor an exemption", config: behaviourConfig,
+			}), exit: 0,
+		},
+		{
+			name: "B03 fails with neither an end-to-end reference nor an exemption", config: behaviourConfig,
 			files: withFiles(map[string]string{"specs/behaviours/status.feature": statusFeature(integrationExemption)}),
-			exit:  1, kinds: []string{"B03"}},
-		{name: "B04 fails when the comment is missing above an exemption tag", config: behaviourConfig,
+			exit:  1, kinds: []string{"B03"},
+		},
+		{
+			name: "B04 fails when the comment is missing above an exemption tag", config: behaviourConfig,
 			files: withFiles(map[string]string{"specs/behaviours/status.feature": statusFeature(
 				"  @integration-exempt\n", e2eExemption)}),
-			exit: 1, kinds: []string{"B04"}},
-		{name: "B04 fails on an unknown exemption tag such as unit-exempt", config: behaviourConfig,
+			exit: 1, kinds: []string{"B04"},
+		},
+		{
+			name: "B04 fails on an unknown exemption tag such as unit-exempt", config: behaviourConfig,
 			files: withFiles(map[string]string{"specs/behaviours/status.feature": statusFeature(
 				"  # Exemption(unit): the status view has no unit boundary; alternative-proof: internal/application/status_test.go\n"+
 					"  @unit-exempt\n", integrationExemption, e2eExemption)}),
-			exit: 1, kinds: []string{"B04"}},
-		{name: "B04 fails when the reason is on the deny list", config: behaviourConfig,
+			exit: 1, kinds: []string{"B04"},
+		},
+		{
+			name: "B04 fails when the reason is on the deny list", config: behaviourConfig,
 			files: withFiles(map[string]string{"specs/behaviours/status.feature": statusFeature(
 				"  # Exemption(integration): the integration run is too slow for the runtime budget; alternative-proof: internal/application/status_test.go\n"+
 					"  @integration-exempt\n", e2eExemption)}),
-			exit: 1, kinds: []string{"B04"}},
-		{name: "B05 passes for a whole-file reference that a whole-file glob matches", config: behaviourWholeFileConfig,
+			exit: 1, kinds: []string{"B04"},
+		},
+		{
+			name: "B05 passes for a whole-file reference that a whole-file glob matches", config: behaviourWholeFileConfig,
 			files: withFiles(map[string]string{"internal/application/status_test.go": statusTest("specs/behaviours/status.feature: *")}),
-			exit:  0},
-		{name: "B05 fails for a whole-file reference that no whole-file glob matches", config: behaviourConfig,
+			exit:  0,
+		},
+		{
+			name: "B05 fails for a whole-file reference that no whole-file glob matches", config: behaviourConfig,
 			files: withFiles(map[string]string{"internal/application/status_test.go": statusTest("specs/behaviours/status.feature: *")}),
-			exit:  1, kinds: []string{"B05"}},
-		{name: "B05 fails for a reference that names a scenario the feature lacks", config: behaviourConfig,
+			exit:  1, kinds: []string{"B05"},
+		},
+		{
+			name: "B05 fails for a reference that names a scenario the feature lacks", config: behaviourConfig,
 			files: withFiles(map[string]string{"internal/application/status_test.go": statusTest("specs/behaviours/status.feature: Status shows idle work")}),
-			exit:  1, kinds: []string{"B05"}},
-		{name: "B06 fails when an exemption is also referenced at its level", config: behaviourConfig,
+			exit:  1, kinds: []string{"B05"},
+		},
+		{
+			name: "B06 fails when an exemption is also referenced at its level", config: behaviourConfig,
 			files: withFiles(map[string]string{"tests/integration/status_test.go": statusTest("specs/behaviours/status.feature: Status shows queued work")}),
-			exit:  1, kinds: []string{"B06"}},
-		{name: "B07 fails for a feature file outside the corpus and the fixtures", config: behaviourConfig,
+			exit:  1, kinds: []string{"B06"},
+		},
+		{
+			name: "B07 fails for a feature file outside the corpus and the fixtures", config: behaviourConfig,
 			files: withFiles(map[string]string{"specs/other/status.feature": "Feature: Other\n\n  Scenario: Other holds nothing\n    Given nothing\n"}),
-			exit:  1, kinds: []string{"B07"}},
-		{name: "B07 passes for a feature file that is a fixture input", config: behaviourConfig,
+			exit:  1, kinds: []string{"B07"},
+		},
+		{
+			name: "B07 passes for a feature file that is a fixture input", config: behaviourConfig,
 			files: withFiles(map[string]string{"test/fixtures/sample.feature": "Feature: Sample\n\n  Scenario: Sample holds nothing\n    Given nothing\n"}),
-			exit:  0},
-		{name: "B08 fails when two scenarios share a name in one feature file", config: behaviourConfig,
+			exit:  0,
+		},
+		{
+			name: "B08 fails when two scenarios share a name in one feature file", config: behaviourConfig,
 			files: withFiles(map[string]string{"specs/behaviours/status.feature": "Feature: Status\n\n" +
 				scenarioBlock(integrationExemption, e2eExemption) + "\n" + scenarioBlock(integrationExemption, e2eExemption)}),
-			exit: 1, kinds: []string{"B08"}},
-		{name: "B09 fails when a corpus root holds no scenario", config: behaviourConfig,
+			exit: 1, kinds: []string{"B08"},
+		},
+		{
+			name: "B09 fails when a corpus root holds no scenario", config: behaviourConfig,
 			files: withFiles(map[string]string{"specs/behaviours/status.feature": "Feature: Status\n"}),
-			exit:  1, kinds: []string{"B09"}},
-		{name: "B09 fails when a level glob matches no test file", config: behaviourMissingLevelGlobConfig,
-			files: behaviourFiles(), exit: 1, kinds: []string{"B09"}},
+			exit:  1, kinds: []string{"B09"},
+		},
+		{
+			name: "B09 fails when a level glob matches no test file", config: behaviourMissingLevelGlobConfig,
+			files: behaviourFiles(), exit: 1, kinds: []string{"B09"},
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

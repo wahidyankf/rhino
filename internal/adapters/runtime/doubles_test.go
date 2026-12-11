@@ -3,11 +3,12 @@ package runtime
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io/fs"
 	"os"
 	"path"
+	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -77,7 +78,7 @@ func (m *memFS) get(name string) *memNode { return m.nodes[path.Clean(name)] }
 // resolve follows symbolic links to a node, a bounded number of hops away.
 func (m *memFS) resolve(name string) (string, *memNode) {
 	current := path.Clean(name)
-	for hop := 0; hop < 8; hop++ {
+	for range 8 {
 		node := m.nodes[current]
 		if node == nil || node.link == "" {
 			return current, node
@@ -116,8 +117,8 @@ func (m *memFS) mkdirAll(name string, perm fs.FileMode) error {
 			break
 		}
 	}
-	for i := len(missing) - 1; i >= 0; i-- {
-		m.nodes[missing[i]] = &memNode{dir: true, perm: perm}
+	for _, m0 := range slices.Backward(missing) {
+		m.nodes[m0] = &memNode{dir: true, perm: perm}
 	}
 	return nil
 }
@@ -165,9 +166,9 @@ func (m *memFS) tempName(dir, pattern string) (string, error) {
 		return "", pathError("createtemp", dir, fs.ErrNotExist)
 	}
 	for n := 1; ; n++ {
-		base := pattern + fmt.Sprint(n)
+		base := pattern + strconv.Itoa(n)
 		if i := strings.LastIndex(pattern, "*"); i >= 0 {
-			base = pattern[:i] + fmt.Sprint(n) + pattern[i+1:]
+			base = pattern[:i] + strconv.Itoa(n) + pattern[i+1:]
 		}
 		if name := path.Join(dir, base); m.get(name) == nil {
 			return name, nil
@@ -646,10 +647,5 @@ func faultSweep(t *testing.T, scenario func(t *testing.T, log *callLog) func() e
 }
 
 func isTolerated(op string, tolerated []string) bool {
-	for _, name := range tolerated {
-		if name == op {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(tolerated, op)
 }
