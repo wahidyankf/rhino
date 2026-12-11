@@ -87,12 +87,28 @@ func refusingTree() (application.Tree, error) {
 
 func TestRunArgsRefusesWhenTheRepositoryCannotBeEstablished(t *testing.T) {
 	var stdout, stderr strings.Builder
-	app := Application{Stdout: &stdout, Stderr: &stderr, currentDirectory: refusingTree}
+	app := Application{Stdout: &stdout, Stderr: &stderr, Repository: refusingTree}
 	if code := app.RunArgs(context.Background(), []string{"version"}); code == 0 {
 		t.Fatal("a run with no repository exited 0")
 	}
 	if !strings.Contains(stdout.String()+stderr.String(), "no repository here") {
 		t.Fatalf("the refusal omitted the cause: stdout %q stderr %q", stdout.String(), stderr.String())
+	}
+}
+
+func TestRunArgsRefusesWhenNoRepositoryIsWired(t *testing.T) {
+	var stdout, stderr strings.Builder
+	app := Application{Stdout: &stdout, Stderr: &stderr}
+	if code := app.RunArgs(context.Background(), []string{"version"}); code != 2 {
+		t.Fatalf("a run with no repository wired exited %d, want 2", code)
+	}
+	if want := "rhino: no repository is wired in this invocation\n"; stderr.String() != want {
+		t.Fatalf("stderr = %q, want %q", stderr.String(), want)
+	}
+	stderr.Reset()
+	app.RunArgs(context.Background(), []string{"repo-config", "validate", "--output", "json"})
+	if !strings.Contains(stderr.String(), `"code":"rhino.repository.unusable"`) {
+		t.Fatalf("the JSON refusal omitted the code: %q", stderr.String())
 	}
 }
 
@@ -105,7 +121,7 @@ var errInjected = errors.New("injected read failure")
 
 func TestRunArgsRefusesAnUnreadableStandardInput(t *testing.T) {
 	var stdout, stderr strings.Builder
-	app := Application{Stdin: unreadable{}, Stdout: &stdout, Stderr: &stderr, currentDirectory: refusingTree}
+	app := Application{Stdin: unreadable{}, Stdout: &stdout, Stderr: &stderr, Repository: refusingTree}
 	code := app.RunArgs(context.Background(), []string{"gate", "run", "--surface", "pre-push", "--push-updates-stdin"})
 	if code == 0 || !strings.Contains(stdout.String()+stderr.String(), "standard input could not be read") {
 		t.Fatalf("exit %d, stdout %q, stderr %q; want an unreadable-input refusal", code, stdout.String(), stderr.String())
@@ -119,10 +135,10 @@ func TestRunArgsRefusesAnUnreadableStandardInput(t *testing.T) {
 func TestRunArgsReadsStandardInputBeforeTheRepository(t *testing.T) {
 	var stdout, stderr strings.Builder
 	app := Application{
-		Stdin:            strings.NewReader("ref\n"),
-		Stdout:           &stdout,
-		Stderr:           &stderr,
-		currentDirectory: refusingTree,
+		Stdin:      strings.NewReader("ref\n"),
+		Stdout:     &stdout,
+		Stderr:     &stderr,
+		Repository: refusingTree,
 	}
 	code := app.RunArgs(context.Background(), []string{"gate", "run", "--surface", "pre-push", "--push-updates-stdin"})
 	if code == 0 || strings.Contains(stdout.String()+stderr.String(), "could not be read") {
@@ -131,7 +147,7 @@ func TestRunArgsReadsStandardInputBeforeTheRepository(t *testing.T) {
 }
 
 func TestRunArgsUsesTheProcessStreamsWhenNoneAreGiven(t *testing.T) {
-	code := Application{currentDirectory: refusingTree}.RunArgs(context.Background(), []string{"version"})
+	code := Application{Repository: refusingTree}.RunArgs(context.Background(), []string{"version"})
 	if code == 0 {
 		t.Fatal("a run with no repository and no stream exited 0")
 	}
@@ -142,7 +158,7 @@ func TestRunArgsRecordsTheVersionAndCommit(t *testing.T) {
 	t.Cleanup(func() {
 		application.Version, application.Commit = savedVersion, savedCommit
 	})
-	app := Application{Version: "v9.9.9", Commit: "abc1234", Stdout: io.Discard, Stderr: io.Discard, currentDirectory: refusingTree}
+	app := Application{Version: "v9.9.9", Commit: "abc1234", Stdout: io.Discard, Stderr: io.Discard, Repository: refusingTree}
 	app.RunArgs(context.Background(), []string{"version"})
 	if application.Version != "v9.9.9" || application.Commit != "abc1234" {
 		t.Fatalf("version %q commit %q were not recorded", application.Version, application.Commit)
@@ -150,7 +166,7 @@ func TestRunArgsRecordsTheVersionAndCommit(t *testing.T) {
 }
 
 func TestRunRunsWithTheProcessArguments(t *testing.T) {
-	app := Application{Stdout: io.Discard, Stderr: io.Discard, currentDirectory: refusingTree}
+	app := Application{Stdout: io.Discard, Stderr: io.Discard, Repository: refusingTree}
 	if got, want := app.Run(context.Background()), app.RunArgs(context.Background(), os.Args[1:]); got != want {
 		t.Fatalf("Run = %d, RunArgs(os.Args) = %d", got, want)
 	}

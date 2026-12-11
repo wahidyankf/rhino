@@ -2,6 +2,7 @@ package application_test
 
 import (
 	"fmt"
+	"runtime"
 	"sort"
 	"strings"
 	"testing"
@@ -140,7 +141,7 @@ func (f *faultyVault) DeleteAttachment(itemID, attachmentID string) *application
 // runTransfer runs one env command with the given ports.
 func runTransfer(tree *memoryTree, vault application.SecretVault, files application.VaultFileStore, args ...string) application.Outcome {
 	return application.ExecuteWithVault(tree, args, nil, nil, nil, nil, nil, nil, nil,
-		application.VaultPorts{Vault: vault, Files: files})
+		application.VaultPorts{Vault: vault, Files: files}, runtime.GOOS)
 }
 
 // addLogin stores a login item with password under name.
@@ -257,7 +258,7 @@ func TestEnvironmentVaultRefusesBeforeAnyVaultCall(t *testing.T) {
 			} else {
 				ports = application.VaultPorts{Vault: vault, Files: &recordingStore{tree: tree}}
 			}
-			outcome := application.ExecuteWithVault(tree, c.args, nil, nil, nil, nil, nil, nil, nil, ports)
+			outcome := application.ExecuteWithVault(tree, c.args, nil, nil, nil, nil, nil, nil, nil, ports, runtime.GOOS)
 			expectRefusal(t, outcome, c.code)
 		})
 	}

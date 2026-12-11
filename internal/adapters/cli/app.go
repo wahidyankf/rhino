@@ -7,9 +7,9 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"runtime"
 	"syscall"
 
-	"github.com/wahidyankf/rhino/internal/adapters/runtime"
 	"github.com/wahidyankf/rhino/internal/application"
 	"github.com/wahidyankf/rhino/internal/domain"
 )
@@ -106,10 +106,11 @@ type Application struct {
 	// VaultFiles holds the local write boundary only env pull reaches; nil
 	// refuses a pull before any write.
 	VaultFiles application.VaultFileStore
-
-	// currentDirectory names the repository an invocation runs in; nil resolves
-	// the process working directory. Tests substitute it.
-	currentDirectory func() (application.Tree, error)
+	// Repository opens the repository an invocation runs in: the process
+	// working directory in production, which the composition root wires. nil
+	// refuses every command with rhino.repository.unusable rather than reach
+	// past this port to the file system.
+	Repository func() (application.Tree, error)
 }
 
 // Run executes args and returns the process exit code.
@@ -159,9 +160,9 @@ func (app Application) RunArgs(ctx context.Context, args []string) int {
 		}
 	}
 
-	open := app.currentDirectory
+	open := app.Repository
 	if open == nil {
-		open = currentTree
+		open = unwiredRepository
 	}
 	tree, err := open()
 	if err != nil {
@@ -173,16 +174,19 @@ func (app Application) RunArgs(ctx context.Context, args []string) int {
 			domain.RepositoryUnusable, err.Error()))
 	}
 	ports := application.VaultPorts{Vault: app.Vault, Files: app.VaultFiles}
-	outcome := application.ExecuteWithVault(tree, args, stdinText, app.Launcher, app.Environment, app.Toolchains, app.Adapters, app.Models, app.Mutations, ports)
+	outcome := application.ExecuteWithVault(tree, args, stdinText, app.Launcher, app.Environment, app.Toolchains, app.Adapters, app.Models, app.Mutations, ports, runtime.GOOS)
 	if ctx.Err() != nil {
 		return cancelledExit(ctx)
 	}
 	return emit(stdout, stderr, outcome)
 }
 
-// currentTree is the repository at the process working directory.
-func currentTree() (application.Tree, error) {
-	return runtime.AtCurrentDirectory()
+// errRepositoryUnwired is why an Application without a Repository refuses.
+var errRepositoryUnwired = errors.New("no repository is wired in this invocation")
+
+// unwiredRepository stands in for a nil Repository: it opens nothing.
+func unwiredRepository() (application.Tree, error) {
+	return nil, errRepositoryUnwired
 }
 
 func hasStdinFile(files []string) bool {

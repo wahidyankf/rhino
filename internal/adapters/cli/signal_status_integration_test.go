@@ -10,6 +10,9 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/wahidyankf/rhino/internal/adapters/runtime"
+	"github.com/wahidyankf/rhino/internal/application"
 )
 
 // TestRunArgsReportsASignalAs128PlusN proves a run cancelled by a signal
@@ -28,7 +31,9 @@ func TestRunArgsReportsASignalAs128PlusN(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			ctx, cancel := context.WithCancelCause(context.Background())
 			cancel(signalCause(test.signal))
-			app := Application{Stdout: io.Discard, Stderr: io.Discard}
+			app := Application{Stdout: io.Discard, Stderr: io.Discard, Repository: func() (application.Tree, error) {
+				return runtime.AtCurrentDirectory()
+			}}
 			if code := app.RunArgs(ctx, []string{"version"}); code != test.want {
 				t.Fatalf("run cancelled by %v exited %d, want %d", test.signal, code, test.want)
 			}

@@ -357,7 +357,7 @@ func (w *unitWorld) invoke(joined string) error {
 		Models:      w,
 		Mutations:   w,
 	}
-	app.currentDirectory = func() (application.Tree, error) { return repository, nil }
+	app.Repository = func() (application.Tree, error) { return repository, nil }
 	ctx, stop := signalContext(context.Background(), w.signals)
 	w.ctx = ctx
 	code := app.RunArgs(ctx, args)

@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"runtime"
 	"sort"
 	"testing"
 
@@ -160,7 +161,7 @@ func (d *unitVaultDriver) Command(_ context.Context, arguments []string) (vault.
 		Vault: &memorySecretVault{vault: d.vault, noKey: d.noKey, executable: d.executable, calls: &d.calls},
 		Files: memoryFileStore{tree: d.tree},
 	}
-	outcome := application.ExecuteWithVault(d.tree, arguments, nil, nil, nil, nil, nil, nil, nil, ports)
+	outcome := application.ExecuteWithVault(d.tree, arguments, nil, nil, nil, nil, nil, nil, nil, ports, runtime.GOOS)
 	return vault.Result{
 		ExitCode: outcome.ExitCode, Stdout: outcome.Stdout, Stderr: outcome.Stderr,
 		LocalBefore: localBefore, LocalAfter: d.localDigest(),

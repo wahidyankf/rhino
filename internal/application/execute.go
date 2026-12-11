@@ -3,7 +3,6 @@ package application
 
 import (
 	"fmt"
-	"runtime"
 	"sort"
 	"strings"
 
@@ -98,51 +97,14 @@ type Launched struct {
 	Refused       string
 }
 
-// Execute runs one invocation against a tree.
-func Execute(tree Tree, args []string, stdin *string) Outcome {
-	return ExecuteWithLauncher(tree, args, stdin, nil)
-}
-
-// ExecuteWithLauncher runs one invocation with an explicit child launcher.
-func ExecuteWithLauncher(tree Tree, args []string, stdin *string, launcher Launcher) Outcome {
-	return ExecuteWithStores(tree, args, stdin, launcher, nil)
-}
-
-// ExecuteWithStores runs one invocation with an explicit child launcher and
-// environment write boundary. Validators and dry-run planners never reach the
-// store; only init, backup, and restore hold it.
-func ExecuteWithStores(tree Tree, args []string, stdin *string, launcher Launcher, store EnvironmentStore) Outcome {
-	return ExecuteWithToolchains(tree, args, stdin, launcher, store, nil)
-}
-
-// ExecuteWithToolchains runs one invocation with an explicit child launcher,
-// environment write boundary, and toolchain process boundary. Validators and
-// dry-run planners never reach the runner; only toolchain validate and
-// applied provision hold it.
-func ExecuteWithToolchains(tree Tree, args []string, stdin *string, launcher Launcher, store EnvironmentStore, runner ToolchainRunner) Outcome {
-	return ExecuteWithHarness(tree, args, stdin, launcher, store, runner, nil, nil)
-}
-
-// ExecuteWithHarness runs one invocation with an explicit child launcher,
-// environment write boundary, toolchain process boundary, canonical-adapter
-// write boundary, and model-resolution process boundary. Validators and
-// dry-run planners never reach the adapter or model boundaries; only
-// adapter generation holds them.
-func ExecuteWithHarness(tree Tree, args []string, stdin *string, launcher Launcher, store EnvironmentStore, runner ToolchainRunner, adapters AdapterStore, models ModelResolver) Outcome {
-	return ExecuteWithMutations(tree, args, stdin, launcher, store, runner, adapters, models, nil)
-}
-
-// ExecuteWithMutations runs one invocation with every process and write
-// boundary the entry point supplies, including the mutation runner only gate
-// dispatch reaches. A nil mutation runner fails every mutation closed.
-func ExecuteWithMutations(tree Tree, args []string, stdin *string, launcher Launcher, store EnvironmentStore, runner ToolchainRunner, adapters AdapterStore, models ModelResolver, mutations MutationRunner) Outcome {
-	return ExecuteWithVault(tree, args, stdin, launcher, store, runner, adapters, models, mutations, VaultPorts{})
-}
-
-// ExecuteWithVault runs one invocation with every boundary ExecuteWithMutations
-// takes, plus the vault ports only env pull, push, and diff reach. Nil ports
-// fail those commands closed before any write.
-func ExecuteWithVault(tree Tree, args []string, stdin *string, launcher Launcher, store EnvironmentStore, runner ToolchainRunner, adapters AdapterStore, models ModelResolver, mutations MutationRunner, vault VaultPorts) Outcome {
+// ExecuteWithVault runs one invocation with every process and write boundary
+// the entry point supplies: the child launcher, the environment store, the
+// toolchain runner, the adapter and model boundaries, the mutation runner only
+// gate dispatch reaches, and the vault ports only env pull, push, and diff
+// reach. Nil ports fail those commands closed before any write. platform is
+// the host's Go GOOS value; the caller that knows the host supplies it, so
+// this package reads no host fact.
+func ExecuteWithVault(tree Tree, args []string, stdin *string, launcher Launcher, store EnvironmentStore, runner ToolchainRunner, adapters AdapterStore, models ModelResolver, mutations MutationRunner, vault VaultPorts, platform string) Outcome {
 	if mutations == nil {
 		mutations = closedMutations{}
 	}
@@ -253,7 +215,7 @@ func ExecuteWithVault(tree Tree, args []string, stdin *string, launcher Launcher
 	case "toolchain-validate":
 		return toolchainValidate(document, runner, invocation.Format)
 	case "toolchain-provision":
-		return provisionToolchains(document, runner, runtime.GOOS, invocation.Apply, invocation.Format)
+		return provisionToolchains(document, runner, platform, invocation.Apply, invocation.Format)
 	case "harness-adapters-validate":
 		return harnessValidate(document, current, invocation.Format)
 	case "harness-adapters-generate":

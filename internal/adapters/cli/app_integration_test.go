@@ -19,6 +19,10 @@ import (
 
 func wiredCliEnvironment() application.EnvironmentStore { return runtime.DiskEnvironmentStore{} }
 
+// workingDirectory opens the repository at the process working directory, as
+// the composition root wires it.
+func workingDirectory() (application.Tree, error) { return runtime.AtCurrentDirectory() }
+
 func writeFile(t *testing.T, name, text string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(name), 0o755); err != nil {
@@ -32,7 +36,7 @@ func writeFile(t *testing.T, name, text string) {
 func runArgs(t *testing.T, dir string, args []string) (int, string, string) {
 	t.Helper()
 	t.Chdir(dir)
-	app := cli.Application{Stdin: strings.NewReader(""), Stdout: &bytes.Buffer{}, Stderr: &bytes.Buffer{}}
+	app := cli.Application{Stdin: strings.NewReader(""), Stdout: &bytes.Buffer{}, Stderr: &bytes.Buffer{}, Repository: workingDirectory}
 	code := app.RunArgs(context.Background(), args)
 	return code, app.Stdout.(*bytes.Buffer).String(), app.Stderr.(*bytes.Buffer).String()
 }
@@ -70,11 +74,11 @@ func TestRunArgsReadsStdinOnlyWhenSelected(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, dir+"/repo-config.yml", "schema: rhino/repo-config/v2\n")
 	t.Chdir(dir)
-	app := cli.Application{Stdin: strings.NewReader("hello"), Stdout: &bytes.Buffer{}, Stderr: &bytes.Buffer{}}
+	app := cli.Application{Stdin: strings.NewReader("hello"), Stdout: &bytes.Buffer{}, Stderr: &bytes.Buffer{}, Repository: workingDirectory}
 	if code := app.RunArgs(context.Background(), []string{"md", "mermaid", "validate", "--file", "-"}); code != 2 {
 		t.Fatalf("mermaid with stdin failed: %d", code)
 	}
-	bad := cli.Application{Stdin: failingReader{}, Stdout: &bytes.Buffer{}, Stderr: &bytes.Buffer{}}
+	bad := cli.Application{Stdin: failingReader{}, Stdout: &bytes.Buffer{}, Stderr: &bytes.Buffer{}, Repository: workingDirectory}
 	if code := bad.RunArgs(context.Background(), []string{"md", "mermaid", "validate", "--file", "-"}); code != 2 {
 		t.Fatalf("unreadable stdin failed: %d", code)
 	} else if !strings.Contains(bad.Stderr.(*bytes.Buffer).String(), "standard input could not be read") {
@@ -96,7 +100,7 @@ func TestRunArgsWritesDeclaredEnvironmentTargets(t *testing.T) {
 	t.Chdir(dir)
 	run := func(args []string, wired bool) (int, string, string) {
 		out, errOut := &bytes.Buffer{}, &bytes.Buffer{}
-		app := cli.Application{Stdin: strings.NewReader(""), Stdout: out, Stderr: errOut}
+		app := cli.Application{Stdin: strings.NewReader(""), Stdout: out, Stderr: errOut, Repository: workingDirectory}
 		if wired {
 			app.Environment = wiredCliEnvironment()
 		}
@@ -151,7 +155,7 @@ func TestRunArgsReportsCancelledRunAsInterrupted(t *testing.T) {
 	t.Chdir(dir)
 	cancelled, cancel := context.WithCancel(context.Background())
 	cancel()
-	app := cli.Application{Stdin: strings.NewReader(""), Stdout: &bytes.Buffer{}, Stderr: &bytes.Buffer{}}
+	app := cli.Application{Stdin: strings.NewReader(""), Stdout: &bytes.Buffer{}, Stderr: &bytes.Buffer{}, Repository: workingDirectory}
 	if code := app.RunArgs(cancelled, []string{"version"}); code != 130 {
 		t.Fatalf("cancelled run exited %d, want 130", code)
 	}

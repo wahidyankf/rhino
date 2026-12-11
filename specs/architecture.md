@@ -93,6 +93,8 @@ silently replaced by a no-op. Each port documents its own failure:
 - A nil `Models` resolves through the declared fallbacks and reports a warning.
 - A nil `Toolchains` and a nil `Mutations` produce the same refusal an unwired entry point reports.
 - A nil `Launcher` refuses gate dispatch honestly.
+- A nil `Repository` refuses every command with `rhino.repository.unusable`. The composition root wires it to the
+  process working directory; the CLI adapter never opens a directory itself.
 
 ### internal/application/config
 
