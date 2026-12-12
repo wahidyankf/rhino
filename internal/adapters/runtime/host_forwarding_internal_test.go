@@ -41,9 +41,29 @@ const forwardProbe = "probe"
 // differ from what the recorder was given and answered.
 func expectForward(t *testing.T, call string, got, want []any) {
 	t.Helper()
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("%s forwarded %v, want %v", call, got, want)
+	if len(got) != len(want) {
+		t.Fatalf("%s forwarded %d values, want %d", call, len(got), len(want))
 	}
+	for index := range want {
+		if !forwardedSame(got[index], want[index]) {
+			t.Fatalf("%s forwarded %v, want %v", call, got, want)
+		}
+	}
+}
+
+// forwardedSame compares an error and a command by identity, so only the
+// recorder's own error and the caller's own command pass; an equal copy does
+// not. Any other value is compared by equality.
+func forwardedSame(got, want any) bool {
+	switch wanted := want.(type) {
+	case error:
+		gotErr, isErr := got.(error)
+		return isErr && errors.Is(gotErr, wanted) && errors.Unwrap(gotErr) == nil
+	case *hostCommand:
+		gotCommand, isCommand := got.(*hostCommand)
+		return isCommand && gotCommand == wanted
+	}
+	return reflect.DeepEqual(got, want)
 }
 
 // forwardFileReads checks the file-system seams that only read.
@@ -140,33 +160,37 @@ func forwardCommands(t *testing.T) {
 	t.Helper()
 	const probe = forwardProbe
 	var seen string
-	ran := &hostCommand{}
+	var ran *hostCommand
 
+	answer := &hostCommand{Path: probe}
 	defer swapCall(&sysCommand, func(name string, arguments ...string) *hostCommand {
 		seen = name + arguments[0]
-		return &hostCommand{Path: probe}
+		return answer
 	})()
 	command := (osCommands{}).Command(probe, "x")
-	expectForward(t, "Command", []any{command.Path, seen}, []any{probe, probe + "x"})
+	expectForward(t, "Command", []any{command, seen}, []any{answer, probe + "x"})
 
 	defer swapCall(&sysCommandContext, func(_ context.Context, name string, _ ...string) *hostCommand {
 		seen = name
-		return &hostCommand{Path: probe}
+		return answer
 	})()
 	command = (osCommands{}).CommandContext(context.Background(), probe)
-	expectForward(t, "CommandContext", []any{command.Path, seen}, []any{probe, probe})
+	expectForward(t, "CommandContext", []any{command, seen}, []any{answer, probe})
 
 	defer swapCall(&sysOutput, func(c *hostCommand) ([]byte, error) { ran = c; return []byte(probe), errForward })()
-	output, err := (osCommands{}).Output(&hostCommand{Path: probe})
-	expectForward(t, "Output", []any{string(output), err, ran.Path}, []any{probe, errForward, probe})
+	given := &hostCommand{Path: probe}
+	output, err := (osCommands{}).Output(given)
+	expectForward(t, "Output", []any{string(output), err, ran}, []any{probe, errForward, given})
 
 	defer swapCall(&sysRun, func(c *hostCommand) error { ran = c; return errForward })()
-	err = (osCommands{}).Run(&hostCommand{Path: probe})
-	expectForward(t, "Run", []any{err, ran.Path}, []any{errForward, probe})
+	ran = nil
+	err = (osCommands{}).Run(given)
+	expectForward(t, "Run", []any{err, ran}, []any{errForward, given})
 
 	defer swapCall(&sysStart, func(c *hostCommand) error { ran = c; return errForward })()
-	err = (osCommands{}).Start(&hostCommand{Path: probe})
-	expectForward(t, "Start", []any{err, ran.Path}, []any{errForward, probe})
+	ran = nil
+	err = (osCommands{}).Start(given)
+	expectForward(t, "Start", []any{err, ran}, []any{errForward, given})
 
 	defer swapCall(&sysLookPath, func(file string) (string, error) { seen = file; return probe, errForward })()
 	found, err := (osCommands{}).LookPath(probe)
