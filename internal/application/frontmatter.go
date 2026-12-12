@@ -40,51 +40,70 @@ func frontmatterValidate(document *config.Document, tree Tree, format Format) Ou
 	if refusal != nil {
 		return frontmatterRefused(format, domain.ConfigUnusable, refusal.Error())
 	}
-	for _, pattern := range frontmatterGlobs(surfaces) {
-		if _, err := Match(pattern, "probe.md"); err != nil {
-			return frontmatterRefused(format, domain.ConfigUnusable,
-				"md-frontmatter.surfaces: "+err.Error())
-		}
+	globs := frontmatterGlobs(surfaces)
+	if err := compileGlobs(globs, "probe.md"); err != nil {
+		return frontmatterRefused(format, domain.ConfigUnusable, "md-frontmatter.surfaces: "+err.Error())
 	}
 	shared, err := document.ScanExcludeDirectories()
 	if err != nil {
 		return frontmatterRefused(format, domain.ConfigUnusable, err.Error())
 	}
-	files, surfaceErr := surfaceFiles(tree, frontmatterGlobs(surfaces), shared)
+	files, surfaceErr := surfaceFiles(tree, globs, shared)
 	if surfaceErr != nil {
 		return frontmatterRefused(format, surfaceErr.code, surfaceErr.reason)
 	}
 	report := NewReport(validatorFrontmatter, subjectFile)
 	for _, file := range files {
-		path := file.path
-		if !isMarkdown(path) {
-			continue
-		}
-		// The last matching surface governs: a later declaration is the
-		// more specific intent, the same rule every surface list states.
-		governed := -1
-		for i, surface := range surfaces {
-			// Every glob compiled against a probe path above. Match refuses
-			// a pattern on its shape alone, so none reaching here can fail.
-			if matchesValidated(surface.glob, path) {
-				governed = i
-			}
+		text, governed, unreadable := governedText(tree, file, globs)
+		if unreadable != "" {
+			return frontmatterRefused(format, domain.FileUnreadable, unreadable)
 		}
 		if governed < 0 {
 			continue
 		}
-		text, absent, unreadable := readSelected(tree, file.source, path)
-		if unreadable != "" {
-			return frontmatterRefused(format, domain.FileUnreadable, unreadable)
-		}
-		if absent {
-			continue
-		}
-		report.Scanned = append(report.Scanned, path)
+		report.Scanned = append(report.Scanned, file.path)
 		report.Inspected++
-		inspectFrontmatter(path, text, surfaces[governed], report)
+		inspectFrontmatter(file.path, text, surfaces[governed], report)
 	}
 	return report.Render(format)
+}
+
+// compileGlobs refuses the first glob that does not compile against a probe
+// path.
+func compileGlobs(globs []string, probe string) error {
+	for _, pattern := range globs {
+		if _, err := Match(pattern, probe); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// governedText reads a reached Markdown file that a surface governs, and
+// returns the governing surface's index, or -1 for a file no surface
+// governs or that is gone. The last matching surface governs: a later
+// declaration is the more specific intent, the same rule every surface list
+// states.
+func governedText(tree Tree, file reachedFile, globs []string) (string, int, string) {
+	if !isMarkdown(file.path) {
+		return "", -1, ""
+	}
+	governed := -1
+	for i, glob := range globs {
+		// Every glob compiled against a probe path first. Match refuses a
+		// pattern on its shape alone, so none reaching here can fail.
+		if matchesValidated(glob, file.path) {
+			governed = i
+		}
+	}
+	if governed < 0 {
+		return "", -1, ""
+	}
+	text, absent, unreadable := readSelected(tree, file.source, file.path)
+	if unreadable != "" || absent {
+		return "", -1, unreadable
+	}
+	return text, governed, ""
 }
 
 // decodeFrontmatter projects the declared schema into surfaces. The required
@@ -102,66 +121,91 @@ func decodeFrontmatter(mapping map[string]any) ([]frontmatterSurface, error) {
 	}
 	surfaces := make([]frontmatterSurface, 0, len(rawSurfaces))
 	for _, item := range rawSurfaces {
-		entry, found := item.(map[string]any)
-		if !found {
-			return nil, errFrontmatterSurfacesNoSurface
-		}
-		for key := range entry {
-			if key != keyGlob && key != "require" && key != "enum" && key != "iso-date" && key != "forbid" {
-				return nil, fmt.Errorf("%w `%s`", errMdFrontmatterSurfacesNamesUnknown, key)
-			}
-		}
-		glob := valueAs[string](entry[keyGlob])
-		if strings.TrimSpace(glob) == "" {
-			return nil, errFrontmatterSurfacesNoGlob
-		}
-		rawRequire, found := entry["require"].([]any)
-		if !found {
-			return nil, errFrontmatterSurfacesNoRequire
-		}
-		require := make([]string, 0, len(rawRequire))
-		for _, key := range rawRequire {
-			name, ok := key.(string)
-			if !ok {
-				return nil, errFrontmatterSurfacesNoRequire
-			}
-			require = append(require, name)
-		}
-		values := map[string][]string{}
-		if rawEnum, present := entry["enum"]; present {
-			mapping, ok := rawEnum.(map[string]any)
-			if !ok {
-				return nil, errFrontmatterSurfacesNoEnum
-			}
-			for key, raw := range mapping {
-				rawPermitted, ok := raw.([]any)
-				if !ok {
-					return nil, errFrontmatterSurfacesNoEnum
-				}
-				var permitted []string
-				for _, value := range rawPermitted {
-					text, ok := value.(string)
-					if !ok {
-						return nil, errFrontmatterSurfacesNoEnum
-					}
-					permitted = append(permitted, text)
-				}
-				values[key] = permitted
-			}
-		}
-		isoDate, err := stringList(entry, "iso-date")
+		surface, err := decodeFrontmatterSurface(item)
 		if err != nil {
 			return nil, err
 		}
-		forbid, err := stringList(entry, "forbid")
-		if err != nil {
-			return nil, err
-		}
-		surfaces = append(surfaces, frontmatterSurface{
-			glob: glob, require: require, values: values, isoDate: isoDate, forbid: forbid,
-		})
+		surfaces = append(surfaces, surface)
 	}
 	return surfaces, nil
+}
+
+// decodeFrontmatterSurface decodes one surface: its glob, required keys,
+// closed sets, date keys and forbidden keys.
+func decodeFrontmatterSurface(item any) (frontmatterSurface, error) {
+	var none frontmatterSurface
+	entry, found := item.(map[string]any)
+	if !found {
+		return none, errFrontmatterSurfacesNoSurface
+	}
+	for key := range entry {
+		if key != keyGlob && key != "require" && key != "enum" && key != "iso-date" && key != "forbid" {
+			return none, fmt.Errorf("%w `%s`", errMdFrontmatterSurfacesNamesUnknown, key)
+		}
+	}
+	glob := valueAs[string](entry[keyGlob])
+	if strings.TrimSpace(glob) == "" {
+		return none, errFrontmatterSurfacesNoGlob
+	}
+	require, ok := frontmatterTexts(entry["require"])
+	if !ok {
+		return none, errFrontmatterSurfacesNoRequire
+	}
+	values, err := decodeFrontmatterEnum(entry)
+	if err != nil {
+		return none, err
+	}
+	isoDate, err := stringList(entry, "iso-date")
+	if err != nil {
+		return none, err
+	}
+	forbid, err := stringList(entry, "forbid")
+	if err != nil {
+		return none, err
+	}
+	return frontmatterSurface{glob: glob, require: require, values: values, isoDate: isoDate, forbid: forbid}, nil
+}
+
+// frontmatterTexts reads a list whose every item is text.
+func frontmatterTexts(raw any) ([]string, bool) {
+	items, ok := raw.([]any)
+	if !ok {
+		return nil, false
+	}
+	texts := make([]string, 0, len(items))
+	for _, item := range items {
+		text, ok := item.(string)
+		if !ok {
+			return nil, false
+		}
+		texts = append(texts, text)
+	}
+	return texts, true
+}
+
+// decodeFrontmatterEnum decodes the optional closed sets, each key's
+// permitted values.
+func decodeFrontmatterEnum(entry map[string]any) (map[string][]string, error) {
+	values := map[string][]string{}
+	rawEnum, present := entry["enum"]
+	if !present {
+		return values, nil
+	}
+	mapping, ok := rawEnum.(map[string]any)
+	if !ok {
+		return nil, errFrontmatterSurfacesNoEnum
+	}
+	for key, raw := range mapping {
+		permitted, ok := frontmatterTexts(raw)
+		if !ok {
+			return nil, errFrontmatterSurfacesNoEnum
+		}
+		if len(permitted) == 0 {
+			permitted = nil
+		}
+		values[key] = permitted
+	}
+	return values, nil
 }
 
 func stringList(entry map[string]any, key string) ([]string, error) {
@@ -195,68 +239,71 @@ func frontmatterGlobs(surfaces []frontmatterSurface) []string {
 func inspectFrontmatter(path, text string, surface frontmatterSurface, report *Report) {
 	entries, unterminated := readHead(text)
 	if unterminated {
-		finding := NewFinding("unterminated-frontmatter", path, "front matter opens and never closes")
-		at := 1
-		finding.Line = &at
-		report.Findings = append(report.Findings, finding)
+		report.Findings = append(report.Findings,
+			frontmatterFinding("unterminated-frontmatter", path, "front matter opens and never closes", 1))
 		return
 	}
-	held := func(name string) *frontmatterEntry {
-		for i := range entries {
-			if entries[i].key == name {
-				return &entries[i]
-			}
-		}
-		return nil
-	}
 	for _, key := range surface.require {
-		if held(key) == nil {
+		if heldEntry(entries, key) == nil {
 			// Line 1, because the fault is the absence and the absence has
 			// no position of its own; the file's first line is where a
 			// reader starts looking for it.
-			finding := NewFinding("missing-frontmatter-key", path,
-				fmt.Sprintf("front matter declares no `%s`", key))
-			at := 1
-			finding.Line = &at
-			report.Findings = append(report.Findings, finding)
+			report.Findings = append(report.Findings, frontmatterFinding("missing-frontmatter-key", path,
+				fmt.Sprintf("front matter declares no `%s`", key), 1))
 		}
 	}
 	for _, key := range surface.forbid {
-		if entry := held(key); entry != nil {
-			finding := NewFinding("forbidden-frontmatter-key", path,
-				fmt.Sprintf("`%s` is a key this surface forbids", key))
-			at := entry.line
-			finding.Line = &at
-			report.Findings = append(report.Findings, finding)
+		if entry := heldEntry(entries, key); entry != nil {
+			report.Findings = append(report.Findings, frontmatterFinding("forbidden-frontmatter-key", path,
+				fmt.Sprintf("`%s` is a key this surface forbids", key), entry.line))
 		}
 	}
-	// A closed set and a date are rules about a value that is there. A key
-	// that is absent is require's business; reporting it twice would make
-	// one fault read as two.
+	report.Findings = append(report.Findings, frontmatterValueFindings(path, entries, &surface)...)
+}
+
+// frontmatterFinding is one front matter finding at a line.
+func frontmatterFinding(kind, path, message string, line int) Finding {
+	finding := NewFinding(kind, path, message)
+	finding.Line = &line
+	return finding
+}
+
+// heldEntry finds the front matter entry for a key, or nil.
+func heldEntry(entries []frontmatterEntry, name string) *frontmatterEntry {
+	for i := range entries {
+		if entries[i].key == name {
+			return &entries[i]
+		}
+	}
+	return nil
+}
+
+// frontmatterValueFindings checks the closed sets and dates. Both are rules
+// about a value that is there. A key that is absent is require's business;
+// reporting it twice would make one fault read as two.
+func frontmatterValueFindings(path string, entries []frontmatterEntry, surface *frontmatterSurface) []Finding {
+	var findings []Finding
 	for key, permitted := range surface.values {
-		entry := held(key)
+		entry := heldEntry(entries, key)
 		if entry == nil || contains(permitted, entry.value) {
 			continue
 		}
-		finding := NewFinding("invalid-frontmatter-value", path,
-			fmt.Sprintf("`%s` holds a value outside its declared set", key))
-		at := entry.line
-		finding.Line = &at
+		finding := frontmatterFinding("invalid-frontmatter-value", path,
+			fmt.Sprintf("`%s` holds a value outside its declared set", key), entry.line)
 		finding.Details = append(finding.Details, TextDetail("value", entry.value))
-		report.Findings = append(report.Findings, finding)
+		findings = append(findings, finding)
 	}
 	for _, key := range surface.isoDate {
-		entry := held(key)
+		entry := heldEntry(entries, key)
 		if entry == nil || isISODate(entry.value) {
 			continue
 		}
-		finding := NewFinding("invalid-frontmatter-value", path,
-			fmt.Sprintf("`%s` does not hold an ISO calendar date", key))
-		at := entry.line
-		finding.Line = &at
+		finding := frontmatterFinding("invalid-frontmatter-value", path,
+			fmt.Sprintf("`%s` does not hold an ISO calendar date", key), entry.line)
 		finding.Details = append(finding.Details, TextDetail("value", entry.value))
-		report.Findings = append(report.Findings, finding)
+		findings = append(findings, finding)
 	}
+	return findings
 }
 
 // readHead reads a document's front matter from its first line. The block has
@@ -323,25 +370,20 @@ func unquoted(value string) string {
 func isISODate(value string) bool {
 	year, rest, found := strings.Cut(value, "-")
 	month, day, foundDay := strings.Cut(rest, "-")
-	if !found || !foundDay {
+	if !found || !foundDay || !isISODateShape(year, month, day) {
 		return false
 	}
-	parts := []string{year, month, day}
+	monthNumber, dayNumber := digits(month), digits(day)
+	return monthNumber >= 1 && monthNumber <= 12 && dayNumber >= 1 && dayNumber <= daysIn(digits(year), monthNumber)
+}
+
+// isISODateShape reports whether the parts are four, two and two decimal
+// digits.
+func isISODateShape(year, month, day string) bool {
 	if len(year) != 4 || len(month) != 2 || len(day) != 2 {
 		return false
 	}
-	for _, part := range parts {
-		for i := range len(part) {
-			if part[i] < '0' || part[i] > '9' {
-				return false
-			}
-		}
-	}
-	yearNumber, monthNumber, dayNumber := digits(year), digits(month), digits(day)
-	if monthNumber < 1 || monthNumber > 12 || dayNumber < 1 {
-		return false
-	}
-	return dayNumber <= daysIn(yearNumber, monthNumber)
+	return strings.IndexFunc(year+month+day, func(character rune) bool { return character < '0' || character > '9' }) < 0
 }
 
 func digits(value string) int {

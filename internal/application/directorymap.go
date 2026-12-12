@@ -30,39 +30,19 @@ func directoryMapValidate(document *config.Document, tree Tree, format Format, d
 	if refusal != nil {
 		return directoryMapRefused(format, domain.ConfigUnusable, refusal.Error())
 	}
-	// A declared tree outside the root, or behind a link, is not an absent
-	// tree: skipping it would report a clean map nobody inspected.
-	for _, declared := range trees {
-		if !isExactPath(declared) {
-			return directoryMapRefused(format, domain.ConfigUnusable,
-				fmt.Sprintf("policies.governance.directory-map.trees: `%s` is not an exact repository-relative path", declared))
-		}
-		if tree.PassesThroughLink(declared) {
-			return directoryMapRefused(format, domain.FileUnreadable,
-				declared+": passes through a symbolic link, which RHINO never follows")
-		}
+	if code, reason := directoryMapTreesRefusal(tree, trees); reason != "" {
+		return directoryMapRefused(format, code, reason)
 	}
 	skipped, err := document.ScanExcludeDirectories()
 	if err != nil {
 		return directoryMapRefused(format, domain.ConfigUnusable, err.Error())
 	}
-	// A selected tree replaces the declared ones rather than adding to them,
-	// and must actually be a directory: `--directory` naming nothing is a
-	// mistake in the invocation, and reporting it as a clean walk of zero
-	// directories would be the wrong answer to the wrong question.
-	var selected []string
+	selected := trees
 	if directory != nil {
-		if tree.PassesThroughLink(*directory) {
-			return directoryMapRefused(format, domain.PathEscapesRoot,
-				*directory+" passes through a symbolic link, which RHINO never follows")
-		}
-		if !tree.IsDirectory(*directory) {
-			return directoryMapRefused(format, domain.FileMissing,
-				*directory+" is not a directory in this repository")
+		if code, reason := directoryMapSelectionRefusal(tree, *directory); reason != "" {
+			return directoryMapRefused(format, code, reason)
 		}
 		selected = []string{*directory}
-	} else {
-		selected = trees
 	}
 	report := NewReport(validatorDirectoryMap, "directory")
 	for _, path := range selected {
@@ -74,6 +54,37 @@ func directoryMapValidate(document *config.Document, tree Tree, format Format, d
 		}
 	}
 	return report.Render(format)
+}
+
+// directoryMapTreesRefusal refuses a declared tree outside the root, or
+// behind a link: that is not an absent tree, and skipping it would report a
+// clean map nobody inspected.
+func directoryMapTreesRefusal(tree Tree, trees []string) (domain.ErrorCode, string) {
+	for _, declared := range trees {
+		if !isExactPath(declared) {
+			return domain.ConfigUnusable,
+				fmt.Sprintf("policies.governance.directory-map.trees: `%s` is not an exact repository-relative path", declared)
+		}
+		if tree.PassesThroughLink(declared) {
+			return domain.FileUnreadable, declared + ": passes through a symbolic link, which RHINO never follows"
+		}
+	}
+	return domain.ConfigUnusable, ""
+}
+
+// directoryMapSelectionRefusal refuses a selected tree that is not a real
+// directory. A selected tree replaces the declared ones rather than adding
+// to them: `--directory` naming nothing is a mistake in the invocation, and
+// reporting it as a clean walk of zero directories would be the wrong answer
+// to the wrong question.
+func directoryMapSelectionRefusal(tree Tree, directory string) (domain.ErrorCode, string) {
+	if tree.PassesThroughLink(directory) {
+		return domain.PathEscapesRoot, directory + " passes through a symbolic link, which RHINO never follows"
+	}
+	if !tree.IsDirectory(directory) {
+		return domain.FileMissing, directory + " is not a directory in this repository"
+	}
+	return domain.ConfigUnusable, ""
 }
 
 // decodeDirectoryMap projects the declared map trees. Unknown keys refuse:
@@ -173,8 +184,14 @@ func directoryMapInspect(tree Tree, directory string, report *Report) error {
 			fmt.Sprintf("missing directory map: a mapped README needs a `%s` section", directoryMapSection)))
 		return nil
 	}
-	// Every entry resolves first, so an unusable one is reported as itself
-	// rather than as a sibling that went missing.
+	directoryMapCoverage(tree, directory, readme, entries, report)
+	return nil
+}
+
+// directoryMapCoverage reports each entry that resolves to no sibling, then
+// each sibling no entry covers. Every entry resolves first, so an unusable
+// one is reported as itself rather than as a sibling that went missing.
+func directoryMapCoverage(tree Tree, directory, readme string, entries []directoryMapEntry, report *Report) {
 	covered := map[string]bool{}
 	for _, entry := range entries {
 		if sibling, ok := directoryMapResolve(tree, directory, entry.target); ok {
@@ -189,13 +206,11 @@ func directoryMapInspect(tree Tree, directory string, report *Report) error {
 		report.Findings = append(report.Findings, finding)
 	}
 	for _, sibling := range tree.Children(directory) {
-		if sibling == readme || covered[sibling] {
-			continue
+		if sibling != readme && !covered[sibling] {
+			report.Findings = append(report.Findings, NewFinding("missing-map-entry", readme,
+				fmt.Sprintf("missing map entry for `%s`: every direct sibling appears exactly once", sibling)))
 		}
-		report.Findings = append(report.Findings, NewFinding("missing-map-entry", readme,
-			fmt.Sprintf("missing map entry for `%s`: every direct sibling appears exactly once", sibling)))
 	}
-	return nil
 }
 
 // directoryMapEntries reads a README's map section, or reports it absent. A
@@ -265,17 +280,8 @@ func directoryMapResolve(tree Tree, directory, target string) (string, bool) {
 	}
 	withoutFragment, _, _ := strings.Cut(target, "#")
 	path, _, _ := strings.Cut(withoutFragment, "?")
-	var segments []string
-	for segment := range strings.SplitSeq(path, "/") {
-		switch segment {
-		case "", ".":
-		case "..":
-			return "", false
-		default:
-			segments = append(segments, segment)
-		}
-	}
-	if len(segments) == 0 {
+	segments, ok := directoryMapSegments(path)
+	if !ok {
 		return "", false
 	}
 	first, rest := segments[0], segments[1:]
@@ -291,31 +297,32 @@ func directoryMapResolve(tree Tree, directory, target string) (string, bool) {
 	default:
 		return "", false
 	}
-	if !tree.Exists(addressed) {
-		return "", false
+	return sibling, tree.Exists(addressed)
+}
+
+// directoryMapSegments splits a relative path into its named segments; a ..
+// segment, or no segment, fails.
+func directoryMapSegments(path string) ([]string, bool) {
+	var segments []string
+	for segment := range strings.SplitSeq(path, "/") {
+		switch segment {
+		case "", ".":
+		case "..":
+			return nil, false
+		default:
+			segments = append(segments, segment)
+		}
 	}
-	return sibling, true
+	return segments, len(segments) != 0
 }
 
 // directoryMapIsScheme answers whether a prefix is a URI scheme: nonempty,
 // opening with an ASCII letter, then letters, digits, or `+`, `.`, `-`.
 func directoryMapIsScheme(prefix string) bool {
-	if prefix == "" {
+	if prefix == "" || !harnessASCIILetter(rune(prefix[0])) {
 		return false
 	}
-	for index, character := range prefix {
-		switch {
-		case index == 0:
-			if (character < 'a' || character > 'z') && (character < 'A' || character > 'Z') {
-				return false
-			}
-		case character >= 'a' && character <= 'z' || character >= 'A' && character <= 'Z' ||
-			character >= '0' && character <= '9' || character == '+' || character == '.' || character == '-':
-		default:
-			return false
-		}
-	}
-	return true
+	return strings.IndexFunc(prefix, harnessOutside("+.-")) < 0
 }
 
 func directoryMapRefused(format Format, code domain.ErrorCode, reason string) Outcome {

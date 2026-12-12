@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -168,6 +169,12 @@ func checkHarnessOverlay(decoded *harnessConfig, sources []harnessSource, overla
 			return reason
 		}
 	}
+	return checkHarnessAgentChoices(decoded, sources, overlay, declared)
+}
+
+// checkHarnessAgentChoices refuses an agent choice for an agent the
+// repository lacks, or naming a tier it does not declare.
+func checkHarnessAgentChoices(decoded *harnessConfig, sources []harnessSource, overlay *config.LocalOverlay, declared map[string]bool) string {
 	agents := map[string]bool{}
 	for i := range sources {
 		if name := harnessSourceAgentName(&sources[i]); name != "" {
@@ -193,29 +200,31 @@ func checkHarnessOverlay(decoded *harnessConfig, sources []harnessSource, overla
 func checkHarnessBindings(decoded *harnessConfig, where string, bindings map[string]config.LocalBinding) string {
 	for _, ident := range sortedHarnessNames(bindings) {
 		path := where + "." + config.OverlayKey(ident)
-		var adapter *harnessAdapter
-		known := false
-		for i := range decoded.profiles {
-			if decoded.profiles[i].id == ident {
-				adapter, known = decoded.profiles[i].agentAdapter, true
-			}
-		}
-		if !known {
+		index := slices.IndexFunc(decoded.profiles, func(profile harnessProfile) bool { return profile.id == ident })
+		if index < 0 {
 			return path + ": is not a harness profile of this repository"
 		}
+		adapter := decoded.profiles[index].agentAdapter
 		if adapter == nil || adapter.tierFields == nil {
 			return path + ": the profile declares no tier fields to hold a model"
 		}
-		effort := bindings[ident].Effort
-		if effort == nil {
-			continue
+		if reason := harnessEffortReason(adapter, bindings[ident].Effort); reason != "" {
+			return path + ".effort: " + reason
 		}
-		if !adapter.tierFields.hasEffort && adapter.tierFields.effortSuffix == "" {
-			return path + ".effort: the profile has no effort field"
-		}
-		if adapter.effortValues != nil && !containsHarnessString(adapter.effortValues, *effort) {
-			return path + ".effort: is not one of the effort values the profile declares"
-		}
+	}
+	return ""
+}
+
+// harnessEffortReason refuses a bound effort the profile cannot carry or
+// does not list.
+func harnessEffortReason(adapter *harnessAdapter, effort *string) string {
+	switch {
+	case effort == nil:
+		return ""
+	case harnessLacksEffortField(adapter.tierFields):
+		return "the profile has no effort field"
+	case adapter.effortValues != nil && !containsHarnessString(adapter.effortValues, *effort):
+		return "is not one of the effort values the profile declares"
 	}
 	return ""
 }
@@ -261,6 +270,19 @@ func harnessOverriddenTiers(profile *harnessProfile, sources []harnessSource) ma
 	if profile.overlay == nil || profile.agentAdapter == nil {
 		return overridden
 	}
+	used, needed := harnessTierUse(profile, sources)
+	for tier := range profile.tiers {
+		_, bound := profile.overlay.Tiers[tier][profile.id]
+		if !needed[tier] && (used[tier] || bound) {
+			overridden[tier] = true
+		}
+	}
+	return overridden
+}
+
+// harnessTierUse gathers the tiers the profile's agents use, and those some
+// agent still needs the committed binding for.
+func harnessTierUse(profile *harnessProfile, sources []harnessSource) (map[string]bool, map[string]bool) {
 	used, needed := map[string]bool{}, map[string]bool{}
 	for _, source := range harnessSelectedSources(profile, sources) {
 		if source.kind != sourceAgent || source.metadata == nil {
@@ -272,13 +294,7 @@ func harnessOverriddenTiers(profile *harnessProfile, sources []harnessSource) ma
 			needed[tier] = true
 		}
 	}
-	for tier := range profile.tiers {
-		_, bound := profile.overlay.Tiers[tier][profile.id]
-		if !needed[tier] && (used[tier] || bound) {
-			overridden[tier] = true
-		}
-	}
-	return overridden
+	return used, needed
 }
 
 // harnessUnusedBindingNotes names every per-agent binding that reaches no adapter, because its profile does not
@@ -336,25 +352,9 @@ func loadHarnessOverlay(decoded *harnessConfig, tree Tree, sources []harnessSour
 // harnessExampleFindings checks the tracked examples: the override example against its schema and this
 // repository, and the context example, when context declares one, against its schema.
 func harnessExampleFindings(decoded *harnessConfig, tree Tree, sources []harnessSource, contextExample string) ([]string, error) {
-	var findings []string
-	check := func(name string, validate func([]byte) string) error {
-		data, readable, err := readDeclaredLocalFile(tree, name, false)
-		switch {
-		case !readable:
-			return errThisTreeHasNoMachine
-		case errors.Is(err, ErrLocalFileMissing):
-			findings = append(findings, name+": missing-example")
-		case err != nil:
-			findings = append(findings, name+": invalid-example: "+localFileReason(err))
-		default:
-			if reason := validate(data); reason != "" {
-				findings = append(findings, name+": invalid-example: "+reason)
-			}
-		}
-		return nil
-	}
+	checker := &harnessExampleCheck{tree: tree, findings: nil}
 	name := decoded.localFiles.example
-	if err := check(name, func(data []byte) string {
+	if err := checker.check(name, func(data []byte) string {
 		overlay, err := config.DecodeLocalOverlay(name, data)
 		if err != nil {
 			return strings.TrimPrefix(err.Error(), name+": ")
@@ -363,17 +363,43 @@ func harnessExampleFindings(decoded *harnessConfig, tree Tree, sources []harness
 	}); err != nil {
 		return nil, err
 	}
-	if contextExample != "" {
-		if err := check(contextExample, func(data []byte) string {
-			if _, err := config.DecodeLocalContext(contextExample, data); err != nil {
-				return strings.TrimPrefix(err.Error(), contextExample+": ")
-			}
-			return ""
-		}); err != nil {
-			return nil, err
+	if contextExample == "" {
+		return checker.findings, nil
+	}
+	if err := checker.check(contextExample, func(data []byte) string {
+		if _, err := config.DecodeLocalContext(contextExample, data); err != nil {
+			return strings.TrimPrefix(err.Error(), contextExample+": ")
+		}
+		return ""
+	}); err != nil {
+		return nil, err
+	}
+	return checker.findings, nil
+}
+
+// harnessExampleCheck gathers the findings about committed example files.
+type harnessExampleCheck struct {
+	tree     Tree
+	findings []string
+}
+
+// check reads one example file and validates it; a missing or invalid one is
+// a finding, and a tree that cannot hold machine-local files refuses.
+func (checker *harnessExampleCheck) check(name string, validate func([]byte) string) error {
+	data, readable, err := readDeclaredLocalFile(checker.tree, name, false)
+	switch {
+	case !readable:
+		return errThisTreeHasNoMachine
+	case errors.Is(err, ErrLocalFileMissing):
+		checker.findings = append(checker.findings, name+": missing-example")
+	case err != nil:
+		checker.findings = append(checker.findings, name+": invalid-example: "+localFileReason(err))
+	default:
+		if reason := validate(data); reason != "" {
+			checker.findings = append(checker.findings, name+": invalid-example: "+reason)
 		}
 	}
-	return findings, nil
+	return nil
 }
 
 // trackedNameTree answers which paths Git tracks, the one name query validation needs.
@@ -506,33 +532,55 @@ func harnessRecordedAdapters(decoded *harnessConfig, tree Tree) map[string]bool 
 		pattern := profile.agentAdapter.path
 		root, _ := harnessAdapterRoot(pattern)
 		for _, file := range []string{root + "/catalog.json", root + "/provenance.json"} {
-			text, readErr := tree.Read(file)
-			if readErr != nil {
-				continue
-			}
-			var catalog struct {
-				SchemaVersion int `json:"schemaVersion"`
-				Sources       []struct {
-					ID string `json:"id"`
-				} `json:"sources"`
-			}
-			if json.Unmarshal([]byte(text), &catalog) != nil || catalog.SchemaVersion != 1 || catalog.Sources == nil {
+			sources, ok := harnessReadRecord(tree, file)
+			if !ok {
 				continue
 			}
 			recorded[file] = true
-			if !strings.HasSuffix(file, "/catalog.json") {
-				continue
-			}
-			for _, source := range catalog.Sources {
-				name, agent := strings.CutPrefix(source.ID, "agent/")
-				if !agent || name == "" || name == "." || name == ".." || strings.Contains(name, "/") {
-					continue
-				}
-				recorded[strings.ReplaceAll(pattern, "{name}", name)] = true
+			if strings.HasSuffix(file, "/catalog.json") {
+				harnessRecordAgents(recorded, pattern, sources)
 			}
 		}
 	}
 	return recorded
+}
+
+// harnessCatalogRecord is the part of a generated catalog or provenance
+// record that names its sources.
+type harnessCatalogRecord struct {
+	SchemaVersion int                    `json:"schemaVersion"`
+	Sources       []harnessCatalogSource `json:"sources"`
+}
+
+// harnessCatalogSource is one source a generated record names.
+type harnessCatalogSource struct {
+	ID string `json:"id"`
+}
+
+// harnessReadRecord reads a generated record's sources; a record that is
+// missing, malformed or of another schema is not one.
+func harnessReadRecord(tree Tree, file string) ([]harnessCatalogSource, bool) {
+	text, readErr := tree.Read(file)
+	if readErr != nil {
+		return nil, false
+	}
+	var catalog harnessCatalogRecord
+	if json.Unmarshal([]byte(text), &catalog) != nil || catalog.SchemaVersion != 1 || catalog.Sources == nil {
+		return nil, false
+	}
+	return catalog.Sources, true
+}
+
+// harnessRecordAgents records the adapter path of each agent a catalog
+// names by a plain name.
+func harnessRecordAgents(recorded map[string]bool, pattern string, sources []harnessCatalogSource) {
+	for _, source := range sources {
+		name, agent := strings.CutPrefix(source.ID, "agent/")
+		if !agent || name == "" || name == "." || name == ".." || strings.Contains(name, "/") {
+			continue
+		}
+		recorded[strings.ReplaceAll(pattern, "{name}", name)] = true
+	}
 }
 
 // harnessRecordKey is a path as a record matches it: the folder in any letter case, and the file name as spelled. A
@@ -589,31 +637,32 @@ func harnessScopedTransaction(decoded *harnessConfig, tree Tree, plan *harnessPl
 	// again after the removal.
 	removed := harnessFolded(scoped.Removals)
 	for _, root := range plan.transaction.Roots {
-		if localOnly || local.holds(root) {
-			continue
-		}
-		for path := range changed {
-			if underHarnessRoot(path, root) {
-				scoped.Roots = append(scoped.Roots, root)
-				break
-			}
+		if !localOnly && !local.holds(root) && harnessAnyUnder(changed, root) {
+			scoped.Roots = append(scoped.Roots, root)
 		}
 	}
 	for _, desired := range plan.transaction.Files {
-		replaced := false
-		for _, root := range scoped.Roots {
-			replaced = replaced || underHarnessRoot(desired.Path, root)
-		}
-		switch {
-		case replaced:
-		case (changed[desired.Path] || removed[harnessFold(desired.Path)]) && (!localOnly || local.holds(desired.Path)):
-			scoped.ExactPaths = append(scoped.ExactPaths, desired.Path)
-		default:
+		if harnessUnderRoots(desired.Path, scoped.Roots) {
+			scoped.Files = append(scoped.Files, desired)
 			continue
 		}
-		scoped.Files = append(scoped.Files, desired)
+		rewritten := changed[desired.Path] || removed[harnessFold(desired.Path)]
+		if rewritten && (!localOnly || local.holds(desired.Path)) {
+			scoped.ExactPaths = append(scoped.ExactPaths, desired.Path)
+			scoped.Files = append(scoped.Files, desired)
+		}
 	}
 	return scoped
+}
+
+// harnessAnyUnder reports whether any of the paths sits under the root.
+func harnessAnyUnder(paths map[string]bool, root string) bool {
+	for path := range paths {
+		if underHarnessRoot(path, root) {
+			return true
+		}
+	}
+	return false
 }
 
 // harnessUnrecordedRefusal refuses a run that would overwrite a machine-local file no earlier generation recorded.
