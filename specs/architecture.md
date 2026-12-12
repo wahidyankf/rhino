@@ -75,8 +75,8 @@ Every package directory has exactly one layer. A production file may import only
 
 No production file imports `tests/**`. Only the application layer may import a third-party module, and only
 `gopkg.in/yaml.v3` and `github.com/rivo/uniseg`, both pure text libraries. The domain and application layers stay off
-the host: they import no `os`, `net`, `syscall`, `runtime`, `unsafe`, `path/filepath`, or randomness package, and read
-no clock. Each of those reaches them through a port.
+the host: they import no `os`, `net`, `syscall`, `runtime`, `plugin`, `unsafe`, `database/sql`, `io/ioutil`,
+`path/filepath`, or randomness package, and read no clock. Each of those reaches them through a port.
 
 `internal/bootstrap/layers_test.go` holds the checker and proves each rule on synthetic files. A package that no rule
 names fails the check, so a new directory must be given a layer. `internal/bootstrap/layers_integration_test.go` runs
@@ -87,8 +87,9 @@ the checker over the real tree, every build tag included, in `test:integration`.
 ### cmd/rhino and internal/bootstrap
 
 `cmd/rhino` owns the process boundary. It turns SIGINT and SIGTERM into a cancelled context and turns the returned
-integer into the exit status. `internal/bootstrap` wires the production adapters into the CLI application. No other
-package names a concrete adapter.
+integer into the exit status. `internal/bootstrap` wires the production adapters into the CLI application. Apart from
+`cmd/rhino`, which imports the inbound `internal/adapters/cli` to run that application, no other package names a
+concrete adapter.
 
 ### internal/domain
 

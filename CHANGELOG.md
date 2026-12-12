@@ -11,11 +11,9 @@ the commits behind any release, see its
 
 ## [Unreleased]
 
-### Fixed
+### Changed
 
-- Release binaries are built with the Go 1.27.5 toolchain, which fixes GO-2026-7038: decoding JSON in `encoding/json`
-  could use excessive memory. RHINO decodes the vault provider's JSON replies with it. No command, flag, output, or exit
-  code changes.
+- Release binaries are built with Go 1.27.5 instead of Go 1.26.1. No command, flag, output, or exit code changes.
 
 ## [v0.20.0] — 2026-12-03
 

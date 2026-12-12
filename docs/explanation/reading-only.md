@@ -10,10 +10,10 @@ without a shell or reported output, `env validate` runs one `git diff --cached` 
 boundary when they are invoked, and adapter generation replaces only declared adapter families and exact adapter files
 after planning every output in memory, starting at most a tier's declared `model-resolve` argv. The validator boundaries
 are enforced as tests, not incidental properties of the current implementation: the import and dependency rules live in
-`internal/bootstrap/boundary_test.go` and `internal/bootstrap/boundary_integration_test.go`, and the tree adapter's
-write and Git rules live in `internal/adapters/runtime/read_boundary_test.go`. No boundary test pins the argv of
-`gate run`, the `bw` argv of the vault commands, or the Git plumbing of the mutation boundary; behaviour tests check
-their outcomes.
+`internal/bootstrap/boundary_test.go` and `internal/bootstrap/boundary_integration_test.go`, the layer rule lives in
+`internal/bootstrap/layers_test.go` and `internal/bootstrap/layers_integration_test.go`, and the tree adapter's write
+and Git rules live in `internal/adapters/runtime/read_boundary_test.go`. No boundary test pins the argv of `gate run`,
+the `bw` argv of the vault commands, or the Git plumbing of the mutation boundary; behaviour tests check their outcomes.
 
 ## The four boundaries
 

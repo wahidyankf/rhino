@@ -116,5 +116,5 @@ A catalog owner with no local counterpart stays named in the adopted text withou
 
 ## Version Sources
 
-- `golang`: `go.mod` and `go.sum`, which pin the Go toolchain and the `govulncheck` tool
+- `golang`: `go.mod` and `go.sum`, which pin the Go toolchain and the `golangci-lint`, NilAway, and `govulncheck` tools
 - `shell`: `.github/workflows/pr-quality-gate.yml` (ShellCheck)

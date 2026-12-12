@@ -11,5 +11,6 @@ The Go port's hexagonal layout, mirroring the hippo structural template.
 - `bootstrap/` composes production adapters for the command entry point.
 
 Imports point inward: adapters import the application and the domain, the application imports the domain, and the domain
-imports nothing from this module. Only `bootstrap/` names a concrete adapter. The
-[dependency rule](../specs/architecture.md#dependency-rule) lists each layer and the tests that enforce it.
+imports nothing from this module. Only `bootstrap/` and the entry point `cmd/rhino`, which imports the inbound
+`adapters/cli`, name a concrete adapter. The [dependency rule](../specs/architecture.md#dependency-rule) lists each
+layer and the tests that enforce it.
