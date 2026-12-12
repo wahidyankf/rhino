@@ -69,39 +69,7 @@ func suiteProblems(source string, corpora []string) []string {
 		if !ok || funcDecl.Body == nil || !strings.HasPrefix(funcDecl.Name.Name, "Test") {
 			continue
 		}
-		skipAt := token.NoPos
-		var runs []*ast.CallExpr
-		ast.Inspect(funcDecl.Body, func(node ast.Node) bool {
-			call, found := node.(*ast.CallExpr)
-			if !found {
-				return true
-			}
-			selector, found := call.Fun.(*ast.SelectorExpr)
-			if !found {
-				return true
-			}
-			receiver, found := selector.X.(*ast.Ident)
-			if !found {
-				return true
-			}
-			switch {
-			case receiver.Name == "vault" && selector.Sel.Name == "RunSuite":
-				runs = append(runs, call)
-			case receiver.Name == "t" && isSkip(selector.Sel.Name) && !skipAt.IsValid():
-				skipAt = call.Pos()
-			}
-			return true
-		})
-		for _, run := range runs {
-			if skipAt.IsValid() && skipAt < run.Pos() {
-				problems = append(problems, funcDecl.Name.Name+" skips before vault.RunSuite")
-			}
-			if len(run.Args) >= 2 {
-				if corpus, ok := run.Args[1].(*ast.Ident); ok {
-					ran[corpus.Name] = true
-				}
-			}
-		}
+		problems = append(problems, testSuiteRuns(funcDecl, ran)...)
 	}
 	if len(ran) == 0 {
 		problems = append(problems, "no Test function calls vault.RunSuite")
@@ -112,6 +80,56 @@ func suiteProblems(source string, corpora []string) []string {
 		}
 	}
 	return problems
+}
+
+// suiteCalls holds a test's vault.RunSuite calls and where it first skips.
+type suiteCalls struct {
+	runs   []*ast.CallExpr
+	skipAt token.Pos
+}
+
+// testSuiteRuns notes each corpus a test runs through vault.RunSuite, and
+// reports a run that a skip comes before.
+func testSuiteRuns(funcDecl *ast.FuncDecl, ran map[string]bool) []string {
+	calls := &suiteCalls{runs: nil, skipAt: token.NoPos}
+	ast.Inspect(funcDecl.Body, func(node ast.Node) bool {
+		calls.record(node)
+		return true
+	})
+	var problems []string
+	for _, run := range calls.runs {
+		if calls.skipAt.IsValid() && calls.skipAt < run.Pos() {
+			problems = append(problems, funcDecl.Name.Name+" skips before vault.RunSuite")
+		}
+		if len(run.Args) >= 2 {
+			if corpus, ok := run.Args[1].(*ast.Ident); ok {
+				ran[corpus.Name] = true
+			}
+		}
+	}
+	return problems
+}
+
+// record notes a vault.RunSuite call, or the first skip.
+func (calls *suiteCalls) record(node ast.Node) {
+	call, found := node.(*ast.CallExpr)
+	if !found {
+		return
+	}
+	selector, found := call.Fun.(*ast.SelectorExpr)
+	if !found {
+		return
+	}
+	receiver, found := selector.X.(*ast.Ident)
+	if !found {
+		return
+	}
+	switch {
+	case receiver.Name == "vault" && selector.Sel.Name == "RunSuite":
+		calls.runs = append(calls.runs, call)
+	case receiver.Name == "t" && isSkip(selector.Sel.Name) && !calls.skipAt.IsValid():
+		calls.skipAt = call.Pos()
+	}
 }
 
 // isSkip reports whether a testing.T method skips the running test.

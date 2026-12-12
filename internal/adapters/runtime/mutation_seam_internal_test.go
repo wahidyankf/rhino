@@ -37,39 +37,54 @@ func defaultScript() gitScript {
 func answerGit(fields *memFS, script gitScript, args []string) ([]byte, error) {
 	switch args[0] {
 	case "rev-parse":
-		if script.notRepo {
-			return nil, execFailure()
-		}
-		return []byte("true\n"), nil
+		return failingOr(script.notRepo, []byte("true\n"))
 	case "checkout-index":
-		prefix := strings.TrimPrefix(args[1], "--prefix=")
-		for name, data := range script.index {
-			fields.seedDir(path.Dir(prefix+name), 0o755)
-			fields.nodes[path.Clean(prefix+name)] = &memNode{perm: 0o644, data: []byte(data)}
-		}
-		return nil, nil
+		script.checkout(fields, strings.TrimPrefix(args[1], "--prefix="))
 	case "ls-files":
-		if args[1] == "--stage" {
-			name := args[len(args)-1]
-			if _, indexed := script.index[name]; !indexed {
-				return nil, nil
-			}
-			return []byte("100644 " + strings.Repeat("a", 40) + " 0\t" + name + "\n"), nil
-		}
-		return []byte(script.untracked), nil
+		return script.listFiles(args), nil
 	case "hash-object":
 		return []byte(strings.Repeat("b", 40) + "\n"), nil
 	case "diff":
-		if script.failDiff {
-			return nil, execFailure()
-		}
-		return []byte(script.diff), nil
+		return failingOr(script.failDiff, []byte(script.diff))
 	case "worktree":
-		if (args[1] == "add" && script.failAdd) || (args[1] == "remove" && script.failRemove) {
-			return nil, execFailure()
-		}
+		return failingOr(script.worktreeFails(args[1]), nil)
 	}
 	return nil, nil
+}
+
+// failingOr answers a failed child when the script says so, and the output
+// otherwise.
+func failingOr(fail bool, output []byte) ([]byte, error) {
+	if fail {
+		return nil, execFailure()
+	}
+	return output, nil
+}
+
+// checkout copies the scripted index under the prefix.
+func (script gitScript) checkout(fields *memFS, prefix string) {
+	for name, data := range script.index {
+		fields.seedDir(path.Dir(prefix+name), 0o755)
+		fields.nodes[path.Clean(prefix+name)] = &memNode{perm: 0o644, data: []byte(data)}
+	}
+}
+
+// listFiles answers ls-files: one staged entry for an indexed path, or the
+// scripted untracked files.
+func (script gitScript) listFiles(args []string) []byte {
+	if args[1] != "--stage" {
+		return []byte(script.untracked)
+	}
+	name := args[len(args)-1]
+	if _, indexed := script.index[name]; !indexed {
+		return nil
+	}
+	return []byte("100644 " + strings.Repeat("a", 40) + " 0\t" + name + "\n")
+}
+
+// worktreeFails reports whether the scripted worktree verb fails.
+func (script gitScript) worktreeFails(verb string) bool {
+	return verb == "add" && script.failAdd || verb == "remove" && script.failRemove
 }
 
 // gitResponder answers Git commands from the script, and every other child by
@@ -300,7 +315,7 @@ func diskMutationVerifyCleanReportsWhatTheReplayChangedCases() []diskMutationVer
 	}
 }
 
-//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
+//nolint:paralleltest,cyclop // The test replaces package-level state that a parallel test would observe; each branch is an independent assertion that fails the test, so the test has no control flow of its own.
 func TestDiskMutationResolvesTheMutatorOnThePath(t *testing.T) {
 	m := mutationRepository(&callLog{})
 	m.nodes["/usr/bin/plain"] = &memNode{perm: 0o644}
@@ -325,7 +340,7 @@ func TestDiskMutationResolvesTheMutatorOnThePath(t *testing.T) {
 	}
 }
 
-//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
+//nolint:paralleltest,cyclop // The test replaces package-level state that a parallel test would observe; each branch is an independent assertion that fails the test, so the test has no control flow of its own.
 func TestDiskMutationMutatorPathAndEnvironment(t *testing.T) {
 	m := mutationRepository(&callLog{})
 	m.seedDir("/repo/node_modules/.bin", 0o755)

@@ -167,7 +167,7 @@ func TestBitwardenVaultFindsItemsByExactName(t *testing.T) {
 	}))
 }
 
-//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
+//nolint:paralleltest,cyclop // The test replaces package-level state that a parallel test would observe; each branch is an independent assertion that fails the test, so the test has no control flow of its own.
 func TestBitwardenVaultWritesItemsAndAttachments(t *testing.T) {
 	memFS := repository(&callLog{}, nil)
 	useDoubles(t, memFS, &fakeCommands{log: &callLog{}, respond: bwAnswers(memFS, "unlocked")}, fakeEnv{"BW_SESSION": "s", "PATH": "/usr/bin"})
@@ -190,6 +190,14 @@ func TestBitwardenVaultWritesItemsAndAttachments(t *testing.T) {
 	if fault := bitwardenVault.DeleteAttachment("1", "a1"); fault != nil {
 		t.Fatalf("DeleteAttachment = %+v", fault)
 	}
+	checkAttachmentRefusals(t, memFS)
+}
+
+// checkAttachmentRefusals checks that an unusable file name, an upload the
+// answer does not name, and a download of two files each refuse.
+func checkAttachmentRefusals(t *testing.T, memFS *memFS) {
+	t.Helper()
+	bitwardenVault := BitwardenVault{}
 	for _, name := range []string{"", "a/b", "a\\b", ".", ".."} {
 		if _, fault := bitwardenVault.AddAttachment("1", name, nil); fault == nil || fault.Reason != reasonStaging {
 			t.Fatalf("AddAttachment(%q) = %+v, want a staging refusal", name, fault)
@@ -198,7 +206,6 @@ func TestBitwardenVaultWritesItemsAndAttachments(t *testing.T) {
 	if _, fault := bitwardenVault.AddAttachment("1", "other.txt", []byte("x")); fault == nil || fault.Reason != reasonNoAttachment {
 		t.Fatalf("AddAttachment of an unnamed upload = %+v", fault)
 	}
-
 	extra := func(command *hostCommand) ([]byte, error) {
 		out, err := bwAnswers(memFS, "unlocked")(command)
 		if args := command.Args[1:]; args[0] == "get" && args[1] == "attachment" {

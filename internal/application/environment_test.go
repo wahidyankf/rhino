@@ -196,6 +196,7 @@ func runEnv(tree *envTree, store *memoryEnvStore, words ...string) application.O
 	return application.ExecuteWithStores(tree, args(words...), nil, nil, s)
 }
 
+//nolint:cyclop // Each branch is an independent assertion that fails the test, so the test has no control flow of its own.
 func TestEnvironmentInitPlansThenAppliesDeclaredTargets(t *testing.T) {
 	t.Parallel()
 
@@ -266,6 +267,7 @@ func TestEnvironmentInitRefusesUnusablePolicy(t *testing.T) {
 	}
 }
 
+//nolint:cyclop // Each branch is an independent assertion that fails the test, so the test has no control flow of its own.
 func TestEnvironmentBackupRequiresExplicitDirAndCopiesTargets(t *testing.T) {
 	t.Parallel()
 
@@ -316,6 +318,7 @@ func TestEnvironmentBackupRequiresExplicitDirAndCopiesTargets(t *testing.T) {
 	}
 }
 
+//nolint:cyclop // Each branch is an independent assertion that fails the test, so the test has no control flow of its own.
 func TestEnvironmentRestoreReplacesOnlyWithForce(t *testing.T) {
 	t.Parallel()
 
@@ -527,6 +530,7 @@ func TestEnvironmentDecodeRefusesEveryMalformedShape(t *testing.T) {
 	}
 }
 
+//nolint:cyclop // Each branch is an independent assertion that fails the test, so the test has no control flow of its own.
 func TestEnvironmentValidateRefusesUnreadableDetectorSources(t *testing.T) {
 	t.Parallel()
 
@@ -558,6 +562,7 @@ func TestEnvironmentValidateRefusesUnreadableDetectorSources(t *testing.T) {
 	}
 }
 
+//nolint:cyclop // Each branch is an independent assertion that fails the test, so the test has no control flow of its own.
 func TestEnvironmentWriteBoundariesRefuseHonestly(t *testing.T) {
 	t.Parallel()
 

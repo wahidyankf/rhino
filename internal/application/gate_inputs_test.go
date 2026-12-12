@@ -72,6 +72,8 @@ func TestGateRunRefusesCommitMessageWithoutFlag(t *testing.T) {
 
 // TestGateRunRefusesUnreadableMessageFile proves each hook-file fault maps to
 // its own code and wording.
+//
+//nolint:cyclop // Each branch is an independent assertion that fails the test, so the test has no control flow of its own.
 func TestGateRunRefusesUnreadableMessageFile(t *testing.T) {
 	t.Parallel()
 
@@ -516,13 +518,38 @@ func TestGateRunRefusesWithoutGitBoundary(t *testing.T) {
 			t.Fatalf("%s: %+v", tc.name, outcome)
 		}
 	}
-	ranged := []struct {
-		name   string
-		config string
-		flags  []string
-		stdin  *string
-		want   string
-	}{
+	ranged := gateRunRefusesWithoutGitBoundaryCases(bound)
+	for _, tc := range ranged {
+		tree := gateTree(tc.config)
+		bare := &noGitOnlyTree{tree}
+		outcome := application.ExecuteWithLauncher(bare, tc.flags, tc.stdin, &stubLauncher{})
+		if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, tc.want) {
+			t.Fatalf("%s: %+v", tc.name, outcome)
+		}
+	}
+	fallback := "schema: rhino/repo-config/v2\ngates:\n  entries:\n    - id: check\n      type: check\n      inputs:\n        data: { kind: commit-range }\n      command:\n        executable: ./check\n        args:\n          - { input: data.base, expand: single }\n      run-on:\n        pre-push:\n          bind:\n            data: { source: push-updates, fallback: refs/heads/main }\n        pull-request:\n          bind:\n            data: { source: explicit-range, range: explicit }\n  composition:\n    pull-request:\n      relation: exact\n"
+	records := "refs/heads/new aaaaaaa refs/heads/new 0000000\n"
+	bare := &noGitOnlyTree{gateTree(fallback)}
+	outcome := application.ExecuteWithLauncher(bare,
+		args("gate", "run", "--surface", "pre-push", "--push-updates-stdin"), &records, &stubLauncher{})
+	if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr,
+		"cannot resolve push fallback `refs/heads/main`: this tree has no Git ref-resolution boundary") {
+		t.Fatalf("fallback without boundary: %+v", outcome)
+	}
+}
+
+// gateRunRefusesWithoutGitBoundaryCase is one case TestGateRunRefusesWithoutGitBoundary checks.
+type gateRunRefusesWithoutGitBoundaryCase struct {
+	name   string
+	config string
+	flags  []string
+	stdin  *string
+	want   string
+}
+
+// gateRunRefusesWithoutGitBoundaryCases lists the cases TestGateRunRefusesWithoutGitBoundary checks.
+func gateRunRefusesWithoutGitBoundaryCases(bound func(inputs, bind, arg string) string) []gateRunRefusesWithoutGitBoundaryCase {
+	return []gateRunRefusesWithoutGitBoundaryCase{
 		{
 			"changed files", bound("files", "git-index", "{ input: data.paths, expand: repeat }"),
 			args("gate", "run", "--surface", "pre-commit"), nil,
@@ -543,23 +570,6 @@ func TestGateRunRefusesWithoutGitBoundary(t *testing.T) {
 			args("gate", "run", "--surface", "pull-request", "--base", "aaaaaaa", "--head", "bbbbbbb"), nil,
 			"cannot read commit messages for the explicit range: this tree has no commit-message range boundary",
 		},
-	}
-	for _, tc := range ranged {
-		tree := gateTree(tc.config)
-		bare := &noGitOnlyTree{tree}
-		outcome := application.ExecuteWithLauncher(bare, tc.flags, tc.stdin, &stubLauncher{})
-		if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, tc.want) {
-			t.Fatalf("%s: %+v", tc.name, outcome)
-		}
-	}
-	fallback := "schema: rhino/repo-config/v2\ngates:\n  entries:\n    - id: check\n      type: check\n      inputs:\n        data: { kind: commit-range }\n      command:\n        executable: ./check\n        args:\n          - { input: data.base, expand: single }\n      run-on:\n        pre-push:\n          bind:\n            data: { source: push-updates, fallback: refs/heads/main }\n        pull-request:\n          bind:\n            data: { source: explicit-range, range: explicit }\n  composition:\n    pull-request:\n      relation: exact\n"
-	records := "refs/heads/new aaaaaaa refs/heads/new 0000000\n"
-	bare := &noGitOnlyTree{gateTree(fallback)}
-	outcome := application.ExecuteWithLauncher(bare,
-		args("gate", "run", "--surface", "pre-push", "--push-updates-stdin"), &records, &stubLauncher{})
-	if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr,
-		"cannot resolve push fallback `refs/heads/main`: this tree has no Git ref-resolution boundary") {
-		t.Fatalf("fallback without boundary: %+v", outcome)
 	}
 }
 

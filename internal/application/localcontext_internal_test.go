@@ -171,6 +171,7 @@ func TestContextListRendersTheTextListingForThisMachine(t *testing.T) {
 	}
 }
 
+//nolint:cyclop // Each branch is an independent assertion that fails the test, so the test has no control flow of its own.
 func TestContextListRendersTheJSONListingWithSchemaVersionOne(t *testing.T) {
 	t.Parallel()
 

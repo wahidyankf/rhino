@@ -85,6 +85,8 @@ func TestBitwardenVaultRefusesWhenBwIsNotOnPath(t *testing.T) {
 // variables each call received, so the names prove what reached bw. A status that
 // passes proves BW_RESPONSE was dropped, and an update of a missing item that stays
 // unavailable proves BW_CLEANEXIT was.
+//
+//nolint:cyclop // Each branch is an independent assertion that fails the test, so the test has no control flow of its own.
 func TestBitwardenVaultPassesOnlyAllowlistedVariables(t *testing.T) {
 	logPath := fakeVault(t, nil)
 	t.Setenv("BW_RESPONSE", "1")

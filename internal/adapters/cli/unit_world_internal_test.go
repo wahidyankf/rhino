@@ -519,25 +519,41 @@ type unitRun struct {
 func unitBody(body string) unitRun {
 	var run unitRun
 	for line := range strings.SplitSeq(body, "\n") {
-		fields := strings.Fields(line)
-		switch {
-		case strings.HasPrefix(line, "echo "):
-			run.output += strings.TrimPrefix(line, "echo ") + "\n"
-		case len(fields) == 2 && fields[0] == "exit":
-			if status, err := parseCode(fields[1]); err == nil {
-				run.code = status
-			}
-		case len(fields) == 2 && fields[0] == "sleep":
-			if seconds, err := strconv.ParseUint(fields[1], 10, 64); err == nil {
-				run.sleep += seconds
-			}
-		case len(fields) == 6 && fields[0] == "yes" && fields[2] == "|" && fields[3] == "head" && fields[4] == "-c":
-			if bytes, err := strconv.Atoi(fields[5]); err == nil {
-				run.emitted += bytes
-			}
-		}
+		applyUnitLine(&run, line)
 	}
 	return run
+}
+
+// applyUnitLine adds what one line of a scripted child does to its run.
+func applyUnitLine(run *unitRun, line string) {
+	fields := strings.Fields(line)
+	switch {
+	case strings.HasPrefix(line, "echo "):
+		run.output += strings.TrimPrefix(line, "echo ") + "\n"
+	case isUnitCommand(fields, "exit"):
+		if status, err := parseCode(fields[1]); err == nil {
+			run.code = status
+		}
+	case isUnitCommand(fields, "sleep"):
+		if seconds, err := strconv.ParseUint(fields[1], 10, 64); err == nil {
+			run.sleep += seconds
+		}
+	case isYesHead(fields):
+		if bytes, err := strconv.Atoi(fields[5]); err == nil {
+			run.emitted += bytes
+		}
+	}
+}
+
+// isUnitCommand reports whether the fields are the named command with one
+// argument.
+func isUnitCommand(fields []string, name string) bool {
+	return len(fields) == 2 && fields[0] == name
+}
+
+// isYesHead reports whether the fields are `yes x | head -c N`.
+func isYesHead(fields []string) bool {
+	return len(fields) == 6 && fields[0] == "yes" && fields[2] == "|" && fields[3] == "head" && fields[4] == "-c"
 }
 
 // Run starts one declared toolchain probe or provision vector in process. The
@@ -587,10 +603,8 @@ func (w *unitWorld) ApplyIndex(launch application.MutationLaunch) (application.M
 	if len(launch.SelectedPaths) == 0 {
 		return application.MutationOutcome{}, nil
 	}
-	for _, p := range launch.SelectedPaths {
-		if memLeavesRoot(p) {
-			return application.MutationOutcome{}, fmt.Errorf("selected index path escapes its root `%s`", p)
-		}
+	if escaping := slices.IndexFunc(launch.SelectedPaths, memLeavesRoot); escaping >= 0 {
+		return application.MutationOutcome{}, fmt.Errorf("selected index path escapes its root `%s`", launch.SelectedPaths[escaping])
 	}
 	before := map[string]string{}
 	for p, blob := range w.git.index {
@@ -606,36 +620,42 @@ func (w *unitWorld) ApplyIndex(launch application.MutationLaunch) (application.M
 		return application.MutationOutcome{Code: code}, nil
 	}
 	changed := diffContents(before, snapshot)
-	for _, p := range changed {
-		if !contains(launch.SelectedPaths, p) {
-			return application.MutationOutcome{}, fmt.Errorf("mutator changed `%s` outside its selected index paths", p)
-		}
+	if outside := slices.IndexFunc(changed, func(p string) bool { return !contains(launch.SelectedPaths, p) }); outside >= 0 {
+		return application.MutationOutcome{}, fmt.Errorf("mutator changed `%s` outside its selected index paths", changed[outside])
 	}
 	var divergences []string
 	for _, param := range changed {
-		content, present := snapshot[param]
-		if present {
-			blob, indexed := w.git.index[param]
-			if !indexed {
-				blob = memBlob{mode: "100644"}
-			}
-			blob.content = content
-			w.git.index[param] = blob
-			if w.workingMatches(param, before[param], present) {
-				w.setWorking(param, content)
-			} else {
-				divergences = append(divergences, param)
-			}
-			continue
-		}
-		delete(w.git.index, param)
-		if w.workingMatches(param, before[param], present) {
-			w.files.removeAll(path.Join(unitRepo, param))
-		} else {
+		if w.syncIndexPath(param, snapshot, before) {
 			divergences = append(divergences, param)
 		}
 	}
 	return application.MutationOutcome{Code: 0, Changes: changed, Divergences: divergences}, nil
+}
+
+// syncIndexPath stages one changed path, and copies it to the working tree
+// when the working file still matches the index before the mutation. It
+// reports whether the working file diverged and was kept.
+func (w *unitWorld) syncIndexPath(param string, snapshot, before map[string]string) bool {
+	content, present := snapshot[param]
+	if present {
+		blob, indexed := w.git.index[param]
+		if !indexed {
+			blob = memBlob{mode: "100644"}
+		}
+		blob.content = content
+		w.git.index[param] = blob
+	} else {
+		delete(w.git.index, param)
+	}
+	if !w.workingMatches(param, before[param], present) {
+		return true
+	}
+	if present {
+		w.setWorking(param, content)
+	} else {
+		w.files.removeAll(path.Join(unitRepo, param))
+	}
+	return false
 }
 
 // VerifyClean replays the candidate revision in a disposable checkout, runs the

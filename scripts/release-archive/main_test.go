@@ -120,7 +120,7 @@ func newArchiveFiles() *memFiles {
 	}
 }
 
-//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
+//nolint:paralleltest,cyclop // The test replaces package-level state that a parallel test would observe; each branch is an independent assertion that fails the test, so the test has no control flow of its own.
 func TestWriteArchivesTheBinaryAsOneDeterministicMember(t *testing.T) {
 	files := newArchiveFiles()
 	withFiles(t, files)

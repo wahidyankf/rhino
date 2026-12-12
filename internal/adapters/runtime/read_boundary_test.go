@@ -86,28 +86,34 @@ func scanAdapter(t *testing.T, name string, source any) adapterScan {
 		}
 		owner := functionName(fn)
 		ast.Inspect(fn.Body, func(node ast.Node) bool {
-			call, found := node.(*ast.CallExpr)
-			if !found {
-				return true
-			}
-			selector, found := call.Fun.(*ast.SelectorExpr)
-			if !found {
-				return true
-			}
-			pkg, found := selector.X.(*ast.Ident)
-			if !found {
-				return true
-			}
-			switch {
-			case (pkg.Name == "os" || pkg.Name == "hostFiles") && osWriteFunctions()[selector.Sel.Name]:
-				scan.writes[owner] = append(scan.writes[owner], selector.Sel.Name)
-			case (pkg.Name == "exec" || pkg.Name == "hostCommands") && selector.Sel.Name == "Command":
-				scan.gitVerbs[owner] = append(scan.gitVerbs[owner], gitVerb(call.Args))
-			}
+			scan.record(owner, node)
 			return true
 		})
 	}
 	return scan
+}
+
+// record notes a disk write or a child command a call under the owner
+// makes.
+func (scan adapterScan) record(owner string, node ast.Node) {
+	call, found := node.(*ast.CallExpr)
+	if !found {
+		return
+	}
+	selector, found := call.Fun.(*ast.SelectorExpr)
+	if !found {
+		return
+	}
+	pkg, found := selector.X.(*ast.Ident)
+	if !found {
+		return
+	}
+	switch {
+	case (pkg.Name == "os" || pkg.Name == "hostFiles") && osWriteFunctions()[selector.Sel.Name]:
+		scan.writes[owner] = append(scan.writes[owner], selector.Sel.Name)
+	case (pkg.Name == "exec" || pkg.Name == "hostCommands") && selector.Sel.Name == "Command":
+		scan.gitVerbs[owner] = append(scan.gitVerbs[owner], gitVerb(call.Args))
+	}
 }
 
 func namesOf(values map[string][]string) []string {

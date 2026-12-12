@@ -456,41 +456,9 @@ func bwProcesses(argv [][]string) []vault.Process {
 func TestCorruptDownloadRefusesThePushThroughTheRealAdapter(t *testing.T) {
 	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
-	ctx := context.Background()
-	driver, err := openDiskVaultDriver()
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if closeErr := driver.Close(); closeErr != nil {
-			t.Error(closeErr)
-		}
-	})
-	driver.fakeBW = sharedFakeBW(t)
-	const server = "https://vault.example.com"
 	const note = "example/fixture/api/local/service-config"
-	const configuration = "schema: rhino/repo-config/v2\nenvironment:\n  vault:\n    provider: bitwarden\n" +
-		"    server: " + server + "\n    prefix: example/fixture\n    environments: [local, stag, prod]\n" +
-		"    entries:\n      - path: config/service.json\n        class: vault\n        form: file\n" +
-		"        app: api\n        env: local\n        secret: service-config\n        mode: \"0600\"\n"
-	if declareErr := driver.Declare(ctx, configuration); declareErr != nil {
-		t.Fatal(declareErr)
-	}
-	if sessionErr := driver.Session(ctx, vault.SessionUnlocked, server); sessionErr != nil {
-		t.Fatal(sessionErr)
-	}
-	if generationErr := driver.Generation(ctx, note, "service.json.g0001", "marker-service-one"); generationErr != nil {
-		t.Fatal(generationErr)
-	}
-	if editErr := driver.editVault(func(v *fakebw.Vault) error {
-		v.Corrupt = true
-		return nil
-	}); editErr != nil {
-		t.Fatal(editErr)
-	}
-	if localErr := driver.Local(ctx, "config/service.json", "marker-service-two"); localErr != nil {
-		t.Fatal(localErr)
-	}
+	ctx := context.Background()
+	driver := corruptDownloadDriver(t, note)
 	result, err := driver.Command(ctx, []string{"env", "push", "--overwrite"})
 	if err != nil {
 		t.Fatal(err)
@@ -514,4 +482,42 @@ func TestCorruptDownloadRefusesThePushThroughTheRealAdapter(t *testing.T) {
 	if _, ok := held[0].Attachments["service.json.g0002"]; ok {
 		t.Fatal("the unverified upload was not removed")
 	}
+}
+
+// corruptDownloadDriver declares, for a test that has already isolated Git
+// configuration, one file entry whose note holds a first
+// generation, with a vault that corrupts every download and a local file
+// that differs.
+func corruptDownloadDriver(t *testing.T, note string) *diskVaultDriver {
+	t.Helper()
+	ctx := context.Background()
+	driver, err := openDiskVaultDriver()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if closeErr := driver.Close(); closeErr != nil {
+			t.Error(closeErr)
+		}
+	})
+	driver.fakeBW = sharedFakeBW(t)
+	const server = "https://vault.example.com"
+	const configuration = "schema: rhino/repo-config/v2\nenvironment:\n  vault:\n    provider: bitwarden\n" +
+		"    server: " + server + "\n    prefix: example/fixture\n    environments: [local, stag, prod]\n" +
+		"    entries:\n      - path: config/service.json\n        class: vault\n        form: file\n" +
+		"        app: api\n        env: local\n        secret: service-config\n        mode: \"0600\"\n"
+	steps := []error{
+		driver.Declare(ctx, configuration),
+		driver.Session(ctx, vault.SessionUnlocked, server),
+		driver.Generation(ctx, note, "service.json.g0001", "marker-service-one"),
+		driver.editVault(func(v *fakebw.Vault) error {
+			v.Corrupt = true
+			return nil
+		}),
+		driver.Local(ctx, "config/service.json", "marker-service-two"),
+	}
+	if err := errors.Join(steps...); err != nil {
+		t.Fatal(err)
+	}
+	return driver
 }

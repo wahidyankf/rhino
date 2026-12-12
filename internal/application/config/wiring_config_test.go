@@ -121,6 +121,8 @@ func wiringDeclarationRefusalsCases() []wiringDeclarationRefusalsCase {
 // TestWiringDeclarationReadsEachForm proves the valid forms read into the fields
 // the rules use: a workflow directory, a reason with no workflows, and allowed
 // lists that are absent, empty, or named.
+//
+//nolint:cyclop // Each branch is an independent assertion that fails the test, so the test has no control flow of its own.
 func TestWiringDeclarationReadsEachForm(t *testing.T) {
 	t.Parallel()
 
@@ -259,6 +261,8 @@ func behaviourDeclarationRefusalsCases() []behaviourDeclarationRefusalsCase {
 
 // TestBehaviourDeclarationReadsEachForm proves a full section reads every key, and
 // that an omitted section is undeclared rather than an error.
+//
+//nolint:cyclop // Each branch is an independent assertion that fails the test, so the test has no control flow of its own.
 func TestBehaviourDeclarationReadsEachForm(t *testing.T) {
 	t.Parallel()
 
@@ -318,6 +322,8 @@ func TestLineOfNamesGatesAndLevels(t *testing.T) {
 
 // TestParseWorkflowReadsEachShape proves the workflow reader accepts each trigger
 // and step shape, and that a file that is not YAML is an error.
+//
+//nolint:cyclop // Each branch is an independent assertion that fails the test, so the test has no control flow of its own.
 func TestParseWorkflowReadsEachShape(t *testing.T) {
 	t.Parallel()
 

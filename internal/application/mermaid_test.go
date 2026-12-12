@@ -286,14 +286,47 @@ func TestExecuteMermaidParserHelpers(t *testing.T) {
 		"      edge-colors: []\n" +
 		"      text-colors: []\n" +
 		"      allowed-types: [flowchart, graph, classDiagram, classDiagram-v2, stateDiagram, stateDiagram-v2, erDiagram, requirementDiagram, block, block-beta]\n"
-	cases := []struct {
-		name     string
-		config   string
-		files    map[string]string
-		exitCode int
-		contains []string
-		absent   []string
-	}{
+	cases := executeMermaidParserHelpersCases(flow)
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			fileArgs := args("md", "mermaid", "validate")
+			if testCase.name == "a narrowed non-markdown file is still inspected" {
+				fileArgs = args("md", "mermaid", "validate", "--file", "plain.txt")
+			}
+			tree := mermaidTree(testCase.config, testCase.files)
+			outcome := application.Execute(tree, fileArgs, nil)
+			if outcome.ExitCode != testCase.exitCode {
+				t.Fatalf("exit %d want %d: %+v", outcome.ExitCode, testCase.exitCode, outcome)
+			}
+			for _, want := range testCase.contains {
+				if !strings.Contains(outcome.Stderr, want) {
+					t.Fatalf("stderr misses %q: %+v", want, outcome)
+				}
+			}
+			for _, miss := range testCase.absent {
+				if strings.Contains(outcome.Stderr, miss) || strings.Contains(outcome.Stdout, miss) {
+					t.Fatalf("output holds %q: %+v", miss, outcome)
+				}
+			}
+		})
+	}
+}
+
+// executeMermaidParserHelpersCase is one case TestExecuteMermaidParserHelpers checks.
+type executeMermaidParserHelpersCase struct {
+	name     string
+	config   string
+	files    map[string]string
+	exitCode int
+	contains []string
+	absent   []string
+}
+
+// executeMermaidParserHelpersCases lists the cases TestExecuteMermaidParserHelpers checks.
+func executeMermaidParserHelpersCases(flow string) []executeMermaidParserHelpersCase {
+	return []executeMermaidParserHelpersCase{
 		{
 			name:   "every supported declaration is read with its own label syntax",
 			config: strings.Replace(flow, "node-label-graphemes: 4", "node-label-graphemes: 80", 1),
@@ -475,31 +508,6 @@ func TestExecuteMermaidParserHelpers(t *testing.T) {
 			contains: []string{"measured=7"},
 		},
 	}
-	for _, testCase := range cases {
-		t.Run(testCase.name, func(t *testing.T) {
-			t.Parallel()
-
-			fileArgs := args("md", "mermaid", "validate")
-			if testCase.name == "a narrowed non-markdown file is still inspected" {
-				fileArgs = args("md", "mermaid", "validate", "--file", "plain.txt")
-			}
-			tree := mermaidTree(testCase.config, testCase.files)
-			outcome := application.Execute(tree, fileArgs, nil)
-			if outcome.ExitCode != testCase.exitCode {
-				t.Fatalf("exit %d want %d: %+v", outcome.ExitCode, testCase.exitCode, outcome)
-			}
-			for _, want := range testCase.contains {
-				if !strings.Contains(outcome.Stderr, want) {
-					t.Fatalf("stderr misses %q: %+v", want, outcome)
-				}
-			}
-			for _, miss := range testCase.absent {
-				if strings.Contains(outcome.Stderr, miss) || strings.Contains(outcome.Stdout, miss) {
-					t.Fatalf("output holds %q: %+v", miss, outcome)
-				}
-			}
-		})
-	}
 }
 
 func TestExecuteMermaidDecodeRefusals(t *testing.T) {
@@ -622,6 +630,7 @@ func TestExecuteMermaidUnreadableFiles(t *testing.T) {
 	}
 }
 
+//nolint:cyclop // Each branch is an independent assertion that fails the test, so the test has no control flow of its own.
 func TestExecuteMermaidSelection(t *testing.T) {
 	t.Parallel()
 

@@ -89,7 +89,7 @@ func TestToolchainRunRefusesAnUnusableCommandOrOutput(t *testing.T) {
 // signal or cannot start, a program that is not on the path, a link among the
 // parents, a parent that cannot be inspected, and a path that leaves the root.
 //
-//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
+//nolint:paralleltest,cyclop // The test replaces package-level state that a parallel test would observe; each branch is an independent assertion that fails the test, so the test has no control flow of its own.
 func TestMutationHelpersRefuseWhatTheyCannotVerify(t *testing.T) {
 	signalled := gitResponder(mutationRepository(&callLog{}), defaultScript(), func(*memFS, string) error { return execFailure() })
 	m := mutationRepository(&callLog{})

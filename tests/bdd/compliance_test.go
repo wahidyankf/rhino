@@ -36,9 +36,27 @@ func corpusProblems(parsed corpus, featureFiles int, bound []binding) []error {
 	if parsed.features != featureFiles {
 		problems = append(problems, fmt.Errorf("parsed %d of %d feature files", parsed.features, featureFiles))
 	}
-
-	patterns := make([]*regexp.Regexp, len(bound))
+	patterns, invalid := compileBindings(bound)
+	problems = append(problems, invalid...)
 	used := make([]bool, len(bound))
+	for _, step := range parsed.steps {
+		if problem := stepProblem(step, patterns, used); problem != nil {
+			problems = append(problems, problem)
+		}
+	}
+	for i, b := range bound {
+		if !used[i] {
+			problems = append(problems, fmt.Errorf("unused behaviour binding %q", b.pattern))
+		}
+	}
+	return problems
+}
+
+// compileBindings compiles each binding's pattern; an invalid one is a
+// problem and leaves a nil pattern in its place.
+func compileBindings(bound []binding) ([]*regexp.Regexp, []error) {
+	patterns := make([]*regexp.Regexp, len(bound))
+	var problems []error
 	for index, b := range bound {
 		pattern, err := regexp.Compile(b.pattern)
 		if err != nil {
@@ -47,29 +65,26 @@ func corpusProblems(parsed corpus, featureFiles int, bound []binding) []error {
 		}
 		patterns[index] = pattern
 	}
+	return patterns, problems
+}
 
-	for _, step := range parsed.steps {
-		matches := 0
-		for i, pattern := range patterns {
-			if pattern != nil && pattern.MatchString(step) {
-				matches++
-				used[i] = true
-			}
-		}
-		switch {
-		case matches == 0:
-			problems = append(problems, fmt.Errorf("undefined behaviour step %q", step))
-		case matches > 1:
-			problems = append(problems, fmt.Errorf("ambiguous behaviour step %q matches %d bindings", step, matches))
+// stepProblem marks the bindings a step matches, and reports a step that
+// matches none or more than one.
+func stepProblem(step string, patterns []*regexp.Regexp, used []bool) error {
+	matches := 0
+	for i, pattern := range patterns {
+		if pattern != nil && pattern.MatchString(step) {
+			matches++
+			used[i] = true
 		}
 	}
-
-	for i, b := range bound {
-		if !used[i] {
-			problems = append(problems, fmt.Errorf("unused behaviour binding %q", b.pattern))
-		}
+	switch {
+	case matches == 0:
+		return fmt.Errorf("undefined behaviour step %q", step)
+	case matches > 1:
+		return fmt.Errorf("ambiguous behaviour step %q matches %d bindings", step, matches)
 	}
-	return problems
+	return nil
 }
 
 // TestFeatureCompliance proves the corpus is complete and every step is bound

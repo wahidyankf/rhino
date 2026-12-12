@@ -46,7 +46,19 @@ func TestVaultIsUndeclaredWithoutTheKey(t *testing.T) {
 func TestVaultDecodesEveryContractField(t *testing.T) {
 	t.Parallel()
 
-	document := vaultDocument(t, `
+	document := vaultDocument(t, vaultContractYAML)
+	manifest, err := document.Vault()
+	if err != nil {
+		t.Fatalf("Vault() refused: %v", err)
+	}
+	want := vaultContractManifest()
+	if !reflect.DeepEqual(manifest, want) {
+		t.Fatalf("Vault() =\n%#v\nwant\n%#v", manifest, want)
+	}
+}
+
+// vaultContractYAML declares every field the vault contract holds.
+const vaultContractYAML = `
           provider: bitwarden
           server: https://vault.example.com
           prefix: org/example-repo
@@ -90,12 +102,11 @@ func TestVaultDecodesEveryContractField(t *testing.T) {
             variables:
               - name: EXAMPLE_LIVE_ENABLED
                 note: Plain switch.
-`)
-	manifest, err := document.Vault()
-	if err != nil {
-		t.Fatalf("Vault() refused: %v", err)
-	}
-	want := &config.VaultManifest{
+`
+
+// vaultContractManifest is the manifest vaultContractYAML decodes to.
+func vaultContractManifest() *config.VaultManifest {
+	return &config.VaultManifest{
 		Provider:     "bitwarden",
 		Server:       "https://vault.example.com",
 		Prefix:       "org/example-repo",
@@ -123,9 +134,6 @@ func TestVaultDecodesEveryContractField(t *testing.T) {
 			}},
 			Variables: []config.VaultGitHubVariable{{Name: "EXAMPLE_LIVE_ENABLED", Note: "Plain switch."}},
 		},
-	}
-	if !reflect.DeepEqual(manifest, want) {
-		t.Fatalf("Vault() =\n%#v\nwant\n%#v", manifest, want)
 	}
 }
 

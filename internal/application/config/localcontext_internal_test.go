@@ -25,6 +25,7 @@ machines:
     hostname: example-desk
 `
 
+//nolint:cyclop // Each branch is an independent assertion that fails the test, so the test has no control flow of its own.
 func TestDecodeLocalContextReadsEveryField(t *testing.T) {
 	t.Parallel()
 
@@ -71,9 +72,33 @@ func TestDecodeLocalContextRefusesEachShapeByFieldNeverByValue(t *testing.T) {
 	machine := func(extra string) string {
 		return "machines:\n  - name: example-server\n    when_to_use: When a long check runs.\n    ssh: example-server\n    path: ~/example-projects\n" + extra
 	}
-	cases := []struct {
-		name, text, want string
-	}{
+	cases := decodeLocalContextRefusesEachShapeByFieldNeverByValueCases(entry, machine)
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			_, err := DecodeLocalContext("agent-context.local.yml", []byte(testCase.text))
+			if err == nil {
+				t.Fatalf("accepted %q", testCase.text)
+			}
+			if !strings.Contains(err.Error(), testCase.want) {
+				t.Fatalf("error = %q, want it to contain %q", err, testCase.want)
+			}
+			if !strings.Contains(err.Error(), "agent-context.local.yml") {
+				t.Fatalf("error %q does not name the file", err)
+			}
+		})
+	}
+}
+
+// decodeLocalContextRefusesEachShapeByFieldNeverByValueCase is one case TestDecodeLocalContextRefusesEachShapeByFieldNeverByValue checks.
+type decodeLocalContextRefusesEachShapeByFieldNeverByValueCase struct {
+	name, text, want string
+}
+
+// decodeLocalContextRefusesEachShapeByFieldNeverByValueCases lists the cases TestDecodeLocalContextRefusesEachShapeByFieldNeverByValue checks.
+func decodeLocalContextRefusesEachShapeByFieldNeverByValueCases(entry, machine func(extra string) string) []decodeLocalContextRefusesEachShapeByFieldNeverByValueCase {
+	return []decodeLocalContextRefusesEachShapeByFieldNeverByValueCase{
 		{"invalid YAML", "contexts: [\n", "is not valid YAML at line"},
 		{"unknown top-level field", "surprise: example-value-123\n", "field at position 1: unknown field"},
 		{"projects_root not text", "projects_root: 3\n", "field `projects_root`: expected text"},
@@ -110,22 +135,6 @@ func TestDecodeLocalContextRefusesEachShapeByFieldNeverByValue(t *testing.T) {
 		{"machine duplicate name", "machines:\n  - name: a\n    when_to_use: x\n    ssh: a\n    path: ~/a\n  - name: a\n    when_to_use: x\n    ssh: b\n    path: ~/b\n", "duplicate name"},
 		{"machine duplicate hostname", machine("    hostname: Box\n") + "  - name: b\n    when_to_use: x\n    ssh: b\n    path: ~/a\n    hostname: box\n", "field `hostname`: duplicate hostname"},
 		{"machines not a list", "machines: nope\n", "field `machines`: expected a list"},
-	}
-	for _, testCase := range cases {
-		t.Run(testCase.name, func(t *testing.T) {
-			t.Parallel()
-
-			_, err := DecodeLocalContext("agent-context.local.yml", []byte(testCase.text))
-			if err == nil {
-				t.Fatalf("accepted %q", testCase.text)
-			}
-			if !strings.Contains(err.Error(), testCase.want) {
-				t.Fatalf("error = %q, want it to contain %q", err, testCase.want)
-			}
-			if !strings.Contains(err.Error(), "agent-context.local.yml") {
-				t.Fatalf("error %q does not name the file", err)
-			}
-		})
 	}
 }
 

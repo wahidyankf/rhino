@@ -676,13 +676,7 @@ func (t *memTree) ReadPrimaryLocalFile(name string) ([]byte, error) {
 	if !found || git.kind != memFile {
 		return nil, application.ErrLocalFileMissing
 	}
-	primary, found := application.LinkedPrimaryRoot(t.dir, git.content, func(file string) (string, bool) {
-		entry, ok := t.files.lstat(file)
-		if !ok || entry.kind != memFile {
-			return "", false
-		}
-		return entry.content, true
-	})
+	primary, found := application.LinkedPrimaryRoot(t.dir, git.content, t.regularText)
 	if !found {
 		return nil, application.ErrLocalFileMissing
 	}
@@ -690,17 +684,36 @@ func (t *memTree) ReadPrimaryLocalFile(name string) ([]byte, error) {
 		return nil, application.ErrLocalFileMissing
 	}
 	entry, found := t.files.lstat(path.Join(primary, name))
-	switch {
-	case !found:
+	if !found {
 		return nil, application.ErrLocalFileMissing
-	case entry.kind != memFile:
-		return nil, application.ErrLocalFileUnsafe
-	case entry.unreadable:
-		return nil, application.ErrLocalFileUnreadable
-	case entry.perm.Perm()&0o022 != 0:
-		return nil, application.ErrLocalFileWritable
-	case len(entry.content) > application.LocalFileLimit:
-		return nil, application.ErrLocalFileTooLarge
+	}
+	if fault := primaryLocalFault(entry); fault != nil {
+		return nil, fault
 	}
 	return []byte(entry.content), nil
+}
+
+// regularText reads a regular file's text.
+func (t *memTree) regularText(file string) (string, bool) {
+	entry, ok := t.files.lstat(file)
+	if !ok || entry.kind != memFile {
+		return "", false
+	}
+	return entry.content, true
+}
+
+// primaryLocalFault refuses a primary local file that is not regular,
+// cannot be read, others may write, or is too large.
+func primaryLocalFault(entry *memEntry) error {
+	switch {
+	case entry.kind != memFile:
+		return application.ErrLocalFileUnsafe
+	case entry.unreadable:
+		return application.ErrLocalFileUnreadable
+	case entry.perm.Perm()&0o022 != 0:
+		return application.ErrLocalFileWritable
+	case len(entry.content) > application.LocalFileLimit:
+		return application.ErrLocalFileTooLarge
+	}
+	return nil
 }

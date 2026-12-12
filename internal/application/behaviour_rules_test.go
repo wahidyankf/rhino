@@ -30,12 +30,33 @@ func TestBehaviourCoverageRulesOnEachShape(t *testing.T) {
 	t.Parallel()
 
 	const statusRef = "specs/behaviours/status.feature.md: Status shows queued work"
-	cases := []struct {
-		name  string
-		files map[string]string
-		exit  int
-		kind  string
-	}{
+	cases := behaviourCoverageRulesOnEachShapeCases(statusRef)
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			result := runBehaviour(t, behaviourConfig, testCase.files)
+			if result.exit != testCase.exit {
+				t.Fatalf("exit %d; want %d\nstdout: %s\nstderr: %s", result.exit, testCase.exit, result.stdout, result.stderr)
+			}
+			if testCase.kind != "" && !wiringHasKind(result.kinds, testCase.kind) {
+				t.Fatalf("kinds %v do not include %s", result.kinds, testCase.kind)
+			}
+		})
+	}
+}
+
+// behaviourCoverageRulesOnEachShapeCase is one case TestBehaviourCoverageRulesOnEachShape checks.
+type behaviourCoverageRulesOnEachShapeCase struct {
+	name  string
+	files map[string]string
+	exit  int
+	kind  string
+}
+
+// behaviourCoverageRulesOnEachShapeCases lists the cases TestBehaviourCoverageRulesOnEachShape checks.
+func behaviourCoverageRulesOnEachShapeCases(statusRef string) []behaviourCoverageRulesOnEachShapeCase {
+	return []behaviourCoverageRulesOnEachShapeCase{
 		{
 			name: "a fenced gherkin block in a .feature.md file is the corpus", exit: 0,
 			files: behaviourTree(map[string]string{
@@ -126,19 +147,6 @@ func TestBehaviourCoverageRulesOnEachShape(t *testing.T) {
 			}),
 		},
 	}
-	for _, testCase := range cases {
-		t.Run(testCase.name, func(t *testing.T) {
-			t.Parallel()
-
-			result := runBehaviour(t, behaviourConfig, testCase.files)
-			if result.exit != testCase.exit {
-				t.Fatalf("exit %d; want %d\nstdout: %s\nstderr: %s", result.exit, testCase.exit, result.stdout, result.stderr)
-			}
-			if testCase.kind != "" && !wiringHasKind(result.kinds, testCase.kind) {
-				t.Fatalf("kinds %v do not include %s", result.kinds, testCase.kind)
-			}
-		})
-	}
 }
 
 // TestBehaviourCoverageReferenceProblems proves B05 names each invalid reference:
@@ -192,13 +200,37 @@ policies:
         - tests/e2e/**
 `
 	const badScanConfig = behaviourConfig + "scan: \"not a mapping\"\n"
-	cases := []struct {
-		name   string
-		config string
-		files  map[string]string
-		mutate func(*memoryTree)
-		code   domain.ErrorCode
-	}{
+	cases := behaviourCoverageRefusesInvalidInputsCases(invalidGlobConfig, badScanConfig)
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			tree := newMemoryTree("/root")
+			tree.files["repo-config.yml"] = testCase.config
+			maps.Copy(tree.files, testCase.files)
+			if testCase.mutate != nil {
+				testCase.mutate(tree)
+			}
+			result := runOnTree(t, tree, []string{"behaviour", "coverage", "validate"}, "--output", "json")
+			if result.exit != 2 || result.code != testCase.code.String() {
+				t.Fatalf("exit %d code %q; want exit 2 with %s\nstderr: %s", result.exit, result.code, testCase.code.String(), result.stderr)
+			}
+		})
+	}
+}
+
+// behaviourCoverageRefusesInvalidInputsCase is one case TestBehaviourCoverageRefusesInvalidInputs checks.
+type behaviourCoverageRefusesInvalidInputsCase struct {
+	name   string
+	config string
+	files  map[string]string
+	mutate func(*memoryTree)
+	code   domain.ErrorCode
+}
+
+// behaviourCoverageRefusesInvalidInputsCases lists the cases TestBehaviourCoverageRefusesInvalidInputs checks.
+func behaviourCoverageRefusesInvalidInputsCases(invalidGlobConfig, badScanConfig string) []behaviourCoverageRefusesInvalidInputsCase {
+	return []behaviourCoverageRefusesInvalidInputsCase{
 		{
 			name: "a level glob that cannot be matched", config: invalidGlobConfig, files: behaviourFiles(),
 			code: domain.ConfigUnusable,
@@ -222,22 +254,6 @@ policies:
 			mutate: func(tree *memoryTree) { tree.unreadable["internal/application/status_test.go"] = true },
 			code:   domain.FileUnreadable,
 		},
-	}
-	for _, testCase := range cases {
-		t.Run(testCase.name, func(t *testing.T) {
-			t.Parallel()
-
-			tree := newMemoryTree("/root")
-			tree.files["repo-config.yml"] = testCase.config
-			maps.Copy(tree.files, testCase.files)
-			if testCase.mutate != nil {
-				testCase.mutate(tree)
-			}
-			result := runOnTree(t, tree, []string{"behaviour", "coverage", "validate"}, "--output", "json")
-			if result.exit != 2 || result.code != testCase.code.String() {
-				t.Fatalf("exit %d code %q; want exit 2 with %s\nstderr: %s", result.exit, result.code, testCase.code.String(), result.stderr)
-			}
-		})
 	}
 }
 

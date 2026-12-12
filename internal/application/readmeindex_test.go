@@ -316,6 +316,7 @@ func executeReadmeIndexDecodeRefusalsCases() []executeReadmeIndexDecodeRefusalsC
 	}
 }
 
+//nolint:cyclop // Each branch is an independent assertion that fails the test, so the test has no control flow of its own.
 func TestExecuteReadmeIndexRefusals(t *testing.T) {
 	t.Parallel()
 

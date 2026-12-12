@@ -20,73 +20,67 @@ const scanExcluded = "schema: rhino/repo-config/v2\nscan:\n  exclude-directories
 func TestScanExcludedDirectoryIsNotScanned(t *testing.T) {
 	t.Parallel()
 
-	cleanInternalLink := scanExcluded + "policies:\n  markdown:\n    internal-link:\n      exclude-sources: []\n"
-	broken := map[string]string{"generated/broken.md": "[missing](missing.md)\n"}
-	if outcome := application.Execute(
-		scanExclusionTree(cleanInternalLink, broken),
-		args("md", "internal-link", "validate"), nil,
-	); outcome.ExitCode != 0 {
-		t.Fatalf("shared exclusion did not silence internal-link: %+v", outcome)
+	for _, tc := range scanExcludedDirectoryIsNotScannedCases() {
+		if outcome := application.Execute(scanExclusionTree(tc.config, tc.files), args(tc.command...), nil); outcome.ExitCode != 0 {
+			t.Fatalf("shared exclusion did not silence %s: %+v", tc.name, outcome)
+		}
 	}
+}
 
-	plainTextMermaid := scanExcluded + "policies:\n  markdown:\n    mermaid:\n      node-label-graphemes: 4\n      edge-label-graphemes: 3\n      fill-colors: [\"#FFFFFF\"]\n      edge-colors: [\"#000000\"]\n      text-colors: [\"#000000\"]\n      authoring-rule: plain-text\n"
-	if outcome := application.Execute(
-		scanExclusionTree(plainTextMermaid, map[string]string{
-			"generated/diagram.md": "```mermaid\nflowchart LR\nA --> B\n```\n",
-		}),
-		args("md", "mermaid", "validate"), nil,
-	); outcome.ExitCode != 0 {
-		t.Fatalf("shared exclusion did not silence mermaid: %+v", outcome)
-	}
+// scanExclusionCase is one validator a shared scan exclusion must silence.
+type scanExclusionCase struct {
+	name    string
+	config  string
+	files   map[string]string
+	command []string
+}
 
-	strictFrontmatter := scanExcluded + "policies:\n  markdown:\n    frontmatter:\n      surfaces:\n        - glob: \"**/*.md\"\n          require: [title]\n"
-	if outcome := application.Execute(
-		scanExclusionTree(strictFrontmatter, map[string]string{
-			"generated/page.md": "# no front matter\n",
-		}),
-		args("md", "frontmatter", "validate"), nil,
-	); outcome.ExitCode != 0 {
-		t.Fatalf("shared exclusion did not silence frontmatter: %+v", outcome)
-	}
-
-	strictHeading := scanExcluded + "policies:\n  markdown:\n    heading-hierarchy:\n      surfaces:\n        - glob: \"**/*.md\"\n      single-h1: true\n      max-level-jump: 1\n"
-	if outcome := application.Execute(
-		scanExclusionTree(strictHeading, map[string]string{
-			"generated/page.md": "## no level one\n",
-		}),
-		args("md", "heading-hierarchy", "validate"), nil,
-	); outcome.ExitCode != 0 {
-		t.Fatalf("shared exclusion did not silence heading-hierarchy: %+v", outcome)
-	}
-
-	strictMetadata := scanExcluded + "policies:\n  markdown:\n    metadata:\n      surfaces:\n        - glob: \"**/*.md\"\n          schema: governance\n"
-	if outcome := application.Execute(
-		scanExclusionTree(strictMetadata, map[string]string{
-			"generated/page.md": "# no front matter\n",
-		}),
-		args("metadata", "validate"), nil,
-	); outcome.ExitCode != 0 {
-		t.Fatalf("shared exclusion did not silence metadata: %+v", outcome)
-	}
-
-	strictNaming := scanExcluded + "policies:\n  markdown:\n    naming:\n      surfaces:\n        - glob: \"**/*.md\"\n          style: kebab-case\n      exempt: []\n"
-	if outcome := application.Execute(
-		scanExclusionTree(strictNaming, map[string]string{
-			"generated/BADNAME.md": "# shouty\n",
-		}),
-		args("md", "naming", "validate"), nil,
-	); outcome.ExitCode != 0 {
-		t.Fatalf("shared exclusion did not silence naming: %+v", outcome)
-	}
-
-	strictEmoji := scanExcluded + "policies:\n  conventions:\n    emoji:\n      prohibited:\n        - glob: \"**/*.md\"\n"
-	if outcome := application.Execute(
-		scanExclusionTree(strictEmoji, map[string]string{
-			"generated/mood.md": "a 😀 moment\n",
-		}),
-		args("convention", "emoji", "validate"), nil,
-	); outcome.ExitCode != 0 {
-		t.Fatalf("shared exclusion did not silence emoji: %+v", outcome)
+// scanExcludedDirectoryIsNotScannedCases lists the cases
+// TestScanExcludedDirectoryIsNotScanned checks.
+func scanExcludedDirectoryIsNotScannedCases() []scanExclusionCase {
+	return []scanExclusionCase{
+		{
+			name:    "internal-link",
+			config:  scanExcluded + "policies:\n  markdown:\n    internal-link:\n      exclude-sources: []\n",
+			files:   map[string]string{"generated/broken.md": "[missing](missing.md)\n"},
+			command: []string{"md", "internal-link", "validate"},
+		},
+		{
+			name:    "mermaid",
+			config:  scanExcluded + "policies:\n  markdown:\n    mermaid:\n      node-label-graphemes: 4\n      edge-label-graphemes: 3\n      fill-colors: [\"#FFFFFF\"]\n      edge-colors: [\"#000000\"]\n      text-colors: [\"#000000\"]\n      authoring-rule: plain-text\n",
+			files:   map[string]string{"generated/diagram.md": "```mermaid\nflowchart LR\nA --> B\n```\n"},
+			command: []string{"md", "mermaid", "validate"},
+		},
+		{
+			name:    "frontmatter",
+			config:  scanExcluded + "policies:\n  markdown:\n    frontmatter:\n      surfaces:\n        - glob: \"**/*.md\"\n          require: [title]\n",
+			files:   map[string]string{"generated/page.md": "# no front matter\n"},
+			command: []string{"md", "frontmatter", "validate"},
+		},
+		{
+			name:    "heading-hierarchy",
+			config:  scanExcluded + "policies:\n  markdown:\n    heading-hierarchy:\n      surfaces:\n        - glob: \"**/*.md\"\n      single-h1: true\n      max-level-jump: 1\n",
+			files:   map[string]string{"generated/page.md": "## no level one\n"},
+			command: []string{"md", "heading-hierarchy", "validate"},
+		},
+		{
+			name:    "metadata",
+			config:  scanExcluded + "policies:\n  markdown:\n    metadata:\n      surfaces:\n        - glob: \"**/*.md\"\n          schema: governance\n",
+			files:   map[string]string{"generated/page.md": "# no front matter\n"},
+			command: []string{"metadata", "validate"},
+		},
+		{
+			name:    "naming",
+			config:  scanExcluded + "policies:\n  markdown:\n    naming:\n      surfaces:\n        - glob: \"**/*.md\"\n          style: kebab-case\n      exempt: []\n",
+			files:   map[string]string{"generated/BADNAME.md": "# shouty\n"},
+			command: []string{"md", "naming", "validate"},
+		},
+		{
+			name:    "emoji",
+			config:  scanExcluded + "policies:\n  conventions:\n    emoji:\n      prohibited:\n        - glob: \"**/*.md\"\n",
+			files:   map[string]string{"generated/mood.md": "a \U0001F600 moment\n"},
+			command: []string{"convention", "emoji", "validate"},
+		},
 	}
 }
 

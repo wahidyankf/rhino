@@ -217,7 +217,13 @@ func TestExecuteVendorCleanJSON(t *testing.T) {
 func TestExecuteVendorRefusals(t *testing.T) {
 	t.Parallel()
 
-	cases := []treeRefusalCase{
+	cases := executeVendorRefusalsCases()
+	runTreeRefusalCases(t, cases, vendorTree, "governance", "vendor", "validate")
+}
+
+// executeVendorRefusalsCases lists the cases TestExecuteVendorRefusals checks.
+func executeVendorRefusalsCases() []treeRefusalCase {
+	return []treeRefusalCase{
 		{
 			name:     "an undeclared vendor section refuses rather than defaulting",
 			config:   "schema: rhino/repo-config/v2\npolicies:\n  governance: {}\n",
@@ -311,5 +317,4 @@ func TestExecuteVendorRefusals(t *testing.T) {
 			contains: []string{"rhino.config.unusable"},
 		},
 	}
-	runTreeRefusalCases(t, cases, vendorTree, "governance", "vendor", "validate")
 }

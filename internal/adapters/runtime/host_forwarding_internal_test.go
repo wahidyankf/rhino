@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"reflect"
 	"testing"
 )
 
@@ -25,166 +26,169 @@ func swapCall[T any](target *T, recorder T) func() {
 // recorder checks what it received, so a wrapper that dropped, reordered, or
 // altered an argument or result fails here. No call reaches the host.
 //
-//nolint:paralleltest,errorlint // The test swaps package-level seams a parallel test would observe, and pins each forwarded error as the same value.
+//nolint:paralleltest // The test swaps package-level seams a parallel test would observe.
 func TestOSSeamsForwardEachCallUnchanged(t *testing.T) {
-	const probe = "probe"
+	forwardFileReads(t)
+	forwardFileWrites(t)
+	forwardCommands(t)
+	forwardEnvironment(t)
+}
+
+// forwardProbe is the argument and answer every recorder deals in.
+const forwardProbe = "probe"
+
+// expectForward fails when a wrapper's results, and what its recorder saw,
+// differ from what the recorder was given and answered.
+func expectForward(t *testing.T, call string, got, want []any) {
+	t.Helper()
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("%s forwarded %v, want %v", call, got, want)
+	}
+}
+
+// forwardFileReads checks the file-system seams that only read.
+func forwardFileReads(t *testing.T) {
+	t.Helper()
+	const probe = forwardProbe
 	var seen string
 	system := osFileSystem{}
 
 	defer swapCall(&sysGetwd, func() (string, error) { return probe, errForward })()
-	if dir, err := system.Getwd(); dir != probe || err != errForward {
-		t.Fatalf("Getwd forwarded %q, %v", dir, err)
-	}
+	dir, err := system.Getwd()
+	expectForward(t, "Getwd", []any{dir, err}, []any{probe, errForward})
 
 	defer swapCall(&sysLstat, func(name string) (fs.FileInfo, error) { seen = name; return nil, errForward })()
-	if _, err := system.Lstat(probe); err != errForward || seen != probe {
-		t.Fatalf("Lstat forwarded %q, %v", seen, err)
-	}
+	_, err = system.Lstat(probe)
+	expectForward(t, "Lstat", []any{err, seen}, []any{errForward, probe})
 
 	defer swapCall(&sysStat, func(name string) (fs.FileInfo, error) { seen = name; return nil, errForward })()
-	if _, err := system.Stat(probe); err != errForward || seen != probe {
-		t.Fatalf("Stat forwarded %q, %v", seen, err)
-	}
+	_, err = system.Stat(probe)
+	expectForward(t, "Stat", []any{err, seen}, []any{errForward, probe})
 
 	defer swapCall(&sysReadlink, func(name string) (string, error) { seen = name; return probe, errForward })()
-	if got, err := system.Readlink(probe); got != probe || err != errForward || seen != probe {
-		t.Fatalf("Readlink forwarded %q, %q, %v", seen, got, err)
-	}
+	link, err := system.Readlink(probe)
+	expectForward(t, "Readlink", []any{link, err, seen}, []any{probe, errForward, probe})
 
 	defer swapCall(&sysEvalSymlinks, func(name string) (string, error) { seen = name; return probe, errForward })()
-	if got, err := system.EvalSymlinks(probe); got != probe || err != errForward || seen != probe {
-		t.Fatalf("EvalSymlinks forwarded %q, %q, %v", seen, got, err)
-	}
+	evaluated, err := system.EvalSymlinks(probe)
+	expectForward(t, "EvalSymlinks", []any{evaluated, err, seen}, []any{probe, errForward, probe})
 
 	defer swapCall(&sysReadFile, func(name string) ([]byte, error) { seen = name; return []byte(probe), errForward })()
-	if got, err := system.ReadFile(probe); string(got) != probe || err != errForward || seen != probe {
-		t.Fatalf("ReadFile forwarded %q, %q, %v", seen, got, err)
-	}
+	data, err := system.ReadFile(probe)
+	expectForward(t, "ReadFile", []any{string(data), err, seen}, []any{probe, errForward, probe})
 
 	defer swapCall(&sysReadDir, func(name string) ([]fs.DirEntry, error) { seen = name; return nil, errForward })()
-	if _, err := system.ReadDir(probe); err != errForward || seen != probe {
-		t.Fatalf("ReadDir forwarded %q, %v", seen, err)
-	}
+	_, err = system.ReadDir(probe)
+	expectForward(t, "ReadDir", []any{err, seen}, []any{errForward, probe})
 
 	defer swapCall(&sysWalkDir, func(root string, visit fs.WalkDirFunc) error { seen = root; return visit(root, nil, errForward) })()
 	visited := false
-	err := system.WalkDir(probe, func(string, fs.DirEntry, error) error { visited = true; return errForward })
-	if err != errForward || seen != probe || !visited {
-		t.Fatalf("WalkDir forwarded %q, %v, visited %v", seen, err, visited)
-	}
+	err = system.WalkDir(probe, func(string, fs.DirEntry, error) error { visited = true; return errForward })
+	expectForward(t, "WalkDir", []any{err, seen, visited}, []any{errForward, probe, true})
+
+	defer swapCall(&sysOpen, func(name string) (*os.File, error) { seen = name; return nil, errForward })()
+	_, err = system.Open(probe)
+	expectForward(t, "Open", []any{err, seen}, []any{errForward, probe})
+}
+
+// forwardFileWrites checks the file-system seams that change the disk.
+func forwardFileWrites(t *testing.T) {
+	t.Helper()
+	const probe = forwardProbe
+	var seen string
+	system := osFileSystem{}
 
 	defer swapCall(&sysMkdir, func(name string, _ fs.FileMode) error { seen = name; return errForward })()
-	if err := system.Mkdir(probe, 0o755); err != errForward || seen != probe {
-		t.Fatalf("Mkdir forwarded %q, %v", seen, err)
-	}
+	expectForward(t, "Mkdir", []any{system.Mkdir(probe, 0o755), seen}, []any{errForward, probe})
 
 	defer swapCall(&sysMkdirAll, func(name string, _ fs.FileMode) error { seen = name; return errForward })()
-	if err := system.MkdirAll(probe, 0o755); err != errForward || seen != probe {
-		t.Fatalf("MkdirAll forwarded %q, %v", seen, err)
-	}
+	expectForward(t, "MkdirAll", []any{system.MkdirAll(probe, 0o755), seen}, []any{errForward, probe})
 
 	defer swapCall(&sysMkdirTemp, func(dir, pattern string) (string, error) { seen = dir + pattern; return probe, errForward })()
-	if got, err := system.MkdirTemp("d", "p"); got != probe || err != errForward || seen != "dp" {
-		t.Fatalf("MkdirTemp forwarded %q, %q, %v", seen, got, err)
-	}
+	made, err := system.MkdirTemp("d", "p")
+	expectForward(t, "MkdirTemp", []any{made, err, seen}, []any{probe, errForward, "dp"})
 
 	defer swapCall(&sysCreateTemp, func(dir, pattern string) (*os.File, error) { seen = dir + pattern; return nil, errForward })()
-	if _, err := system.CreateTemp("d", "p"); err != errForward || seen != "dp" {
-		t.Fatalf("CreateTemp forwarded %q, %v", seen, err)
-	}
+	_, err = system.CreateTemp("d", "p")
+	expectForward(t, "CreateTemp", []any{err, seen}, []any{errForward, "dp"})
 
 	defer swapCall(&sysOpenFile, func(name string, _ int, _ fs.FileMode) (*os.File, error) {
 		seen = name
 		return nil, errForward
 	})()
-	if _, err := system.OpenFile(probe, os.O_RDONLY, 0o600); err != errForward || seen != probe {
-		t.Fatalf("OpenFile forwarded %q, %v", seen, err)
-	}
-
-	defer swapCall(&sysOpen, func(name string) (*os.File, error) { seen = name; return nil, errForward })()
-	if _, err := system.Open(probe); err != errForward || seen != probe {
-		t.Fatalf("Open forwarded %q, %v", seen, err)
-	}
+	_, err = system.OpenFile(probe, os.O_RDONLY, 0o600)
+	expectForward(t, "OpenFile", []any{err, seen}, []any{errForward, probe})
 
 	defer swapCall(&sysWriteFile, func(name string, data []byte, _ fs.FileMode) error { seen = name + string(data); return errForward })()
-	if err := system.WriteFile("n", []byte("d"), 0o600); err != errForward || seen != "nd" {
-		t.Fatalf("WriteFile forwarded %q, %v", seen, err)
-	}
+	expectForward(t, "WriteFile", []any{system.WriteFile("n", []byte("d"), 0o600), seen}, []any{errForward, "nd"})
 
 	defer swapCall(&sysChmod, func(name string, _ fs.FileMode) error { seen = name; return errForward })()
-	if err := system.Chmod(probe, 0o600); err != errForward || seen != probe {
-		t.Fatalf("Chmod forwarded %q, %v", seen, err)
-	}
+	expectForward(t, "Chmod", []any{system.Chmod(probe, 0o600), seen}, []any{errForward, probe})
 
 	defer swapCall(&sysRename, func(oldpath, newpath string) error { seen = oldpath + newpath; return errForward })()
-	if err := system.Rename("a", "b"); err != errForward || seen != "ab" {
-		t.Fatalf("Rename forwarded %q, %v", seen, err)
-	}
+	expectForward(t, "Rename", []any{system.Rename("a", "b"), seen}, []any{errForward, "ab"})
 
 	defer swapCall(&sysRemove, func(name string) error { seen = name; return errForward })()
-	if err := system.Remove(probe); err != errForward || seen != probe {
-		t.Fatalf("Remove forwarded %q, %v", seen, err)
-	}
+	expectForward(t, "Remove", []any{system.Remove(probe), seen}, []any{errForward, probe})
 
 	defer swapCall(&sysRemoveAll, func(name string) error { seen = name; return errForward })()
-	if err := system.RemoveAll(probe); err != errForward || seen != probe {
-		t.Fatalf("RemoveAll forwarded %q, %v", seen, err)
-	}
+	expectForward(t, "RemoveAll", []any{system.RemoveAll(probe), seen}, []any{errForward, probe})
+}
+
+// forwardCommands checks the child-process seams.
+func forwardCommands(t *testing.T) {
+	t.Helper()
+	const probe = forwardProbe
+	var seen string
+	var ran *hostCommand
 
 	defer swapCall(&sysCommand, func(name string, arguments ...string) *hostCommand {
 		seen = name + arguments[0]
 		return &hostCommand{Path: probe}
 	})()
-	if cmd := (osCommands{}).Command(probe, "x"); cmd.Path != probe || seen != probe+"x" {
-		t.Fatalf("Command forwarded %q, %q", seen, cmd.Path)
-	}
+	command := (osCommands{}).Command(probe, "x")
+	expectForward(t, "Command", []any{command.Path, seen}, []any{probe, probe + "x"})
 
 	defer swapCall(&sysCommandContext, func(_ context.Context, name string, _ ...string) *hostCommand {
 		seen = name
 		return &hostCommand{Path: probe}
 	})()
-	if cmd := (osCommands{}).CommandContext(context.Background(), probe); cmd.Path != probe || seen != probe {
-		t.Fatalf("CommandContext forwarded %q, %q", seen, cmd.Path)
-	}
+	command = (osCommands{}).CommandContext(context.Background(), probe)
+	expectForward(t, "CommandContext", []any{command.Path, seen}, []any{probe, probe})
 
-	var ran *hostCommand
 	defer swapCall(&sysOutput, func(c *hostCommand) ([]byte, error) { ran = c; return []byte(probe), errForward })()
-	if got, err := (osCommands{}).Output(&hostCommand{Path: probe}); string(got) != probe || err != errForward || ran.Path != probe {
-		t.Fatalf("Output forwarded %v, %q", err, got)
-	}
+	output, err := (osCommands{}).Output(&hostCommand{Path: probe})
+	expectForward(t, "Output", []any{string(output), err, ran.Path}, []any{probe, errForward, probe})
 
 	defer swapCall(&sysRun, func(c *hostCommand) error { ran = c; return errForward })()
-	if err := (osCommands{}).Run(&hostCommand{Path: probe}); err != errForward || ran.Path != probe {
-		t.Fatalf("Run forwarded %v", err)
-	}
+	err = (osCommands{}).Run(&hostCommand{Path: probe})
+	expectForward(t, "Run", []any{err, ran.Path}, []any{errForward, probe})
 
 	defer swapCall(&sysStart, func(c *hostCommand) error { ran = c; return errForward })()
-	if err := (osCommands{}).Start(&hostCommand{Path: probe}); err != errForward || ran.Path != probe {
-		t.Fatalf("Start forwarded %v", err)
-	}
+	err = (osCommands{}).Start(&hostCommand{Path: probe})
+	expectForward(t, "Start", []any{err, ran.Path}, []any{errForward, probe})
 
 	defer swapCall(&sysLookPath, func(file string) (string, error) { seen = file; return probe, errForward })()
-	if got, err := (osCommands{}).LookPath(probe); got != probe || err != errForward || seen != probe {
-		t.Fatalf("LookPath forwarded %q, %q, %v", seen, got, err)
-	}
+	found, err := (osCommands{}).LookPath(probe)
+	expectForward(t, "LookPath", []any{found, err, seen}, []any{probe, errForward, probe})
+}
+
+// forwardEnvironment checks the process-environment seams.
+func forwardEnvironment(t *testing.T) {
+	t.Helper()
+	const probe = forwardProbe
+	var seen string
 
 	defer swapCall(&sysGetenv, func(key string) string { seen = key; return probe })()
-	if got := (osEnvironment{}).Getenv(probe); got != probe || seen != probe {
-		t.Fatalf("Getenv forwarded %q, %q", seen, got)
-	}
+	expectForward(t, "Getenv", []any{(osEnvironment{}).Getenv(probe), seen}, []any{probe, probe})
 
 	defer swapCall(&sysLookupEnv, func(key string) (string, bool) { seen = key; return probe, true })()
-	if got, ok := (osEnvironment{}).LookupEnv(probe); got != probe || !ok || seen != probe {
-		t.Fatalf("LookupEnv forwarded %q, %q, %v", seen, got, ok)
-	}
+	value, ok := (osEnvironment{}).LookupEnv(probe)
+	expectForward(t, "LookupEnv", []any{value, ok, seen}, []any{probe, true, probe})
 
 	defer swapCall(&sysEnviron, func() []string { return []string{probe} })()
-	if got := (osEnvironment{}).Environ(); len(got) != 1 || got[0] != probe {
-		t.Fatalf("Environ forwarded %v", got)
-	}
+	expectForward(t, "Environ", []any{(osEnvironment{}).Environ()}, []any{[]string{probe}})
 
 	defer swapCall(&sysGetpid, func() int { return 7 })()
-	if got := (osEnvironment{}).Getpid(); got != 7 {
-		t.Fatalf("Getpid forwarded %d", got)
-	}
+	expectForward(t, "Getpid", []any{(osEnvironment{}).Getpid()}, []any{7})
 }

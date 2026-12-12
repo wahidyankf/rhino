@@ -11,6 +11,8 @@ import (
 
 // envTree is a memory tree with link-aware reads and an optional Git index
 // snapshot, the two boundaries environment operations depend on.
+//
+//nolint:cyclop // Each branch is an independent assertion that fails the test, so the test has no control flow of its own.
 func TestEnvironmentValidateReadsOnlyDeclaredSources(t *testing.T) {
 	t.Parallel()
 

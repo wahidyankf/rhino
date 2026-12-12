@@ -19,52 +19,52 @@ func TestReadLocalFileAgainstTheRealHost(t *testing.T) {
 
 	dir := t.TempDir()
 	tree := &DiskTree{Dir: dir}
-	write := func(name, body string) {
-		t.Helper()
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	write("agent-context.local.yml", "contexts: []\n")
+	writeLocal(t, dir, "agent-context.local.yml", "contexts: []\n")
 	if data, err := tree.ReadLocalFile("agent-context.local.yml"); err != nil || string(data) != "contexts: []\n" {
 		t.Fatalf("regular file = %q, %v", data, err)
 	}
-	if _, err := tree.ReadLocalFile("absent.yml"); !errors.Is(err, application.ErrLocalFileMissing) {
-		t.Fatalf("missing file error = %v", err)
-	}
+	expectLocalFault(t, tree, "absent.yml", application.ErrLocalFileMissing)
 	if err := os.Symlink(filepath.Join(dir, "agent-context.local.yml"), filepath.Join(dir, "linked.yml")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := tree.ReadLocalFile("linked.yml"); !errors.Is(err, application.ErrLocalFileUnsafe) {
-		t.Fatalf("link error = %v", err)
-	}
+	expectLocalFault(t, tree, "linked.yml", application.ErrLocalFileUnsafe)
 	if err := os.Mkdir(filepath.Join(dir, "folder.yml"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := tree.ReadLocalFile("folder.yml"); !errors.Is(err, application.ErrLocalFileUnsafe) {
-		t.Fatalf("directory error = %v", err)
-	}
+	expectLocalFault(t, tree, "folder.yml", application.ErrLocalFileUnsafe)
 	if err := syscall.Mkfifo(filepath.Join(dir, "pipe.yml"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := tree.ReadLocalFile("pipe.yml"); !errors.Is(err, application.ErrLocalFileUnsafe) {
-		t.Fatalf("FIFO error = %v", err)
-	}
-	write("exact.yml", strings.Repeat("a", application.LocalFileLimit))
+	expectLocalFault(t, tree, "pipe.yml", application.ErrLocalFileUnsafe)
+	writeLocal(t, dir, "exact.yml", strings.Repeat("a", application.LocalFileLimit))
 	if data, err := tree.ReadLocalFile("exact.yml"); err != nil || len(data) != application.LocalFileLimit {
 		t.Fatalf("file at the limit = %d bytes, %v", len(data), err)
 	}
-	write("over.yml", strings.Repeat("a", application.LocalFileLimit+1))
-	if _, err := tree.ReadLocalFile("over.yml"); !errors.Is(err, application.ErrLocalFileTooLarge) {
-		t.Fatalf("oversized error = %v", err)
-	}
+	writeLocal(t, dir, "over.yml", strings.Repeat("a", application.LocalFileLimit+1))
+	expectLocalFault(t, tree, "over.yml", application.ErrLocalFileTooLarge)
+	// A superuser reads a file whatever its mode, so the check needs another
+	// user.
 	if os.Geteuid() != 0 {
-		write("locked.yml", "contexts: []\n")
+		writeLocal(t, dir, "locked.yml", "contexts: []\n")
 		if err := os.Chmod(filepath.Join(dir, "locked.yml"), 0o000); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := tree.ReadLocalFile("locked.yml"); !errors.Is(err, application.ErrLocalFileUnreadable) {
-			t.Fatalf("unreadable error = %v", err)
-		}
+		expectLocalFault(t, tree, "locked.yml", application.ErrLocalFileUnreadable)
+	}
+}
+
+// writeLocal writes one file into the test directory.
+func writeLocal(t *testing.T, dir, name, body string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// expectLocalFault fails unless reading the file refuses with the fault.
+func expectLocalFault(t *testing.T, tree *DiskTree, name string, fault error) {
+	t.Helper()
+	if _, err := tree.ReadLocalFile(name); !errors.Is(err, fault) {
+		t.Fatalf("%s error = %v, want %v", name, err, fault)
 	}
 }

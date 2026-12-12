@@ -48,6 +48,8 @@ func runMutationGate(tree *memoryTree, mutations application.MutationRunner, lau
 // TestMutationGateAppliesToTheIndexOnPreCommit proves a pre-commit mutation
 // hands the Git index selection to the apply-index boundary, never the child
 // launcher, and reports each changed path.
+//
+//nolint:cyclop // Each branch is an independent assertion that fails the test, so the test has no control flow of its own.
 func TestMutationGateAppliesToTheIndexOnPreCommit(t *testing.T) {
 	t.Parallel()
 

@@ -12,6 +12,8 @@ const typedGateConfig = "schema: rhino/repo-config/v2\ngates:\n  entries:\n    -
 // TestGateDecodeReadsTypedInputsCommandAndBinds proves the declaration keeps
 // every typed gate field the run resolves: the kind, the input kinds, the
 // argv items, the environment projections, and the per-surface binds.
+//
+//nolint:cyclop // Each branch is an independent assertion that fails the test, so the test has no control flow of its own.
 func TestGateDecodeReadsTypedInputsCommandAndBinds(t *testing.T) {
 	t.Parallel()
 

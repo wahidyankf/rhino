@@ -361,25 +361,35 @@ func (m *memFS) OpenFile(name string, flag int, perm fs.FileMode) (stagedFile, e
 	if err := m.log.step("OpenFile"); err != nil {
 		return nil, pathError("open", name, err)
 	}
-	node := m.get(name)
-	switch {
-	case node == nil && flag&os.O_CREATE == 0:
-		return nil, pathError("open", name, fs.ErrNotExist)
-	case node != nil && flag&os.O_CREATE != 0 && flag&os.O_EXCL != 0:
-		return nil, pathError("open", name, fs.ErrExist)
-	case node == nil:
-		if err := m.parentIsDir(name); err != nil {
-			return nil, pathError("open", name, err)
-		}
-		node = &memNode{perm: perm}
-		m.nodes[path.Clean(name)] = node
-	case node.dir:
-		return nil, pathError("open", name, errIsDir)
+	node, err := m.openNode(name, flag, perm)
+	if err != nil {
+		return nil, pathError("open", name, err)
 	}
 	if flag&os.O_TRUNC != 0 {
 		node.data = nil
 	}
 	return &memFile{owner: m, name: path.Clean(name), node: node}, nil
+}
+
+// openNode finds the node an open reaches, creating it when the flags ask.
+func (m *memFS) openNode(name string, flag int, perm fs.FileMode) (*memNode, error) {
+	node := m.get(name)
+	creating := flag&os.O_CREATE != 0
+	switch {
+	case node == nil && !creating:
+		return nil, fs.ErrNotExist
+	case node != nil && creating && flag&os.O_EXCL != 0:
+		return nil, fs.ErrExist
+	case node == nil:
+		if err := m.parentIsDir(name); err != nil {
+			return nil, err
+		}
+		node = &memNode{perm: perm}
+		m.nodes[path.Clean(name)] = node
+	case node.dir:
+		return nil, errIsDir
+	}
+	return node, nil
 }
 
 //nolint:ireturn // The file-system seam returns the staged-file interface so a test double can stand in.

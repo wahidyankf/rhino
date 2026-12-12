@@ -269,6 +269,7 @@ func TestToolchainRefusesMalformedDeclarations(t *testing.T) {
 	}
 }
 
+//nolint:cyclop // Each branch is an independent assertion that fails the test, so the test has no control flow of its own.
 func TestToolchainProvisionPlansEveryDeclaredVectorBeforeApplying(t *testing.T) {
 	t.Parallel()
 
@@ -316,6 +317,7 @@ func TestToolchainProvisionPlansEveryDeclaredVectorBeforeApplying(t *testing.T) 
 	}
 }
 
+//nolint:cyclop // Each branch is an independent assertion that fails the test, so the test has no control flow of its own.
 func TestToolchainProvisionAppliesVectorsInOrderAndStopsAtFirstFailure(t *testing.T) {
 	t.Parallel()
 

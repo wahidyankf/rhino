@@ -632,32 +632,7 @@ func TestHarnessGenerateWritesThenValidatesClean(t *testing.T) {
 func TestHarnessGenerateRendersFrontMatterAndCatalog(t *testing.T) {
 	t.Parallel()
 
-	config := `harness:
-  canonical:
-    agents: {name: name, description: description, grants: grants, denials: denials, constraints: constraints, tier: tier}
-    skills: {name: name, description: description}
-  profiles:
-    - id: alpha
-      agent-adapter:
-        path: adapters/alpha/agents/{name}.md
-        format: front-matter
-        route-field: body
-        route: "Read {path}."
-        identity: {title: name}
-        fixed: {kind: agent}
-        lists: {abilities: skills}
-        tier-fields: {model: model, effort: effort}
-        empty-tier: {model: session}
-        translations:
-          - {when: requires, capability: read, field: access, members: [read-files]}
-      tiers: {fast: {model: model-a-1.0, effort: low}}
-      skill-adapter:
-        path: adapters/alpha/skills/{name}.toml
-        format: toml
-        route-field: source
-        route: "Read {path}."
-        identity: {title: name}
-`
+	config := harnessFrontMatterCatalogConfig
 	tree := harnessTree(config)
 	tree.files["AGENTS.md"] = harnessRootInstruction
 	tree.files[".agents/agents/reviewer.md"] = "---\nname: reviewer\ndescription: Review changes thoroughly.\ntier: fast\ngrants:\n  - read\ndenials:\n  - net\nskills:\n  - tidy\n---\n"
@@ -667,18 +642,7 @@ func TestHarnessGenerateRendersFrontMatterAndCatalog(t *testing.T) {
 	if outcome.ExitCode != 0 {
 		t.Fatalf("generate exit = %d (%q)", outcome.ExitCode, outcome.Stderr)
 	}
-	wantAdapter := `---
-abilities:
-  - tidy
-access: read-files
-effort: low
-kind: agent
-model: model-a-1.0
-title: reviewer
----
-
-Read .agents/agents/reviewer.md.
-`
+	wantAdapter := harnessFrontMatterReviewer
 	if got := tree.files["adapters/alpha/agents/reviewer.md"]; got != wantAdapter {
 		t.Fatalf("adapter = %q, want %q", got, wantAdapter)
 	}
@@ -708,6 +672,48 @@ Read .agents/agents/reviewer.md.
 		t.Fatalf("catalog sources are not path-sorted: %q", catalog)
 	}
 }
+
+// harnessFrontMatterReviewer is the exact front-matter adapter that profile renders.
+const harnessFrontMatterReviewer = `---
+abilities:
+  - tidy
+access: read-files
+effort: low
+kind: agent
+model: model-a-1.0
+title: reviewer
+---
+
+Read .agents/agents/reviewer.md.
+`
+
+// harnessFrontMatterCatalogConfig declares a front-matter agent adapter and a TOML skill adapter.
+const harnessFrontMatterCatalogConfig = `harness:
+  canonical:
+    agents: {name: name, description: description, grants: grants, denials: denials, constraints: constraints, tier: tier}
+    skills: {name: name, description: description}
+  profiles:
+    - id: alpha
+      agent-adapter:
+        path: adapters/alpha/agents/{name}.md
+        format: front-matter
+        route-field: body
+        route: "Read {path}."
+        identity: {title: name}
+        fixed: {kind: agent}
+        lists: {abilities: skills}
+        tier-fields: {model: model, effort: effort}
+        empty-tier: {model: session}
+        translations:
+          - {when: requires, capability: read, field: access, members: [read-files]}
+      tiers: {fast: {model: model-a-1.0, effort: low}}
+      skill-adapter:
+        path: adapters/alpha/skills/{name}.toml
+        format: toml
+        route-field: source
+        route: "Read {path}."
+        identity: {title: name}
+`
 
 func TestHarnessValidateReportsStaleFamilyFiles(t *testing.T) {
 	t.Parallel()
@@ -745,6 +751,7 @@ func TestHarnessGenerateWithoutAStoreRefusesClosed(t *testing.T) {
 	}
 }
 
+//nolint:cyclop // Each branch is an independent assertion that fails the test, so the test has no control flow of its own.
 func TestHarnessGenerateResolvesNewestModelAndWarnsOnFallback(t *testing.T) {
 	t.Parallel()
 
@@ -1134,9 +1141,8 @@ func TestHarnessGenerateFallsBackWithoutARecord(t *testing.T) {
 func TestHarnessMarkerSurfaces(t *testing.T) {
 	t.Parallel()
 
-	config := harnessInstructionConfig + "  marker-surfaces: ['docs/*.md']\n"
 	newTree := func() *memoryTree {
-		tree := harnessTree(config)
+		tree := harnessTree(harnessInstructionConfig + "  marker-surfaces: ['docs/*.md']\n")
 		tree.files["AGENTS.md"] = harnessRootInstruction
 		tree.files["CLAUDE.md"] = "Read AGENTS.md and follow it.\n"
 		return tree
@@ -1144,71 +1150,91 @@ func TestHarnessMarkerSurfaces(t *testing.T) {
 	t.Run("unowned marker is stale", func(t *testing.T) {
 		t.Parallel()
 
-		tree := newTree()
-		tree.files["docs/notes.md"] = "# Notes\n<!-- rhino generated -->\n"
-		outcome := runHarnessValidate(tree, "harness", "adapters", "validate")
-		if outcome.ExitCode != 1 || outcome.Stderr != "[harness-adapters] docs/notes.md: stale-marker\n" {
-			t.Fatalf("outcome = %+v", outcome)
-		}
-		jsoned := runHarnessValidate(tree, "harness", "adapters", "validate", "--output", "json")
-		want := "{\"schemaVersion\":1,\"command\":\"harness-adapters\",\"status\":\"findings\",\"findings\":[\"docs/notes.md: stale-marker\"]}\n"
-		if jsoned.ExitCode != 1 || jsoned.Stdout != want {
-			t.Fatalf("json outcome = %+v", jsoned)
-		}
+		markerUnownedMarkerIsStale(t, newTree)
 	})
-	t.Run("owned marker is not stale", func(t *testing.T) {
-		t.Parallel()
-
-		config := "harness:\n  canonical:\n    agents: {name: name, description: description, grants: grants, denials: denials, constraints: constraints}\n  profiles:\n    - id: alpha\n" + harnessFrontMatterAdapter + "  marker-surfaces: ['adapters/**']\n"
-		tree := harnessTree(config)
-		tree.files["AGENTS.md"] = harnessRootInstruction
-		tree.files[".agents/agents/reviewer.md"] = harnessReviewerAgent
-		store := &memoryHarnessStore{tree: tree}
-		if generated := runHarnessGenerate(tree, store, &stubModelResolver{}, "harness", "adapters", "generate"); generated.ExitCode != 0 {
-			t.Fatalf("generate = %+v", generated)
-		}
-		// A generation marker inside an owned family file reads as a
-		// divergent adapter, never as a stale marker: the comparison
-		// already owns every file under the family roots.
-		tree.files["adapters/alpha/agents/reviewer.md"] += "<!-- rhino generated -->\n"
-		outcome := runHarnessValidate(tree, "harness", "adapters", "validate")
-		want := "[harness-adapters] adapters/alpha/agents/reviewer.md: divergent-adapter\n"
-		if outcome.ExitCode != 1 || outcome.Stderr != want {
-			t.Fatalf("outcome = %+v", outcome)
-		}
-	})
+	t.Run("owned marker is not stale", markerOwnedMarkerIsNotStale)
 	t.Run("generate reports markers after writing", func(t *testing.T) {
 		t.Parallel()
 
-		tree := newTree()
-		delete(tree.files, "CLAUDE.md")
-		tree.files["docs/notes.md"] = "rhino generated\n"
-		store := &memoryHarnessStore{tree: tree}
-		outcome := runHarnessGenerate(tree, store, &stubModelResolver{}, "harness", "adapters", "generate")
-		if outcome.ExitCode != 2 {
-			t.Fatalf("exit = %d, want 2 (%q)", outcome.ExitCode, outcome.Stderr)
-		}
-		want := "rhino: [harness-adapters] generation wrote its adapters, but these generated markers remain: docs/notes.md: stale-marker\n"
-		if outcome.Stderr != want {
-			t.Fatalf("stderr = %q, want %q", outcome.Stderr, want)
-		}
-		if tree.files["CLAUDE.md"] != "Read AGENTS.md and follow it.\n" {
-			t.Fatalf("CLAUDE.md = %q", tree.files["CLAUDE.md"])
-		}
+		markerGenerateReportsMarkersAfterWriting(t, newTree)
 	})
-	t.Run("climbing marker surface refuses", func(t *testing.T) {
-		t.Parallel()
+	t.Run("climbing marker surface refuses", markerClimbingMarkerSurfaceRefuses)
+}
 
-		tree := harnessTree(harnessInstructionConfig + "  marker-surfaces: ['../docs/*.md']\n")
-		tree.files["AGENTS.md"] = harnessRootInstruction
-		outcome := runHarnessValidate(tree, "harness", "adapters", "validate")
-		if outcome.ExitCode != 2 {
-			t.Fatalf("exit = %d, want 2", outcome.ExitCode)
-		}
-		if !strings.Contains(outcome.Stderr, "[harness-adapters] harness.marker-surfaces: `../docs/*.md` must be relative to the repository root") {
-			t.Fatalf("stderr = %q", outcome.Stderr)
-		}
-	})
+// markerUnownedMarkerIsStale checks that unowned marker is stale.
+func markerUnownedMarkerIsStale(t *testing.T, newTree func() *memoryTree) {
+	t.Helper()
+
+	tree := newTree()
+	tree.files["docs/notes.md"] = "# Notes\n<!-- rhino generated -->\n"
+	outcome := runHarnessValidate(tree, "harness", "adapters", "validate")
+	if outcome.ExitCode != 1 || outcome.Stderr != "[harness-adapters] docs/notes.md: stale-marker\n" {
+		t.Fatalf("outcome = %+v", outcome)
+	}
+	jsoned := runHarnessValidate(tree, "harness", "adapters", "validate", "--output", "json")
+	want := "{\"schemaVersion\":1,\"command\":\"harness-adapters\",\"status\":\"findings\",\"findings\":[\"docs/notes.md: stale-marker\"]}\n"
+	if jsoned.ExitCode != 1 || jsoned.Stdout != want {
+		t.Fatalf("json outcome = %+v", jsoned)
+	}
+}
+
+// markerOwnedMarkerIsNotStale checks that owned marker is not stale.
+func markerOwnedMarkerIsNotStale(t *testing.T) {
+	t.Parallel()
+
+	config := "harness:\n  canonical:\n    agents: {name: name, description: description, grants: grants, denials: denials, constraints: constraints}\n  profiles:\n    - id: alpha\n" + harnessFrontMatterAdapter + "  marker-surfaces: ['adapters/**']\n"
+	tree := harnessTree(config)
+	tree.files["AGENTS.md"] = harnessRootInstruction
+	tree.files[".agents/agents/reviewer.md"] = harnessReviewerAgent
+	store := &memoryHarnessStore{tree: tree}
+	if generated := runHarnessGenerate(tree, store, &stubModelResolver{}, "harness", "adapters", "generate"); generated.ExitCode != 0 {
+		t.Fatalf("generate = %+v", generated)
+	}
+	// A generation marker inside an owned family file reads as a
+	// divergent adapter, never as a stale marker: the comparison
+	// already owns every file under the family roots.
+	tree.files["adapters/alpha/agents/reviewer.md"] += "<!-- rhino generated -->\n"
+	outcome := runHarnessValidate(tree, "harness", "adapters", "validate")
+	want := "[harness-adapters] adapters/alpha/agents/reviewer.md: divergent-adapter\n"
+	if outcome.ExitCode != 1 || outcome.Stderr != want {
+		t.Fatalf("outcome = %+v", outcome)
+	}
+}
+
+// markerGenerateReportsMarkersAfterWriting checks that generate reports markers after writing.
+func markerGenerateReportsMarkersAfterWriting(t *testing.T, newTree func() *memoryTree) {
+	t.Helper()
+
+	tree := newTree()
+	delete(tree.files, "CLAUDE.md")
+	tree.files["docs/notes.md"] = "rhino generated\n"
+	store := &memoryHarnessStore{tree: tree}
+	outcome := runHarnessGenerate(tree, store, &stubModelResolver{}, "harness", "adapters", "generate")
+	if outcome.ExitCode != 2 {
+		t.Fatalf("exit = %d, want 2 (%q)", outcome.ExitCode, outcome.Stderr)
+	}
+	want := "rhino: [harness-adapters] generation wrote its adapters, but these generated markers remain: docs/notes.md: stale-marker\n"
+	if outcome.Stderr != want {
+		t.Fatalf("stderr = %q, want %q", outcome.Stderr, want)
+	}
+	if tree.files["CLAUDE.md"] != "Read AGENTS.md and follow it.\n" {
+		t.Fatalf("CLAUDE.md = %q", tree.files["CLAUDE.md"])
+	}
+}
+
+// markerClimbingMarkerSurfaceRefuses checks that climbing marker surface refuses.
+func markerClimbingMarkerSurfaceRefuses(t *testing.T) {
+	t.Parallel()
+
+	tree := harnessTree(harnessInstructionConfig + "  marker-surfaces: ['../docs/*.md']\n")
+	tree.files["AGENTS.md"] = harnessRootInstruction
+	outcome := runHarnessValidate(tree, "harness", "adapters", "validate")
+	if outcome.ExitCode != 2 {
+		t.Fatalf("exit = %d, want 2", outcome.ExitCode)
+	}
+	if !strings.Contains(outcome.Stderr, "[harness-adapters] harness.marker-surfaces: `../docs/*.md` must be relative to the repository root") {
+		t.Fatalf("stderr = %q", outcome.Stderr)
+	}
 }
 
 func TestHarnessExactAgentPatternRoundTrip(t *testing.T) {
@@ -1475,7 +1501,61 @@ func harnessDecodeRefusesMalformedGroupsCases() []harnessDecodeRefusesMalformedG
 func TestHarnessRendersNativeFormatsExactly(t *testing.T) {
 	t.Parallel()
 
-	config := `harness:
+	config := harnessNativeFormatsConfig
+	tree := harnessTree(config)
+	tree.files["AGENTS.md"] = harnessRootInstruction
+	tree.files["canon/agents/reviewer.md"] = "---\nname: reviewer\ndescription: Reviews changes.\ntier: fast\ngrants:\n  - read\n  - write\ndenials:\n  - network\nconstraints:\n  - small\n  - focused\ndispatches:\n  - helper\n  - run\nskills:\n  - tidy\n  - C++\n---\n# R\n"
+	tree.files[".agents/skills/tidy/SKILL.md"] = "---\nname: tidy\ndescription: Tidy the tree.\n---\n# T\n"
+	store := &memoryHarnessStore{tree: tree}
+	if outcome := runHarnessGenerate(tree, store, &stubModelResolver{}, "harness", "adapters", "generate"); outcome.ExitCode != 0 {
+		t.Fatalf("generate exit = %d (%q)", outcome.ExitCode, outcome.Stderr)
+	}
+	wantReviewer := harnessNativeReviewer
+	if got := tree.files["adapters/alpha/agents/reviewer.md"]; got != wantReviewer {
+		t.Fatalf("front-matter adapter = %q, want %q", got, wantReviewer)
+	}
+	wantBeta := "[caps]\n\"*\" = \"deny\"\n\"my key\" = \"allow\"\nkind = \"agent\"\nquoted = 'say \"hi\" \\ bye'\nsource = \"Read canon/agents/reviewer.md.\"\ntags = [\"tidy\", \"C++\"]\ntitle = \"reviewer\"\n"
+	if got := tree.files["adapters/beta/reviewer.toml"]; got != wantBeta {
+		t.Fatalf("toml agent adapter = %q, want %q", got, wantBeta)
+	}
+	wantSkill := "[caps]\n\"*\" = \"deny\"\n\"my key\" = \"allow\"\nkind = \"skill\"\nquoted = 'say \"hi\" \\ bye'\nsource = \"Read .agents/skills/tidy/SKILL.md.\"\ntitle = \"tidy\"\n"
+	if got := tree.files["adapters/alpha/skills/tidy.toml"]; got != wantSkill {
+		t.Fatalf("toml skill adapter = %q, want %q", got, wantSkill)
+	}
+	if validated := runHarnessValidate(tree, "harness", "adapters", "validate"); validated.ExitCode != 0 {
+		t.Fatalf("validate = %+v", validated)
+	}
+}
+
+// harnessNativeReviewer is the exact front-matter adapter the native-format profile renders.
+const harnessNativeReviewer = `---
+abilities:
+  - tidy
+  - "C++"
+about: Reviews changes.
+access: read-files
+effort: low
+kind: agent
+limits: tiny
+model: model-a-1.0
+note: |-
+  line1
+  line2
+notes:
+  level: high
+permissions:
+  "*": deny
+  helper: allow
+  run: allow
+team: core
+title: reviewer
+---
+
+Read canon/agents/reviewer.md ` + "\u2014" + ` follow it.
+`
+
+// harnessNativeFormatsConfig declares one profile per native format, with every field a rendering reads.
+const harnessNativeFormatsConfig = `harness:
   agents-root: canon/agents
   canonical:
     agents: {name: name, description: description, tier: tier, grants: grants, denials: denials, constraints: constraints, dispatches: dispatches}
@@ -1525,54 +1605,6 @@ func TestHarnessRendersNativeFormatsExactly(t *testing.T) {
         translations:
           - {when: always, field: caps, entries: {"*": deny, "my key": allow}}
 `
-	tree := harnessTree(config)
-	tree.files["AGENTS.md"] = harnessRootInstruction
-	tree.files["canon/agents/reviewer.md"] = "---\nname: reviewer\ndescription: Reviews changes.\ntier: fast\ngrants:\n  - read\n  - write\ndenials:\n  - network\nconstraints:\n  - small\n  - focused\ndispatches:\n  - helper\n  - run\nskills:\n  - tidy\n  - C++\n---\n# R\n"
-	tree.files[".agents/skills/tidy/SKILL.md"] = "---\nname: tidy\ndescription: Tidy the tree.\n---\n# T\n"
-	store := &memoryHarnessStore{tree: tree}
-	if outcome := runHarnessGenerate(tree, store, &stubModelResolver{}, "harness", "adapters", "generate"); outcome.ExitCode != 0 {
-		t.Fatalf("generate exit = %d (%q)", outcome.ExitCode, outcome.Stderr)
-	}
-	wantReviewer := `---
-abilities:
-  - tidy
-  - "C++"
-about: Reviews changes.
-access: read-files
-effort: low
-kind: agent
-limits: tiny
-model: model-a-1.0
-note: |-
-  line1
-  line2
-notes:
-  level: high
-permissions:
-  "*": deny
-  helper: allow
-  run: allow
-team: core
-title: reviewer
----
-
-Read canon/agents/reviewer.md ` + "\u2014" + ` follow it.
-`
-	if got := tree.files["adapters/alpha/agents/reviewer.md"]; got != wantReviewer {
-		t.Fatalf("front-matter adapter = %q, want %q", got, wantReviewer)
-	}
-	wantBeta := "[caps]\n\"*\" = \"deny\"\n\"my key\" = \"allow\"\nkind = \"agent\"\nquoted = 'say \"hi\" \\ bye'\nsource = \"Read canon/agents/reviewer.md.\"\ntags = [\"tidy\", \"C++\"]\ntitle = \"reviewer\"\n"
-	if got := tree.files["adapters/beta/reviewer.toml"]; got != wantBeta {
-		t.Fatalf("toml agent adapter = %q, want %q", got, wantBeta)
-	}
-	wantSkill := "[caps]\n\"*\" = \"deny\"\n\"my key\" = \"allow\"\nkind = \"skill\"\nquoted = 'say \"hi\" \\ bye'\nsource = \"Read .agents/skills/tidy/SKILL.md.\"\ntitle = \"tidy\"\n"
-	if got := tree.files["adapters/alpha/skills/tidy.toml"]; got != wantSkill {
-		t.Fatalf("toml skill adapter = %q, want %q", got, wantSkill)
-	}
-	if validated := runHarnessValidate(tree, "harness", "adapters", "validate"); validated.ExitCode != 0 {
-		t.Fatalf("validate = %+v", validated)
-	}
-}
 
 func TestHarnessSelectsDeclaredAgents(t *testing.T) {
 	t.Parallel()

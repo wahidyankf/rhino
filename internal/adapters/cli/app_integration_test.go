@@ -100,38 +100,42 @@ func TestRunArgsRefusesMissingConfig(t *testing.T) {
 	}
 }
 
+//nolint:cyclop // Each branch is an independent assertion that fails the test, so the test has no control flow of its own.
 func TestRunArgsWritesDeclaredEnvironmentTargets(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "repo-config.yml"), "schema: rhino/repo-config/v2\nenvironment:\n  examples:\n    - source: shared.example\n      target: local.generated\n")
 	writeFile(t, filepath.Join(dir, "shared.example"), "EXAMPLE_KEY=placeholder\n")
 	t.Chdir(dir)
-	run := func(args []string, wired bool) (int, string, string) {
-		out, errOut := &bytes.Buffer{}, &bytes.Buffer{}
-		app := cli.Application{Stdin: strings.NewReader(""), Stdout: out, Stderr: errOut, Repository: workingDirectory}
-		if wired {
-			app.Environment = wiredCliEnvironment()
-		}
-		return app.RunArgs(context.Background(), args), out.String(), errOut.String()
-	}
-	if code, stdout, _ := run([]string{"env", "init"}, false); code != 0 || !strings.Contains(stdout, "pass --apply to write") {
+	if code, stdout, _ := runEnvironmentArgs([]string{"env", "init"}, false); code != 0 || !strings.Contains(stdout, "pass --apply to write") {
 		t.Fatalf("init plan failed: %d %q", code, stdout)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "local.generated")); err == nil {
 		t.Fatal("plan wrote its target")
 	}
-	if code, _, stderr := run([]string{"env", "init", "--apply"}, false); code != 2 || !strings.Contains(stderr, "no environment write boundary") {
+	if code, _, stderr := runEnvironmentArgs([]string{"env", "init", "--apply"}, false); code != 2 || !strings.Contains(stderr, "no environment write boundary") {
 		t.Fatalf("unwired init failed: %d %q", code, stderr)
 	}
-	if code, stdout, _ := run([]string{"env", "init", "--apply"}, true); code != 0 || !strings.Contains(stdout, "created declared targets") {
+	if code, stdout, _ := runEnvironmentArgs([]string{"env", "init", "--apply"}, true); code != 0 || !strings.Contains(stdout, "created declared targets") {
 		t.Fatalf("init apply failed: %d %q", code, stdout)
 	}
 	created, err := os.ReadFile(filepath.Join(dir, "local.generated"))
 	if err != nil || string(created) != "EXAMPLE_KEY=placeholder\n" {
 		t.Fatalf("init wrote wrong bytes: %q %v", created, err)
 	}
-	if code, stdout, _ := run([]string{"env", "validate"}, false); code != 0 || !strings.Contains(stdout, "no findings") {
+	if code, stdout, _ := runEnvironmentArgs([]string{"env", "validate"}, false); code != 0 || !strings.Contains(stdout, "no findings") {
 		t.Fatalf("validate failed: %d %q", code, stdout)
 	}
+}
+
+// runEnvironmentArgs runs the application in the working directory, with
+// the environment write boundary wired only when asked.
+func runEnvironmentArgs(args []string, wired bool) (int, string, string) {
+	out, errOut := &bytes.Buffer{}, &bytes.Buffer{}
+	app := cli.Application{Stdin: strings.NewReader(""), Stdout: out, Stderr: errOut, Repository: workingDirectory}
+	if wired {
+		app.Environment = wiredCliEnvironment()
+	}
+	return app.RunArgs(context.Background(), args), out.String(), errOut.String()
 }
 
 // `--root` names the repository, so a sibling directory outside the working

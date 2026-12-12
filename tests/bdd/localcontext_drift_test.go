@@ -38,6 +38,22 @@ func TestSchemaContextAcceptsNullAsTheReaderDoes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	branches := schemaContextBranches(t, text)
+	for _, branch := range branches {
+		if object, ok := branch.(map[string]any); ok && object["type"] == "null" {
+			return
+		}
+	}
+	if !strings.Contains(string(text), "\"context\"") || len(branches) == 0 {
+		t.Fatal("schema has no context property with an anyOf that allows null")
+	}
+	t.Fatalf("schema context anyOf = %v, want a null branch", branches)
+}
+
+// schemaContextBranches reads the anyOf branches of the schema's context
+// property.
+func schemaContextBranches(t *testing.T, text []byte) []any {
+	t.Helper()
 	var schema map[string]any
 	if err := json.Unmarshal(text, &schema); err != nil {
 		t.Fatal(err)
@@ -54,13 +70,5 @@ func TestSchemaContextAcceptsNullAsTheReaderDoes(t *testing.T) {
 	if !isList {
 		t.Fatal("schema context property has no anyOf")
 	}
-	for _, branch := range branches {
-		if object, ok := branch.(map[string]any); ok && object["type"] == "null" {
-			return
-		}
-	}
-	if !strings.Contains(string(text), "\"context\"") || len(branches) == 0 {
-		t.Fatal("schema has no context property with an anyOf that allows null")
-	}
-	t.Fatalf("schema context anyOf = %v, want a null branch", branches)
+	return branches
 }

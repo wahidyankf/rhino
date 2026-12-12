@@ -256,13 +256,42 @@ func TestExecuteMetadataValueRules(t *testing.T) {
 		return map[string]string{"agents/example.md": "---\n" + body + "---\n"}
 	}
 	valid := "name: example\ndescription: A complete portable agent description that is long enough.\nwhen_to_use: >-\n  Use this agent when its declared task is the current task.\ntier: execution\ncapabilities:\n  - repository-read\n"
-	cases := []struct {
-		name     string
-		body     string
-		exitCode int
-		contains []string
-		absent   []string
-	}{
+	cases := executeMetadataValueRulesCases(valid)
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			outcome := application.Execute(metadataTree(metadataAgentConfig, agentDoc(testCase.body)),
+				args("metadata", "validate"), nil)
+			if outcome.ExitCode != testCase.exitCode {
+				t.Fatalf("exit %d want %d: %+v", outcome.ExitCode, testCase.exitCode, outcome)
+			}
+			for _, want := range testCase.contains {
+				if !strings.Contains(outcome.Stderr, want) {
+					t.Fatalf("stderr misses %q: %q", want, outcome.Stderr)
+				}
+			}
+			for _, miss := range testCase.absent {
+				if strings.Contains(outcome.Stderr, miss) {
+					t.Fatalf("stderr holds %q: %q", miss, outcome.Stderr)
+				}
+			}
+		})
+	}
+}
+
+// executeMetadataValueRulesCase is one case TestExecuteMetadataValueRules checks.
+type executeMetadataValueRulesCase struct {
+	name     string
+	body     string
+	exitCode int
+	contains []string
+	absent   []string
+}
+
+// executeMetadataValueRulesCases lists the cases TestExecuteMetadataValueRules checks.
+func executeMetadataValueRulesCases(valid string) []executeMetadataValueRulesCase {
+	return []executeMetadataValueRulesCase{
 		{name: "canonical agent passes", body: valid, exitCode: 0},
 		{
 			name:     "short description is rejected with its count",
@@ -362,27 +391,6 @@ func TestExecuteMetadataValueRules(t *testing.T) {
 			contains: []string{"metadata-when-to-use-length", "this field holds 20 through 240"},
 		},
 	}
-	for _, testCase := range cases {
-		t.Run(testCase.name, func(t *testing.T) {
-			t.Parallel()
-
-			outcome := application.Execute(metadataTree(metadataAgentConfig, agentDoc(testCase.body)),
-				args("metadata", "validate"), nil)
-			if outcome.ExitCode != testCase.exitCode {
-				t.Fatalf("exit %d want %d: %+v", outcome.ExitCode, testCase.exitCode, outcome)
-			}
-			for _, want := range testCase.contains {
-				if !strings.Contains(outcome.Stderr, want) {
-					t.Fatalf("stderr misses %q: %q", want, outcome.Stderr)
-				}
-			}
-			for _, miss := range testCase.absent {
-				if strings.Contains(outcome.Stderr, miss) {
-					t.Fatalf("stderr holds %q: %q", miss, outcome.Stderr)
-				}
-			}
-		})
-	}
 }
 
 func TestExecuteMetadataSurfacesRefusalsAndReads(t *testing.T) {
@@ -409,46 +417,55 @@ func TestExecuteMetadataSurfacesRefusalsAndReads(t *testing.T) {
 		})
 	}
 
-	t.Run("binary file refuses the run", func(t *testing.T) {
-		t.Parallel()
+	t.Run("binary file refuses the run", executeMetadataSurfacesRefusalsAndReadsBinaryFileRefusesTheRun)
 
-		tree := metadataTree(metadataAgentConfig, map[string]string{"agents/example.md": "bytes"})
-		tree.binary["agents/example.md"] = true
-		if outcome := application.Execute(tree, args("metadata", "validate"), nil); outcome.ExitCode != 2 ||
-			!strings.Contains(outcome.Stderr, "holds no text") {
-			t.Fatalf("binary file did not refuse: %+v", outcome)
-		}
+	t.Run("unreadable file refuses the run", executeMetadataSurfacesRefusalsAndReadsUnreadableFileRefusesTheRun)
+
+	t.Run("inspected count names governed files", executeMetadataSurfacesRefusalsAndReadsInspectedCountNamesGovernedFile)
+}
+
+// executeMetadataSurfacesRefusalsAndReadsBinaryFileRefusesTheRun checks that binary file refuses the run.
+func executeMetadataSurfacesRefusalsAndReadsBinaryFileRefusesTheRun(t *testing.T) {
+	t.Parallel()
+
+	tree := metadataTree(metadataAgentConfig, map[string]string{"agents/example.md": "bytes"})
+	tree.binary["agents/example.md"] = true
+	if outcome := application.Execute(tree, args("metadata", "validate"), nil); outcome.ExitCode != 2 ||
+		!strings.Contains(outcome.Stderr, "holds no text") {
+		t.Fatalf("binary file did not refuse: %+v", outcome)
+	}
+}
+
+// executeMetadataSurfacesRefusalsAndReadsUnreadableFileRefusesTheRun checks that unreadable file refuses the run.
+func executeMetadataSurfacesRefusalsAndReadsUnreadableFileRefusesTheRun(t *testing.T) {
+	t.Parallel()
+
+	tree := metadataTree(metadataAgentConfig, map[string]string{"agents/example.md": metadataAgentDoc})
+	tree.unreadable["agents/example.md"] = true
+	if outcome := application.Execute(tree, args("metadata", "validate"), nil); outcome.ExitCode != 2 {
+		t.Fatalf("unreadable file did not refuse: %+v", outcome)
+	}
+}
+
+// executeMetadataSurfacesRefusalsAndReadsInspectedCountNamesGovernedFile checks that inspected count names governed files.
+func executeMetadataSurfacesRefusalsAndReadsInspectedCountNamesGovernedFile(t *testing.T) {
+	t.Parallel()
+
+	tree := metadataTree(metadataAgentConfig, map[string]string{
+		"agents/example.md": metadataAgentDoc,
+		"plain.txt":         "---\n---\n",
+		"outside.md":        "---\n---\n",
 	})
-
-	t.Run("unreadable file refuses the run", func(t *testing.T) {
-		t.Parallel()
-
-		tree := metadataTree(metadataAgentConfig, map[string]string{"agents/example.md": metadataAgentDoc})
-		tree.unreadable["agents/example.md"] = true
-		if outcome := application.Execute(tree, args("metadata", "validate"), nil); outcome.ExitCode != 2 {
-			t.Fatalf("unreadable file did not refuse: %+v", outcome)
-		}
-	})
-
-	t.Run("inspected count names governed files", func(t *testing.T) {
-		t.Parallel()
-
-		tree := metadataTree(metadataAgentConfig, map[string]string{
-			"agents/example.md": metadataAgentDoc,
-			"plain.txt":         "---\n---\n",
-			"outside.md":        "---\n---\n",
-		})
-		outcome := application.Execute(tree, args("metadata", "validate"), nil)
-		if outcome.ExitCode != 0 {
-			t.Fatalf("expected clean: %+v", outcome)
-		}
-		if !strings.Contains(outcome.Stdout, "[metadata] checked 1 file, no findings") {
-			t.Fatalf("inspected count wrong: %q", outcome.Stdout)
-		}
-		if !strings.Contains(outcome.Stdout, "[metadata] scanned agents/example.md") {
-			t.Fatalf("scanned file missing: %q", outcome.Stdout)
-		}
-	})
+	outcome := application.Execute(tree, args("metadata", "validate"), nil)
+	if outcome.ExitCode != 0 {
+		t.Fatalf("expected clean: %+v", outcome)
+	}
+	if !strings.Contains(outcome.Stdout, "[metadata] checked 1 file, no findings") {
+		t.Fatalf("inspected count wrong: %q", outcome.Stdout)
+	}
+	if !strings.Contains(outcome.Stdout, "[metadata] scanned agents/example.md") {
+		t.Fatalf("scanned file missing: %q", outcome.Stdout)
+	}
 }
 
 // executeMetadataSurfacesRefusalsAndReadsCase is one case TestExecuteMetadataSurfacesRefusalsAndReads runs.

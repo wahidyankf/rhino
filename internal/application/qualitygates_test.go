@@ -419,130 +419,160 @@ func TestExecuteQualityGatesMalformedShapes(t *testing.T) {
 func TestExecuteQualityGatesWordBudgetShapes(t *testing.T) {
 	t.Parallel()
 
-	t.Run("an unknown word-budget key is refused", func(t *testing.T) {
-		t.Parallel()
+	t.Run("an unknown word-budget key is refused", executeQualityGatesWordBudgetShapesAnUnknownWordBudgetKeyIsRefused)
+	t.Run("an unknown word rule is refused", executeQualityGatesWordBudgetShapesAnUnknownWordRuleIsRefused)
+	t.Run("an unknown surface key is refused", executeQualityGatesWordBudgetShapesAnUnknownSurfaceKeyIsRefused)
+	t.Run("a non-integer surface limit is refused", executeQualityGatesWordBudgetShapesANonIntegerSurfaceLimitIsRefused)
+	t.Run("an unusable surface glob is refused", executeQualityGatesWordBudgetShapesAnUnusableSurfaceGlobIsRefused)
+	t.Run("the last matching surface governs the entrypoint", executeQualityGatesWordBudgetShapesTheLastMatchingSurfaceGovernsTheEnt)
+	t.Run("letters and digits count what a reader counts", executeQualityGatesWordBudgetShapesLettersAndDigitsCountWhatAReaderCou)
+	t.Run("a tree behind the agent directory link is refused", executeQualityGatesWordBudgetShapesATreeBehindTheAgentDirectoryLinkIsR)
+	t.Run("an unreadable propagation refuses the run", executeQualityGatesWordBudgetShapesAnUnreadablePropagationRefusesTheRu)
+	t.Run("an unreadable module index refuses the run", executeQualityGatesWordBudgetShapesAnUnreadableModuleIndexRefusesTheRu)
+}
 
-		tree := qualityTree(qualityGateBase+"    word-budget:\n      count: whitespace-separated\n      unknown: 1\n", map[string]string{})
-		outcome := application.Execute(tree, args("governance", "quality-gates", "validate"), nil)
-		if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "names unknown key `unknown`") {
-			t.Fatalf("unexpected outcome: %+v", outcome)
-		}
-	})
-	t.Run("an unknown word rule is refused", func(t *testing.T) {
-		t.Parallel()
+// executeQualityGatesWordBudgetShapesAnUnknownWordBudgetKeyIsRefused checks that an unknown word-budget key is refused.
+func executeQualityGatesWordBudgetShapesAnUnknownWordBudgetKeyIsRefused(t *testing.T) {
+	t.Parallel()
 
-		tree := qualityTree(qualityGateBase+"    word-budget:\n      count: words\n", map[string]string{})
-		outcome := application.Execute(tree, args("governance", "quality-gates", "validate"), nil)
-		if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "word-budget.count names no word rule") {
-			t.Fatalf("unexpected outcome: %+v", outcome)
-		}
-	})
-	t.Run("an unknown surface key is refused", func(t *testing.T) {
-		t.Parallel()
+	tree := qualityTree(qualityGateBase+"    word-budget:\n      count: whitespace-separated\n      unknown: 1\n", map[string]string{})
+	outcome := application.Execute(tree, args("governance", "quality-gates", "validate"), nil)
+	if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "names unknown key `unknown`") {
+		t.Fatalf("unexpected outcome: %+v", outcome)
+	}
+}
 
-		config := qualityGateBase + "    word-budget:\n      count: whitespace-separated\n      surfaces:\n        - glob: \"flows/**/*.md\"\n          fail: 5\n          ceiling: 5\n"
-		tree := qualityTree(config, map[string]string{})
-		outcome := application.Execute(tree, args("governance", "quality-gates", "validate"), nil)
-		if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "name unknown key `ceiling`") {
-			t.Fatalf("unexpected outcome: %+v", outcome)
-		}
-	})
-	t.Run("a non-integer surface limit is refused", func(t *testing.T) {
-		t.Parallel()
+// executeQualityGatesWordBudgetShapesAnUnknownWordRuleIsRefused checks that an unknown word rule is refused.
+func executeQualityGatesWordBudgetShapesAnUnknownWordRuleIsRefused(t *testing.T) {
+	t.Parallel()
 
-		config := qualityGateBase + "    word-budget:\n      count: whitespace-separated\n      surfaces:\n        - glob: \"flows/**/*.md\"\n          fail: many\n"
-		tree := qualityTree(config, map[string]string{})
-		outcome := application.Execute(tree, args("governance", "quality-gates", "validate"), nil)
-		if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "word-budget.surfaces names no budget surfaces") {
-			t.Fatalf("unexpected outcome: %+v", outcome)
-		}
-	})
-	t.Run("an unusable surface glob is refused", func(t *testing.T) {
-		t.Parallel()
+	tree := qualityTree(qualityGateBase+"    word-budget:\n      count: words\n", map[string]string{})
+	outcome := application.Execute(tree, args("governance", "quality-gates", "validate"), nil)
+	if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "word-budget.count names no word rule") {
+		t.Fatalf("unexpected outcome: %+v", outcome)
+	}
+}
 
-		config := qualityGateBase + "    word-budget:\n      count: whitespace-separated\n      surfaces:\n        - glob: \"[\"\n          fail: 5\n"
-		tree := qualityTree(config, map[string]string{})
-		outcome := application.Execute(tree, args("governance", "quality-gates", "validate"), nil)
-		if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "governance-word-budget.surfaces") {
-			t.Fatalf("unexpected outcome: %+v", outcome)
-		}
-	})
-	t.Run("the last matching surface governs the entrypoint", func(t *testing.T) {
-		t.Parallel()
+// executeQualityGatesWordBudgetShapesAnUnknownSurfaceKeyIsRefused checks that an unknown surface key is refused.
+func executeQualityGatesWordBudgetShapesAnUnknownSurfaceKeyIsRefused(t *testing.T) {
+	t.Parallel()
 
-		narrow := "    word-budget:\n      count: whitespace-separated\n      surfaces:\n" +
-			"        - glob: \"flows/**/*.md\"\n          fail: 100\n" +
-			"        - glob: \"flows/plan/run.md\"\n          fail: 4\n"
-		wide := "    word-budget:\n      count: whitespace-separated\n      surfaces:\n" +
-			"        - glob: \"flows/plan/run.md\"\n          fail: 4\n" +
-			"        - glob: \"flows/**/*.md\"\n          fail: 100\n"
-		base := func() *memoryTree {
-			tree := conformingQualityTree()
-			tree.files["flows/plan/run.md"] = "one two three"
-			tree.files["flows/plan/run/README.md"] = "- [One](001-one.md)\n"
-			tree.files["flows/plan/run/001-one.md"] = "four five"
-			return tree
-		}
-		narrowTree := base()
-		narrowTree.files["repo-config.yml"] = qualityGateBase + narrow
-		narrowOutcome := application.Execute(narrowTree, args("governance", "quality-gates", "validate", "--output", "json"), nil)
-		if strings.Contains(narrowOutcome.Stdout, "unnecessary-workflow-split") {
-			t.Fatalf("narrow surface should govern without a finding:\n%s", narrowOutcome.Stdout)
-		}
-		wideTree := base()
-		wideTree.files["repo-config.yml"] = qualityGateBase + wide
-		wideOutcome := application.Execute(wideTree, args("governance", "quality-gates", "validate", "--output", "json"), nil)
-		if !strings.Contains(wideOutcome.Stdout, `"words":5,"limit":100`) {
-			t.Fatalf("wide surface did not govern:\n%s", wideOutcome.Stdout)
-		}
-	})
-	t.Run("letters and digits count what a reader counts", func(t *testing.T) {
-		t.Parallel()
+	config := qualityGateBase + "    word-budget:\n      count: whitespace-separated\n      surfaces:\n        - glob: \"flows/**/*.md\"\n          fail: 5\n          ceiling: 5\n"
+	tree := qualityTree(config, map[string]string{})
+	outcome := application.Execute(tree, args("governance", "quality-gates", "validate"), nil)
+	if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "name unknown key `ceiling`") {
+		t.Fatalf("unexpected outcome: %+v", outcome)
+	}
+}
 
-		config := qualityGateBase + "    word-budget:\n      count: letters-and-digits\n      surfaces:\n        - glob: \"flows/**/*.md\"\n          fail: 5\n"
+// executeQualityGatesWordBudgetShapesANonIntegerSurfaceLimitIsRefused checks that a non-integer surface limit is refused.
+func executeQualityGatesWordBudgetShapesANonIntegerSurfaceLimitIsRefused(t *testing.T) {
+	t.Parallel()
+
+	config := qualityGateBase + "    word-budget:\n      count: whitespace-separated\n      surfaces:\n        - glob: \"flows/**/*.md\"\n          fail: many\n"
+	tree := qualityTree(config, map[string]string{})
+	outcome := application.Execute(tree, args("governance", "quality-gates", "validate"), nil)
+	if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "word-budget.surfaces names no budget surfaces") {
+		t.Fatalf("unexpected outcome: %+v", outcome)
+	}
+}
+
+// executeQualityGatesWordBudgetShapesAnUnusableSurfaceGlobIsRefused checks that an unusable surface glob is refused.
+func executeQualityGatesWordBudgetShapesAnUnusableSurfaceGlobIsRefused(t *testing.T) {
+	t.Parallel()
+
+	config := qualityGateBase + "    word-budget:\n      count: whitespace-separated\n      surfaces:\n        - glob: \"[\"\n          fail: 5\n"
+	tree := qualityTree(config, map[string]string{})
+	outcome := application.Execute(tree, args("governance", "quality-gates", "validate"), nil)
+	if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "governance-word-budget.surfaces") {
+		t.Fatalf("unexpected outcome: %+v", outcome)
+	}
+}
+
+// executeQualityGatesWordBudgetShapesTheLastMatchingSurfaceGovernsTheEnt checks that the last matching surface governs the entrypoint.
+func executeQualityGatesWordBudgetShapesTheLastMatchingSurfaceGovernsTheEnt(t *testing.T) {
+	t.Parallel()
+
+	narrow := "    word-budget:\n      count: whitespace-separated\n      surfaces:\n" +
+		"        - glob: \"flows/**/*.md\"\n          fail: 100\n" +
+		"        - glob: \"flows/plan/run.md\"\n          fail: 4\n"
+	wide := "    word-budget:\n      count: whitespace-separated\n      surfaces:\n" +
+		"        - glob: \"flows/plan/run.md\"\n          fail: 4\n" +
+		"        - glob: \"flows/**/*.md\"\n          fail: 100\n"
+	base := func() *memoryTree {
 		tree := conformingQualityTree()
-		tree.files["repo-config.yml"] = config
-		tree.files["flows/plan/run.md"] = "http://example.test/x"
+		tree.files["flows/plan/run.md"] = "one two three"
 		tree.files["flows/plan/run/README.md"] = "- [One](001-one.md)\n"
-		tree.files["flows/plan/run/001-one.md"] = "a"
-		outcome := application.Execute(tree, args("governance", "quality-gates", "validate", "--output", "json"), nil)
-		if !strings.Contains(outcome.Stdout, `"words":5,"limit":5`) {
-			t.Fatalf("letters-and-digits count disagrees:\n%s", outcome.Stdout)
-		}
-	})
-	t.Run("a tree behind the agent directory link is refused", func(t *testing.T) {
-		t.Parallel()
+		tree.files["flows/plan/run/001-one.md"] = "four five"
+		return tree
+	}
+	narrowTree := base()
+	narrowTree.files["repo-config.yml"] = qualityGateBase + narrow
+	narrowOutcome := application.Execute(narrowTree, args("governance", "quality-gates", "validate", "--output", "json"), nil)
+	if strings.Contains(narrowOutcome.Stdout, "unnecessary-workflow-split") {
+		t.Fatalf("narrow surface should govern without a finding:\n%s", narrowOutcome.Stdout)
+	}
+	wideTree := base()
+	wideTree.files["repo-config.yml"] = qualityGateBase + wide
+	wideOutcome := application.Execute(wideTree, args("governance", "quality-gates", "validate", "--output", "json"), nil)
+	if !strings.Contains(wideOutcome.Stdout, `"words":5,"limit":100`) {
+		t.Fatalf("wide surface did not govern:\n%s", wideOutcome.Stdout)
+	}
+}
 
-		tree := conformingQualityTree()
-		tree.links["agents"] = true
-		outcome := application.Execute(tree, args("governance", "quality-gates", "validate"), nil)
-		if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "agents: passes through a symbolic link") {
-			t.Fatalf("unexpected outcome: %+v", outcome)
-		}
-	})
-	t.Run("an unreadable propagation refuses the run", func(t *testing.T) {
-		t.Parallel()
+// executeQualityGatesWordBudgetShapesLettersAndDigitsCountWhatAReaderCou checks that letters and digits count what a reader counts.
+func executeQualityGatesWordBudgetShapesLettersAndDigitsCountWhatAReaderCou(t *testing.T) {
+	t.Parallel()
 
-		tree := conformingQualityTree()
-		tree.unreadable["flows/quality/plan-propagation.md"] = true
-		outcome := application.Execute(tree, args("governance", "quality-gates", "validate"), nil)
-		if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "plan-propagation.md") {
-			t.Fatalf("unexpected outcome: %+v", outcome)
-		}
-	})
-	t.Run("an unreadable module index refuses the run", func(t *testing.T) {
-		t.Parallel()
+	config := qualityGateBase + "    word-budget:\n      count: letters-and-digits\n      surfaces:\n        - glob: \"flows/**/*.md\"\n          fail: 5\n"
+	tree := conformingQualityTree()
+	tree.files["repo-config.yml"] = config
+	tree.files["flows/plan/run.md"] = "http://example.test/x"
+	tree.files["flows/plan/run/README.md"] = "- [One](001-one.md)\n"
+	tree.files["flows/plan/run/001-one.md"] = "a"
+	outcome := application.Execute(tree, args("governance", "quality-gates", "validate", "--output", "json"), nil)
+	if !strings.Contains(outcome.Stdout, `"words":5,"limit":5`) {
+		t.Fatalf("letters-and-digits count disagrees:\n%s", outcome.Stdout)
+	}
+}
 
-		tree := conformingQualityTree()
-		tree.files["flows/plan/run.md"] = "# Run\n"
-		tree.files["flows/plan/run/README.md"] = "- [One](001-one.md)\n"
-		tree.files["flows/plan/run/001-one.md"] = "# One\n"
-		tree.unreadable["flows/plan/run/README.md"] = true
-		outcome := application.Execute(tree, args("governance", "quality-gates", "validate"), nil)
-		if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "flows/plan/run/README.md") {
-			t.Fatalf("unexpected outcome: %+v", outcome)
-		}
-	})
+// executeQualityGatesWordBudgetShapesATreeBehindTheAgentDirectoryLinkIsR checks that a tree behind the agent directory link is refused.
+func executeQualityGatesWordBudgetShapesATreeBehindTheAgentDirectoryLinkIsR(t *testing.T) {
+	t.Parallel()
+
+	tree := conformingQualityTree()
+	tree.links["agents"] = true
+	outcome := application.Execute(tree, args("governance", "quality-gates", "validate"), nil)
+	if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "agents: passes through a symbolic link") {
+		t.Fatalf("unexpected outcome: %+v", outcome)
+	}
+}
+
+// executeQualityGatesWordBudgetShapesAnUnreadablePropagationRefusesTheRu checks that an unreadable propagation refuses the run.
+func executeQualityGatesWordBudgetShapesAnUnreadablePropagationRefusesTheRu(t *testing.T) {
+	t.Parallel()
+
+	tree := conformingQualityTree()
+	tree.unreadable["flows/quality/plan-propagation.md"] = true
+	outcome := application.Execute(tree, args("governance", "quality-gates", "validate"), nil)
+	if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "plan-propagation.md") {
+		t.Fatalf("unexpected outcome: %+v", outcome)
+	}
+}
+
+// executeQualityGatesWordBudgetShapesAnUnreadableModuleIndexRefusesTheRu checks that an unreadable module index refuses the run.
+func executeQualityGatesWordBudgetShapesAnUnreadableModuleIndexRefusesTheRu(t *testing.T) {
+	t.Parallel()
+
+	tree := conformingQualityTree()
+	tree.files["flows/plan/run.md"] = "# Run\n"
+	tree.files["flows/plan/run/README.md"] = "- [One](001-one.md)\n"
+	tree.files["flows/plan/run/001-one.md"] = "# One\n"
+	tree.unreadable["flows/plan/run/README.md"] = true
+	outcome := application.Execute(tree, args("governance", "quality-gates", "validate"), nil)
+	if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "flows/plan/run/README.md") {
+		t.Fatalf("unexpected outcome: %+v", outcome)
+	}
 }
 
 func TestExecuteQualityGatesSplitGateCountedOnce(t *testing.T) {
@@ -576,94 +606,112 @@ func TestExecuteQualityGatesSplitGateCountedOnce(t *testing.T) {
 func TestExecuteQualityGatesRefusals(t *testing.T) {
 	t.Parallel()
 
-	t.Run("an undeclared policy fails closed", func(t *testing.T) {
-		t.Parallel()
+	t.Run("an undeclared policy fails closed", executeQualityGatesRefusalsAnUndeclaredPolicyFailsClosed)
+	t.Run("a declared root behind a link refuses the run", executeQualityGatesRefusalsADeclaredRootBehindALinkRefusesTheRun)
+	t.Run("a file that cannot be read refuses the run", executeQualityGatesRefusalsAFileThatCannotBeReadRefusesTheRun)
+	t.Run("a configured cycle ceiling outside 1 to 3 is refused while read", executeQualityGatesRefusalsAConfiguredCycleCeilingOutside1To3IsRefused)
+	t.Run("a declaration the check cannot apply is refused", executeQualityGatesRefusalsADeclarationTheCheckCannotApplyIsRefused)
+	t.Run("diagnostics carry their rule and repeat byte for byte", executeQualityGatesRefusalsDiagnosticsCarryTheirRuleAndRepeatByteForBy)
+}
 
-		tree := qualityTree("schema: rhino/repo-config/v2\n", map[string]string{})
-		outcome := application.Execute(tree, args("governance", "quality-gates", "validate"), nil)
-		if outcome.ExitCode != 2 {
-			t.Fatalf("expected exit 2: %+v", outcome)
-		}
-		if !strings.Contains(outcome.Stderr, "policies.governance.quality-gates is not declared") {
-			t.Fatalf("missing declaration refusal:\n%s", outcome.Stderr)
-		}
-	})
-	t.Run("a declared root behind a link refuses the run", func(t *testing.T) {
-		t.Parallel()
+// executeQualityGatesRefusalsAnUndeclaredPolicyFailsClosed checks that an undeclared policy fails closed.
+func executeQualityGatesRefusalsAnUndeclaredPolicyFailsClosed(t *testing.T) {
+	t.Parallel()
 
+	tree := qualityTree("schema: rhino/repo-config/v2\n", map[string]string{})
+	outcome := application.Execute(tree, args("governance", "quality-gates", "validate"), nil)
+	if outcome.ExitCode != 2 {
+		t.Fatalf("expected exit 2: %+v", outcome)
+	}
+	if !strings.Contains(outcome.Stderr, "policies.governance.quality-gates is not declared") {
+		t.Fatalf("missing declaration refusal:\n%s", outcome.Stderr)
+	}
+}
+
+// executeQualityGatesRefusalsADeclaredRootBehindALinkRefusesTheRun checks that a declared root behind a link refuses the run.
+func executeQualityGatesRefusalsADeclaredRootBehindALinkRefusesTheRun(t *testing.T) {
+	t.Parallel()
+
+	tree := conformingQualityTree()
+	tree.links["flows"] = true
+	outcome := application.Execute(tree, args("governance", "quality-gates", "validate"), nil)
+	if outcome.ExitCode != 2 {
+		t.Fatalf("expected exit 2: %+v", outcome)
+	}
+	if !strings.Contains(outcome.Stderr, "flows: passes through a symbolic link") {
+		t.Fatalf("missing link refusal:\n%s", outcome.Stderr)
+	}
+}
+
+// executeQualityGatesRefusalsAFileThatCannotBeReadRefusesTheRun checks that a file that cannot be read refuses the run.
+func executeQualityGatesRefusalsAFileThatCannotBeReadRefusesTheRun(t *testing.T) {
+	t.Parallel()
+
+	for name, mark := range map[string]func(*memoryTree){
+		"unreadable": func(tree *memoryTree) { tree.unreadable["flows/quality/plan-quality-gate.md"] = true },
+		"vanished":   func(tree *memoryTree) { tree.vanished["flows/quality/plan-quality-gate.md"] = true },
+		"binary":     func(tree *memoryTree) { tree.binary["flows/quality/plan-quality-gate.md"] = true },
+	} {
 		tree := conformingQualityTree()
-		tree.links["flows"] = true
+		mark(tree)
 		outcome := application.Execute(tree, args("governance", "quality-gates", "validate"), nil)
 		if outcome.ExitCode != 2 {
-			t.Fatalf("expected exit 2: %+v", outcome)
+			t.Fatalf("%s: expected exit 2: %+v", name, outcome)
 		}
-		if !strings.Contains(outcome.Stderr, "flows: passes through a symbolic link") {
-			t.Fatalf("missing link refusal:\n%s", outcome.Stderr)
+		if !strings.Contains(outcome.Stderr, "plan-quality-gate.md") {
+			t.Fatalf("%s: missing path in refusal:\n%s", name, outcome.Stderr)
 		}
-	})
-	t.Run("a file that cannot be read refuses the run", func(t *testing.T) {
-		t.Parallel()
+	}
+}
 
-		for name, mark := range map[string]func(*memoryTree){
-			"unreadable": func(tree *memoryTree) { tree.unreadable["flows/quality/plan-quality-gate.md"] = true },
-			"vanished":   func(tree *memoryTree) { tree.vanished["flows/quality/plan-quality-gate.md"] = true },
-			"binary":     func(tree *memoryTree) { tree.binary["flows/quality/plan-quality-gate.md"] = true },
-		} {
-			tree := conformingQualityTree()
-			mark(tree)
-			outcome := application.Execute(tree, args("governance", "quality-gates", "validate"), nil)
-			if outcome.ExitCode != 2 {
-				t.Fatalf("%s: expected exit 2: %+v", name, outcome)
-			}
-			if !strings.Contains(outcome.Stderr, "plan-quality-gate.md") {
-				t.Fatalf("%s: missing path in refusal:\n%s", name, outcome.Stderr)
-			}
-		}
-	})
-	t.Run("a configured cycle ceiling outside 1 to 3 is refused while read", func(t *testing.T) {
-		t.Parallel()
+// executeQualityGatesRefusalsAConfiguredCycleCeilingOutside1To3IsRefused checks that a configured cycle ceiling outside 1 to 3 is refused while read.
+func executeQualityGatesRefusalsAConfiguredCycleCeilingOutside1To3IsRefused(t *testing.T) {
+	t.Parallel()
 
-		config := strings.Replace(qualityGateBase, "      gates: [{family: plan}]\n", "      gates: [{family: plan}]\n      defaults:\n        max-cycles: 9\n", 1)
-		tree := qualityTree(config, map[string]string{})
-		outcome := application.Execute(tree, args("governance", "quality-gates", "validate"), nil)
-		if outcome.ExitCode != 2 {
-			t.Fatalf("expected exit 2: %+v", outcome)
-		}
-		if !strings.Contains(outcome.Stderr, "policies.governance.quality-gates.defaults.max-cycles") {
-			t.Fatalf("missing ceiling refusal:\n%s", outcome.Stderr)
-		}
-	})
-	t.Run("a declaration the check cannot apply is refused", func(t *testing.T) {
-		t.Parallel()
+	config := strings.Replace(qualityGateBase, "      gates: [{family: plan}]\n", "      gates: [{family: plan}]\n      defaults:\n        max-cycles: 9\n", 1)
+	tree := qualityTree(config, map[string]string{})
+	outcome := application.Execute(tree, args("governance", "quality-gates", "validate"), nil)
+	if outcome.ExitCode != 2 {
+		t.Fatalf("expected exit 2: %+v", outcome)
+	}
+	if !strings.Contains(outcome.Stderr, "policies.governance.quality-gates.defaults.max-cycles") {
+		t.Fatalf("missing ceiling refusal:\n%s", outcome.Stderr)
+	}
+}
 
-		config := strings.Replace(qualityGateBase, "      root: flows\n", "      root: ../flows\n", 1)
-		tree := qualityTree(config, map[string]string{})
-		outcome := application.Execute(tree, args("governance", "quality-gates", "validate"), nil)
-		if outcome.ExitCode != 2 {
-			t.Fatalf("expected exit 2: %+v", outcome)
-		}
-		if !strings.Contains(outcome.Stderr, "policies.governance.quality-gates") {
-			t.Fatalf("missing declaration key:\n%s", outcome.Stderr)
-		}
-		if !strings.Contains(outcome.Stderr, "exact repository-relative") {
-			t.Fatalf("missing declaration reason:\n%s", outcome.Stderr)
-		}
-	})
-	t.Run("diagnostics carry their rule and repeat byte for byte", func(t *testing.T) {
-		t.Parallel()
+// executeQualityGatesRefusalsADeclarationTheCheckCannotApplyIsRefused checks that a declaration the check cannot apply is refused.
+func executeQualityGatesRefusalsADeclarationTheCheckCannotApplyIsRefused(t *testing.T) {
+	t.Parallel()
 
-		tree := qualityTree(qualityGateBase, map[string]string{"flows/extra.md": "# Extra\n"})
-		first := application.Execute(tree, args("governance", "quality-gates", "validate", "--output", "json"), nil)
-		second := application.Execute(tree, args("governance", "quality-gates", "validate", "--output", "json"), nil)
-		if first.Stdout != second.Stdout || first.ExitCode != second.ExitCode {
-			t.Fatalf("nondeterministic report:\n%+v\n%+v", first, second)
+	config := strings.Replace(qualityGateBase, "      root: flows\n", "      root: ../flows\n", 1)
+	tree := qualityTree(config, map[string]string{})
+	outcome := application.Execute(tree, args("governance", "quality-gates", "validate"), nil)
+	if outcome.ExitCode != 2 {
+		t.Fatalf("expected exit 2: %+v", outcome)
+	}
+	if !strings.Contains(outcome.Stderr, "policies.governance.quality-gates") {
+		t.Fatalf("missing declaration key:\n%s", outcome.Stderr)
+	}
+	if !strings.Contains(outcome.Stderr, "exact repository-relative") {
+		t.Fatalf("missing declaration reason:\n%s", outcome.Stderr)
+	}
+}
+
+// executeQualityGatesRefusalsDiagnosticsCarryTheirRuleAndRepeatByteForBy checks that diagnostics carry their rule and repeat byte for byte.
+func executeQualityGatesRefusalsDiagnosticsCarryTheirRuleAndRepeatByteForBy(t *testing.T) {
+	t.Parallel()
+
+	tree := qualityTree(qualityGateBase, map[string]string{"flows/extra.md": "# Extra\n"})
+	first := application.Execute(tree, args("governance", "quality-gates", "validate", "--output", "json"), nil)
+	second := application.Execute(tree, args("governance", "quality-gates", "validate", "--output", "json"), nil)
+	if first.Stdout != second.Stdout || first.ExitCode != second.ExitCode {
+		t.Fatalf("nondeterministic report:\n%+v\n%+v", first, second)
+	}
+	for _, want := range []string{`"rule":"QG01"`, `"rule":"QG02"`, `"rule":"QG08"`} {
+		if !strings.Contains(first.Stdout, want) {
+			t.Fatalf("missing %q in:\n%s", want, first.Stdout)
 		}
-		for _, want := range []string{`"rule":"QG01"`, `"rule":"QG02"`, `"rule":"QG08"`} {
-			if !strings.Contains(first.Stdout, want) {
-				t.Fatalf("missing %q in:\n%s", want, first.Stdout)
-			}
-		}
-	})
+	}
 }
 
 func TestExecuteQualityGatesCustomJudgeAndRepairer(t *testing.T) {

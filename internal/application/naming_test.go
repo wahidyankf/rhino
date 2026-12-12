@@ -205,11 +205,18 @@ func TestExecuteNamingPathPrefixed(t *testing.T) {
 	}
 }
 
-//nolint:dupl // Two validators share a refusal-table shape; their cases differ.
 func TestExecuteNamingRefusals(t *testing.T) {
 	t.Parallel()
 
-	cases := []refusalCase{
+	cases := executeNamingRefusalsCases()
+	runRefusalCases(t, cases, namingTree, "md", "naming", "validate")
+}
+
+// executeNamingRefusalsCases lists the cases TestExecuteNamingRefusals checks.
+//
+//nolint:dupl // Two validators share a refusal-table shape; their cases differ.
+func executeNamingRefusalsCases() []refusalCase {
+	return []refusalCase{
 		{
 			name:   "undeclared policy is refused at its owner",
 			config: "schema: rhino/repo-config/v2\npolicies:\n  markdown: {}\n",
@@ -276,5 +283,4 @@ func TestExecuteNamingRefusals(t *testing.T) {
 			stderr: []string{"style"},
 		},
 	}
-	runRefusalCases(t, cases, namingTree, "md", "naming", "validate")
 }

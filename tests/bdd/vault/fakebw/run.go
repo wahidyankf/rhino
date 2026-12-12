@@ -95,45 +95,80 @@ const (
 // dispatch answers one bw call against the vault. Every call carries
 // --nointeraction. Only status answers without a session key, as the real bw does.
 func dispatch(vault *Vault, words []string, env map[string]bool, stdin io.Reader) outcome {
+	args, refused, done := admit(vault, words, env)
+	if done {
+		return refused
+	}
+	switch {
+	case argsMatch(args, "list", "items", "--search", ""):
+		return jsonOutcome(vault.Search(args[3]))
+	case argsMatch(args, "get", nounItem, ""):
+		return getOutcome(vault, args[2])
+	case argsMatch(args, "get", nounAttachment, "", flagItemID, "", "--output", ""):
+		return downloadOutcome(vault, args[2], args[4], args[6])
+	case argsMatch(args, "encode"):
+		return encodeOutcome(stdin)
+	case argsMatch(args, "create", nounItem):
+		return createOutcome(vault, stdin)
+	case argsMatch(args, "edit", nounItem, ""):
+		return editOutcome(vault, args[2], stdin)
+	case argsMatch(args, "create", nounAttachment, "--file", "", flagItemID, ""):
+		return addAttachmentOutcome(vault, args[3], args[5])
+	case argsMatch(args, "delete", nounAttachment, "", flagItemID, ""):
+		return deleteOutcome(vault, args[4], args[2])
+	}
+	return fail("unsupported command: " + strings.Join(args, " "))
+}
+
+// admit checks what every call needs: a command, --nointeraction, and an
+// unlocked session for anything but status. It returns the arguments, or
+// the outcome that ends the call.
+func admit(vault *Vault, words []string, env map[string]bool) ([]string, outcome, bool) {
 	if len(words) == 0 {
-		return fail("missing command")
+		return nil, fail("missing command"), true
 	}
 	if !hasFlag(words, "--nointeraction") {
-		return fail("--nointeraction is required")
+		return nil, fail("--nointeraction is required"), true
 	}
 	args := withoutFlags(words, "--nointeraction")
 	if args[0] == "status" {
-		return statusOutcome(vault, args)
+		return nil, statusOutcome(vault, args), true
 	}
 	if _, session := env["BW_SESSION"]; !session {
-		return fail("Vault is locked.")
+		return nil, fail("Vault is locked."), true
 	}
-	switch {
-	case len(args) == 4 && args[0] == "list" && args[1] == "items" && args[2] == "--search":
-		return jsonOutcome(vault.Search(args[3]))
-	case len(args) == 3 && args[0] == "get" && args[1] == nounItem:
-		item, ok := vault.Get(args[2])
-		if !ok {
-			return fail("Not found.")
-		}
-		return jsonOutcome(item)
-	case len(args) == 7 && args[0] == "get" && args[1] == nounAttachment && args[3] == flagItemID && args[5] == "--output":
-		return downloadOutcome(vault, args[2], args[4], args[6])
-	case len(args) == 1 && args[0] == "encode":
-		return encodeOutcome(stdin)
-	case len(args) == 2 && args[0] == "create" && args[1] == nounItem:
-		return createOutcome(vault, stdin)
-	case len(args) == 3 && args[0] == "edit" && args[1] == nounItem:
-		return editOutcome(vault, args[2], stdin)
-	case len(args) == 6 && args[0] == "create" && args[1] == nounAttachment && args[2] == "--file" && args[4] == flagItemID:
-		return addAttachmentOutcome(vault, args[3], args[5])
-	case len(args) == 5 && args[0] == "delete" && args[1] == nounAttachment && args[3] == flagItemID:
-		if !vault.DeleteAttachment(args[4], args[2]) {
-			return fail("Not found.")
-		}
-		return outcome{changed: true}
+	return args, outcome{}, false
+}
+
+// argsMatch reports whether the arguments have the pattern's length and
+// its words; an empty pattern word matches any argument.
+func argsMatch(args []string, pattern ...string) bool {
+	if len(args) != len(pattern) {
+		return false
 	}
-	return fail("unsupported command: " + strings.Join(args, " "))
+	for i, want := range pattern {
+		if want != "" && args[i] != want {
+			return false
+		}
+	}
+	return true
+}
+
+// getOutcome answers one item by ID.
+func getOutcome(vault *Vault, id string) outcome {
+	item, ok := vault.Get(id)
+	if !ok {
+		return fail("Not found.")
+	}
+	return jsonOutcome(item)
+}
+
+// deleteOutcome deletes one attachment from an item.
+func deleteOutcome(vault *Vault, itemID, attachmentID string) outcome {
+	if !vault.DeleteAttachment(itemID, attachmentID) {
+		return fail("Not found.")
+	}
+	return outcome{changed: true}
 }
 
 func statusOutcome(vault *Vault, args []string) outcome {
