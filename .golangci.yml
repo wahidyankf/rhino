@@ -264,10 +264,12 @@ linters:
         linters:
           - forbidigo
         text: "hermetic:"
-      # A case-table function returns one composite literal: its length and
-      # volume are the cases it lists, not logic. Its parameters are the shared
-      # fixtures the rows are built from.
-      - linters:
+      # A case-table function in test code returns one composite literal: its
+      # length and volume are the cases it lists, not logic. Its parameters are
+      # the shared fixtures the rows are built from. Production code gets no
+      # such exclusion.
+      - path: (_test\.go$|(^|/)tests/)
+        linters:
           - funlen
           - maintidx
         source: ^func \w+(Cases|Bindings)\(.*\) \[\]\w+ \{$
