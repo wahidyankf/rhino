@@ -27,10 +27,10 @@ func TestDiskAdapterStoreReplaceInstallsTheTransactionAndLeavesNoStage(t *testin
 	if err := (DiskAdapterStore{}).Replace("/repo", adapterTransaction()); err != nil {
 		t.Fatalf("Replace = %v", err)
 	}
-	if got := string(memFS.get("/repo/config/agents/a.md").data); got != "A" {
+	if got := memFS.text("/repo/config/agents/a.md"); got != "A" {
 		t.Fatalf("family file = %q, want A", got)
 	}
-	if got := string(memFS.get("/repo/AGENTS.md").data); got != "root" {
+	if got := memFS.text("/repo/AGENTS.md"); got != "root" {
 		t.Fatalf("exact file = %q, want root", got)
 	}
 	for name := range memFS.nodes {
@@ -53,7 +53,7 @@ func TestDiskAdapterStoreReplaceReplacesPriorFamiliesAndFiles(t *testing.T) {
 	if memFS.get("/repo/config/agents/old.md") != nil {
 		t.Fatal("the prior family member survived the replacement")
 	}
-	if got := string(memFS.get("/repo/AGENTS.md").data); got != "root" {
+	if got := memFS.text("/repo/AGENTS.md"); got != "root" {
 		t.Fatalf("exact file = %q, want root", got)
 	}
 }

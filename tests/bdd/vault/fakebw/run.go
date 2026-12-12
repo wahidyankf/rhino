@@ -95,10 +95,10 @@ const (
 // dispatch answers one bw call against the vault. Every call carries
 // --nointeraction. Only status answers without a session key, as the real bw does.
 func dispatch(vault *Vault, words []string, env map[string]bool, stdin io.Reader) outcome {
-	args, refused, done := admit(vault, words, env)
-	if done {
+	if refused, done := admit(vault, words, env); done {
 		return refused
 	}
+	args := withoutFlags(words, "--nointeraction")
 	switch {
 	case argsMatch(args, "list", "items", "--search", ""):
 		return jsonOutcome(vault.Search(args[3]))
@@ -121,23 +121,22 @@ func dispatch(vault *Vault, words []string, env map[string]bool, stdin io.Reader
 }
 
 // admit checks what every call needs: a command, --nointeraction, and an
-// unlocked session for anything but status. It returns the arguments, or
-// the outcome that ends the call.
-func admit(vault *Vault, words []string, env map[string]bool) ([]string, outcome, bool) {
+// unlocked session for anything but status. It returns the outcome that
+// ends the call, if any.
+func admit(vault *Vault, words []string, env map[string]bool) (outcome, bool) {
 	if len(words) == 0 {
-		return nil, fail("missing command"), true
+		return fail("missing command"), true
 	}
 	if !hasFlag(words, "--nointeraction") {
-		return nil, fail("--nointeraction is required"), true
+		return fail("--nointeraction is required"), true
 	}
-	args := withoutFlags(words, "--nointeraction")
-	if args[0] == "status" {
-		return nil, statusOutcome(vault, args), true
+	if args := withoutFlags(words, "--nointeraction"); args[0] == "status" {
+		return statusOutcome(vault, args), true
 	}
 	if _, session := env["BW_SESSION"]; !session {
-		return nil, fail("Vault is locked."), true
+		return fail("Vault is locked."), true
 	}
-	return args, outcome{}, false
+	return outcome{}, false
 }
 
 // argsMatch reports whether the arguments have the pattern's length and
@@ -354,11 +353,11 @@ func ReadLog(logPath string) ([]record, error) {
 	data, err := os.ReadFile(logPath)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return nil, nil
+			return []record{}, nil
 		}
 		return nil, err
 	}
-	var calls []record
+	calls := []record{}
 	for line := range strings.SplitSeq(strings.TrimSpace(string(data)), "\n") {
 		if line == "" {
 			continue
@@ -377,7 +376,7 @@ func hasFlag(words []string, flag string) bool {
 }
 
 func withoutFlags(words []string, flag string) []string {
-	var kept []string
+	kept := make([]string, 0, len(words))
 	for _, word := range words {
 		if word != flag {
 			kept = append(kept, word)

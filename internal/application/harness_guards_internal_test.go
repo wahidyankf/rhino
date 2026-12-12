@@ -56,7 +56,7 @@ func TestIsExactHarnessAgentPatternRefusesABracedDirectory(t *testing.T) {
 func TestHarnessRecordedModelsIgnoresAnAdapterOutsideTheRepository(t *testing.T) {
 	t.Parallel()
 
-	if recorded := harnessRecordedModels(nil, &harnessAdapter{path: "../{name}.md"}); len(recorded) != 0 {
+	if recorded := harnessRecordedModels(listedTree{}, &harnessAdapter{path: "../{name}.md"}); len(recorded) != 0 {
 		t.Fatalf("an adapter outside the repository recorded models %v", recorded)
 	}
 }

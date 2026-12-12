@@ -306,7 +306,7 @@ func isRelativeTarget(target string) bool {
 // directoryMapSegments splits a relative path into its named segments; a ..
 // segment, or no segment, fails.
 func directoryMapSegments(path string) ([]string, bool) {
-	var segments []string
+	segments := []string{}
 	for segment := range strings.SplitSeq(path, "/") {
 		switch segment {
 		case "", ".":

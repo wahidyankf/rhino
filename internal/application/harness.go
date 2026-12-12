@@ -1210,7 +1210,7 @@ func harnessValidate(document *config.Document, tree Tree, format Format) Outcom
 	if failed {
 		return harnessRefused(format, reason)
 	}
-	plan, reason, failed := harnessPlan(decoded, inputs, tree, nil, true)
+	plan, reason, failed := harnessPlan(decoded, inputs, tree, closedModelResolver{}, true)
 	if failed {
 		return harnessRefused(format, reason)
 	}
@@ -1445,35 +1445,38 @@ type harnessInputs struct {
 	sources     []harnessSource
 }
 
-// harnessGather checks the declarations and reads the canonical sources.
+// harnessGather checks the declarations and reads the canonical sources. A
+// refusal returns empty inputs, never nil.
 func harnessGather(decoded *harnessConfig, tree Tree) (*harnessInputs, string, bool) {
+	inputs := &harnessInputs{}
 	if len(decoded.profiles) == 0 {
-		return nil, "harness: at least one adapter profile is required", true
+		return inputs, "harness: at least one adapter profile is required", true
 	}
 	roots, staticExact, reason, failed := validateHarnessProfiles(decoded)
 	if failed {
-		return nil, reason, true
+		return inputs, reason, true
 	}
 	agentsRoot, reason, failed := harnessAgentsRoot(decoded)
 	if failed {
-		return nil, reason, true
+		return inputs, reason, true
 	}
 	if reason = harnessMissingAgentsRoot(decoded, tree, agentsRoot); reason != "" {
-		return nil, reason, true
+		return inputs, reason, true
 	}
 	sources, reason, failed := harnessDiscover(tree, decoded, agentsRoot)
 	if failed {
-		return nil, reason, true
+		return inputs, reason, true
 	}
 	for index := range decoded.profiles {
 		if reason, failed := requireHarnessSelectedSources(&decoded.profiles[index], sources); failed {
-			return nil, reason, true
+			return inputs, reason, true
 		}
 	}
 	if reason, failed := requireHarnessDeclaredTiers(decoded, sources); failed {
-		return nil, reason, true
+		return inputs, reason, true
 	}
-	return &harnessInputs{roots: roots, staticExact: staticExact, sources: sources}, "", false
+	inputs.roots, inputs.staticExact, inputs.sources = roots, staticExact, sources
+	return inputs, "", false
 }
 
 // harnessMissingAgentsRoot refuses a declared agents root the repository does
@@ -1490,7 +1493,8 @@ func harnessMissingAgentsRoot(decoded *harnessConfig, tree Tree, agentsRoot stri
 	return fmt.Sprintf("canonical agents root `%s` is missing", strings.TrimSuffix(agentsRoot, "/"))
 }
 
-// harnessPlan renders the gathered inputs.
+// harnessPlan renders the gathered inputs. A refusal returns the plan so
+// far, never nil.
 func harnessPlan(decoded *harnessConfig, inputs *harnessInputs, tree Tree, models ModelResolver, recordOnly bool) (*harnessPlanResult, string, bool) {
 	plan := &harnessPlanResult{desired: map[string]string{}}
 	for i := range decoded.profiles {
@@ -1505,12 +1509,12 @@ func harnessPlan(decoded *harnessConfig, inputs *harnessInputs, tree Tree, model
 			modelsResolved = resolveHarnessModels(profile, tree, models, harnessOverriddenTiers(profile, inputs.sources), &plan.warnings)
 		}
 		if reason, failed := renderHarnessProfile(profile, inputs.sources, modelsResolved, plan.desired); failed {
-			return nil, reason, true
+			return plan, reason, true
 		}
 	}
 	normalizedExact, err := harnessExactPaths(inputs.roots, harnessExactAgentPaths(plan.desired, inputs.roots, inputs.staticExact))
 	if err != nil {
-		return nil, "harness: " + err.Error(), true
+		return plan, "harness: " + err.Error(), true
 	}
 	files := make([]AdapterFile, 0, len(plan.desired))
 	for _, path := range sortedHarnessMapKeys(plan.desired) {
@@ -2655,14 +2659,24 @@ func renderHarnessProfile(profile *harnessProfile, sources []harnessSource, mode
 	return "", false
 }
 
+// harnessInstructionPath names the first instruction source.
+func harnessInstructionPath(selected []harnessSource) (string, bool) {
+	for _, source := range selected {
+		if source.kind == "instruction" {
+			return source.path, true
+		}
+	}
+	return "", false
+}
+
 // renderHarnessInstruction writes the instruction adapter: the route to the
 // root instruction.
 func renderHarnessInstruction(adapter *harnessInstructionAdapter, selected []harnessSource, desired map[string]string) (string, bool) {
-	index := slices.IndexFunc(selected, func(source harnessSource) bool { return source.kind == "instruction" })
-	if index < 0 {
+	instruction, found := harnessInstructionPath(selected)
+	if !found {
 		return "harness: canonical discovery lost the root instruction", true
 	}
-	route, reason, failed := harnessRoute(adapter.route, selected[index].path)
+	route, reason, failed := harnessRoute(adapter.route, instruction)
 	if failed {
 		return reason, true
 	}
@@ -2756,7 +2770,7 @@ func renderHarnessAdapter(profile *harnessProfile, adapter *harnessAdapter, sour
 }
 
 // harnessDirectFields renders the identity, fixed and list fields, each in
-// sorted field order.
+// sorted field order. A refusal returns the fields so far, never nil.
 func harnessDirectFields(adapter *harnessAdapter, metadata *harnessMetadata) (map[string]*harnessRenderField, string, bool) {
 	fields := map[string]*harnessRenderField{}
 	for _, field := range sortedHarnessMapKeys(adapter.identity) {
@@ -2769,7 +2783,7 @@ func harnessDirectFields(adapter *harnessAdapter, metadata *harnessMetadata) (ma
 	}
 	for _, field := range sortedHarnessMapKeys(adapter.fixed) {
 		if reason, failed := harnessAddScalar(fields, field, adapter.fixed[field]); failed {
-			return nil, reason, true
+			return fields, reason, true
 		}
 	}
 	for _, field := range sortedHarnessMapKeys(adapter.lists) {
@@ -2778,7 +2792,7 @@ func harnessDirectFields(adapter *harnessAdapter, metadata *harnessMetadata) (ma
 			continue
 		}
 		if reason, failed := harnessAddField(fields, field, &harnessRenderField{sequence: append([]string(nil), values...), isSeq: true}); failed {
-			return nil, reason, true
+			return fields, reason, true
 		}
 	}
 	return fields, "", false
@@ -2799,10 +2813,10 @@ func harnessAddTierFields(fields map[string]*harnessRenderField, profile *harnes
 		if written.value == nil {
 			continue
 		}
-		if reason, failed := harnessAddScalar(fields, written.field, *written.value); failed {
+		kept := *written.value
+		if reason, failed := harnessAddField(fields, written.field, &harnessRenderField{scalar: &kept, binding: profile.machineLocal}); failed {
 			return nil, reason, true
 		}
-		fields[written.field].binding = profile.machineLocal
 		bound[written.field] = local
 	}
 	return bound, "", false
@@ -3358,20 +3372,21 @@ func renderHarnessFrontMatter(fields map[string]*harnessRenderField, route strin
 	var out strings.Builder
 	out.WriteString("---\n")
 	for _, field := range sortedHarnessFieldNames(fields) {
-		value := fields[field]
-		switch {
-		case value.scalar != nil && value.binding:
-			out.WriteString(field + ": " + harnessYAMLBindingScalar(*value.scalar) + "\n")
-		case value.scalar != nil:
-			renderHarnessYAMLField(&out, field, *value.scalar, "")
-		case value.isMember:
-			renderHarnessYAMLField(&out, field, strings.Join(value.members, ", "), "")
-		case value.isEntry:
-			renderHarnessYAMLEntries(&out, field, value)
-		case value.isSeq:
-			out.WriteString(field + ":\n")
-			for _, item := range value.sequence {
-				out.WriteString("  - " + harnessYAMLItem(item) + "\n")
+		if value, ok := fields[field]; ok {
+			switch {
+			case value.scalar != nil && value.binding:
+				out.WriteString(field + ": " + harnessYAMLBindingScalar(*value.scalar) + "\n")
+			case value.scalar != nil:
+				renderHarnessYAMLField(&out, field, *value.scalar, "")
+			case value.isMember:
+				renderHarnessYAMLField(&out, field, strings.Join(value.members, ", "), "")
+			case value.isEntry:
+				renderHarnessYAMLEntries(&out, field, value)
+			case value.isSeq:
+				out.WriteString(field + ":\n")
+				for _, item := range value.sequence {
+					out.WriteString("  - " + harnessYAMLItem(item) + "\n")
+				}
 			}
 		}
 	}
@@ -3428,16 +3443,17 @@ func sortedHarnessNestedNames(nested map[string]string) []string {
 func renderHarnessTOML(fields map[string]*harnessRenderField) (string, string, bool) {
 	var out strings.Builder
 	for _, field := range sortedHarnessFieldNames(fields) {
-		value := fields[field]
-		switch {
-		case value.scalar != nil:
-			out.WriteString(field + " = " + harnessTOMLScalar(*value.scalar) + "\n")
-		case value.isMember:
-			out.WriteString(field + " = " + harnessTOMLScalar(strings.Join(value.members, ", ")) + "\n")
-		case value.isEntry:
-			renderHarnessTOMLTable(&out, field, value)
-		case value.isSeq:
-			out.WriteString(field + " = " + harnessTOMLArray(value.sequence) + "\n")
+		if value, ok := fields[field]; ok {
+			switch {
+			case value.scalar != nil:
+				out.WriteString(field + " = " + harnessTOMLScalar(*value.scalar) + "\n")
+			case value.isMember:
+				out.WriteString(field + " = " + harnessTOMLScalar(strings.Join(value.members, ", ")) + "\n")
+			case value.isEntry:
+				renderHarnessTOMLTable(&out, field, value)
+			case value.isSeq:
+				out.WriteString(field + " = " + harnessTOMLArray(value.sequence) + "\n")
+			}
 		}
 	}
 	return out.String(), "", false

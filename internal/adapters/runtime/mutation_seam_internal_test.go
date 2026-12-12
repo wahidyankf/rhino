@@ -134,10 +134,10 @@ func TestDiskMutationApplyIndexWritesBackOnlyTheSelectedChange(t *testing.T) {
 	if err != nil || len(outcome.Changes) != 1 || outcome.Changes[0] != "a.txt" || len(outcome.Divergences) != 0 {
 		t.Fatalf("ApplyIndex = %+v, %v; want a.txt changed", outcome, err)
 	}
-	if got := string(memFS.get("/repo/a.txt").data); got != "new" {
+	if got := memFS.text("/repo/a.txt"); got != "new" {
 		t.Fatalf("working a.txt = %q, want new", got)
 	}
-	if got := string(memFS.get("/repo/b.txt").data); got != "keep" {
+	if got := memFS.text("/repo/b.txt"); got != "keep" {
 		t.Fatalf("unselected b.txt = %q, want keep", got)
 	}
 }
@@ -157,14 +157,14 @@ func TestDiskMutationApplyIndexDeletesAndKeepsUserEdits(t *testing.T) {
 	}
 
 	edited := mutationRepository(&callLog{})
-	edited.get("/repo/a.txt").data = []byte("user")
+	edited.overwrite("/repo/a.txt", []byte("user"))
 	commands = &fakeCommands{log: &callLog{}, respond: gitResponder(edited, defaultScript(), editA)}
 	useDoubles(t, edited, commands, fakeEnv{"PATH": "/usr/bin"})
 	outcome, err = (DiskMutationRunner{}).ApplyIndex(applyLaunch("a.txt"))
 	if err != nil || len(outcome.Divergences) != 1 || outcome.Divergences[0] != "a.txt" {
 		t.Fatalf("divergence = %+v, %v; want a.txt diverged", outcome, err)
 	}
-	if got := string(edited.get("/repo/a.txt").data); got != "user" {
+	if got := edited.text("/repo/a.txt"); got != "user" {
 		t.Fatalf("a user edit was overwritten with %q", got)
 	}
 }
@@ -190,7 +190,7 @@ func TestDiskMutationApplyIndexRefusesEachUnsafeRun(t *testing.T) {
 		},
 		"change outside the selection": {
 			script: defaultScript(), launch: applyLaunch("a.txt"), mutate: func(m *memFS, dir string) error {
-				m.get(dir + "/b.txt").data = []byte("changed")
+				m.overwrite(dir+"/b.txt", []byte("changed"))
 				return nil
 			},
 		},

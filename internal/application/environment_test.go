@@ -271,19 +271,13 @@ func TestEnvironmentInitRefusesUnusablePolicy(t *testing.T) {
 func TestEnvironmentBackupRequiresExplicitDirAndCopiesTargets(t *testing.T) {
 	t.Parallel()
 
-	configured := func() (*envTree, *memoryEnvStore) {
-		tree := envConfig("environment:\n  examples:\n    - source: .env.example\n      target: .env.saved\n")
-		tree.files[".env.saved"] = "SAVED_KEY=placeholder\n"
-		return tree, &memoryEnvStore{tree: tree}
-	}
-
-	tree, store := configured()
+	tree, store := backupConfigured()
 	if outcome := runEnv(tree, store, "env", "backup"); outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "requires --dir") {
 		t.Fatalf("missing --dir not refused: %+v", outcome)
 	}
 
 	for _, dir := range []string{"", "/outside", "../outside", "safe/../../outside"} {
-		caseTree, caseStore := configured()
+		caseTree, caseStore := backupConfigured()
 		outcome := runEnv(caseTree, caseStore, "env", "backup", "--dir", dir)
 		if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "backup destination leaves the repository root") {
 			t.Fatalf("dir %q not refused: %+v", dir, outcome)
@@ -293,7 +287,7 @@ func TestEnvironmentBackupRequiresExplicitDirAndCopiesTargets(t *testing.T) {
 		}
 	}
 
-	tree, store = configured()
+	tree, store = backupConfigured()
 	done := runEnv(tree, store, "env", "backup", "--dir", "saved")
 	if done.ExitCode != 0 || done.Stdout != "[environment-backup] completed 1 declared files into saved\n" {
 		t.Fatalf("backup text differs: %+v", done)
@@ -316,6 +310,14 @@ func TestEnvironmentBackupRequiresExplicitDirAndCopiesTargets(t *testing.T) {
 	if outcome := runEnv(missing, &memoryEnvStore{tree: missing}, "env", "backup", "--dir", "saved"); outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "target `.env.never-created` is missing") {
 		t.Fatalf("missing target not refused: %+v", outcome)
 	}
+}
+
+// backupConfigured declares one example whose saved target holds a value,
+// with a store that records each write.
+func backupConfigured() (*envTree, *memoryEnvStore) {
+	tree := envConfig("environment:\n  examples:\n    - source: .env.example\n      target: .env.saved\n")
+	tree.files[".env.saved"] = "SAVED_KEY=placeholder\n"
+	return tree, &memoryEnvStore{tree: tree}
 }
 
 //nolint:cyclop // Each branch is an independent assertion that fails the test, so the test has no control flow of its own.

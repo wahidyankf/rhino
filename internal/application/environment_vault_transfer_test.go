@@ -647,6 +647,9 @@ func environmentVaultPushSeedsAndReportsANoteWithNoGenerationTakesGeneratio(t *t
 		t.Fatalf("exit %d stderr %q", outcome.ExitCode, outcome.Stderr)
 	}
 	views := value.Views("example/fixture/api/local/service-config")
+	if len(views) == 0 {
+		t.Fatal("push wrote no note")
+	}
 	if views[0].Attachments["service.json.g0001"] != "marker-service-new" {
 		t.Fatalf("generation one not written: %+v", views[0].Attachments)
 	}

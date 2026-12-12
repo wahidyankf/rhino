@@ -109,29 +109,32 @@ func vaultManifest(document *config.Document) (*config.VaultManifest, *vaultFail
 }
 
 // newVaultRules reads the tracked and ignored names once. A tree without a Git
-// name boundary, or a name query that fails, refuses the check.
+// name boundary, or a name query that fails, refuses the check; the rules
+// it returns then hold no names, and are never nil.
 func newVaultRules(manifest *config.VaultManifest, tree Tree) (*vaultRules, *vaultFailure) {
-	names, ok := tree.(gitNameTree)
-	if !ok {
-		return nil, nameRefusal("this tree has no Git name boundary")
-	}
-	tracked, err := names.TrackedFiles()
-	if err != nil {
-		return nil, nameRefusal(err.Error())
-	}
-	ignored, err := names.IgnoredFiles()
-	if err != nil {
-		return nil, nameRefusal(err.Error())
-	}
-	return &vaultRules{
+	rules := &vaultRules{
 		manifest:  manifest,
 		tree:      tree,
-		tracked:   tracked,
-		ignored:   ignored,
+		tracked:   nil,
+		ignored:   nil,
 		found:     map[environmentFinding]bool{},
 		names:     map[string]bool{},
 		inspected: len(manifest.Entries) + len(manifest.Templates),
-	}, nil
+	}
+	names, ok := tree.(gitNameTree)
+	if !ok {
+		return rules, nameRefusal("this tree has no Git name boundary")
+	}
+	tracked, err := names.TrackedFiles()
+	if err != nil {
+		return rules, nameRefusal(err.Error())
+	}
+	ignored, err := names.IgnoredFiles()
+	if err != nil {
+		return rules, nameRefusal(err.Error())
+	}
+	rules.tracked, rules.ignored = tracked, ignored
+	return rules, nil
 }
 
 // nameRefusal is the refusal for a check that cannot read the Git names it needs.

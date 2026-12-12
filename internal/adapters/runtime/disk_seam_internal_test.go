@@ -461,7 +461,7 @@ func TestDiskEnvironmentStoreCreateInstallsNewTargetsOnly(t *testing.T) {
 	if err := (DiskEnvironmentStore{}).Create("/repo", []application.EnvironmentFile{envTarget("config/.env", "X=1")}); err != nil {
 		t.Fatalf("Create = %v", err)
 	}
-	if got := string(m.get("/repo/config/.env").data); got != "X=1" {
+	if got := m.text("/repo/config/.env"); got != "X=1" {
 		t.Fatalf("installed contents = %q", got)
 	}
 	cases := map[string]struct {
@@ -505,7 +505,7 @@ func TestDiskEnvironmentStoreRestoreReplacesOnlyWhenAuthorized(t *testing.T) {
 	if err := (DiskEnvironmentStore{}).Restore("/repo", restore(true)); err != nil {
 		t.Fatalf("Restore with replace = %v", err)
 	}
-	if got := string(m.get("/repo/keep").data); got != "new" {
+	if got := m.text("/repo/keep"); got != "new" {
 		t.Fatalf("replaced contents = %q, want new", got)
 	}
 	refused := repository(&callLog{}, map[string]string{"keep": "old"})
@@ -513,7 +513,7 @@ func TestDiskEnvironmentStoreRestoreReplacesOnlyWhenAuthorized(t *testing.T) {
 	if err := (DiskEnvironmentStore{}).Restore("/repo", restore(false)); err == nil {
 		t.Fatal("Restore without replace succeeded over an existing target")
 	}
-	if got := string(refused.get("/repo/keep").data); got != "old" {
+	if got := refused.text("/repo/keep"); got != "old" {
 		t.Fatalf("refused restore changed the target to %q", got)
 	}
 	bad := map[string]func(m *memFS){

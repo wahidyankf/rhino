@@ -84,6 +84,21 @@ func (m *memFS) seedDir(name string, perm fs.FileMode) {
 
 func (m *memFS) get(name string) *memNode { return m.nodes[path.Clean(name)] }
 
+// text reads a file node's contents; an absent node reads as empty.
+func (m *memFS) text(name string) string {
+	if node, ok := m.nodes[path.Clean(name)]; ok {
+		return string(node.data)
+	}
+	return ""
+}
+
+// overwrite replaces a file node's contents; it ignores an absent node.
+func (m *memFS) overwrite(name string, data []byte) {
+	if node, ok := m.nodes[path.Clean(name)]; ok {
+		node.data = data
+	}
+}
+
 // resolve follows symbolic links to a node, a bounded number of hops away.
 func (m *memFS) resolve(name string) (string, *memNode) {
 	current := path.Clean(name)
@@ -160,7 +175,9 @@ func (m *memFS) moveTree(source, target string) {
 		}
 	}
 	for _, name := range keys {
-		m.nodes[target+name[len(source):]] = m.nodes[name]
+		if node, ok := m.nodes[name]; ok {
+			m.nodes[target+name[len(source):]] = node
+		}
 		delete(m.nodes, name)
 	}
 }
@@ -290,7 +307,10 @@ func (m *memFS) WalkDir(root string, visit fs.WalkDirFunc) error {
 }
 
 func (m *memFS) walk(name string, visit fs.WalkDirFunc) error {
-	node := m.nodes[name]
+	node, ok := m.nodes[name]
+	if !ok {
+		return visit(name, nil, fs.ErrNotExist)
+	}
 	err := visit(name, memDirEntry{memInfo{name: path.Base(name), node: node}}, nil)
 	if err != nil || !node.dir {
 		if errors.Is(err, fs.SkipDir) && node.dir {

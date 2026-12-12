@@ -73,8 +73,8 @@ func (DiskMutationRunner) ApplyIndex(launch application.MutationLaunch) (_ appli
 		return application.MutationOutcome{Code: code}, err
 	}
 	changed := changedDigests(before, after)
-	if outside := slices.IndexFunc(changed, func(path string) bool { return !containsPath(launch.SelectedPaths, path) }); outside >= 0 {
-		return application.MutationOutcome{}, fmt.Errorf("mutator changed `%s` %w", changed[outside], errOutsideSelection)
+	if outside, found := firstOutside(changed, launch.SelectedPaths); found {
+		return application.MutationOutcome{}, fmt.Errorf("mutator changed `%s` %w", outside, errOutsideSelection)
 	}
 	divergences, err := syncChangedPaths(root, snapshot, changed, before, after)
 	if err != nil {
@@ -404,6 +404,16 @@ func digestMatches(before map[string]fileDigest, path, root string) bool {
 		return false
 	}
 	return wantPresent == gotPresent && want == got
+}
+
+// firstOutside names the first changed path the selection does not hold.
+func firstOutside(changed, selected []string) (string, bool) {
+	for _, path := range changed {
+		if !containsPath(selected, path) {
+			return path, true
+		}
+	}
+	return "", false
 }
 
 // changedDigests lists every path present in only one snapshot, or present in

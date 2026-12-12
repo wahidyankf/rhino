@@ -272,7 +272,10 @@ func (w *unitWorld) mutationGate() (declaredGate, error) {
 // childFor returns the declared child an invocation's executable names.
 func (w *unitWorld) childFor(argv0 string) (*unitChild, bool) {
 	child, ok := w.children[argv0]
-	return child, ok
+	if !ok {
+		return nil, false
+	}
+	return child, true
 }
 
 // modelCommandPath finds the path the configuration names for a model command, so

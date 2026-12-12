@@ -71,7 +71,10 @@ func regularFilePresent(path string) bool {
 	}
 	defer func() { _ = file.Close() }() //nolint:errcheck // A read-only descriptor loses nothing when its close fails.
 	info, err := file.Stat()
-	return err == nil && info.Mode().IsRegular()
+	if err != nil {
+		return false
+	}
+	return info.Mode().IsRegular()
 }
 
 // primaryCheckout resolves the primary checkout from the worktree's .git file, the git directory's commondir, and its

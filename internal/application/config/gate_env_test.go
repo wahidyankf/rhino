@@ -39,8 +39,12 @@ func TestGateEnvironKeepsInputProjection(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parse failed: %v", err)
 	}
-	entry, ok := document.GatesOn("pre-commit")[0].Environment["RHINO_CHECK_MESSAGE"]
+	gates := document.GatesOn("pre-commit")
+	if len(gates) == 0 {
+		t.Fatal("no gate runs on pre-commit")
+	}
+	entry, ok := gates[0].Environment["RHINO_CHECK_MESSAGE"]
 	if !ok || entry.Input != "message.text" {
-		t.Fatalf("projection entry not kept: %v", document.GatesOn("pre-commit")[0].Environment)
+		t.Fatalf("projection entry not kept: %v", gates[0].Environment)
 	}
 }

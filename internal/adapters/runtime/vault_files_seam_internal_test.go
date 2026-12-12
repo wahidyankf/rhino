@@ -25,7 +25,7 @@ func TestDiskVaultFileStoreWritesThroughATemporaryFile(t *testing.T) {
 	if err := store.Write("/repo", vaultFile("keep", "new", true)); err != nil {
 		t.Fatalf("Write with replace = %v", err)
 	}
-	if got := string(memFS.get("/repo/keep").data); got != "new" {
+	if got := memFS.text("/repo/keep"); got != "new" {
 		t.Fatalf("replaced file = %q, want new", got)
 	}
 	for name := range memFS.nodes {
@@ -85,7 +85,7 @@ func TestDiskVaultFileStoreLeavesTheTargetWhenAnyStepFails(t *testing.T) {
 				// The rename has already installed the new bytes; only the directory sync failed.
 				return
 			}
-			if got := string(memFS.get("/repo/keep").data); got != "old" {
+			if got := memFS.text("/repo/keep"); got != "old" {
 				t.Fatalf("a failed %s step changed the target to %q", step, got)
 			}
 		})

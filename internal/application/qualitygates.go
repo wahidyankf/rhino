@@ -559,14 +559,9 @@ type qualityAudit struct {
 }
 
 // auditQualityGates checks the declared layout. A refusal reason with its
-// code means the run could not happen at all.
+// code means the run could not happen at all; the report it returns then is
+// never nil, but holds only what was checked before the refusal.
 func auditQualityGates(tree Tree, policy qualityGatesPolicy, budget *wordBudget) (*Report, *string, domain.ErrorCode) {
-	for _, declared := range []string{policy.root, policy.agents} {
-		if tree.PassesThroughLink(declared) {
-			reason := declared + ": passes through a symbolic link, which RHINO never follows"
-			return nil, &reason, domain.FileUnreadable
-		}
-	}
 	audit := &qualityAudit{
 		tree:    tree,
 		policy:  policy,
@@ -574,17 +569,23 @@ func auditQualityGates(tree Tree, policy qualityGatesPolicy, budget *wordBudget)
 		report:  NewReport(qualityGatesCategory, subjectFile),
 		scanned: map[string]bool{},
 	}
+	for _, declared := range []string{policy.root, policy.agents} {
+		if tree.PassesThroughLink(declared) {
+			reason := declared + ": passes through a symbolic link, which RHINO never follows"
+			return audit.report, &reason, domain.FileUnreadable
+		}
+	}
 	audit.workflowRoot()
 	if reason, code := audit.moduleDirectories(); reason != nil {
-		return nil, reason, code
+		return audit.report, reason, code
 	}
 	audit.placement()
 	audit.families()
 	if reason, code := audit.gates(); reason != nil {
-		return nil, reason, code
+		return audit.report, reason, code
 	}
 	if reason, code := audit.propagations(); reason != nil {
-		return nil, reason, code
+		return audit.report, reason, code
 	}
 	return audit.report, nil, domain.ConfigUnusable
 }

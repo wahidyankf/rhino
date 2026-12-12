@@ -267,17 +267,20 @@ func (flags *parsedFlags) read(args []string) *RefusalError {
 		held, single := values[arg]
 		list, repeatable := repeated[arg]
 		switch {
-		case single || repeatable:
+		case single:
+			value, refusal := flags.valueAfter(args, index, arg)
+			if refusal != nil {
+				return refusal
+			}
 			index++
-			if index >= len(args) {
-				return &RefusalError{Code: domain.ArgsIncomplete, Message: "`" + arg + "` needs a value", Format: flags.seen()}
+			*held = &value
+		case repeatable:
+			value, refusal := flags.valueAfter(args, index, arg)
+			if refusal != nil {
+				return refusal
 			}
-			value := args[index]
-			if single {
-				*held = &value
-			} else {
-				*list = append(*list, value)
-			}
+			index++
+			*list = append(*list, value)
 		case strings.HasPrefix(arg, "-"):
 			return &RefusalError{Code: domain.ArgsUnrecognized, Message: "unrecognized option `" + arg + "`", Format: flags.seen()}
 		default:
@@ -285,6 +288,14 @@ func (flags *parsedFlags) read(args []string) *RefusalError {
 		}
 	}
 	return nil
+}
+
+// valueAfter reads the value that follows the flag at index.
+func (flags *parsedFlags) valueAfter(args []string, index int, arg string) (string, *RefusalError) {
+	if index+1 >= len(args) {
+		return "", &RefusalError{Code: domain.ArgsIncomplete, Message: "`" + arg + "` needs a value", Format: flags.seen()}
+	}
+	return args[index+1], nil
 }
 
 // resolvedFormat is the format `--output` names, text when it names none.

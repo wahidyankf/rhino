@@ -55,8 +55,11 @@ func TestShapedTreeChildrenAreACopy(t *testing.T) {
 
 	shaped := newShapedTree(listedTree{files: []string{"a/x.md", "a/y.md"}})
 	first := shaped.Children("a")
+	if len(first) == 0 {
+		t.Fatal("the index lists no children of a")
+	}
 	first[0] = "changed"
-	if got := shaped.Children("a"); got[0] != "a/x.md" {
+	if got := shaped.Children("a"); len(got) == 0 || got[0] != "a/x.md" {
 		t.Errorf("a caller's edit reached the index: %v", got)
 	}
 }

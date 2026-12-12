@@ -144,6 +144,9 @@ func TestVaultReadsAnEmptyGitHubGroupAsDeclared(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Vault() refused: %v", err)
 	}
+	if manifest == nil {
+		t.Fatal("Vault() read a declared manifest as undeclared")
+	}
 	if manifest.GitHub == nil || len(manifest.GitHub.Secrets) != 0 {
 		t.Fatalf("github group = %#v; want a declared empty group", manifest.GitHub)
 	}
@@ -155,6 +158,9 @@ func TestVaultReadsAMissingFieldAsEmpty(t *testing.T) {
 	manifest, err := vaultDocument(t, "          provider:\n          entries:\n            - class: vault\n              form: env\n              keys: [A]\n").Vault()
 	if err != nil {
 		t.Fatalf("Vault() refused: %v", err)
+	}
+	if manifest == nil || len(manifest.Entries) == 0 {
+		t.Fatal("Vault() read no entries")
 	}
 	if manifest.Provider != "" || manifest.GitHub != nil || manifest.Entries[0].Path != "" {
 		t.Fatalf("manifest = %#v; want empty fields and no GitHub group", manifest)

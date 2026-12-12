@@ -140,7 +140,7 @@ func forwardCommands(t *testing.T) {
 	t.Helper()
 	const probe = forwardProbe
 	var seen string
-	var ran *hostCommand
+	ran := &hostCommand{}
 
 	defer swapCall(&sysCommand, func(name string, arguments ...string) *hostCommand {
 		seen = name + arguments[0]

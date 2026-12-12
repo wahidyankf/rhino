@@ -91,7 +91,10 @@ func (m *memFS) removeAll(p string) {
 // lstat returns the entry at p without following a link.
 func (m *memFS) lstat(p string) (*memEntry, bool) {
 	entry, ok := m.entries[path.Clean(p)]
-	return entry, ok
+	if !ok {
+		return nil, false
+	}
+	return entry, true
 }
 
 // resolve follows every link on the way to p, the last component included, the
@@ -420,7 +423,10 @@ func (t *memTree) Links() []application.TreeLink {
 
 // classifyLink resolves one link's target and names where it lies.
 func (t *memTree) classifyLink(rel, full, realRoot string) application.TreeLink {
-	target := t.files.entries[full].target
+	var target string
+	if entry, ok := t.files.lstat(full); ok {
+		target = entry.target
+	}
 	if !path.IsAbs(target) {
 		target = path.Join(path.Dir(full), target)
 	}

@@ -129,7 +129,7 @@ func TestWiringDeclarationReadsEachForm(t *testing.T) {
 	workflows := wiringDocument(t, "  wiring:\n    hooks:\n      directory: .husky\n    ci:\n      directory: .github/workflows\n"+
 		"    local-surfaces:\n      pre-push: [leak-scan, public-scan]\n      pre-commit: []\n")
 	wiring, declared, err := workflows.Wiring()
-	if err != nil || !declared {
+	if err != nil || !declared || wiring == nil {
 		t.Fatalf("declared %v err %v", declared, err)
 	}
 	if !wiring.Workflows || wiring.WorkflowDirectory != ".github/workflows" || wiring.HookDirectory != ".husky" {
@@ -143,9 +143,12 @@ func TestWiringDeclarationReadsEachForm(t *testing.T) {
 	}
 
 	reason := wiringDocument(t, "  wiring:\n    hooks:\n      directory: .husky\n    ci:\n      none: This repository hosts no workflows.\n")
-	wiring, _, err = reason.Wiring()
-	if err != nil || wiring.Workflows || wiring.NoWorkflowsReason != "This repository hosts no workflows." {
-		t.Fatalf("reason form: workflows %v reason %q err %v", wiring.Workflows, wiring.NoWorkflowsReason, err)
+	wiring, declared, err = reason.Wiring()
+	if err != nil || !declared || wiring == nil {
+		t.Fatalf("reason form: declared %v err %v", declared, err)
+	}
+	if wiring.Workflows || wiring.NoWorkflowsReason != "This repository hosts no workflows." {
+		t.Fatalf("reason form: workflows %v reason %q", wiring.Workflows, wiring.NoWorkflowsReason)
 	}
 	if len(wiring.LocalAllowed) != 0 {
 		t.Fatalf("omitted local-surfaces must declare no list, got %v", wiring.LocalAllowed)
@@ -269,7 +272,7 @@ func TestBehaviourDeclarationReadsEachForm(t *testing.T) {
 	document := behaviourDocument(t, "    corpus: [specs/behaviours]\n    fixtures: [test/fixtures]\n"+
 		"    whole-file: [internal/**/*_test.go]\n"+behaviourLevels)
 	behaviour, declared, err := document.Behaviour()
-	if err != nil || !declared {
+	if err != nil || !declared || behaviour == nil {
 		t.Fatalf("declared %v err %v", declared, err)
 	}
 	if !reflect.DeepEqual(behaviour.Corpus, []string{"specs/behaviours"}) ||

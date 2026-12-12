@@ -51,7 +51,7 @@ func TestDiskAdapterStoreReplaceRefusesEachUnsafeRemoval(t *testing.T) {
 		if err := (DiskAdapterStore{}).Replace("/repo", transaction); err == nil {
 			t.Errorf("Replace(%s) succeeded, want a refusal", name)
 		}
-		if got := string(memFS.get("/repo/AGENTS.md").data); got != "prior" {
+		if got := memFS.text("/repo/AGENTS.md"); got != "prior" {
 			t.Errorf("%s: the refused transaction left AGENTS.md = %q", name, got)
 		}
 	}

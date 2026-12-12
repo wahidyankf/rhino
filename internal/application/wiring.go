@@ -84,7 +84,7 @@ func gateWiringValidate(document *config.Document, tree Tree, format Format) Out
 	if err != nil {
 		return reportRefused("gate-wiring", format, err.Error())
 	}
-	if !declared {
+	if !declared || wiring == nil {
 		return undeclaredPolicy("gate-wiring", "surface", "gates.wiring", format)
 	}
 	scan, fault := scanWiring(wiring, tree)
@@ -113,6 +113,7 @@ func gateWiringValidate(document *config.Document, tree Tree, format Format) Out
 
 // scanWiring reads the hook files, the workflow files, and the root lock files,
 // and records every `gate run` call and every line the release rule reads.
+// On a fault it returns what it scanned so far, never nil.
 func scanWiring(wiring *config.Wiring, tree Tree) (*wiringScan, *ruleFault) {
 	files := tree.Files()
 	scan := &wiringScan{files: map[string]bool{}}
@@ -122,18 +123,18 @@ func scanWiring(wiring *config.Wiring, tree Tree) (*wiringScan, *ruleFault) {
 	for _, path := range directFiles(files, wiring.HookDirectory, nil) {
 		text, fault := readRuleFile(tree, path)
 		if fault != nil {
-			return nil, fault
+			return scan, fault
 		}
 		scan.scanned = append(scan.scanned, path)
 		scan.scanHook(path, text)
 	}
 	if wiring.Workflows {
 		if fault := scan.scanWorkflows(tree, directFiles(files, wiring.WorkflowDirectory, isYAMLFile)); fault != nil {
-			return nil, fault
+			return scan, fault
 		}
 	}
 	if fault := scan.scanLocks(tree, directFiles(files, "", isLockFile)); fault != nil {
-		return nil, fault
+		return scan, fault
 	}
 	return scan, nil
 }

@@ -143,7 +143,7 @@ func (w surfaceWalk) reaches(path string) bool {
 	pointer := strings.Split(path, "/")
 	for _, glob := range w.globs {
 		segments := strings.Split(glob, "/")
-		var literal []string
+		literal := make([]string, 0, len(segments))
 		for _, segment := range segments {
 			if strings.ContainsAny(segment, "*?[{\\") {
 				break

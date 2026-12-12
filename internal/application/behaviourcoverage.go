@@ -62,7 +62,7 @@ func behaviourCoverageValidate(document *config.Document, tree Tree, rules *stri
 	if err != nil {
 		return reportRefused("behaviour-coverage", format, err.Error())
 	}
-	if !declared {
+	if !declared || behaviour == nil {
 		return undeclaredPolicy("behaviour-coverage", "scenario", "policies.behaviour", format)
 	}
 	enabled, refusal := selectedRules(rules)
@@ -112,23 +112,23 @@ func selectedRules(rules *string) (map[string]bool, string) {
 
 // readBehaviour reads the corpus features, the loose feature files, and the test
 // files each level matches. A glob that cannot be matched refuses the run before
-// any file is read.
+// any file is read. On a fault it returns what it read so far, never nil.
 func readBehaviour(behaviour *config.Behaviour, tree Tree, files []string) (*behaviourCorpus, *ruleFault) {
+	corpus := &behaviourCorpus{levelFiles: map[string]int{}}
 	globs := append([]string{}, behaviour.WholeFile...)
 	for _, level := range config.BehaviourLevels() {
 		globs = append(globs, behaviour.Levels[level]...)
 	}
 	for _, glob := range globs {
 		if _, err := Match(glob, ""); err != nil {
-			return nil, &ruleFault{code: domain.ConfigUnusable, reason: config.Path + ": policies.behaviour: " + err.Error()}
+			return corpus, &ruleFault{code: domain.ConfigUnusable, reason: config.Path + ": policies.behaviour: " + err.Error()}
 		}
 	}
-	corpus := &behaviourCorpus{levelFiles: map[string]int{}}
 	if fault := corpus.readFeatures(behaviour, tree, files); fault != nil {
-		return nil, fault
+		return corpus, fault
 	}
 	if fault := corpus.readTests(behaviour, tree, files); fault != nil {
-		return nil, fault
+		return corpus, fault
 	}
 	return corpus, nil
 }
@@ -189,9 +189,10 @@ func (corpus *behaviourCorpus) readTests(behaviour *config.Behaviour, tree Tree,
 		if fault != nil {
 			return fault
 		}
-		test := tests[path]
-		test.References = parseReferences(text)
-		corpus.tests = append(corpus.tests, *test)
+		if test, ok := tests[path]; ok {
+			test.References = parseReferences(text)
+			corpus.tests = append(corpus.tests, *test)
+		}
 		corpus.scanned = append(corpus.scanned, path)
 	}
 	return nil
