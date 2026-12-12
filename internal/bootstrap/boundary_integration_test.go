@@ -19,7 +19,9 @@ import (
 // so a search that finds nothing is never mistaken for a broken search.
 
 func TestValidatorCoresImportNoOperatingSystemProcessNetworkOrRawPackage(t *testing.T) {
-	for _, core := range validatorCores {
+	t.Parallel()
+
+	for _, core := range validatorCores() {
 		dir := filepath.Join("..", strings.TrimPrefix(core, modulePath+"/internal/"))
 		entries, err := os.ReadDir(dir)
 		if err != nil {
@@ -44,14 +46,18 @@ const modulePath = "github.com/wahidyankf/rhino"
 const productCommand = modulePath + "/cmd/rhino"
 
 // validatorCores are the packages every tree validator runs through.
-var validatorCores = []string{
-	modulePath + "/internal/domain",
-	modulePath + "/internal/application",
-	modulePath + "/internal/adapters/config",
+func validatorCores() []string {
+	return []string{
+		modulePath + "/internal/domain",
+		modulePath + "/internal/application",
+		modulePath + "/internal/application/config",
+	}
 }
 
 // productRoots hold every product source file, relative to this package.
-var productRoots = []string{"../../cmd", "../../internal"}
+func productRoots() []string {
+	return []string{"../../cmd", "../../internal"}
+}
 
 // runtimeAdapter is the only directory allowed to start child processes.
 const runtimeAdapter = "internal/adapters/runtime"
@@ -60,7 +66,7 @@ const runtimeAdapter = "internal/adapters/runtime"
 func productSources(t *testing.T) []string {
 	t.Helper()
 	var files []string
-	for _, root := range productRoots {
+	for _, root := range productRoots() {
 		err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
 			if err != nil {
 				return err
@@ -82,14 +88,17 @@ func productSources(t *testing.T) []string {
 func dependencyGraph(t *testing.T, packages ...string) []string {
 	t.Helper()
 	args := append([]string{"list", "-deps", "-f", "{{.ImportPath}}"}, packages...)
-	output, err := exec.Command("go", args...).Output()
+	output, err := exec.CommandContext(t.Context(), "go", args...).Output()
 	if err != nil {
 		t.Fatalf("go list -deps %v: %v", packages, err)
 	}
 	return strings.Fields(string(output))
 }
+
 func TestValidatorCoreDependencyGraphStartsNoProcessAndOpensNoSocket(t *testing.T) {
-	graph := dependencyGraph(t, validatorCores...)
+	t.Parallel()
+
+	graph := dependencyGraph(t, validatorCores()...)
 	if found := banned(graph, isProcess); len(found) != 0 {
 		t.Errorf("validator cores depend on %v", found)
 	}
@@ -103,13 +112,19 @@ func TestValidatorCoreDependencyGraphStartsNoProcessAndOpensNoSocket(t *testing.
 		t.Fatalf("control: product graph process packages = %v, want [os/exec]", found)
 	}
 }
+
 func TestProductDependencyGraphHasNoNetworkPackage(t *testing.T) {
+	t.Parallel()
+
 	product := dependencyGraph(t, productCommand)
 	if found := banned(product, isNetwork); len(found) != 0 {
 		t.Errorf("the rhino binary depends on %v, so it can open a socket", found)
 	}
 }
+
 func TestProductSourcesImportNoNetworkUnsafeOrCgo(t *testing.T) {
+	t.Parallel()
+
 	for _, path := range productSources(t) {
 		if found := banned(importsOf(t, path, nil), func(p string) bool {
 			return isNetwork(p) || p == "unsafe" || p == "C" || p == "plugin"
@@ -124,6 +139,8 @@ func TestProductSourcesImportNoNetworkUnsafeOrCgo(t *testing.T) {
 // local-file reader, for an open that refuses a link and never blocks. Any other
 // file importing it could make a raw socket call, so it must be reviewed here.
 func TestSyscallIsConfinedToSignalAndPipeHandling(t *testing.T) {
+	t.Parallel()
+
 	var importers []string
 	for _, path := range productSources(t) {
 		if len(banned(importsOf(t, path, nil), func(p string) bool { return p == "syscall" })) != 0 {
@@ -135,7 +152,10 @@ func TestSyscallIsConfinedToSignalAndPipeHandling(t *testing.T) {
 		t.Errorf("product files importing syscall = %v, want %v", importers, want)
 	}
 }
+
 func TestProcessSpawningStaysInTheRuntimeAdapter(t *testing.T) {
+	t.Parallel()
+
 	var importers []string
 	for _, path := range productSources(t) {
 		if len(banned(importsOf(t, path, nil), func(p string) bool { return p == "os/exec" })) == 0 {
@@ -159,6 +179,8 @@ func TestProcessSpawningStaysInTheRuntimeAdapter(t *testing.T) {
 // helper calls the primary read, and only the context list and harness generation and validation hold that helper.
 // Harness validation passes it no fallback, which the local-overlay behaviours prove.
 func TestPrimaryLocalFileIsReadThroughOneHelper(t *testing.T) {
+	t.Parallel()
+
 	for call, want := range map[string][]string{
 		".ReadPrimaryLocalFile(": {"../../internal/application/localfile.go"},
 		"readDeclaredLocalFile(": {

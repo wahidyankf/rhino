@@ -7,7 +7,7 @@ import (
 	"path"
 	"strings"
 
-	"github.com/wahidyankf/rhino/internal/adapters/config"
+	"github.com/wahidyankf/rhino/internal/application/config"
 	"github.com/wahidyankf/rhino/internal/domain"
 )
 
@@ -49,10 +49,33 @@ type PrimaryLocalFileReader interface {
 // submodule, or a link that does not agree fails one of these checks, so no file is read from it. A bare repository
 // cloned into a directory named .git passes them: its parent directory then counts as the primary checkout.
 func LinkedPrimaryRoot(worktree, gitFile string, readText func(file string) (string, bool)) (string, bool) {
-	const prefix = "gitdir:"
 	if !path.IsAbs(worktree) {
 		return "", false
 	}
+	gitdir, ok := linkedGitDir(worktree, gitFile)
+	if !ok {
+		return "", false
+	}
+	common, ok := linkedCommonDir(gitdir, readText)
+	if !ok || !linksBack(worktree, gitdir, readText) {
+		return "", false
+	}
+	return path.Dir(common), true
+}
+
+// absoluteUnder resolves a path against a base unless it is already
+// absolute.
+func absoluteUnder(base, name string) string {
+	if !path.IsAbs(name) {
+		name = path.Join(base, name)
+	}
+	return path.Clean(name)
+}
+
+// linkedGitDir reads the git directory a worktree's .git file names; it has
+// to sit in a worktrees directory.
+func linkedGitDir(worktree, gitFile string) (string, bool) {
+	const prefix = "gitdir:"
 	line := strings.TrimSpace(gitFile)
 	if !strings.HasPrefix(line, prefix) {
 		return "", false
@@ -61,42 +84,37 @@ func LinkedPrimaryRoot(worktree, gitFile string, readText func(file string) (str
 	if gitdir == "" {
 		return "", false
 	}
-	if !path.IsAbs(gitdir) {
-		gitdir = path.Join(worktree, gitdir)
-	}
-	gitdir = path.Clean(gitdir)
-	worktrees := path.Dir(gitdir)
-	if path.Base(worktrees) != "worktrees" {
+	gitdir = absoluteUnder(worktree, gitdir)
+	if path.Base(path.Dir(gitdir)) != "worktrees" {
 		return "", false
 	}
-	text, ok := readText(path.Join(gitdir, "commondir"))
-	if !ok {
+	return gitdir, true
+}
+
+// linkedCommonDir reads the common directory the git directory names; it has
+// to be the .git directory that holds the worktrees directory.
+func linkedCommonDir(gitdir string, readText func(file string) (string, bool)) (string, bool) {
+	text, found := readText(path.Join(gitdir, "commondir"))
+	if !found {
 		return "", false
 	}
 	common := strings.TrimSpace(text)
 	if common == "" {
 		return "", false
 	}
-	if !path.IsAbs(common) {
-		common = path.Join(gitdir, common)
-	}
-	common = path.Clean(common)
-	if path.Base(common) != ".git" || path.Dir(worktrees) != common {
+	common = absoluteUnder(gitdir, common)
+	if path.Base(common) != ".git" || path.Dir(path.Dir(gitdir)) != common {
 		return "", false
 	}
-	back, ok := readText(path.Join(gitdir, "gitdir"))
-	if !ok {
-		return "", false
-	}
-	// git worktree --relative-paths writes the back-link relative to the git directory.
-	back = strings.TrimSpace(back)
-	if !path.IsAbs(back) {
-		back = path.Join(gitdir, back)
-	}
-	if path.Clean(back) != path.Join(worktree, ".git") {
-		return "", false
-	}
-	return path.Dir(common), true
+	return common, true
+}
+
+// linksBack reports whether the git directory's back-link names the
+// worktree. git worktree --relative-paths writes it relative to the git
+// directory.
+func linksBack(worktree, gitdir string, readText func(file string) (string, bool)) bool {
+	back, found := readText(path.Join(gitdir, "gitdir"))
+	return found && absoluteUnder(gitdir, strings.TrimSpace(back)) == path.Join(worktree, ".git")
 }
 
 // MachineIdentity answers the operating-system hostname of this machine, unchanged by any environment variable.
@@ -119,19 +137,10 @@ func contextList(document *config.Document, tree Tree, example bool, format Form
 	if example {
 		name = trackedExample
 	}
-	data, readable, err := readDeclaredLocalFile(tree, name, !example)
 	identity, identified := tree.(MachineIdentity)
-	if !readable || !identified {
-		return RefuseWith(format, domain.RepositoryUnusable,
-			"context list refused: this tree has no machine-local file boundary")
-	}
-	switch {
-	case errors.Is(err, ErrLocalFileMissing) && example:
-		return RefuseWith(format, domain.FileUnreadable, name+": the tracked example is absent")
-	case errors.Is(err, ErrLocalFileMissing):
-		return contextNone(format)
-	case err != nil:
-		return RefuseWith(format, domain.FileUnreadable, name+": "+localFileReason(err))
+	data, done := readContextFile(tree, name, example, identified, format)
+	if done != nil {
+		return *done
 	}
 	local, err := config.DecodeLocalContext(name, data)
 	if err != nil {
@@ -143,6 +152,27 @@ func contextList(document *config.Document, tree Tree, example bool, format Form
 			"context list refused: this machine's hostname cannot be read")
 	}
 	return renderContext(selectContext(local, shortHostname(host)), format)
+}
+
+// readContextFile reads the context file, or its tracked example, from a
+// tree that can name its machine. A missing local file lists no context; a
+// missing example refuses. The outcome is non-nil when the listing ends
+// here.
+func readContextFile(tree Tree, name string, example, identified bool, format Format) ([]byte, *Outcome) {
+	data, readable, err := readDeclaredLocalFile(tree, name, !example)
+	if !readable || !identified {
+		return nil, new(RefuseWith(format, domain.RepositoryUnusable,
+			"context list refused: this tree has no machine-local file boundary"))
+	}
+	switch {
+	case errors.Is(err, ErrLocalFileMissing) && example:
+		return nil, new(RefuseWith(format, domain.FileUnreadable, name+": the tracked example is absent"))
+	case errors.Is(err, ErrLocalFileMissing):
+		return nil, new(contextNone(format))
+	case err != nil:
+		return nil, new(RefuseWith(format, domain.FileUnreadable, name+": "+localFileReason(err)))
+	}
+	return data, nil
 }
 
 // contextView is what one machine sees of a decoded local file.
@@ -284,7 +314,7 @@ type machineItem struct {
 // contextJSON renders the listing as one JSON document. A view with no entries and no root is the none status.
 func contextJSON(view contextView) Outcome {
 	document := contextDocument{
-		Command:       "context-list",
+		Command:       commandContextList,
 		Contexts:      []contextItem{},
 		Machines:      []machineItem{},
 		ProjectsRoot:  view.root,

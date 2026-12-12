@@ -1,6 +1,7 @@
 package application_test
 
 import (
+	"maps"
 	"strings"
 	"testing"
 
@@ -10,23 +11,52 @@ import (
 func layersTree(config string, files map[string]string) *memoryTree {
 	tree := newMemoryTree("/root")
 	tree.files["repo-config.yml"] = config
-	for path, content := range files {
-		tree.files[path] = content
-	}
+	maps.Copy(tree.files, files)
 	return tree
 }
 
 const layersBase = "schema: rhino/repo-config/v2\npolicies:\n  governance:\n    layers:\n"
 
 func TestExecuteLayersCleanAndFindings(t *testing.T) {
-	cases := []struct {
-		name     string
-		config   string
-		files    map[string]string
-		exitCode int
-		contains []string
-		absent   []string
-	}{
+	t.Parallel()
+
+	cases := executeLayersCleanAndFindingsCases()
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			tree := layersTree(testCase.config, testCase.files)
+			outcome := application.Execute(tree, args("governance", "layers", "validate"), nil)
+			if outcome.ExitCode != testCase.exitCode {
+				t.Fatalf("expected exit %d: %+v", testCase.exitCode, outcome)
+			}
+			for _, want := range testCase.contains {
+				if !strings.Contains(outcome.Stdout+outcome.Stderr, want) {
+					t.Fatalf("expected %q in %+v", want, outcome)
+				}
+			}
+			for _, want := range testCase.absent {
+				if strings.Contains(outcome.Stdout+outcome.Stderr, want) {
+					t.Fatalf("expected %q absent from %+v", want, outcome)
+				}
+			}
+		})
+	}
+}
+
+// executeLayersCleanAndFindingsCase is one case TestExecuteLayersCleanAndFindings runs.
+type executeLayersCleanAndFindingsCase struct {
+	name     string
+	config   string
+	files    map[string]string
+	exitCode int
+	contains []string
+	absent   []string
+}
+
+// executeLayersCleanAndFindingsCases returns the cases TestExecuteLayersCleanAndFindings runs.
+func executeLayersCleanAndFindingsCases() []executeLayersCleanAndFindingsCase {
+	return []executeLayersCleanAndFindingsCase{
 		{
 			name:   "a layer tree matching its declared order and categories reports clean",
 			config: layersBase + "      root: policy\n      order: [foundation, practice]\n      categories:\n        foundation: [shared]\n        practice: [guides]\n",
@@ -129,28 +159,11 @@ func TestExecuteLayersCleanAndFindings(t *testing.T) {
 			contains: []string{"[layers] checked 1 governance directory, no findings"},
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			tree := layersTree(tc.config, tc.files)
-			outcome := application.Execute(tree, args("governance", "layers", "validate"), nil)
-			if outcome.ExitCode != tc.exitCode {
-				t.Fatalf("expected exit %d: %+v", tc.exitCode, outcome)
-			}
-			for _, want := range tc.contains {
-				if !strings.Contains(outcome.Stdout+outcome.Stderr, want) {
-					t.Fatalf("expected %q in %+v", want, outcome)
-				}
-			}
-			for _, want := range tc.absent {
-				if strings.Contains(outcome.Stdout+outcome.Stderr, want) {
-					t.Fatalf("expected %q absent from %+v", want, outcome)
-				}
-			}
-		})
-	}
 }
 
 func TestExecuteLayersJSONCarriesKinds(t *testing.T) {
+	t.Parallel()
+
 	tree := layersTree(
 		layersBase+"      root: policy\n      order: [foundation]\n      categories:\n        foundation: [shared]\n",
 		map[string]string{
@@ -181,6 +194,8 @@ func TestExecuteLayersJSONCarriesKinds(t *testing.T) {
 }
 
 func TestExecuteLayersMissingCategoryJSON(t *testing.T) {
+	t.Parallel()
+
 	tree := layersTree(
 		layersBase+"      root: policy\n      order: [foundation]\n      categories:\n        foundation: [shared]\n",
 		map[string]string{"policy/foundation/README.md": "# Item\n"},
@@ -201,6 +216,8 @@ func TestExecuteLayersMissingCategoryJSON(t *testing.T) {
 }
 
 func TestExecuteLayersCleanJSON(t *testing.T) {
+	t.Parallel()
+
 	tree := layersTree(
 		layersBase+"      root: policy\n      order: [foundation, practice]\n      categories:\n        foundation: [shared]\n        practice: [guides]\n",
 		map[string]string{
@@ -225,14 +242,43 @@ func TestExecuteLayersCleanJSON(t *testing.T) {
 }
 
 func TestExecuteLayersRefusals(t *testing.T) {
-	cases := []struct {
-		name     string
-		config   string
-		files    map[string]string
-		links    []string
-		exitCode int
-		contains []string
-	}{
+	t.Parallel()
+
+	cases := executeLayersRefusalsCases()
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			tree := layersTree(testCase.config, testCase.files)
+			for _, link := range testCase.links {
+				tree.links[link] = true
+			}
+			outcome := application.Execute(tree, args("governance", "layers", "validate"), nil)
+			if outcome.ExitCode != testCase.exitCode {
+				t.Fatalf("expected exit %d: %+v", testCase.exitCode, outcome)
+			}
+			for _, want := range testCase.contains {
+				if !strings.Contains(outcome.Stdout+outcome.Stderr, want) {
+					t.Fatalf("expected %q in %+v", want, outcome)
+				}
+			}
+		})
+	}
+}
+
+// executeLayersRefusalsCase is one case TestExecuteLayersRefusals runs.
+type executeLayersRefusalsCase struct {
+	name     string
+	config   string
+	files    map[string]string
+	links    []string
+	exitCode int
+	contains []string
+}
+
+// executeLayersRefusalsCases returns the cases TestExecuteLayersRefusals runs.
+func executeLayersRefusalsCases() []executeLayersRefusalsCase {
+	return []executeLayersRefusalsCase{
 		{
 			name:     "an undeclared layers section refuses rather than defaulting",
 			config:   "schema: rhino/repo-config/v2\npolicies:\n  governance: {}\n",
@@ -298,22 +344,5 @@ func TestExecuteLayersRefusals(t *testing.T) {
 			exitCode: 2,
 			contains: []string{"governance: passes through a symbolic link, which RHINO never follows"},
 		},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			tree := layersTree(tc.config, tc.files)
-			for _, link := range tc.links {
-				tree.links[link] = true
-			}
-			outcome := application.Execute(tree, args("governance", "layers", "validate"), nil)
-			if outcome.ExitCode != tc.exitCode {
-				t.Fatalf("expected exit %d: %+v", tc.exitCode, outcome)
-			}
-			for _, want := range tc.contains {
-				if !strings.Contains(outcome.Stdout+outcome.Stderr, want) {
-					t.Fatalf("expected %q in %+v", want, outcome)
-				}
-			}
-		})
 	}
 }

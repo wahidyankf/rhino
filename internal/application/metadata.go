@@ -5,15 +5,17 @@
 // decoder discards one of two duplicate keys, forgets which line a key was on,
 // and cannot tell a folded scalar from a plain one, and all three are things
 // this contract has a rule about.
+
 package application
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/wahidyankf/rhino/internal/adapters/config"
+	"github.com/wahidyankf/rhino/internal/application/config"
 	"github.com/wahidyankf/rhino/internal/domain"
 )
 
@@ -21,12 +23,14 @@ import (
 // the vocabulary rather than a formatting preference: a list that may be
 // written in any order is a list two repositories will write two ways, and
 // every diff between them is then about nothing.
-var metadataCapabilities = []string{
-	"repository-read",
-	"repository-write",
-	"shell",
-	"network",
-	"subagent",
+func metadataCapabilities() []string {
+	return []string{
+		"repository-read",
+		"repository-write",
+		"shell",
+		"network",
+		"subagent",
+	}
 }
 
 // The bounds the shared value rules put on the two routing fields.
@@ -42,7 +46,7 @@ const (
 type metadataSchema string
 
 const (
-	schemaGovernance metadataSchema = "governance"
+	schemaGovernance metadataSchema = groupGovernance
 	schemaWorkflow   metadataSchema = "workflow"
 	schemaSkill      metadataSchema = "skill"
 	schemaAgent      metadataSchema = "agent"
@@ -54,18 +58,20 @@ type metadataSurface struct {
 	schema metadataSchema
 }
 
-// schemaKeys returns the family's keys, required before optional.
-func schemaKeys(kind metadataSchema) (required, optional []string) {
+// schemaKeys returns the family's keys: the required ones, then the optional.
+func schemaKeys(kind metadataSchema) ([]string, []string) {
 	switch kind {
 	case schemaGovernance:
-		return []string{"description", "when_to_use"}, nil
+		return []string{keyDescription, keyWhenToUse}, nil
 	case schemaWorkflow:
-		return []string{"name", "description", "when_to_use"}, nil
+		return []string{keyName, keyDescription, keyWhenToUse}, nil
 	case schemaSkill:
-		return []string{"name", "description", "when_to_use"}, []string{"compatibility"}
+		return []string{keyName, keyDescription, keyWhenToUse}, []string{"compatibility"}
+	case schemaAgent:
+		fallthrough
 	default:
-		return []string{"name", "description", "when_to_use", "tier", "capabilities"},
-			[]string{"skills", "constraints", "dispatches"}
+		return []string{keyName, keyDescription, keyWhenToUse, keyTier, keyCapabilities},
+			[]string{keySkills, keyConstraints, keyDispatches}
 	}
 }
 
@@ -87,69 +93,41 @@ func schemaPosition(kind metadataSchema, key string) (int, bool) {
 }
 
 func metadataValidate(document *config.Document, tree Tree, format Format) Outcome {
-	mapping, ok := document.PolicyGroup("markdown", "metadata")
+	mapping, ok := document.PolicyGroup("markdown", validatorMetadata)
 	if !ok {
-		report := NewReport("metadata", "file")
-		report.Refusal = strptr("policies.markdown.metadata is not declared, and RHINO holds no default for it")
-		report.RefusalCode = domain.ConfigUndeclared
-		return report.Render(format)
+		return undeclaredPolicy(validatorMetadata, subjectFile, "policies.markdown.metadata", format)
 	}
 	surfaces, refusal := decodeMetadata(mapping)
 	if refusal != nil {
 		return metadataRefused(format, domain.ConfigUnusable, refusal.Error())
 	}
+	globs := make([]string, 0, len(surfaces))
 	for _, surface := range surfaces {
-		if _, err := Match(surface.glob, "probe.md"); err != nil {
-			return metadataRefused(format, domain.ConfigUnusable,
-				"metadata.surfaces: "+err.Error())
-		}
+		globs = append(globs, surface.glob)
+	}
+	if err := compileGlobs(globs); err != nil {
+		return metadataRefused(format, domain.ConfigUnusable, "metadata.surfaces: "+err.Error())
 	}
 	shared, err := document.ScanExcludeDirectories()
 	if err != nil {
 		return metadataRefused(format, domain.ConfigUnusable, err.Error())
 	}
-	globs := make([]string, 0, len(surfaces))
-	for _, surface := range surfaces {
-		globs = append(globs, surface.glob)
-	}
 	files, surfaceErr := surfaceFiles(tree, globs, shared)
 	if surfaceErr != nil {
 		return metadataRefused(format, surfaceErr.code, surfaceErr.reason)
 	}
-	report := NewReport("metadata", "file")
+	report := NewReport(validatorMetadata, subjectFile)
 	for _, file := range files {
-		path := file.path
-		if !isMarkdown(path) {
-			continue
-		}
-		// The last matching surface governs: a later declaration is the more
-		// specific intent, the same rule every surface list states.
-		governed := -1
-		for i, surface := range surfaces {
-			// Every glob compiled against a probe path above. Match refuses
-			// a pattern on its shape alone, so none reaching here can fail.
-			ok, _ := Match(surface.glob, path)
-			if ok {
-				governed = i
-			}
+		text, governed, unreadable := governedText(tree, file, globs)
+		if unreadable != "" {
+			return metadataRefused(format, domain.FileUnreadable, unreadable)
 		}
 		if governed < 0 {
 			continue
 		}
-		text, readErr := tree.Read(file.source)
-		if readErr != nil {
-			switch readErr.Kind {
-			case "missing":
-				continue
-			case "not-text":
-				return metadataRefused(format, domain.FileUnreadable, path+": holds no text")
-			default:
-				return metadataRefused(format, domain.FileUnreadable, path+": "+readErr.Reason)
-			}
-		}
-		report.Scanned = append(report.Scanned, path)
+		report.Scanned = append(report.Scanned, file.path)
 		report.Inspected++
-		report.Findings = append(report.Findings, inspectMetadata(path, text, surfaces[governed].schema)...)
+		report.Findings = append(report.Findings, inspectMetadata(file.path, text, surfaces[governed].schema)...)
 	}
 	return report.Render(format)
 }
@@ -158,43 +136,48 @@ func metadataValidate(document *config.Document, tree Tree, format Format) Outco
 // repository's because RHINO ships no path; the four schemas are not, and an
 // unknown one is refused rather than read as a fifth.
 func decodeMetadata(mapping map[string]any) ([]metadataSurface, error) {
-	for key := range mapping {
-		if key != "surfaces" {
-			return nil, fmt.Errorf("policies.markdown.metadata names unknown key `%s`", key)
-		}
+	if unknown, stray := unknownKey(mapping, keySurfaces); stray {
+		return nil, fmt.Errorf("%w `%s`", errPoliciesMarkdownMetadataNamesUnknown, unknown)
 	}
-	rawSurfaces, ok := mapping["surfaces"].([]any)
+	rawSurfaces, ok := mapping[keySurfaces].([]any)
 	if !ok {
-		return nil, fmt.Errorf("metadata.surfaces names no surfaces")
+		return nil, errMetadataSurfacesNamesNoSurfaces
 	}
 	surfaces := make([]metadataSurface, 0, len(rawSurfaces))
 	for _, item := range rawSurfaces {
-		entry, ok := item.(map[string]any)
-		if !ok {
-			return nil, fmt.Errorf("metadata.surfaces names no surface")
+		surface, err := decodeMetadataSurface(item)
+		if err != nil {
+			return nil, err
 		}
-		for key := range entry {
-			if key != "glob" && key != "schema" {
-				return nil, fmt.Errorf("metadata.surfaces names unknown key `%s`", key)
-			}
-		}
-		glob, _ := entry["glob"].(string)
-		if strings.TrimSpace(glob) == "" {
-			return nil, fmt.Errorf("metadata.surfaces names no glob")
-		}
-		rawSchema, _ := entry["schema"].(string)
-		schema := metadataSchema(rawSchema)
-		switch schema {
-		case schemaGovernance, schemaWorkflow, schemaSkill, schemaAgent:
-		default:
-			if strings.TrimSpace(rawSchema) == "" {
-				return nil, fmt.Errorf("metadata.surfaces names no schema")
-			}
-			return nil, fmt.Errorf("metadata.surfaces names unknown schema `%s`: expected `governance`, `workflow`, `skill`, or `agent`", rawSchema)
-		}
-		surfaces = append(surfaces, metadataSurface{glob: glob, schema: schema})
+		surfaces = append(surfaces, surface)
 	}
 	return surfaces, nil
+}
+
+// decodeMetadataSurface decodes one surface: its glob and a known schema.
+func decodeMetadataSurface(item any) (metadataSurface, error) {
+	var none metadataSurface
+	entry, ok := item.(map[string]any)
+	if !ok {
+		return none, errMetadataSurfacesNamesNoSurface
+	}
+	if unknown, stray := unknownKey(entry, keyGlob, "schema"); stray {
+		return none, fmt.Errorf("%w `%s`", errMetadataSurfacesNamesUnknownKey, unknown)
+	}
+	glob := valueAs[string](entry[keyGlob])
+	if strings.TrimSpace(glob) == "" {
+		return none, errMetadataSurfacesNamesNoGlob
+	}
+	rawSchema := valueAs[string](entry["schema"])
+	schema := metadataSchema(rawSchema)
+	switch schema {
+	case schemaGovernance, schemaWorkflow, schemaSkill, schemaAgent:
+		return metadataSurface{glob: glob, schema: schema}, nil
+	}
+	if strings.TrimSpace(rawSchema) == "" {
+		return none, errMetadataSurfacesNamesNoSchema
+	}
+	return none, fmt.Errorf("metadata.surfaces names unknown schema `%s`: %w`", rawSchema, errExpectedGovernanceWorkflowSkillOr)
 }
 
 // metaAt builds a structural metadata finding: line and column 1, with the
@@ -299,88 +282,117 @@ func metadataMissing(path string, block int, entries []*metaEntry, kind metadata
 // made a mistake the validator has to be able to state.
 func metadataIsList(key string) bool {
 	switch key {
-	case "capabilities", "skills", "constraints", "dispatches":
+	case keyCapabilities, keySkills, keyConstraints, keyDispatches:
 		return true
 	}
 	return false
 }
 
 func metadataValues(path string, entries []*metaEntry, kind metadataSchema) []Finding {
-	var findings []Finding
-	var description *string
-
+	judge := &metadataJudge{path: path, kind: kind, description: nil, findings: nil}
 	for _, entry := range entries {
-		// A key with nothing behind it fails once, on the absence. Running
-		// the value rules over a value that is not there would report the
-		// same defect a second time in the vocabulary of a rule it never
-		// reached.
-		switch entry.value.kind {
-		case metaNull:
-			findings = append(findings, metaAt("metadata-null-value", path, entry.line, entry.key,
-				"is declared as null, which is a key with no answer rather than an answer"))
-			continue
-		case metaEmpty:
-			findings = append(findings, metaAt("metadata-empty-value", path, entry.line, entry.key,
-				"is declared with no value; an omitted key and an empty one have to stay different things"))
-			continue
-		}
-
-		if metadataIsList(entry.key) {
-			findings = append(findings, metadataArray(path, entry)...)
-			continue
-		}
-
-		if entry.value.kind != metaScalar {
-			findings = append(findings, metaAt("metadata-scalar-required", path, entry.line, entry.key,
-				"is declared as a list; this key holds one value"))
-			continue
-		}
-		normalized := metadataNormalize(entry.value.text)
-
-		switch entry.key {
-		case "description":
-			// Plain or folded, and never literal: a literal block keeps the
-			// author's line breaks, and a description travels through
-			// adapters that render it as one line.
-			if entry.value.form == metaLiteral {
-				findings = append(findings, metaAt("metadata-description-form", path, entry.line, entry.key,
-					"is written as a literal block; a description is a plain or folded scalar"))
-			}
-			held := normalized
-			description = &held
-			findings = append(findings, metadataLength(path, entry, &held,
-				"metadata-description-length", metadataDescriptionMin, metadataDescriptionMax)...)
-		case "when_to_use":
-			if entry.value.form != metaFolded {
-				findings = append(findings, metaAt("metadata-folded-scalar-required", path, entry.line, entry.key,
-					"has to be written as a folded scalar, so a multi-sentence trigger reads the same in every adapter"))
-			}
-			findings = append(findings, metadataLength(path, entry, &normalized,
-				"metadata-when-to-use-length", metadataTriggerMin, metadataTriggerMax)...)
-			if sentences := metadataSentences(normalized); sentences > metadataTriggerSentences {
-				findings = append(findings, metaAt("metadata-when-to-use-sentences", path, entry.line, entry.key,
-					fmt.Sprintf("carries %d sentences; a routing trigger states at most %d", sentences, metadataTriggerSentences)))
-			}
-			if description != nil && *description == normalized {
-				findings = append(findings, metaAt("metadata-routing-not-distinct", path, entry.line, entry.key,
-					"repeats the description, so it adds no trigger a harness could route on"))
-			}
-		case "name":
-			if !isPortableName(normalized) {
-				findings = append(findings, metaAt("metadata-name-format", path, entry.line, entry.key,
-					"is not lowercase alphanumeric words joined by single hyphens"))
-			} else if identity, ok := metadataIdentity(path, kind); !ok || identity != normalized {
-				findings = append(findings, metaAt("metadata-name-path-mismatch", path, entry.line, entry.key,
-					"is not the identity its path already states"))
-			}
-		case "tier":
-			findings = append(findings, metadataTier(path, entry, normalized)...)
-			// `compatibility` and every unknown key: the shared rules above are
-			// all this contract states about them.
-		}
+		judge.value(entry)
 	}
+	return judge.findings
+}
 
-	return findings
+// metadataJudge gathers the value findings for one file's metadata, and
+// remembers the description the routing trigger must differ from.
+type metadataJudge struct {
+	path        string
+	kind        metadataSchema
+	description *string
+	findings    []Finding
+}
+
+// add records one finding at an entry.
+func (judge *metadataJudge) add(rule string, entry *metaEntry, message string) {
+	judge.findings = append(judge.findings, metaAt(rule, judge.path, entry.line, entry.key, message))
+}
+
+// value judges one entry's value. A key with nothing behind it fails once,
+// on the absence. Running the value rules over a value that is not there
+// would report the same defect a second time in the vocabulary of a rule it
+// never reached.
+func (judge *metadataJudge) value(entry *metaEntry) {
+	switch entry.value.kind {
+	case metaNull:
+		judge.add("metadata-null-value", entry,
+			"is declared as null, which is a key with no answer rather than an answer")
+		return
+	case metaEmpty:
+		judge.add("metadata-empty-value", entry,
+			"is declared with no value; an omitted key and an empty one have to stay different things")
+		return
+	case metaScalar, metaList:
+		// A value is checked below.
+	}
+	if metadataIsList(entry.key) {
+		judge.findings = append(judge.findings, metadataArray(judge.path, entry)...)
+		return
+	}
+	if entry.value.kind != metaScalar {
+		judge.add("metadata-scalar-required", entry, "is declared as a list; this key holds one value")
+		return
+	}
+	normalized := metadataNormalize(entry.value.text)
+	switch entry.key {
+	case keyDescription:
+		judge.describe(entry, normalized)
+	case keyWhenToUse:
+		judge.whenToUse(entry, normalized)
+	case keyName:
+		judge.name(entry, normalized)
+	case keyTier:
+		judge.findings = append(judge.findings, metadataTier(judge.path, entry, normalized)...)
+		// `compatibility` and every unknown key: the shared rules above are
+		// all this contract states about them.
+	}
+}
+
+// describe judges the description: plain or folded, and never literal. A
+// literal block keeps the author's line breaks, and a description travels
+// through adapters that render it as one line.
+func (judge *metadataJudge) describe(entry *metaEntry, normalized string) {
+	if entry.value.form == metaLiteral {
+		judge.add("metadata-description-form", entry,
+			"is written as a literal block; a description is a plain or folded scalar")
+	}
+	judge.description = &normalized
+	judge.findings = append(judge.findings, metadataLength(judge.path, entry, &normalized,
+		"metadata-description-length", metadataDescriptionMin, metadataDescriptionMax)...)
+}
+
+// whenToUse judges the routing trigger: folded, of bounded length and
+// sentences, and distinct from the description.
+func (judge *metadataJudge) whenToUse(entry *metaEntry, normalized string) {
+	if entry.value.form != metaFolded {
+		judge.add("metadata-folded-scalar-required", entry,
+			"has to be written as a folded scalar, so a multi-sentence trigger reads the same in every adapter")
+	}
+	judge.findings = append(judge.findings, metadataLength(judge.path, entry, &normalized,
+		"metadata-when-to-use-length", metadataTriggerMin, metadataTriggerMax)...)
+	if sentences := metadataSentences(normalized); sentences > metadataTriggerSentences {
+		judge.add("metadata-when-to-use-sentences", entry,
+			fmt.Sprintf("carries %d sentences; a routing trigger states at most %d", sentences, metadataTriggerSentences))
+	}
+	if judge.description != nil && *judge.description == normalized {
+		judge.add("metadata-routing-not-distinct", entry,
+			"repeats the description, so it adds no trigger a harness could route on")
+	}
+}
+
+// name judges the name: a portable name that matches the identity its path
+// states.
+func (judge *metadataJudge) name(entry *metaEntry, normalized string) {
+	if !isPortableName(normalized) {
+		judge.add("metadata-name-format", entry,
+			"is not lowercase alphanumeric words joined by single hyphens")
+		return
+	}
+	if identity, ok := metadataIdentity(judge.path, judge.kind); !ok || identity != normalized {
+		judge.add("metadata-name-path-mismatch", entry, "is not the identity its path already states")
+	}
 }
 
 // metadataArray applies the rules every declared array shares, plus the
@@ -398,16 +410,10 @@ func metadataArray(path string, entry *metaEntry) []Finding {
 	var findings []Finding
 	var seen []string
 	highest := 0
-	capabilities := entry.key == "capabilities"
+	capabilities := entry.key == keyCapabilities
 
 	for _, item := range entry.value.items {
-		duplicate := false
-		for _, held := range seen {
-			if held == item.text {
-				duplicate = true
-				break
-			}
-		}
+		duplicate := slices.Contains(seen, item.text)
 		if duplicate {
 			findings = append(findings, metaAt("metadata-array-duplicate", path, item.line, entry.key,
 				fmt.Sprintf("lists `%s` twice, and the second says nothing the first did not", item.text)))
@@ -419,7 +425,7 @@ func metadataArray(path string, entry *metaEntry) []Finding {
 			continue
 		}
 		position := -1
-		for i, known := range metadataCapabilities {
+		for i, known := range metadataCapabilities() {
 			if known == item.text {
 				position = i
 				break
@@ -441,14 +447,14 @@ func metadataArray(path string, entry *metaEntry) []Finding {
 	return findings
 }
 
-var metadataTiers = []string{"ultra", "plan", "execution", "fast"}
+func metadataTiers() []string {
+	return []string{"ultra", "plan", "execution", "fast"}
+}
 
 // metadataTier applies the tier a portable agent declares.
 func metadataTier(path string, entry *metaEntry, declared string) []Finding {
-	for _, tier := range metadataTiers {
-		if tier == declared {
-			return nil
-		}
+	if slices.Contains(metadataTiers(), declared) {
+		return nil
 	}
 	return []Finding{metaAt("metadata-tier-unknown", path, entry.line, entry.key,
 		"is not one of the four portable tiers, which name a normal workload rather than a model")}
@@ -499,7 +505,7 @@ func isPortableName(value string) bool {
 	if value == "" {
 		return false
 	}
-	for _, word := range strings.Split(value, "-") {
+	for word := range strings.SplitSeq(value, "-") {
 		if word == "" {
 			return false
 		}
@@ -580,35 +586,27 @@ type metaEntry struct {
 // middle of a document. It returns the entries, the lines inside the block
 // that declared nothing at all, the line the block opens on, and whether the
 // block never closed.
-func readMetadata(text string) (entries []metaEntry, malformed []int, block int, unterminated bool) {
+func readMetadata(text string) ([]metaEntry, []int, int, bool) {
 	lines := strings.Split(text, "\n")
-	open := -1
-	for i, line := range lines {
-		if strings.TrimRightFunc(line, unicode.IsSpace) == "---" {
-			open = i
-			break
-		}
-	}
-	if open < 0 {
+	isFence := func(line string) bool { return strings.TrimRightFunc(line, unicode.IsSpace) == frontMatterFence }
+	open := slices.IndexFunc(lines, isFence)
+	if open < 0 || slices.ContainsFunc(lines[:open], func(line string) bool { return strings.TrimSpace(line) != "" }) {
 		return nil, nil, 1, false
 	}
-	for _, line := range lines[:open] {
-		if strings.TrimSpace(line) != "" {
-			return nil, nil, 1, false
-		}
-	}
-	close := -1
-	for i, line := range lines[open+1:] {
-		if strings.TrimRightFunc(line, unicode.IsSpace) == "---" {
-			close = i
-			break
-		}
-	}
-	if close < 0 {
+	closeAt := slices.IndexFunc(lines[open+1:], isFence)
+	if closeAt < 0 {
 		return nil, nil, 1, true
 	}
-	body := lines[open+1 : open+1+close]
-	offset := open + 2
+	// The offset is the 1-based line number of the block's first body line.
+	entries, malformed := readMetadataBody(lines[open+1:open+1+closeAt], (open+1)+1)
+	return entries, malformed, metadataBlockLine(text), false
+}
+
+// readMetadataBody reads the declarations in the block's body, and the
+// lines that declare nothing.
+func readMetadataBody(body []string, offset int) ([]metaEntry, []int) {
+	var entries []metaEntry
+	var malformed []int
 	index := 0
 	for index < len(body) {
 		raw := body[index]
@@ -622,49 +620,49 @@ func readMetadata(text string) (entries []metaEntry, malformed []int, block int,
 		// content is supposed to be declarations.
 		var key, rest string
 		var declared bool
-		if !startsWithSpace(raw) && (len(raw) <= 0 || raw[0] != '-') {
+		if !startsWithSpace(raw) && (len(raw) == 0 || raw[0] != '-') {
 			key, rest, declared = strings.Cut(raw, ":")
 		}
+		line := offset + index
+		index++
 		if !declared {
-			malformed = append(malformed, offset+index)
-			index++
+			malformed = append(malformed, line)
 			continue
 		}
-		line := offset + index
-		rest = strings.TrimSpace(rest)
-		index++
-
 		var value metaValue
-		if form, ok := metadataBlockForm(rest); ok {
-			collected, next := metadataIndented(body, index)
-			index = next
-			value = metaValue{kind: metaScalar, text: collected, form: form}
-		} else if rest == "" {
-			items, next := metadataMembers(body, index, offset)
-			if next == index {
-				value = metaValue{kind: metaEmpty}
-			} else {
-				index = next
-				value = metaValue{kind: metaList, items: items}
-			}
-		} else if rest == "null" || rest == "~" {
-			value = metaValue{kind: metaNull}
-		} else if rest == "[]" {
-			value = metaValue{kind: metaList}
-		} else if rest == "''" || rest == `""` {
-			value = metaValue{kind: metaEmpty}
-		} else {
-			value = metaValue{kind: metaScalar, text: metadataUnquote(rest), form: metaPlain}
-		}
-
+		value, index = readMetadataValue(strings.TrimSpace(rest), body, index, offset)
 		entries = append(entries, metaEntry{
 			line:  line,
 			key:   strings.TrimSpace(key),
 			value: value,
 		})
 	}
+	return entries, malformed
+}
 
-	return entries, malformed, metadataBlockLine(text), false
+// readMetadataValue reads the value after a key, consuming any indented
+// lines that carry it, and returns where reading resumes.
+func readMetadataValue(rest string, body []string, index, offset int) (metaValue, int) {
+	if form, isBlock := metadataBlockForm(rest); isBlock {
+		collected, next := metadataIndented(body, index)
+		return metaValue{kind: metaScalar, text: collected, form: form}, next
+	}
+	switch rest {
+	case "":
+		items, next := metadataMembers(body, index, offset)
+		if next == index {
+			return metaValue{kind: metaEmpty}, index
+		}
+		return metaValue{kind: metaList, items: items}, next
+	case yamlNull, "~":
+		return metaValue{kind: metaNull}, index
+	case "[]":
+		return metaValue{kind: metaList}, index
+	case "''", `""`:
+		return metaValue{kind: metaEmpty}, index
+	default:
+		return metaValue{kind: metaScalar, text: metadataUnquote(rest), form: metaPlain}, index
+	}
 }
 
 func startsWithSpace(value string) bool {
@@ -678,7 +676,7 @@ func startsWithSpace(value string) bool {
 // where a key that is not there is reported.
 func metadataBlockLine(text string) int {
 	for i, line := range strings.Split(text, "\n") {
-		if strings.TrimRightFunc(line, unicode.IsSpace) == "---" {
+		if strings.TrimRightFunc(line, unicode.IsSpace) == frontMatterFence {
 			return i + 1
 		}
 	}
@@ -748,7 +746,7 @@ func metadataUnquote(value string) string {
 }
 
 func metadataRefused(format Format, code domain.ErrorCode, reason string) Outcome {
-	report := NewReport("metadata", "file")
+	report := NewReport(validatorMetadata, subjectFile)
 	report.Refusal = &reason
 	report.RefusalCode = code
 	return report.Render(format)

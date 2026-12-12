@@ -13,6 +13,8 @@ const harnessScanExclusionConfig = "scan:\n  exclude-directories: x\n" + harness
 // TestHarnessValidateRefusesAMalformedScanExclusion proves a harness validate run
 // refuses a malformed shared scan exclusion section.
 func TestHarnessValidateRefusesAMalformedScanExclusion(t *testing.T) {
+	t.Parallel()
+
 	tree := harnessTree(harnessScanExclusionConfig)
 	tree.files["AGENTS.md"] = harnessRootInstruction
 	tree.files["CLAUDE.md"] = "Read AGENTS.md and follow it.\n"
@@ -25,6 +27,8 @@ func TestHarnessValidateRefusesAMalformedScanExclusion(t *testing.T) {
 // TestHarnessGenerateRefusesAMalformedScanExclusion proves a harness generate run
 // refuses a malformed shared scan exclusion section before it writes anything.
 func TestHarnessGenerateRefusesAMalformedScanExclusion(t *testing.T) {
+	t.Parallel()
+
 	tree := harnessTree(harnessScanExclusionConfig)
 	tree.files["AGENTS.md"] = harnessRootInstruction
 	outcome := runHarnessGenerate(tree, nil, nil, "harness", "adapters", "generate")
@@ -40,6 +44,8 @@ func TestHarnessGenerateRefusesAMalformedScanExclusion(t *testing.T) {
 // every declared marker surface before it acts, so an unreadable marker file
 // refuses the run instead of being generated over.
 func TestHarnessGenerateRefusesAMarkerSurfaceThatCannotBeRead(t *testing.T) {
+	t.Parallel()
+
 	tree := harnessTree(harnessInstructionConfig + "  marker-surfaces: ['docs/*.md']\n")
 	tree.files["AGENTS.md"] = harnessRootInstruction
 	tree.files["docs/a.md"] = "rhino generated\n"
@@ -58,6 +64,8 @@ func TestHarnessGenerateRefusesAMarkerSurfaceThatCannotBeRead(t *testing.T) {
 // code when a declared marker surface claims RHINO output that generation does not
 // write. The same finding stays exit 1 under validation, which is read-only.
 func TestHarnessGenerateRefusesWithExitTwoWhenAGeneratedMarkerIsStale(t *testing.T) {
+	t.Parallel()
+
 	tree := harnessTree(harnessInstructionConfig + "  marker-surfaces: ['.codex/config.toml']\n")
 	tree.files["AGENTS.md"] = harnessRootInstruction
 	tree.files[".codex/config.toml"] = "[agents]\n# Rhino generated: codex agents\n"

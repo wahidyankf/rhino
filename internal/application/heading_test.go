@@ -1,6 +1,7 @@
 package application_test
 
 import (
+	"maps"
 	"strings"
 	"testing"
 
@@ -10,21 +11,45 @@ import (
 func headingTree(config string, files map[string]string) *memoryTree {
 	tree := newMemoryTree("/root")
 	tree.files["repo-config.yml"] = config
-	for path, content := range files {
-		tree.files[path] = content
-	}
+	maps.Copy(tree.files, files)
 	return tree
 }
 
 const headingConfig = "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    heading-hierarchy:\n      surfaces:\n        - glob: \"docs/*.md\"\n      single-h1: true\n      max-level-jump: 1\n"
 
 func TestExecuteHeadingHierarchyFindings(t *testing.T) {
-	cases := []struct {
-		name     string
-		files    map[string]string
-		exitCode int
-		contains []string
-	}{
+	t.Parallel()
+
+	cases := executeHeadingHierarchyFindingsCases()
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			outcome := application.Execute(headingTree(headingConfig, testCase.files),
+				args("md", "heading-hierarchy", "validate"), nil)
+			if outcome.ExitCode != testCase.exitCode {
+				t.Fatalf("exit %d want %d: %+v", outcome.ExitCode, testCase.exitCode, outcome)
+			}
+			for _, want := range testCase.contains {
+				if !strings.Contains(outcome.Stderr, want) {
+					t.Fatalf("stderr misses %q: %+v", want, outcome)
+				}
+			}
+		})
+	}
+}
+
+// executeHeadingHierarchyFindingsCase is one case TestExecuteHeadingHierarchyFindings runs.
+type executeHeadingHierarchyFindingsCase struct {
+	name     string
+	files    map[string]string
+	exitCode int
+	contains []string
+}
+
+// executeHeadingHierarchyFindingsCases returns the cases TestExecuteHeadingHierarchyFindings runs.
+func executeHeadingHierarchyFindingsCases() []executeHeadingHierarchyFindingsCase {
+	return []executeHeadingHierarchyFindingsCase{
 		{
 			name:     "ordered headings pass",
 			files:    map[string]string{"docs/a.md": "# Top\n\n## Next\n\n### Deep\n"},
@@ -80,23 +105,11 @@ func TestExecuteHeadingHierarchyFindings(t *testing.T) {
 			exitCode: 0,
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			outcome := application.Execute(headingTree(headingConfig, tc.files),
-				args("md", "heading-hierarchy", "validate"), nil)
-			if outcome.ExitCode != tc.exitCode {
-				t.Fatalf("exit %d want %d: %+v", outcome.ExitCode, tc.exitCode, outcome)
-			}
-			for _, want := range tc.contains {
-				if !strings.Contains(outcome.Stderr, want) {
-					t.Fatalf("stderr misses %q: %+v", want, outcome)
-				}
-			}
-		})
-	}
 }
 
 func TestExecuteHeadingHierarchyJumpAllowance(t *testing.T) {
+	t.Parallel()
+
 	config := "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    heading-hierarchy:\n      surfaces:\n        - glob: \"docs/*.md\"\n      single-h1: false\n      max-level-jump: 2\n"
 	outcome := application.Execute(
 		headingTree(config, map[string]string{"docs/a.md": "### deep start\n##### drop of two\n"}),
@@ -107,6 +120,8 @@ func TestExecuteHeadingHierarchyJumpAllowance(t *testing.T) {
 }
 
 func TestExecuteHeadingHierarchyUnreadableFiles(t *testing.T) {
+	t.Parallel()
+
 	tree := headingTree(headingConfig, map[string]string{"docs/a.md": "# top\n"})
 	tree.unreadable["docs/a.md"] = true
 	if outcome := application.Execute(tree, args("md", "heading-hierarchy", "validate"), nil); outcome.ExitCode != 2 {
@@ -120,6 +135,8 @@ func TestExecuteHeadingHierarchyUnreadableFiles(t *testing.T) {
 }
 
 func TestExecuteHeadingHierarchyKindsInJSON(t *testing.T) {
+	t.Parallel()
+
 	tree := headingTree(headingConfig, map[string]string{"docs/a.md": "# first\n# second\n#### skip\n"})
 	outcome := application.Execute(tree, args("md", "heading-hierarchy", "validate", "--output", "json"), nil)
 	if outcome.ExitCode != 1 {
@@ -133,11 +150,37 @@ func TestExecuteHeadingHierarchyKindsInJSON(t *testing.T) {
 }
 
 func TestExecuteHeadingHierarchyRefusals(t *testing.T) {
-	cases := []struct {
-		name   string
-		config string
-		stderr []string
-	}{
+	t.Parallel()
+
+	cases := executeHeadingHierarchyRefusalsCases()
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			outcome := application.Execute(headingTree(testCase.config, nil),
+				args("md", "heading-hierarchy", "validate"), nil)
+			if outcome.ExitCode != 2 {
+				t.Fatalf("expected refusal: %+v", outcome)
+			}
+			for _, want := range testCase.stderr {
+				if !strings.Contains(outcome.Stderr, want) {
+					t.Fatalf("stderr misses %q: %+v", want, outcome)
+				}
+			}
+		})
+	}
+}
+
+// executeHeadingHierarchyRefusalsCase is one case TestExecuteHeadingHierarchyRefusals runs.
+type executeHeadingHierarchyRefusalsCase struct {
+	name   string
+	config string
+	stderr []string
+}
+
+// executeHeadingHierarchyRefusalsCases returns the cases TestExecuteHeadingHierarchyRefusals runs.
+func executeHeadingHierarchyRefusalsCases() []executeHeadingHierarchyRefusalsCase {
+	return []executeHeadingHierarchyRefusalsCase{
 		{
 			name:   "undeclared policy is refused at its owner",
 			config: "schema: rhino/repo-config/v2\npolicies:\n  markdown: {}\n",
@@ -198,19 +241,5 @@ func TestExecuteHeadingHierarchyRefusals(t *testing.T) {
 			config: "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    heading-hierarchy:\n      surfaces:\n        - glob: \"docs/*.md\"\n      single-h1: true\n      max-level-jump: -1\n",
 			stderr: []string{"max-level-jump"},
 		},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			outcome := application.Execute(headingTree(tc.config, nil),
-				args("md", "heading-hierarchy", "validate"), nil)
-			if outcome.ExitCode != 2 {
-				t.Fatalf("expected refusal: %+v", outcome)
-			}
-			for _, want := range tc.stderr {
-				if !strings.Contains(outcome.Stderr, want) {
-					t.Fatalf("stderr misses %q: %+v", want, outcome)
-				}
-			}
-		})
 	}
 }

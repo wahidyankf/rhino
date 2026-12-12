@@ -8,6 +8,8 @@ import "testing"
 // TestCompareEnvironmentFindingsOrdersByRuleThenPathThenKey proves the finding
 // order: the rule first, then the path, then the key, with equal findings equal.
 func TestCompareEnvironmentFindingsOrdersByRuleThenPathThenKey(t *testing.T) {
+	t.Parallel()
+
 	base := environmentFinding{rule: "a", path: "p", key: "k"}
 	cases := []struct {
 		name        string
@@ -24,6 +26,8 @@ func TestCompareEnvironmentFindingsOrdersByRuleThenPathThenKey(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			if got := compareEnvironmentFindings(tc.left, tc.right); got != tc.want {
 				t.Fatalf("compare = %d, want %d", got, tc.want)
 			}
@@ -32,6 +36,8 @@ func TestCompareEnvironmentFindingsOrdersByRuleThenPathThenKey(t *testing.T) {
 }
 
 func TestIsRelativeFileRefusesAnAbsoluteOrBlankPath(t *testing.T) {
+	t.Parallel()
+
 	for _, path := range []string{"", "   ", "/etc/passwd"} {
 		if isRelativeFile(path) {
 			t.Fatalf("isRelativeFile(%q) accepted a path that is not inside the root", path)
@@ -43,6 +49,8 @@ func TestIsRelativeFileRefusesAnAbsoluteOrBlankPath(t *testing.T) {
 }
 
 func TestIsEnvironmentKeyNeedsALetterOrUnderscoreToStart(t *testing.T) {
+	t.Parallel()
+
 	if isEnvironmentKey("") {
 		t.Fatal("an empty key was accepted")
 	}
@@ -55,6 +63,8 @@ func TestIsEnvironmentKeyNeedsALetterOrUnderscoreToStart(t *testing.T) {
 }
 
 func TestDetectorAccessesReadsNothingForAnUnknownLanguage(t *testing.T) {
+	t.Parallel()
+
 	keys, ok := detectorAccesses("cobol", "")
 	if ok || keys != nil {
 		t.Fatalf("an unknown language yielded keys %v, %v", keys, ok)
@@ -62,6 +72,8 @@ func TestDetectorAccessesReadsNothingForAnUnknownLanguage(t *testing.T) {
 }
 
 func TestIsUpperKeyRefusesALowercaseLetter(t *testing.T) {
+	t.Parallel()
+
 	if isUpperKey("Abc") {
 		t.Fatal("a key with a lowercase letter was read as upper case")
 	}
@@ -74,6 +86,8 @@ func TestIsUpperKeyRefusesALowercaseLetter(t *testing.T) {
 // list is compiled as patterns just as the forbidden list is, so an allowed
 // pattern the matcher cannot read refuses the guard.
 func TestCompileStagedRefusesAnAllowedPatternThatDoesNotCompile(t *testing.T) {
+	t.Parallel()
+
 	_, _, err := compileStaged(&stagedPolicy{allowed: []string{"["}})
 	if err == nil {
 		t.Fatal("an uncompilable allowed pattern compiled")

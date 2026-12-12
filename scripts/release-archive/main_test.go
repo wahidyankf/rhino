@@ -26,14 +26,14 @@ type memSource struct {
 	closed   bool
 }
 
-func (m *memSource) Read(p []byte) (int, error) {
+func (m *memSource) Read(path []byte) (int, error) {
 	if m.readErr != nil {
 		return 0, m.readErr
 	}
 	if len(m.data) == 0 {
 		return 0, io.EOF
 	}
-	n := copy(p, m.data)
+	n := copy(path, m.data)
 	m.data = m.data[n:]
 	return n, nil
 }
@@ -63,6 +63,7 @@ func (m memInfo) Sys() any           { return nil }
 // memDestination collects the archive bytes and reports its faults.
 type memDestination struct {
 	bytes.Buffer
+
 	writeErr error
 	closeErr error
 	closed   bool
@@ -88,6 +89,7 @@ type memFiles struct {
 	createErr   error
 }
 
+//nolint:ireturn // The file seam returns the source interface so a test double can stand in.
 func (m *memFiles) Open(string) (sourceFile, error) {
 	if m.openErr != nil {
 		return nil, m.openErr
@@ -118,6 +120,7 @@ func newArchiveFiles() *memFiles {
 	}
 }
 
+//nolint:paralleltest,cyclop // The test replaces package-level state that a parallel test would observe; each branch is an independent assertion that fails the test, so the test has no control flow of its own.
 func TestWriteArchivesTheBinaryAsOneDeterministicMember(t *testing.T) {
 	files := newArchiveFiles()
 	withFiles(t, files)
@@ -128,14 +131,14 @@ func TestWriteArchivesTheBinaryAsOneDeterministicMember(t *testing.T) {
 	if !files.source.closed || !files.destination.closed {
 		t.Fatal("write left a file open")
 	}
-	gz, err := gzip.NewReader(&files.destination.Buffer)
+	readerValue, err := gzip.NewReader(&files.destination.Buffer)
 	if err != nil {
 		t.Fatalf("archive is not gzip: %v", err)
 	}
-	if gz.OS != unixOS {
-		t.Fatalf("gzip OS = %d, want %d", gz.OS, unixOS)
+	if readerValue.OS != unixOS {
+		t.Fatalf("gzip OS = %d, want %d", readerValue.OS, unixOS)
 	}
-	reader := tar.NewReader(gz)
+	reader := tar.NewReader(readerValue)
 	header, err := reader.Next()
 	if err != nil {
 		t.Fatalf("archive has no member: %v", err)
@@ -153,6 +156,7 @@ func TestWriteArchivesTheBinaryAsOneDeterministicMember(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestWriteRefusesEachFailedStep(t *testing.T) {
 	tests := []struct {
 		name  string
@@ -199,6 +203,7 @@ func TestWriteRefusesEachFailedStep(t *testing.T) {
 			return f
 		}},
 	}
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			withFiles(t, test.files())
@@ -209,6 +214,7 @@ func TestWriteRefusesEachFailedStep(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestExecuteReportsUsageAndFailuresOnStderr(t *testing.T) {
 	var stderr strings.Builder
 	if code := execute([]string{"-binary", "only"}, &stderr); code != 1 {
@@ -226,6 +232,7 @@ func TestExecuteReportsUsageAndFailuresOnStderr(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestExecuteSucceedsForAValidInvocation(t *testing.T) {
 	withFiles(t, newArchiveFiles())
 	var stderr strings.Builder
@@ -235,6 +242,7 @@ func TestExecuteSucceedsForAValidInvocation(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest,tparallel // The test replaces package-level state that a parallel test would observe; its cases only read it.
 func TestRunRefusesEachMalformedInvocation(t *testing.T) {
 	withFiles(t, newArchiveFiles())
 	refused := map[string][]string{
@@ -247,6 +255,8 @@ func TestRunRefusesEachMalformedInvocation(t *testing.T) {
 	}
 	for name, args := range refused {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
 			if err := run(args, io.Discard); err == nil {
 				t.Fatalf("run(%v) succeeded, want a refusal", args)
 			}

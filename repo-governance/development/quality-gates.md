@@ -34,7 +34,10 @@ finding rather than a flake:
 
 - `gofmt -l cmd internal` prints nothing;
 - `go vet ./...` is clean;
-- `go tool golangci-lint run ./...` is clean;
+- `go tool golangci-lint run ./...` is clean. Its configuration enables every linter except the deprecated ones and a
+  few named style linters, keeps the complexity limits for test code, and lints the integration files too. A test made
+  only of independent assertions may carry a `//nolint:cyclop` comment that says so, and 35 tests carry one;
+- `go tool nilaway` finds no potential nil panic in this module's packages, the integration files included;
 - `go test -race -count=1` passes over the unit packages: `cmd`, `internal`, and `scripts/release-archive`;
 - unit coverage meets its pinned floor, read from that unit run;
 - the built binary prints the `version --json` shape with `schemaVersion` 1 and reports one emoji finding on a fixture;

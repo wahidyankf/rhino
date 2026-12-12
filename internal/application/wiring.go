@@ -1,6 +1,7 @@
 // Wiring rules W01 to W07: the registry, the hook directory, and the workflow
 // directory agree on which surface runs where. Tree validator: it reads the
 // files it names, starts no process, and reaches no network.
+
 package application
 
 import (
@@ -9,7 +10,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/wahidyankf/rhino/internal/adapters/config"
+	"github.com/wahidyankf/rhino/internal/application/config"
 	"github.com/wahidyankf/rhino/internal/domain"
 )
 
@@ -22,15 +23,19 @@ var releaseVersion = regexp.MustCompile(`v[0-9]+\.[0-9]+\.[0-9]+`)
 // triggeredBy names the workflow trigger a surface a hook never runs needs. A
 // workflow with the trigger counts as calling the surface; any other caller
 // does not.
-var triggeredBy = map[string]string{"main": "push", "scheduled": "schedule", "manual": "workflow_dispatch"}
+func triggeredBy() map[string]string {
+	return map[string]string{config.SurfaceMain: "push", config.SurfaceScheduled: "schedule", config.SurfaceManual: "workflow_dispatch"}
+}
 
 // defaultAllowed is the allowed list of each local surface a repository does
 // not declare: staged-file formatting, the commit-message lint, and the leak
 // scan.
-var defaultAllowed = map[string][]string{
-	"pre-commit": {"format-staged"},
-	"commit-msg": {"commit-message-lint"},
-	"pre-push":   {"leak-scan"},
+func defaultAllowed() map[string][]string {
+	return map[string][]string{
+		config.SurfacePreCommit: {"format-staged"},
+		config.SurfaceCommitMsg: {"commit-message-lint"},
+		config.SurfacePrePush:   {"leak-scan"},
+	}
 }
 
 // wiringCall is one `gate run --surface` call: the surface it names, the file
@@ -79,22 +84,19 @@ func gateWiringValidate(document *config.Document, tree Tree, format Format) Out
 	if err != nil {
 		return reportRefused("gate-wiring", format, err.Error())
 	}
-	if !declared {
-		report := NewReport("gate-wiring", "surface")
-		report.Refusal = strptr("gates.wiring is not declared, and RHINO holds no default for it")
-		report.RefusalCode = domain.ConfigUndeclared
-		return report.Render(format)
+	if !declared || wiring == nil {
+		return undeclaredPolicy("gate-wiring", "surface", "gates.wiring", format)
 	}
 	scan, fault := scanWiring(wiring, tree)
 	if fault != nil {
 		report := NewReport("gate-wiring", "surface")
-		report.Refusal = strptr(fault.reason)
+		report.Refusal = new(fault.reason)
 		report.RefusalCode = fault.code
 		return report.Render(format)
 	}
 	declaredSurfaces := 0
 	findings := scan.findings
-	for _, surface := range Surfaces {
+	for _, surface := range Surfaces() {
 		if len(document.GateIDsOn(surface)) > 0 {
 			declaredSurfaces++
 		}
@@ -111,6 +113,7 @@ func gateWiringValidate(document *config.Document, tree Tree, format Format) Out
 
 // scanWiring reads the hook files, the workflow files, and the root lock files,
 // and records every `gate run` call and every line the release rule reads.
+// On a fault it returns what it scanned so far, never nil.
 func scanWiring(wiring *config.Wiring, tree Tree) (*wiringScan, *ruleFault) {
 	files := tree.Files()
 	scan := &wiringScan{files: map[string]bool{}}
@@ -120,38 +123,55 @@ func scanWiring(wiring *config.Wiring, tree Tree) (*wiringScan, *ruleFault) {
 	for _, path := range directFiles(files, wiring.HookDirectory, nil) {
 		text, fault := readRuleFile(tree, path)
 		if fault != nil {
-			return nil, fault
+			return scan, fault
 		}
 		scan.scanned = append(scan.scanned, path)
 		scan.scanHook(path, text)
 	}
 	if wiring.Workflows {
-		for _, path := range directFiles(files, wiring.WorkflowDirectory, isYAMLFile) {
-			text, fault := readRuleFile(tree, path)
-			if fault != nil {
-				return nil, fault
-			}
-			workflow, err := config.ParseWorkflow(text)
-			if err != nil {
-				return nil, &ruleFault{code: domain.FileUnreadable, reason: path + ": holds no readable YAML: " + err.Error()}
-			}
-			scan.scanned = append(scan.scanned, path)
-			scan.scanWorkflow(path, workflow)
+		if fault := scan.scanWorkflows(tree, directFiles(files, wiring.WorkflowDirectory, isYAMLFile)); fault != nil {
+			return scan, fault
 		}
 	}
-	for _, path := range directFiles(files, "", isLockFile) {
+	if fault := scan.scanLocks(tree, directFiles(files, "", isLockFile)); fault != nil {
+		return scan, fault
+	}
+	return scan, nil
+}
+
+// scanWorkflows reads and scans each workflow file.
+func (s *wiringScan) scanWorkflows(tree Tree, paths []string) *ruleFault {
+	for _, path := range paths {
 		text, fault := readRuleFile(tree, path)
 		if fault != nil {
-			return nil, fault
+			return fault
+		}
+		workflow, err := config.ParseWorkflow(text)
+		if err != nil {
+			return &ruleFault{code: domain.FileUnreadable, reason: path + ": holds no readable YAML: " + err.Error()}
+		}
+		s.scanned = append(s.scanned, path)
+		s.scanWorkflow(path, workflow)
+	}
+	return nil
+}
+
+// scanLocks reads the tool version each lock file pins; a lock file that
+// pins none is not scanned.
+func (s *wiringScan) scanLocks(tree Tree, paths []string) *ruleFault {
+	for _, path := range paths {
+		text, fault := readRuleFile(tree, path)
+		if fault != nil {
+			return fault
 		}
 		version := lockVersion(text)
 		if version == "" {
 			continue
 		}
-		scan.scanned = append(scan.scanned, path)
-		scan.locks = append(scan.locks, wiringLock{path: path, tool: strings.TrimSuffix(path, ".lock"), version: version})
+		s.scanned = append(s.scanned, path)
+		s.locks = append(s.locks, wiringLock{path: path, tool: strings.TrimSuffix(path, ".lock"), version: version})
 	}
-	return scan, nil
+	return nil
 }
 
 // scanHook records the calls a hook file makes. A comment line makes none, and
@@ -186,36 +206,42 @@ func (s *wiringScan) scanHook(path, text string) {
 // every step's run text. A step that continues on error, or that turns errexit
 // off, around a call is a suppressed failure.
 func (s *wiringScan) scanWorkflow(path string, workflow *config.Workflow) {
-	for _, step := range workflow.Steps {
-		if step.Run == "" {
-			continue
+	for i := range workflow.Steps {
+		if workflow.Steps[i].Run != "" {
+			s.scanStep(path, workflow, &workflow.Steps[i])
 		}
-		var calls []wiringCall
-		var errexitOff []int
-		for index, raw := range strings.Split(step.Run, "\n") {
-			line := strings.TrimSpace(raw)
-			lineNumber := step.RunLine + index
-			s.runLines = append(s.runLines, wiringRunLine{path: path, line: lineNumber, text: line})
-			if surface, ok := gateRunSurface(line); ok {
-				calls = append(calls, wiringCall{surface: surface, path: path, line: lineNumber, workflow: workflow})
-				if suppressedCall(line) {
-					s.findings = append(s.findings, suppressedFinding(path, lineNumber, "the `gate run` call ends in a suppressing `|| true` or `|| :`"))
-				}
-			}
-			if strings.Contains(line, "set +e") {
-				errexitOff = append(errexitOff, lineNumber)
-			}
-		}
-		if len(calls) > 0 && step.ContinueOnError {
-			s.findings = append(s.findings, suppressedFinding(path, step.Line, "the step that calls `gate run` continues on error"))
-		}
-		if len(calls) > 0 {
-			for _, line := range errexitOff {
-				s.findings = append(s.findings, suppressedFinding(path, line, "the step turns errexit off with `set +e` around `gate run`"))
-			}
-		}
-		s.calls = append(s.calls, calls...)
 	}
+}
+
+// scanStep scans one run step for gate run calls, and for a call that a
+// suppressing tail, continue-on-error or set +e lets fail silently.
+func (s *wiringScan) scanStep(path string, workflow *config.Workflow, step *config.WorkflowStep) {
+	var calls []wiringCall
+	var errexitOff []int
+	for index, raw := range strings.Split(step.Run, "\n") {
+		line := strings.TrimSpace(raw)
+		lineNumber := step.RunLine + index
+		s.runLines = append(s.runLines, wiringRunLine{path: path, line: lineNumber, text: line})
+		if surface, ok := gateRunSurface(line); ok {
+			calls = append(calls, wiringCall{surface: surface, path: path, line: lineNumber, workflow: workflow})
+			if suppressedCall(line) {
+				s.findings = append(s.findings, suppressedFinding(path, lineNumber, "the `gate run` call ends in a suppressing `|| true` or `|| :`"))
+			}
+		}
+		if strings.Contains(line, "set +e") {
+			errexitOff = append(errexitOff, lineNumber)
+		}
+	}
+	if len(calls) == 0 {
+		return
+	}
+	if step.ContinueOnError {
+		s.findings = append(s.findings, suppressedFinding(path, step.Line, "the step that calls `gate run` continues on error"))
+	}
+	for _, line := range errexitOff {
+		s.findings = append(s.findings, suppressedFinding(path, line, "the step turns errexit off with `set +e` around `gate run`"))
+	}
+	s.calls = append(s.calls, calls...)
 }
 
 // wiringSurfaceFindings evaluates the rules that read one surface at a time:
@@ -224,32 +250,9 @@ func (s *wiringScan) scanWorkflow(path string, workflow *config.Workflow) {
 // surface has its hook file), and W06 (a release named by a workflow matches
 // its lock).
 func wiringSurfaceFindings(document *config.Document, wiring *config.Wiring, scan *wiringScan) []Finding {
-	var findings []Finding
-	for _, surface := range Surfaces {
-		ids := document.GateIDsOn(surface)
-		if len(ids) == 0 {
-			continue
-		}
-		if !calledOn(scan.calls, surface, false) {
-			findings = append(findings, entryFinding(document, "W01", ids[0],
-				"gates.entries."+ids[0]+".run-on."+surface,
-				fmt.Sprintf("surface `%s` holds entries, and no hook or workflow step calls `gate run --surface %s`", surface, surface)))
-		}
-	}
-	for _, call := range scan.calls {
-		if len(document.GateIDsOn(call.surface)) == 0 {
-			findings = append(findings, Finding{Kind: "W02", Path: call.path, Line: intPtr(call.line),
-				Message: fmt.Sprintf("`gate run --surface %s` names a surface the registry does not declare", call.surface)})
-		}
-	}
-	if ids := document.GateIDsOn("pull-request"); len(ids) > 0 && wiring.Workflows && !calledOn(scan.calls, "pull-request", true) {
-		findings = append(findings, entryFinding(document, "W03", ids[0],
-			"gates.entries."+ids[0]+".run-on.pull-request",
-			"the pull-request surface holds entries, and no workflow step calls `gate run --surface pull-request`"))
-	}
-	for _, surface := range config.LocalSurfaces {
-		ids := document.GateIDsOn(surface)
-		if len(ids) == 0 {
+	findings := wiringCallFindings(document, wiring, scan)
+	for _, surface := range config.LocalSurfaces() {
+		if len(document.GateIDsOn(surface)) == 0 {
 			continue
 		}
 		hookPath := directoryPrefix(wiring.HookDirectory) + surface
@@ -260,7 +263,35 @@ func wiringSurfaceFindings(document *config.Document, wiring *config.Wiring, sca
 			findings = append(findings, finding)
 		}
 	}
-	findings = append(findings, releaseFindings(scan)...)
+	return append(findings, releaseFindings(scan)...)
+}
+
+// wiringCallFindings reports each surface with entries that nothing calls,
+// each call to a surface with none, and a pull-request surface no workflow
+// calls.
+func wiringCallFindings(document *config.Document, wiring *config.Wiring, scan *wiringScan) []Finding {
+	var findings []Finding
+	for _, surface := range Surfaces() {
+		ids := document.GateIDsOn(surface)
+		if len(ids) != 0 && !calledOn(scan.calls, surface, false) {
+			findings = append(findings, entryFinding(document, "W01", ids[0],
+				"gates.entries."+ids[0]+".run-on."+surface,
+				fmt.Sprintf("surface `%s` holds entries, and no hook or workflow step calls `gate run --surface %s`", surface, surface)))
+		}
+	}
+	for _, call := range scan.calls {
+		if len(document.GateIDsOn(call.surface)) == 0 {
+			findings = append(findings, Finding{
+				Kind: "W02", Path: call.path, Line: new(call.line),
+				Message: fmt.Sprintf("`gate run --surface %s` names a surface the registry does not declare", call.surface),
+			})
+		}
+	}
+	if ids := document.GateIDsOn(config.SurfacePullRequest); len(ids) > 0 && wiring.Workflows && !calledOn(scan.calls, config.SurfacePullRequest, true) {
+		findings = append(findings, entryFinding(document, "W03", ids[0],
+			"gates.entries."+ids[0]+".run-on.pull-request",
+			"the pull-request surface holds entries, and no workflow step calls `gate run --surface pull-request`"))
+	}
 	return findings
 }
 
@@ -275,7 +306,7 @@ func calledOn(calls []wiringCall, surface string, workflowOnly bool) bool {
 		if workflowOnly && call.workflow == nil {
 			continue
 		}
-		if _, triggered := triggeredBy[surface]; !triggered {
+		if _, triggered := triggeredBy()[surface]; !triggered {
 			return true
 		}
 		if call.workflow != nil && triggerMatches(call.workflow, surface) {
@@ -288,10 +319,10 @@ func calledOn(calls []wiringCall, surface string, workflowOnly bool) bool {
 // triggerMatches reports whether a workflow starts on the trigger a triggered
 // surface needs. The main surface needs a push to the main branch.
 func triggerMatches(workflow *config.Workflow, surface string) bool {
-	if surface == "main" {
-		return workflow.Triggers["push"] && contains(workflow.PushBranches, "main")
+	if surface == config.SurfaceMain {
+		return workflow.Triggers["push"] && contains(workflow.PushBranches, config.SurfaceMain)
 	}
-	return workflow.Triggers[triggeredBy[surface]]
+	return workflow.Triggers[triggeredBy()[surface]]
 }
 
 // releaseFindings is W06: a workflow step that names a release by name must
@@ -309,8 +340,10 @@ func releaseFindings(scan *wiringScan) []Finding {
 				if release == lock.version {
 					continue
 				}
-				findings = append(findings, Finding{Kind: "W06", Path: line.path, Line: intPtr(line.line),
-					Message: fmt.Sprintf("the step names release `%s` for `%s`, but `%s` names `%s`", release, lock.tool, lock.path, lock.version)})
+				findings = append(findings, Finding{
+					Kind: "W06", Path: line.path, Line: new(line.line),
+					Message: fmt.Sprintf("the step names release `%s` for `%s`, but `%s` names `%s`", release, lock.tool, lock.path, lock.version),
+				})
 			}
 		}
 	}
@@ -320,15 +353,15 @@ func releaseFindings(scan *wiringScan) []Finding {
 // wiringEntryFindings is W07: when the pull-request surface holds entries, each
 // local surface holds only the entries its allowed list names. An entry is
 // allowed by its identifier or by its kind.
-func wiringEntryFindings(document *config.Document, wiring *config.Wiring, scan *wiringScan) []Finding {
-	if len(document.GateIDsOn("pull-request")) == 0 {
+func wiringEntryFindings(document *config.Document, wiring *config.Wiring, _ *wiringScan) []Finding {
+	if len(document.GateIDsOn(config.SurfacePullRequest)) == 0 {
 		return nil
 	}
 	var findings []Finding
-	for _, surface := range config.LocalSurfaces {
+	for _, surface := range config.LocalSurfaces() {
 		allowed, declared := wiring.LocalAllowed[surface]
 		if !declared {
-			allowed = defaultAllowed[surface]
+			allowed = defaultAllowed()[surface]
 		}
 		for _, gate := range document.GatesOn(surface) {
 			kind := gate.Kind
@@ -351,7 +384,7 @@ func wiringEntryFindings(document *config.Document, wiring *config.Wiring, scan 
 func entryFinding(document *config.Document, rule, gateID, field, message string) Finding {
 	finding := Finding{Kind: rule, Path: config.Path, Message: message}
 	if line := document.LineOf("gates", "entries", gateID); line > 0 {
-		finding.Line = intPtr(line)
+		finding.Line = new(line)
 	}
 	finding.Field = &field
 	return finding
@@ -359,7 +392,7 @@ func entryFinding(document *config.Document, rule, gateID, field, message string
 
 // suppressedFinding is W05 at one line of a hook or a workflow.
 func suppressedFinding(path string, line int, message string) Finding {
-	return Finding{Kind: "W05", Path: path, Line: intPtr(line), Message: message}
+	return Finding{Kind: "W05", Path: path, Line: new(line), Message: message}
 }
 
 // gateRunSurface returns the surface a line calls through `gate run`.
@@ -380,7 +413,7 @@ func suppressedCall(line string) bool {
 // lockVersion reads the `version=` line of a lock file, or returns the empty
 // string when it names none.
 func lockVersion(text string) string {
-	for _, raw := range strings.Split(text, "\n") {
+	for raw := range strings.SplitSeq(text, "\n") {
 		if value, ok := strings.CutPrefix(strings.TrimSpace(raw), "version="); ok {
 			return strings.TrimSpace(value)
 		}
@@ -395,7 +428,7 @@ func readRuleFile(tree Tree, path string) (string, *ruleFault) {
 	if readErr == nil {
 		return text, nil
 	}
-	if readErr.Kind == "not-text" {
+	if readErr.Kind == ReadNotText {
 		return "", &ruleFault{code: domain.FileUnreadable, reason: path + ": holds no text"}
 	}
 	return "", &ruleFault{code: domain.FileUnreadable, reason: path + ": " + readErr.Reason}
@@ -436,8 +469,6 @@ func isYAMLFile(file string) bool {
 func isLockFile(file string) bool {
 	return strings.HasSuffix(file, ".lock")
 }
-
-func intPtr(value int) *int { return &value }
 
 // renderRuleReport renders a rule run. JSON keeps the report's sorted
 // violation document; text names each finding as its path, its line, its rule,

@@ -1,6 +1,7 @@
 package application_test
 
 import (
+	"maps"
 	"strings"
 	"testing"
 
@@ -11,9 +12,7 @@ import (
 func readmeTree(config string, files map[string]string) *memoryTree {
 	tree := newMemoryTree("/root")
 	tree.files["repo-config.yml"] = config
-	for path, content := range files {
-		tree.files[path] = content
-	}
+	maps.Copy(tree.files, files)
 	return tree
 }
 
@@ -24,14 +23,46 @@ const readmeStrictConfig = "schema: rhino/repo-config/v2\npolicies:\n  markdown:
 const readmeCompleteConfig = "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    readme-index:\n      trees:\n        - path: docs\n          require-direct-children: every-directory\n"
 
 func TestExecuteReadmeIndexFindings(t *testing.T) {
-	cases := []struct {
-		name     string
-		config   string
-		files    map[string]string
-		exitCode int
-		contains []string
-		absent   []string
-	}{
+	t.Parallel()
+
+	cases := executeReadmeIndexFindingsCases()
+
+	for _, row := range cases {
+		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
+
+			tree := readmeTree(row.config, row.files)
+			outcome := application.Execute(tree, args("md", "readme-index", "validate"), nil)
+			if outcome.ExitCode != row.exitCode {
+				t.Fatalf("exit %d, want %d: stdout %q stderr %q", outcome.ExitCode, row.exitCode, outcome.Stdout, outcome.Stderr)
+			}
+			for _, want := range row.contains {
+				if !strings.Contains(outcome.Stdout+outcome.Stderr, want) {
+					t.Fatalf("missing %q in stdout %q stderr %q", want, outcome.Stdout, outcome.Stderr)
+				}
+			}
+			for _, missing := range row.absent {
+				if strings.Contains(outcome.Stdout+outcome.Stderr, missing) {
+					t.Fatalf("unexpected %q in stdout %q stderr %q", missing, outcome.Stdout, outcome.Stderr)
+				}
+			}
+		})
+	}
+}
+
+// executeReadmeIndexFindingsCase is one case TestExecuteReadmeIndexFindings runs.
+type executeReadmeIndexFindingsCase struct {
+	name     string
+	config   string
+	files    map[string]string
+	exitCode int
+	contains []string
+	absent   []string
+}
+
+// executeReadmeIndexFindingsCases returns the cases TestExecuteReadmeIndexFindings runs.
+func executeReadmeIndexFindingsCases() []executeReadmeIndexFindingsCase {
+	return []executeReadmeIndexFindingsCase{
 		{
 			name:     "an index with no child requirement passes",
 			config:   readmeRootConfig,
@@ -207,34 +238,36 @@ func TestExecuteReadmeIndexFindings(t *testing.T) {
 			contains: []string{"README annotations must name exact paths relative to their declared tree"},
 		},
 	}
+}
+
+func TestExecuteReadmeIndexDecodeRefusals(t *testing.T) {
+	t.Parallel()
+
+	cases := executeReadmeIndexDecodeRefusalsCases()
 
 	for _, row := range cases {
 		t.Run(row.name, func(t *testing.T) {
-			tree := readmeTree(row.config, row.files)
+			t.Parallel()
+
+			tree := readmeTree(row.config, map[string]string{})
 			outcome := application.Execute(tree, args("md", "readme-index", "validate"), nil)
-			if outcome.ExitCode != row.exitCode {
-				t.Fatalf("exit %d, want %d: stdout %q stderr %q", outcome.ExitCode, row.exitCode, outcome.Stdout, outcome.Stderr)
-			}
-			for _, want := range row.contains {
-				if !strings.Contains(outcome.Stdout+outcome.Stderr, want) {
-					t.Fatalf("missing %q in stdout %q stderr %q", want, outcome.Stdout, outcome.Stderr)
-				}
-			}
-			for _, missing := range row.absent {
-				if strings.Contains(outcome.Stdout+outcome.Stderr, missing) {
-					t.Fatalf("unexpected %q in stdout %q stderr %q", missing, outcome.Stdout, outcome.Stderr)
-				}
+			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, row.contains) {
+				t.Fatalf("not refused with %q: %+v", row.contains, outcome)
 			}
 		})
 	}
 }
 
-func TestExecuteReadmeIndexDecodeRefusals(t *testing.T) {
-	cases := []struct {
-		name     string
-		config   string
-		contains string
-	}{
+// executeReadmeIndexDecodeRefusalsCase is one case TestExecuteReadmeIndexDecodeRefusals runs.
+type executeReadmeIndexDecodeRefusalsCase struct {
+	name     string
+	config   string
+	contains string
+}
+
+// executeReadmeIndexDecodeRefusalsCases returns the cases TestExecuteReadmeIndexDecodeRefusals runs.
+func executeReadmeIndexDecodeRefusalsCases() []executeReadmeIndexDecodeRefusalsCase {
+	return []executeReadmeIndexDecodeRefusalsCase{
 		{
 			name:     "an unknown policy key is refused",
 			config:   "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    readme-index:\n      unknown: []\n",
@@ -281,19 +314,12 @@ func TestExecuteReadmeIndexDecodeRefusals(t *testing.T) {
 			contains: "scan names unknown key `unknown`",
 		},
 	}
-
-	for _, row := range cases {
-		t.Run(row.name, func(t *testing.T) {
-			tree := readmeTree(row.config, map[string]string{})
-			outcome := application.Execute(tree, args("md", "readme-index", "validate"), nil)
-			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, row.contains) {
-				t.Fatalf("not refused with %q: %+v", row.contains, outcome)
-			}
-		})
-	}
 }
 
+//nolint:cyclop // Each branch is an independent assertion that fails the test, so the test has no control flow of its own.
 func TestExecuteReadmeIndexRefusals(t *testing.T) {
+	t.Parallel()
+
 	undeclared := newMemoryTree("/root")
 	undeclared.files["repo-config.yml"] = "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    naming:\n      surfaces: []\n"
 	outcome := application.Execute(undeclared, args("md", "readme-index", "validate"), nil)

@@ -1,6 +1,7 @@
 package application
 
 import (
+	"cmp"
 	"fmt"
 	"sort"
 	"strings"
@@ -47,8 +48,19 @@ type Outcome struct {
 // Clean reports checked-and-clean.
 func Clean(stdout string) Outcome { return Outcome{ExitCode: 0, Stdout: stdout} }
 
+// The exit statuses the contract names for a run that never reached a verdict.
+const (
+	// ExitRefused is the status for an unusable invocation, root, or configuration.
+	ExitRefused = 2
+	// ExitNotExecutable is the status for a required child that was found and
+	// could not be executed.
+	ExitNotExecutable = 126
+	// ExitNotFound is the status for a required child that was not found.
+	ExitNotFound = 127
+)
+
 // Refused reports an unusable invocation. Never 1.
-func Refused(stderr string) Outcome { return Outcome{ExitCode: 2, Stderr: stderr} }
+func Refused(stderr string) Outcome { return Outcome{ExitCode: ExitRefused, Stderr: stderr} }
 
 // RefuseWith renders with the closed code for the requested format.
 func RefuseWith(format Format, code domain.ErrorCode, message string) Outcome {
@@ -113,7 +125,7 @@ func NewReport(category, subject string) *Report {
 }
 
 // Refuse marks the run as not-having-happened.
-func Refuse(category string, reason string) *Report {
+func Refuse(category, reason string) *Report {
 	report := NewReport(category, "configuration file")
 	report.Refusal = &reason
 	return report
@@ -134,11 +146,8 @@ func (r *Report) Render(format Format) Outcome {
 // kind, field. An absent position sorts before any present one, so a finding
 // about the file itself reads before one about its tenth line.
 func compareFindings(left, right Finding) int {
-	if left.Path != right.Path {
-		if left.Path < right.Path {
-			return -1
-		}
-		return 1
+	if value := cmp.Compare(left.Path, right.Path); value != 0 {
+		return value
 	}
 	leftLine, leftHasLine := lineOf(left)
 	rightLine, rightHasLine := lineOf(right)
@@ -150,26 +159,18 @@ func compareFindings(left, right Finding) int {
 	if value := compareOptional(leftColumn, leftHasColumn, rightColumn, rightHasColumn); value != 0 {
 		return value
 	}
-	if left.Kind != right.Kind {
-		if left.Kind < right.Kind {
-			return -1
-		}
-		return 1
+	if value := cmp.Compare(left.Kind, right.Kind); value != 0 {
+		return value
 	}
-	var leftField, rightField string
-	if left.Field != nil {
-		leftField = *left.Field
+	return cmp.Compare(fieldOf(left), fieldOf(right))
+}
+
+// fieldOf returns a finding's field, or empty when it names none.
+func fieldOf(finding Finding) string {
+	if finding.Field == nil {
+		return ""
 	}
-	if right.Field != nil {
-		rightField = *right.Field
-	}
-	switch {
-	case leftField < rightField:
-		return -1
-	case leftField > rightField:
-		return 1
-	}
-	return 0
+	return *finding.Field
 }
 
 func lineOf(finding Finding) (int, bool) {
@@ -206,7 +207,7 @@ func plural(subject string, count int) string {
 	if count == 1 {
 		return subject
 	}
-	// `directory` -> `directories`, not `directorys`.
+	// `directory` -> `directories`, not `directors`.
 	if stem, ok := strings.CutSuffix(subject, "y"); ok {
 		return stem + "ies"
 	}
@@ -246,27 +247,27 @@ func (r *Report) finish() Outcome {
 	return Outcome{ExitCode: code, Stdout: summary.String(), Stderr: stderrOf(r)}
 }
 
-func stderrOf(r *Report) string {
-	structural := len(r.Findings) > 0
-	for _, finding := range r.Findings {
+func stderrOf(report *Report) string {
+	structural := len(report.Findings) > 0
+	for _, finding := range report.Findings {
 		if finding.Column == nil {
 			structural = false
 		}
 	}
-	ordered := append([]Finding(nil), r.Findings...)
+	ordered := append([]Finding(nil), report.Findings...)
 	if structural {
 		sort.SliceStable(ordered, func(i, j int) bool {
 			return compareFindings(ordered[i], ordered[j]) < 0
 		})
 		var out strings.Builder
 		for _, finding := range ordered {
-			out.WriteString(finding.render(r.Category))
+			out.WriteString(finding.render(report.Category))
 		}
 		return out.String()
 	}
 	rendered := make([]string, 0, len(ordered))
 	for _, finding := range ordered {
-		rendered = append(rendered, finding.render(r.Category))
+		rendered = append(rendered, finding.render(report.Category))
 	}
 	sort.Strings(rendered)
 	return strings.Join(rendered, "")
@@ -312,9 +313,11 @@ func (r *Report) asJSON() Outcome {
 		return strings.Join(out, ",")
 	}
 	measurements := ""
+	var measurementsSb315 strings.Builder
 	for _, measure := range r.Measurements {
-		measurements += fmt.Sprintf(",%s:%d", domain.Quote(measure.Key), measure.Value)
+		fmt.Fprintf(&measurementsSb315, ",%s:%d", domain.Quote(measure.Key), measure.Value)
 	}
+	measurements += measurementsSb315.String()
 	code := 0
 	if len(r.Findings) > 0 {
 		code = 1

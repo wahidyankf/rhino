@@ -6,9 +6,8 @@
 // projects the command, and classifies the result; the process boundary that
 // owns the snapshot and every write is the MutationRunner the entry point
 // supplies. Read-only entry points never receive it, so they fail closed.
-package application
 
-import "fmt"
+package application
 
 // MutationLaunch is one projected mutation: the declared argv and environment,
 // the repository it belongs to, the paths the Git index or the reviewed range
@@ -49,9 +48,9 @@ type MutationRunner interface {
 type closedMutations struct{}
 
 func (closedMutations) ApplyIndex(MutationLaunch) (MutationOutcome, error) {
-	return MutationOutcome{}, fmt.Errorf("this entry point has no index mutation boundary")
+	return MutationOutcome{}, errNoIndexMutationBoundary
 }
 
 func (closedMutations) VerifyClean(MutationLaunch) (MutationOutcome, error) {
-	return MutationOutcome{}, fmt.Errorf("this entry point has no disposable pull-request replay boundary")
+	return MutationOutcome{}, errNoReplayBoundary
 }

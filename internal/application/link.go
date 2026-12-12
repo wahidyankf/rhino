@@ -1,4 +1,5 @@
 // Internal-link validation: local targets resolve inside the repository.
+
 package application
 
 import (
@@ -6,7 +7,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/wahidyankf/rhino/internal/adapters/config"
+	"github.com/wahidyankf/rhino/internal/application/config"
 	"github.com/wahidyankf/rhino/internal/domain"
 )
 
@@ -36,6 +37,8 @@ func (fault linkFault) kind() string {
 		return "internal-link-malformed"
 	case linkOutside:
 		return "internal-link-outside-repository"
+	case linkMissing:
+		fallthrough
 	default:
 		return "internal-link-missing"
 	}
@@ -48,6 +51,8 @@ func (fault linkFault) message(destination string) string {
 		return "`" + readable + "` is not a usable path"
 	case linkOutside:
 		return "`" + readable + "` resolves outside the repository"
+	case linkMissing:
+		fallthrough
 	default:
 		return "`" + readable + "` does not exist"
 	}
@@ -60,22 +65,16 @@ type linkDestination struct {
 }
 
 func internalLinkValidate(document *config.Document, tree Tree, format Format) Outcome {
-	mapping, ok := document.PolicyGroup("markdown", "internal-link")
+	mapping, ok := document.PolicyGroup("markdown", validatorInternalLink)
 	if !ok {
-		report := NewReport("internal-link", "link")
-		report.Refusal = strptr("policies.markdown.internal-link is not declared, and RHINO holds no default for it")
-		report.RefusalCode = domain.ConfigUndeclared
-		return report.Render(format)
+		return undeclaredPolicy(validatorInternalLink, "link", "policies.markdown.internal-link", format)
 	}
 	excluded, refusal := decodeInternalLink(mapping)
 	if refusal != nil {
 		return internalLinkRefused(format, domain.ConfigUnusable, refusal.Error())
 	}
-	for _, pattern := range excluded {
-		if _, err := Match(pattern, "probe.md"); err != nil {
-			return internalLinkRefused(format, domain.ConfigUnusable,
-				"md-internal-link.exclude-sources: "+err.Error())
-		}
+	if err := compileGlobs(excluded); err != nil {
+		return internalLinkRefused(format, domain.ConfigUnusable, "md-internal-link.exclude-sources: "+err.Error())
 	}
 	// The shared scan exclusions select the corpus before any read: an
 	// unreadable file inside an excluded directory never refuses the run.
@@ -84,41 +83,38 @@ func internalLinkValidate(document *config.Document, tree Tree, format Format) O
 	if err != nil {
 		return internalLinkRefused(format, domain.ConfigUnusable, err.Error())
 	}
-	report := NewReport("internal-link", "link")
+	report := NewReport(validatorInternalLink, "link")
 	for _, path := range scanMarkdown(tree.Files(), shared) {
-		text, readErr := tree.Read(path)
-		if readErr != nil {
-			switch readErr.Kind {
-			case "missing":
-				continue
-			case "not-text":
-				return internalLinkRefused(format, domain.FileUnreadable, path+": holds no text")
-			default:
-				return internalLinkRefused(format, domain.FileUnreadable, path+": "+readErr.Reason)
-			}
+		text, absent, unreadable := readSelected(tree, path, path)
+		if unreadable != "" {
+			return internalLinkRefused(format, domain.FileUnreadable, unreadable)
 		}
 		// An excluded source is read but not scanned for links. It stays in
 		// the corpus as a perfectly valid target for links elsewhere.
-		if matchesAny(excluded, path) {
-			continue
-		}
-		for _, destination := range linkDestinations(text) {
-			target, ok := linkLocal(destination.raw)
-			if !ok {
-				continue
-			}
-			report.Inspected++
-			// Inspection continues past a fault: a malformed target in one
-			// file must not hide a missing one in the next.
-			if fault, failed := resolveLink(tree, path, target); failed {
-				finding := NewFinding(fault.kind(), path, fault.message(destination.raw))
-				at := destination.line
-				finding.Line = &at
-				report.Findings = append(report.Findings, finding)
-			}
+		if !absent && !matchesAny(excluded, path) {
+			inspectLinks(tree, path, text, report)
 		}
 	}
 	return report.Render(format)
+}
+
+// inspectLinks checks each local link in one source. Inspection continues
+// past a fault: a malformed target in one file must not hide a missing one
+// in the next.
+func inspectLinks(tree Tree, path, text string, report *Report) {
+	for _, destination := range linkDestinations(text) {
+		target, ok := linkLocal(destination.raw)
+		if !ok {
+			continue
+		}
+		report.Inspected++
+		if fault, failed := resolveLink(tree, path, target); failed {
+			finding := NewFinding(fault.kind(), path, fault.message(destination.raw))
+			at := destination.line
+			finding.Line = &at
+			report.Findings = append(report.Findings, finding)
+		}
+	}
 }
 
 // decodeInternalLink projects the declared exclusion list. The key is
@@ -126,10 +122,8 @@ func internalLinkValidate(document *config.Document, tree Tree, format Format) O
 // one whose exclusions were forgotten have to look different, except here the
 // oracle defaults an absent list to empty, so this port does too.
 func decodeInternalLink(mapping map[string]any) ([]string, error) {
-	for key := range mapping {
-		if key != "exclude-sources" {
-			return nil, fmt.Errorf("policies.markdown.internal-link names unknown key `%s`", key)
-		}
+	if unknown, stray := unknownKey(mapping, "exclude-sources"); stray {
+		return nil, fmt.Errorf("%w `%s`", errPoliciesMarkdownInternalLinkNames, unknown)
 	}
 	raw, present := mapping["exclude-sources"]
 	if !present {
@@ -137,13 +131,13 @@ func decodeInternalLink(mapping map[string]any) ([]string, error) {
 	}
 	items, ok := raw.([]any)
 	if !ok {
-		return nil, fmt.Errorf("md-internal-link.exclude-sources names no glob")
+		return nil, errMdInternalLinkExcludeSources
 	}
 	var excluded []string
 	for _, item := range items {
 		pattern, ok := item.(string)
 		if !ok {
-			return nil, fmt.Errorf("md-internal-link.exclude-sources names no glob")
+			return nil, errMdInternalLinkExcludeSources
 		}
 		excluded = append(excluded, pattern)
 	}
@@ -179,31 +173,14 @@ func linkLocal(destination string) (string, bool) {
 	if destination == "" || strings.HasPrefix(destination, "#") || hasLinkScheme(destination) {
 		return "", false
 	}
-	withoutFragment := strings.SplitN(destination, "#", 2)[0]
-	path := strings.SplitN(withoutFragment, "?", 2)[0]
+	withoutFragment, _, _ := strings.Cut(destination, "#")
+	path, _, _ := strings.Cut(withoutFragment, "?")
 	return path, true
 }
 
 func hasLinkScheme(destination string) bool {
-	position := strings.IndexByte(destination, ':')
-	if position < 0 {
-		return false
-	}
-	scheme := destination[:position]
-	if scheme == "" || !isAlpha(scheme[0]) {
-		return false
-	}
-	for i := 0; i < len(scheme); i++ {
-		character := scheme[i]
-		if !isAlpha(character) && (character < '0' || character > '9') && character != '+' && character != '.' && character != '-' {
-			return false
-		}
-	}
-	return true
-}
-
-func isAlpha(character byte) bool {
-	return (character >= 'a' && character <= 'z') || (character >= 'A' && character <= 'Z')
+	scheme, _, ok := strings.Cut(destination, ":")
+	return ok && isURIScheme(scheme)
 }
 
 func resolveLink(tree Tree, source, target string) (linkFault, bool) {
@@ -218,32 +195,37 @@ func resolveLink(tree Tree, source, target string) (linkFault, bool) {
 	if target == "" {
 		return 0, false
 	}
-	segments := strings.Split(source, "/")
-	segments = segments[:len(segments)-1]
-	for _, segment := range strings.Split(target, "/") {
-		switch segment {
-		case "", ".":
-		case "..":
-			// Popping past the root is leaving the repository.
-			if len(segments) == 0 {
-				return linkOutside, true
-			}
-			segments = segments[:len(segments)-1]
-		default:
-			segments = append(segments, segment)
-		}
-	}
-	resolved := strings.Join(segments, "/")
+	resolved, inside := joinRelative(source, target)
 	// A target behind a filesystem link is never followed. Where the link
 	// leads is not this repository's to answer for, so the target is
 	// reported as outside it rather than as missing.
-	if tree.PassesThroughLink(resolved) {
+	if !inside || tree.PassesThroughLink(resolved) {
 		return linkOutside, true
 	}
 	if resolved == "" || tree.Exists(resolved) {
 		return 0, false
 	}
 	return linkMissing, true
+}
+
+// joinRelative resolves a relative target against the directory of its
+// source; popping past the root is leaving the repository.
+func joinRelative(source, target string) (string, bool) {
+	segments := strings.Split(source, "/")
+	segments = segments[:len(segments)-1]
+	for segment := range strings.SplitSeq(target, "/") {
+		switch segment {
+		case "", ".":
+		case "..":
+			if len(segments) == 0 {
+				return "", false
+			}
+			segments = segments[:len(segments)-1]
+		default:
+			segments = append(segments, segment)
+		}
+	}
+	return strings.Join(segments, "/"), true
 }
 
 // withoutCodeSpans returns a line with its inline code spans removed. A span
@@ -278,7 +260,7 @@ func withoutCodeSpans(line string) string {
 }
 
 func internalLinkRefused(format Format, code domain.ErrorCode, reason string) Outcome {
-	report := NewReport("internal-link", "link")
+	report := NewReport(validatorInternalLink, "link")
 	report.Refusal = &reason
 	report.RefusalCode = code
 	return report.Render(format)

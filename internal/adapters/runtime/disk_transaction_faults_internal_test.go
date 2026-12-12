@@ -10,7 +10,10 @@ import (
 // The environment transaction reports what it cannot undo: a staging directory
 // it could not remove, and a rollback that did not finish. Each case fails the
 // operation that carries the failure and checks that the report names it.
+//
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestEnvironmentTransactionReportsWhatItCannotUndo(t *testing.T) {
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	t.Run("a staging directory that cannot be removed", func(t *testing.T) {
 		log := &callLog{failOps: map[string]bool{"RemoveAll": true}}
 		useDoubles(t, repository(log, map[string]string{}), nil, nil)
@@ -20,6 +23,7 @@ func TestEnvironmentTransactionReportsWhatItCannotUndo(t *testing.T) {
 		}
 	})
 
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	t.Run("a create rollback that cannot remove what it installed", func(t *testing.T) {
 		log := &callLog{failOps: map[string]bool{"Remove": true}}
 		useDoubles(t, repository(log, map[string]string{"keep": "old"}), nil, nil)
@@ -31,6 +35,7 @@ func TestEnvironmentTransactionReportsWhatItCannotUndo(t *testing.T) {
 		}
 	})
 
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	t.Run("a restore rollback that cannot remove what it restored", func(t *testing.T) {
 		log := &callLog{failOps: map[string]bool{"Remove": true}}
 		useDoubles(t, repository(log, map[string]string{"keep": "old"}), nil, nil)
@@ -45,7 +50,10 @@ func TestEnvironmentTransactionReportsWhatItCannotUndo(t *testing.T) {
 
 // The adapter replacement reports a rollback that did not finish, and a staging
 // directory it could not remove, instead of dropping either.
+//
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestAdapterTransactionReportsWhatItCannotUndo(t *testing.T) {
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	t.Run("a staging directory that cannot be removed", func(t *testing.T) {
 		log := &callLog{failOps: map[string]bool{"RemoveAll": true}}
 		useDoubles(t, repository(log, map[string]string{"README.md": "r"}), nil, nil)
@@ -55,6 +63,7 @@ func TestAdapterTransactionReportsWhatItCannotUndo(t *testing.T) {
 		}
 	})
 
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	t.Run("a rollback that cannot remove what it installed", func(t *testing.T) {
 		prior := func(log *callLog) *memFS {
 			return repository(log, map[string]string{"config/agents/old.md": "old", "AGENTS.md": "prior"})

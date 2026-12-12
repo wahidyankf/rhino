@@ -6,6 +6,8 @@ import (
 )
 
 func TestRunGivesExecuteTheSignalContextAndArguments(t *testing.T) {
+	t.Parallel()
+
 	var (
 		seenParent context.Context
 		seenCtx    context.Context
@@ -16,7 +18,7 @@ func TestRunGivesExecuteTheSignalContextAndArguments(t *testing.T) {
 		wantCode   = 7
 	)
 	signals := func(parent context.Context) (context.Context, context.CancelFunc) {
-		seenParent = parent
+		seenParent = parent //nolint:fatcontext // The test records the context the seam received to compare it.
 		ctx, cancel := context.WithCancel(parent)
 		signalled = ctx
 		return ctx, func() {
@@ -25,7 +27,7 @@ func TestRunGivesExecuteTheSignalContextAndArguments(t *testing.T) {
 		}
 	}
 	execute := func(ctx context.Context, args []string) int {
-		seenCtx = ctx
+		seenCtx = ctx //nolint:fatcontext // The test records the context the seam received to compare it.
 		seenArgs = args
 		if stopped {
 			t.Fatal("the signal context was stopped before execute returned")

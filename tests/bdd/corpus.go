@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/cucumber/godog"
+
 	"github.com/wahidyankf/rhino/tests/bdd/vault"
 )
 

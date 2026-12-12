@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/wahidyankf/rhino/internal/adapters/config"
+	"github.com/wahidyankf/rhino/internal/application/config"
 	"github.com/wahidyankf/rhino/internal/domain"
 )
 
@@ -28,8 +28,10 @@ func (t *transfer) desiredEnv(entry config.VaultEntry) (string, []transferFindin
 			return "", nil, failure
 		}
 		if strings.ContainsAny(item.Password, "\r\n") {
-			return "", nil, &vaultFailure{code: domain.VaultRefused,
-				message: "the vault holds a value of `" + key.Key + "` that an env file cannot hold on one line"}
+			return "", nil, &vaultFailure{
+				code:    domain.VaultRefused,
+				message: "the vault holds a value of `" + key.Key + "` that an env file cannot hold on one line",
+			}
 		}
 		fmt.Fprintf(&out, "%s=%s\n", key.Key, encodeEnvValue(item.Password))
 	}
@@ -59,32 +61,44 @@ func (t *transfer) pushEnv(entry config.VaultEntry, text string) ([]transferFind
 			findings = append(findings, transferFinding{class: classLocalMissing, name: key.Key})
 			continue
 		}
-		name := t.keyItemName(entry, key)
-		item, class, failure := t.lookup(name, vaultLoginKind)
+		finding, keyChanged, failure := t.pushEnvKey(entry, key, value)
 		if failure != nil {
 			return nil, false, failure
 		}
-		switch {
-		case class == classItemMissing:
-			t.mutations = append(t.mutations, createLoginMutation(name, value))
-			changed = true
-		case class != "":
-			findings = append(findings, transferFinding{class: class, name: key.Key})
-		default:
-			if failure := readablePassword(item); failure != nil {
-				return nil, false, failure
-			}
-			switch {
-			case item.Password == value:
-			case !t.overwrite:
-				findings = append(findings, transferFinding{class: classVaultDiffers, name: key.Key})
-			default:
-				t.mutations = append(t.mutations, updateLoginMutation(item, value))
-				changed = true
-			}
+		if finding != "" {
+			findings = append(findings, transferFinding{class: finding, name: key.Key})
 		}
+		changed = changed || keyChanged
 	}
 	return findings, changed, nil
+}
+
+// pushEnvKey plans the push of one key's value: a missing item is created,
+// a differing one updated only when the run overwrites. It returns the
+// finding class, if any, and whether the vault changes.
+func (t *transfer) pushEnvKey(entry config.VaultEntry, key config.VaultKey, value string) (string, bool, *vaultFailure) {
+	name := t.keyItemName(entry, key)
+	item, class, failure := t.lookup(name, vaultLoginKind)
+	switch {
+	case failure != nil:
+		return "", false, failure
+	case class == classItemMissing:
+		t.mutations = append(t.mutations, createLoginMutation(name, value))
+		return "", true, nil
+	case class != "":
+		return class, false, nil
+	}
+	if failure := readablePassword(item); failure != nil {
+		return "", false, failure
+	}
+	switch {
+	case item.Password == value:
+		return "", false, nil
+	case !t.overwrite:
+		return classVaultDiffers, false, nil
+	}
+	t.mutations = append(t.mutations, updateLoginMutation(item, value))
+	return "", true, nil
 }
 
 // diffEnv compares each declared key's local value with its login item.
@@ -123,8 +137,10 @@ func (t *transfer) diffEnv(entry config.VaultEntry, text string) ([]transferFind
 func envValues(entry config.VaultEntry, text string) (map[string]string, *vaultFailure) {
 	values, bad := parseEnvDialect(text)
 	if bad > 0 {
-		return nil, &vaultFailure{code: domain.FileUnreadable,
-			message: "`" + entry.Path + "` line " + strconv.Itoa(bad) + " is not an env line this build reads"}
+		return nil, &vaultFailure{
+			code:    domain.FileUnreadable,
+			message: "`" + entry.Path + "` line " + strconv.Itoa(bad) + " is not an env line this build reads",
+		}
 	}
 	return values, nil
 }

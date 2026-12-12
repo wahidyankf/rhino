@@ -17,6 +17,8 @@ func metadataFrontMatter(body string) string {
 // front matter, a blank line after a list, and a quoted name each read as the
 // same portable agent, so the layout of a valid document never refuses it.
 func TestMetadataReadsLayoutAndQuotingInFrontMatter(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name string
 		body string
@@ -34,11 +36,13 @@ func TestMetadataReadsLayoutAndQuotingInFrontMatter(t *testing.T) {
 			body: "name: \"example\"\ndescription: A complete portable agent description that is long enough.\nwhen_to_use: >-\n  Use this agent when its declared task is the current task.\ntier: execution\ncapabilities:\n  - repository-read\n",
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
 			tree := newMemoryTree("/root")
 			tree.files["repo-config.yml"] = metadataAgentConfig
-			tree.files["agents/example.md"] = metadataFrontMatter(tc.body)
+			tree.files["agents/example.md"] = metadataFrontMatter(testCase.body)
 			outcome := application.Execute(tree, args("metadata", "validate"), nil)
 			if outcome.ExitCode != 0 {
 				t.Fatalf("valid layout refused: %+v", outcome)
@@ -51,6 +55,8 @@ func TestMetadataReadsLayoutAndQuotingInFrontMatter(t *testing.T) {
 // at the repository root, where no directory names it, cannot have its declared
 // name match its path, so the name is reported rather than silently accepted.
 func TestMetadataRejectsANameWithNoPathIdentity(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name   string
 		config string
@@ -67,11 +73,13 @@ func TestMetadataRejectsANameWithNoPathIdentity(t *testing.T) {
 			file:   "README.md",
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
 			tree := newMemoryTree("/root")
-			tree.files["repo-config.yml"] = tc.config
-			tree.files[tc.file] = metadataFrontMatter("name: root-entry\ndescription: A portable description that is long enough here.\n" +
+			tree.files["repo-config.yml"] = testCase.config
+			tree.files[testCase.file] = metadataFrontMatter("name: root-entry\ndescription: A portable description that is long enough here.\n" +
 				"when_to_use: >-\n  Use this entry when its declared task is the current task.\n")
 			outcome := application.Execute(tree, args("metadata", "validate"), nil)
 			if outcome.ExitCode != 1 || !strings.Contains(outcome.Stdout+outcome.Stderr, "name is not the identity its path already states") {
@@ -84,6 +92,8 @@ func TestMetadataRejectsANameWithNoPathIdentity(t *testing.T) {
 // TestMetadataSkipsASurfaceFileThatVanishedAfterListing proves a surface file the
 // walk listed and the read found gone is skipped, neither accused nor refused.
 func TestMetadataSkipsASurfaceFileThatVanishedAfterListing(t *testing.T) {
+	t.Parallel()
+
 	tree := newMemoryTree("/root")
 	tree.files["repo-config.yml"] = metadataAgentConfig
 	tree.files["agents/gone.md"] = metadataFrontMatter("name: gone\n")
@@ -97,9 +107,11 @@ func TestMetadataSkipsASurfaceFileThatVanishedAfterListing(t *testing.T) {
 // TestMetadataRefusesASurfaceThatReachesAnEscapingLink proves a metadata surface
 // whose glob reaches a link leaving the repository refuses the run as an escape.
 func TestMetadataRefusesASurfaceThatReachesAnEscapingLink(t *testing.T) {
+	t.Parallel()
+
 	tree := newMemoryTree("/root")
 	tree.files["repo-config.yml"] = "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    metadata:\n      surfaces:\n        - glob: \"linked/**/*.md\"\n          schema: governance\n"
-	tree.treeLinks = []application.TreeLink{{Path: "linked", Kind: application.LinkOutside}}
+	tree.treeLinks = []application.TreeLink{{Path: "linked", Kind: application.LinkOutside, Target: ""}}
 	outcome := application.Execute(tree, args("metadata", "validate"), nil)
 	if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, "linked") {
 		t.Fatalf("escaping surface link not refused: %+v", outcome)

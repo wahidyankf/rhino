@@ -3,7 +3,7 @@ package application
 import (
 	"testing"
 
-	"github.com/wahidyankf/rhino/internal/adapters/config"
+	"github.com/wahidyankf/rhino/internal/application/config"
 )
 
 // Config validation refuses each reference below before a gate runs, so these
@@ -11,6 +11,8 @@ import (
 // reason and that a resolvable reference still resolves.
 
 func TestReferencedValuesRefusesAReferenceItCannotResolve(t *testing.T) {
+	t.Parallel()
+
 	inputs := map[string]gateResolvedInput{
 		"files": {kind: "files", files: []string{"a.md"}},
 		"range": {kind: "range", base: "base-sha", head: "head-sha"},
@@ -19,7 +21,7 @@ func TestReferencedValuesRefusesAReferenceItCannotResolve(t *testing.T) {
 	if reason != "" || len(values) != 1 || values[0] != "a.md" {
 		t.Fatalf("a resolvable reference did not resolve: %q, %q", values, reason)
 	}
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		reference string
 		want      string
 	}{
@@ -27,14 +29,16 @@ func TestReferencedValuesRefusesAReferenceItCannotResolve(t *testing.T) {
 		{"absent.paths", "`absent.paths` was not resolved for this surface"},
 		{"range.paths", "`range.paths` is not available on its resolved input"},
 	} {
-		values, reason := referencedValues(inputs, tc.reference)
-		if reason != tc.want || values != nil {
-			t.Fatalf("%s: got %q, %q; want refusal %q", tc.reference, values, reason, tc.want)
+		values, reason := referencedValues(inputs, testCase.reference)
+		if reason != testCase.want || values != nil {
+			t.Fatalf("%s: got %q, %q; want refusal %q", testCase.reference, values, reason, testCase.want)
 		}
 	}
 }
 
 func TestResolveGateInputRefusesAnUnknownKind(t *testing.T) {
+	t.Parallel()
+
 	_, refusal, ok := resolveGateInput("no-such-kind", config.GateBinding{}, nil, nil, nil, nil)
 	if ok || refusal == nil || refusal.reason != "has an invalid typed input binding" {
 		t.Fatalf("unknown input kind not refused: %+v, %v", refusal, ok)
@@ -42,6 +46,8 @@ func TestResolveGateInputRefusesAnUnknownKind(t *testing.T) {
 }
 
 func TestProjectGateCommandRefusesAnUnresolvableProjection(t *testing.T) {
+	t.Parallel()
+
 	inputs := map[string]gateResolvedInput{"files": {kind: "files", files: []string{"a.md"}}}
 	argv, env, reason := projectGateCommand("./check", []config.GateArg{{}}, nil, inputs)
 	if argv != nil || env != nil || reason != "has an invalid argv item after validation" {
@@ -60,6 +66,8 @@ func TestProjectGateCommandRefusesAnUnresolvableProjection(t *testing.T) {
 }
 
 func TestParsePushRangeRefusesANewRefWithoutAFallback(t *testing.T) {
+	t.Parallel()
+
 	const local = "1234567890abcdef1234567890abcdef12345678"
 	const zero = "0000000000000000000000000000000000000000"
 	stdin := "refs/heads/a " + local + " refs/heads/a " + zero + "\n"

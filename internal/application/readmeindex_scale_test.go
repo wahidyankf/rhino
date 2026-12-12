@@ -14,6 +14,7 @@ import (
 // how often a validator makes the adapter walk without timing anything.
 type walkCountingTree struct {
 	*memoryTree
+
 	walks int
 }
 
@@ -45,11 +46,11 @@ func wideReadmeTree(areas, pages int) *walkCountingTree {
 	tree.files["repo-config.yml"] = readmeCompleteConfig
 	root := &strings.Builder{}
 	root.WriteString("# Docs\n\n")
-	for area := 0; area < areas; area++ {
+	for area := range areas {
 		fmt.Fprintf(root, "[area%d](area%d)\n", area, area)
 		index := &strings.Builder{}
 		fmt.Fprintf(index, "# Area %d\n\n", area)
-		for page := 0; page < pages; page++ {
+		for page := range pages {
 			fmt.Fprintf(index, "[page%d](page%d.md)\n", page, page)
 			tree.files[fmt.Sprintf("docs/area%d/page%d.md", area, page)] = "# Page\n"
 		}
@@ -64,6 +65,8 @@ func wideReadmeTree(areas, pages int) *walkCountingTree {
 // repository on every shape query, so a validator that asks per directory and
 // per link costs the number of queries times the size of the repository.
 func TestReadmeIndexWalksTheRepositoryOnceNotPerQuery(t *testing.T) {
+	t.Parallel()
+
 	tree := wideReadmeTree(400, 3)
 	outcome := application.Execute(tree, []string{"md", "readme-index", "validate"}, nil)
 	if outcome.ExitCode != 0 {
@@ -80,10 +83,12 @@ func TestReadmeIndexWalksTheRepositoryOnceNotPerQuery(t *testing.T) {
 // TestReadmeIndexDirectChildrenWalksTheRepositoryOnce proves the direct-child
 // mode shares the single snapshot too.
 func TestReadmeIndexDirectChildrenWalksTheRepositoryOnce(t *testing.T) {
+	t.Parallel()
+
 	tree := &walkCountingTree{memoryTree: newMemoryTree("/root")}
 	tree.files["repo-config.yml"] = readmeStrictConfig
 	index := &strings.Builder{}
-	for page := 0; page < 300; page++ {
+	for page := range 300 {
 		fmt.Fprintf(index, "[page%d](page%d.md)\n", page, page)
 		tree.files[fmt.Sprintf("docs/page%d.md", page)] = "# Page\n"
 	}

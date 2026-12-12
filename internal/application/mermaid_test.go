@@ -1,6 +1,7 @@
 package application_test
 
 import (
+	"maps"
 	"strings"
 	"testing"
 
@@ -10,9 +11,7 @@ import (
 func mermaidTree(config string, files map[string]string) *memoryTree {
 	tree := newMemoryTree("/root")
 	tree.files["repo-config.yml"] = config
-	for path, content := range files {
-		tree.files[path] = content
-	}
+	maps.Copy(tree.files, files)
 	return tree
 }
 
@@ -26,6 +25,8 @@ const mermaidBase = "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    m
 const mermaidRendered = mermaidBase + "      authoring-rule: rendered\n"
 
 func TestExecuteMermaidCleanRenderedDiagram(t *testing.T) {
+	t.Parallel()
+
 	tree := mermaidTree(mermaidRendered, map[string]string{
 		"docs/a.md": "```mermaid\nflowchart LR\naccTitle: short\naccDescr: short\nA[x] --> B[y]\nclassDef good fill:#FFFFFF,stroke:#000000,color:#000000\n```\n",
 	})
@@ -39,14 +40,45 @@ func TestExecuteMermaidCleanRenderedDiagram(t *testing.T) {
 }
 
 func TestExecuteMermaidFindings(t *testing.T) {
-	cases := []struct {
-		name     string
-		config   string
-		files    map[string]string
-		exitCode int
-		contains []string
-		absent   []string
-	}{
+	t.Parallel()
+
+	cases := executeMermaidFindingsCases()
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			tree := mermaidTree(testCase.config, testCase.files)
+			outcome := application.Execute(tree, args("md", "mermaid", "validate"), nil)
+			if outcome.ExitCode != testCase.exitCode {
+				t.Fatalf("exit %d want %d: %+v", outcome.ExitCode, testCase.exitCode, outcome)
+			}
+			for _, want := range testCase.contains {
+				if !strings.Contains(outcome.Stderr, want) {
+					t.Fatalf("stderr misses %q: %+v", want, outcome)
+				}
+			}
+			for _, miss := range testCase.absent {
+				if strings.Contains(outcome.Stderr, miss) || strings.Contains(outcome.Stdout, miss) {
+					t.Fatalf("output holds %q: %+v", miss, outcome)
+				}
+			}
+		})
+	}
+}
+
+// executeMermaidFindingsCase is one case TestExecuteMermaidFindings runs.
+type executeMermaidFindingsCase struct {
+	name     string
+	config   string
+	files    map[string]string
+	exitCode int
+	contains []string
+	absent   []string
+}
+
+// executeMermaidFindingsCases returns the cases TestExecuteMermaidFindings runs.
+func executeMermaidFindingsCases() []executeMermaidFindingsCase {
+	return []executeMermaidFindingsCase{
 		{
 			name:   "plain text repositories refuse every diagram before reading it",
 			config: mermaidBase + "      authoring-rule: plain-text\n",
@@ -242,19 +274,38 @@ func TestExecuteMermaidFindings(t *testing.T) {
 			exitCode: 0,
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			tree := mermaidTree(tc.config, tc.files)
-			outcome := application.Execute(tree, args("md", "mermaid", "validate"), nil)
-			if outcome.ExitCode != tc.exitCode {
-				t.Fatalf("exit %d want %d: %+v", outcome.ExitCode, tc.exitCode, outcome)
+}
+
+func TestExecuteMermaidParserHelpers(t *testing.T) {
+	t.Parallel()
+
+	flow := "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    mermaid:\n" +
+		"      node-label-graphemes: 4\n" +
+		"      edge-label-graphemes: 3\n" +
+		"      fill-colors: []\n" +
+		"      edge-colors: []\n" +
+		"      text-colors: []\n" +
+		"      allowed-types: [flowchart, graph, classDiagram, classDiagram-v2, stateDiagram, stateDiagram-v2, erDiagram, requirementDiagram, block, block-beta]\n"
+	cases := executeMermaidParserHelpersCases(flow)
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			fileArgs := args("md", "mermaid", "validate")
+			if testCase.name == "a narrowed non-markdown file is still inspected" {
+				fileArgs = args("md", "mermaid", "validate", "--file", "plain.txt")
 			}
-			for _, want := range tc.contains {
+			tree := mermaidTree(testCase.config, testCase.files)
+			outcome := application.Execute(tree, fileArgs, nil)
+			if outcome.ExitCode != testCase.exitCode {
+				t.Fatalf("exit %d want %d: %+v", outcome.ExitCode, testCase.exitCode, outcome)
+			}
+			for _, want := range testCase.contains {
 				if !strings.Contains(outcome.Stderr, want) {
 					t.Fatalf("stderr misses %q: %+v", want, outcome)
 				}
 			}
-			for _, miss := range tc.absent {
+			for _, miss := range testCase.absent {
 				if strings.Contains(outcome.Stderr, miss) || strings.Contains(outcome.Stdout, miss) {
 					t.Fatalf("output holds %q: %+v", miss, outcome)
 				}
@@ -263,22 +314,19 @@ func TestExecuteMermaidFindings(t *testing.T) {
 	}
 }
 
-func TestExecuteMermaidParserHelpers(t *testing.T) {
-	flow := "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    mermaid:\n" +
-		"      node-label-graphemes: 4\n" +
-		"      edge-label-graphemes: 3\n" +
-		"      fill-colors: []\n" +
-		"      edge-colors: []\n" +
-		"      text-colors: []\n" +
-		"      allowed-types: [flowchart, graph, classDiagram, classDiagram-v2, stateDiagram, stateDiagram-v2, erDiagram, requirementDiagram, block, block-beta]\n"
-	cases := []struct {
-		name     string
-		config   string
-		files    map[string]string
-		exitCode int
-		contains []string
-		absent   []string
-	}{
+// executeMermaidParserHelpersCase is one case TestExecuteMermaidParserHelpers checks.
+type executeMermaidParserHelpersCase struct {
+	name     string
+	config   string
+	files    map[string]string
+	exitCode int
+	contains []string
+	absent   []string
+}
+
+// executeMermaidParserHelpersCases lists the cases TestExecuteMermaidParserHelpers checks.
+func executeMermaidParserHelpersCases(flow string) []executeMermaidParserHelpersCase {
+	return []executeMermaidParserHelpersCase{
 		{
 			name:   "every supported declaration is read with its own label syntax",
 			config: strings.Replace(flow, "node-label-graphemes: 4", "node-label-graphemes: 80", 1),
@@ -460,32 +508,11 @@ func TestExecuteMermaidParserHelpers(t *testing.T) {
 			contains: []string{"measured=7"},
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			fileArgs := args("md", "mermaid", "validate")
-			if tc.name == "a narrowed non-markdown file is still inspected" {
-				fileArgs = args("md", "mermaid", "validate", "--file", "plain.txt")
-			}
-			tree := mermaidTree(tc.config, tc.files)
-			outcome := application.Execute(tree, fileArgs, nil)
-			if outcome.ExitCode != tc.exitCode {
-				t.Fatalf("exit %d want %d: %+v", outcome.ExitCode, tc.exitCode, outcome)
-			}
-			for _, want := range tc.contains {
-				if !strings.Contains(outcome.Stderr, want) {
-					t.Fatalf("stderr misses %q: %+v", want, outcome)
-				}
-			}
-			for _, miss := range tc.absent {
-				if strings.Contains(outcome.Stderr, miss) || strings.Contains(outcome.Stdout, miss) {
-					t.Fatalf("output holds %q: %+v", miss, outcome)
-				}
-			}
-		})
-	}
 }
 
 func TestExecuteMermaidDecodeRefusals(t *testing.T) {
+	t.Parallel()
+
 	base := func(body string) string {
 		return "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    mermaid:\n" + body
 	}
@@ -508,14 +535,16 @@ func TestExecuteMermaidDecodeRefusals(t *testing.T) {
 		{"non-list canvas is refused", base("      node-label-graphemes: 4\n      edge-label-graphemes: 3\n      fill-colors: []\n      edge-colors: []\n      text-colors: []\n      canvas-colors: white\n"), []string{"canvas-colors"}},
 		{"non-string canvas is refused", base("      node-label-graphemes: 4\n      edge-label-graphemes: 3\n      fill-colors: []\n      edge-colors: []\n      text-colors: []\n      canvas-colors: [42]\n"), []string{"canvas-colors"}},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			outcome := application.Execute(mermaidTree(tc.config, nil),
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			outcome := application.Execute(mermaidTree(testCase.config, nil),
 				args("md", "mermaid", "validate"), nil)
 			if outcome.ExitCode != 2 {
 				t.Fatalf("expected refusal: %+v", outcome)
 			}
-			for _, want := range tc.stderr {
+			for _, want := range testCase.stderr {
 				if !strings.Contains(outcome.Stderr, want) {
 					t.Fatalf("stderr misses %q: %+v", want, outcome)
 				}
@@ -525,6 +554,8 @@ func TestExecuteMermaidDecodeRefusals(t *testing.T) {
 }
 
 func TestExecuteMermaidPlainTextCountsUnknown(t *testing.T) {
+	t.Parallel()
+
 	tree := mermaidTree(mermaidBase+"      authoring-rule: plain-text\n", map[string]string{
 		"docs/a.md": "```mermaid\nsequenceDiagram\nA->>B: hi\n```\n\n```mermaid\nmindmap\n  root\n```\n",
 	})
@@ -538,6 +569,8 @@ func TestExecuteMermaidPlainTextCountsUnknown(t *testing.T) {
 }
 
 func TestExecuteMermaidCountsDiagramsNotFiles(t *testing.T) {
+	t.Parallel()
+
 	tree := mermaidTree(mermaidBase, map[string]string{
 		"docs/a.md": "```mermaid\nflowchart LR\nA[x]\n```\n\n```mermaid\nflowchart LR\nB[y]\n```\n",
 		"plain.txt": "```mermaid\nflowchart LR\nC[long node]\n```\n",
@@ -556,6 +589,8 @@ func TestExecuteMermaidCountsDiagramsNotFiles(t *testing.T) {
 }
 
 func TestExecuteMermaidKindsInJSON(t *testing.T) {
+	t.Parallel()
+
 	tree := mermaidTree(mermaidRendered, map[string]string{
 		"docs/a.md": "```mermaid\nflowchart LR\nA[long node] --> B[y]\n```\n",
 	})
@@ -581,6 +616,8 @@ func TestExecuteMermaidKindsInJSON(t *testing.T) {
 }
 
 func TestExecuteMermaidUnreadableFiles(t *testing.T) {
+	t.Parallel()
+
 	tree := mermaidTree(mermaidBase, map[string]string{"docs/a.md": "```mermaid\nflowchart LR\nA[x]\n```\n"})
 	tree.unreadable["docs/a.md"] = true
 	if outcome := application.Execute(tree, args("md", "mermaid", "validate"), nil); outcome.ExitCode != 2 {
@@ -593,7 +630,10 @@ func TestExecuteMermaidUnreadableFiles(t *testing.T) {
 	}
 }
 
+//nolint:cyclop // Each branch is an independent assertion that fails the test, so the test has no control flow of its own.
 func TestExecuteMermaidSelection(t *testing.T) {
+	t.Parallel()
+
 	files := map[string]string{
 		"docs/a.md": "```mermaid\nflowchart LR\nA[long node]\n```\n",
 		"docs/b.md": "```mermaid\nflowchart LR\nB[x]\n```\n",
@@ -635,11 +675,52 @@ func TestExecuteMermaidSelection(t *testing.T) {
 }
 
 func TestExecuteMermaidRefusals(t *testing.T) {
-	cases := []struct {
-		name   string
-		config string
-		stderr []string
-	}{
+	t.Parallel()
+
+	cases := executeMermaidRefusalsCases()
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			if testCase.name == "invisible class on a declared canvas reports ratio and canvas" {
+				tree := mermaidTree(testCase.config, map[string]string{
+					"docs/a.md": "```mermaid\nflowchart LR\naccTitle: t\naccDescr: d\nA[x]\nclassDef shy fill:#000000,stroke:#000000,color:#FFFFFF\n```\n",
+				})
+				outcome := application.Execute(tree, args("md", "mermaid", "validate"), nil)
+				if outcome.ExitCode != 1 {
+					t.Fatalf("expected findings: %+v", outcome)
+				}
+				for _, want := range []string{"`#0D1117`", "ratio=", "canvas="} {
+					if !strings.Contains(outcome.Stderr, want) {
+						t.Fatalf("stderr misses %q: %+v", want, outcome)
+					}
+				}
+				return
+			}
+			outcome := application.Execute(mermaidTree(testCase.config, nil),
+				args("md", "mermaid", "validate"), nil)
+			if outcome.ExitCode != 2 {
+				t.Fatalf("expected refusal: %+v", outcome)
+			}
+			for _, want := range testCase.stderr {
+				if !strings.Contains(outcome.Stderr, want) {
+					t.Fatalf("stderr misses %q: %+v", want, outcome)
+				}
+			}
+		})
+	}
+}
+
+// executeMermaidRefusalsCase is one case TestExecuteMermaidRefusals runs.
+type executeMermaidRefusalsCase struct {
+	name   string
+	config string
+	stderr []string
+}
+
+// executeMermaidRefusalsCases returns the cases TestExecuteMermaidRefusals runs.
+func executeMermaidRefusalsCases() []executeMermaidRefusalsCase {
+	return []executeMermaidRefusalsCase{
 		{
 			name:   "undeclared policy is refused at its owner",
 			config: "schema: rhino/repo-config/v2\npolicies:\n  markdown: {}\n",
@@ -680,34 +761,5 @@ func TestExecuteMermaidRefusals(t *testing.T) {
 			config: mermaidRendered + "      canvas-colors: [\"#FFFFFF\", \"#0D1117\"]\n",
 			stderr: []string{},
 		},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			if tc.name == "invisible class on a declared canvas reports ratio and canvas" {
-				tree := mermaidTree(tc.config, map[string]string{
-					"docs/a.md": "```mermaid\nflowchart LR\naccTitle: t\naccDescr: d\nA[x]\nclassDef shy fill:#000000,stroke:#000000,color:#FFFFFF\n```\n",
-				})
-				outcome := application.Execute(tree, args("md", "mermaid", "validate"), nil)
-				if outcome.ExitCode != 1 {
-					t.Fatalf("expected findings: %+v", outcome)
-				}
-				for _, want := range []string{"`#0D1117`", "ratio=", "canvas="} {
-					if !strings.Contains(outcome.Stderr, want) {
-						t.Fatalf("stderr misses %q: %+v", want, outcome)
-					}
-				}
-				return
-			}
-			outcome := application.Execute(mermaidTree(tc.config, nil),
-				args("md", "mermaid", "validate"), nil)
-			if outcome.ExitCode != 2 {
-				t.Fatalf("expected refusal: %+v", outcome)
-			}
-			for _, want := range tc.stderr {
-				if !strings.Contains(outcome.Stderr, want) {
-					t.Fatalf("stderr misses %q: %+v", want, outcome)
-				}
-			}
-		})
 	}
 }

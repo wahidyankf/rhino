@@ -8,6 +8,8 @@ import "testing"
 // untouched.
 
 func TestHarnessAddFileRefusesADuplicatePath(t *testing.T) {
+	t.Parallel()
+
 	desired := map[string]string{}
 	if reason, failed := harnessAddFile(desired, "adapters/alpha/a.md", "x"); failed {
 		t.Fatalf("first write refused: %s", reason)
@@ -22,6 +24,8 @@ func TestHarnessAddFileRefusesADuplicatePath(t *testing.T) {
 }
 
 func TestHarnessRouteNeedsExactlyOnePlaceholder(t *testing.T) {
+	t.Parallel()
+
 	route, reason, failed := harnessRoute("Read {path}.", ".agents/a.md")
 	if failed || reason != "" || route != "Read .agents/a.md." {
 		t.Fatalf("single placeholder route = %q, %q, %v", route, reason, failed)
@@ -33,6 +37,8 @@ func TestHarnessRouteNeedsExactlyOnePlaceholder(t *testing.T) {
 }
 
 func TestHarnessAddTranslationRefusesAnAbsentMemberAdd(t *testing.T) {
+	t.Parallel()
+
 	fields := map[string]*harnessRenderField{}
 	translation := &harnessTranslation{when: "always", field: "access", absentMembers: []string{"read-files"}}
 	reason, failed := harnessAddTranslation(fields, translation)
@@ -45,6 +51,8 @@ func TestHarnessAddTranslationRefusesAnAbsentMemberAdd(t *testing.T) {
 }
 
 func TestHarnessAddDispatchesRefusesAConflictingParent(t *testing.T) {
+	t.Parallel()
+
 	scalar := "value"
 	cases := []struct {
 		name   string
@@ -65,11 +73,13 @@ func TestHarnessAddDispatchesRefusesAConflictingParent(t *testing.T) {
 			field: "policy.key",
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			dispatches := &harnessDispatches{field: tc.field, format: harnessAllowMap}
-			reason, failed := harnessAddDispatches(tc.fields, dispatches, []string{"tidy"})
-			want := "adapter output conflicts at `" + tc.field + "`"
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			dispatches := &harnessDispatches{field: testCase.field, format: harnessAllowMap}
+			reason, failed := harnessAddDispatches(testCase.fields, dispatches, []string{"tidy"})
+			want := "adapter output conflicts at `" + testCase.field + "`"
 			if !failed || reason != want {
 				t.Fatalf("dispatch conflict not refused: %q, %v", reason, failed)
 			}
@@ -78,6 +88,8 @@ func TestHarnessAddDispatchesRefusesAConflictingParent(t *testing.T) {
 }
 
 func TestRenderHarnessAdapterRefusesAFixedOrListFieldThatRepeatsAnIdentity(t *testing.T) {
+	t.Parallel()
+
 	profile := &harnessProfile{id: "alpha"}
 	source := harnessSource{
 		path: ".agents/agents/reviewer.md",
@@ -100,7 +112,6 @@ func TestRenderHarnessAdapterRefusesAFixedOrListFieldThatRepeatsAnIdentity(t *te
 	list := base
 	list.lists = map[string]string{"title": "skills"}
 	for name, adapter := range map[string]harnessAdapter{"fixed": fixed, "list": list} {
-		adapter := adapter
 		_, reason, failed := renderHarnessAdapter(profile, &adapter, &source, map[string]string{})
 		if !failed || reason != "adapter output repeats field `title`" {
 			t.Fatalf("%s field repeating an identity not refused: %q, %v", name, reason, failed)

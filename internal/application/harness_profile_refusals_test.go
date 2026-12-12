@@ -43,11 +43,32 @@ const harnessAgentAdapterProfile = `    - id: alpha
 // TestHarnessProfileRefusesAnUnusableShape proves each adapter shape the
 // planner cannot project refuses the run with the reason that names it.
 func TestHarnessProfileRefusesAnUnusableShape(t *testing.T) {
-	cases := []struct {
-		name     string
-		profiles string
-		reason   string
-	}{
+	t.Parallel()
+
+	cases := harnessProfileRefusesAnUnusableShapeCases()
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			tree := harnessTree(harnessCanonicalAll + "  profiles:\n" + testCase.profiles)
+			outcome := runHarnessValidate(tree, "harness", "adapters", "validate")
+			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, testCase.reason) {
+				t.Fatalf("expected refusal naming %q: %+v", testCase.reason, outcome)
+			}
+		})
+	}
+}
+
+// harnessProfileRefusesAnUnusableShapeCase is one case TestHarnessProfileRefusesAnUnusableShape runs.
+type harnessProfileRefusesAnUnusableShapeCase struct {
+	name     string
+	profiles string
+	reason   string
+}
+
+// harnessProfileRefusesAnUnusableShapeCases returns the cases TestHarnessProfileRefusesAnUnusableShape runs.
+func harnessProfileRefusesAnUnusableShapeCases() []harnessProfileRefusesAnUnusableShapeCase {
+	return []harnessProfileRefusesAnUnusableShapeCase{
 		{
 			name: "an agent path with no name placeholder refuses as an invalid adapter path",
 			profiles: `    - id: alpha
@@ -144,20 +165,13 @@ func TestHarnessProfileRefusesAnUnusableShape(t *testing.T) {
 			reason: "adapter roots must be distinct, non-overlapping repository paths",
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			tree := harnessTree(harnessCanonicalAll + "  profiles:\n" + tc.profiles)
-			outcome := runHarnessValidate(tree, "harness", "adapters", "validate")
-			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, tc.reason) {
-				t.Fatalf("expected refusal naming %q: %+v", tc.reason, outcome)
-			}
-		})
-	}
 }
 
 // TestHarnessModelResolveRefusesAnEmptyFallback proves a resolving tier whose
 // fallback is empty refuses as not a model name, before any command runs.
 func TestHarnessModelResolveRefusesAnEmptyFallback(t *testing.T) {
+	t.Parallel()
+
 	tree := harnessTree(`harness:
   profiles:
     - id: alpha

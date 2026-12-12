@@ -1,4 +1,5 @@
 // Heading-hierarchy validation: one level-1 heading and bounded drops.
+
 package application
 
 import (
@@ -6,7 +7,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/wahidyankf/rhino/internal/adapters/config"
+	"github.com/wahidyankf/rhino/internal/application/config"
 	"github.com/wahidyankf/rhino/internal/domain"
 )
 
@@ -27,22 +28,16 @@ type heading struct {
 }
 
 func headingValidate(document *config.Document, tree Tree, format Format) Outcome {
-	mapping, ok := document.PolicyGroup("markdown", "heading-hierarchy")
+	mapping, ok := document.PolicyGroup("markdown", validatorHeadingHierarchy)
 	if !ok {
-		report := NewReport("heading-hierarchy", "file")
-		report.Refusal = strptr("policies.markdown.heading-hierarchy is not declared, and RHINO holds no default for it")
-		report.RefusalCode = domain.ConfigUndeclared
-		return report.Render(format)
+		return undeclaredPolicy(validatorHeadingHierarchy, subjectFile, "policies.markdown.heading-hierarchy", format)
 	}
 	rules, refusal := decodeHeading(mapping)
 	if refusal != nil {
 		return headingRefused(format, domain.ConfigUnusable, refusal.Error())
 	}
-	for _, pattern := range rules.surfaces {
-		if _, err := Match(pattern, "probe.md"); err != nil {
-			return headingRefused(format, domain.ConfigUnusable,
-				"md-heading-hierarchy.surfaces: "+err.Error())
-		}
+	if err := compileGlobs(rules.surfaces); err != nil {
+		return headingRefused(format, domain.ConfigUnusable, "md-heading-hierarchy.surfaces: "+err.Error())
 	}
 	shared, err := document.ScanExcludeDirectories()
 	if err != nil {
@@ -52,26 +47,18 @@ func headingValidate(document *config.Document, tree Tree, format Format) Outcom
 	if surfaceErr != nil {
 		return headingRefused(format, surfaceErr.code, surfaceErr.reason)
 	}
-	report := NewReport("heading-hierarchy", "file")
+	report := NewReport(validatorHeadingHierarchy, subjectFile)
 	for _, file := range files {
-		path := file.path
-		if !isMarkdown(path) || !matchesAny(rules.surfaces, path) {
+		text, governed, unreadable := governedText(tree, file, rules.surfaces)
+		if unreadable != "" {
+			return headingRefused(format, domain.FileUnreadable, unreadable)
+		}
+		if governed < 0 {
 			continue
 		}
-		text, readErr := tree.Read(file.source)
-		if readErr != nil {
-			switch readErr.Kind {
-			case "missing":
-				continue
-			case "not-text":
-				return headingRefused(format, domain.FileUnreadable, path+": holds no text")
-			default:
-				return headingRefused(format, domain.FileUnreadable, path+": "+readErr.Reason)
-			}
-		}
-		report.Scanned = append(report.Scanned, path)
+		report.Scanned = append(report.Scanned, file.path)
 		report.Inspected++
-		inspectHeading(path, text, rules, report)
+		inspectHeading(file.path, text, rules, report)
 	}
 	return report.Render(format)
 }
@@ -82,39 +69,35 @@ func headingValidate(document *config.Document, tree Tree, format Format) Outcom
 // nobody declared.
 func decodeHeading(mapping map[string]any) (headingRules, error) {
 	var rules headingRules
-	for key := range mapping {
-		if key != "surfaces" && key != "single-h1" && key != "max-level-jump" {
-			return rules, fmt.Errorf("policies.markdown.heading-hierarchy names unknown key `%s`", key)
-		}
+	if unknown, stray := unknownKey(mapping, keySurfaces, "single-h1", "max-level-jump"); stray {
+		return rules, fmt.Errorf("%w `%s`", errHeadingHierarchyUnknownKey, unknown)
 	}
-	rawSurfaces, ok := mapping["surfaces"].([]any)
-	if !ok {
-		return rules, fmt.Errorf("md-heading-hierarchy.surfaces names no surfaces")
+	rawSurfaces, found := mapping[keySurfaces].([]any)
+	if !found {
+		return rules, errHierarchySurfacesNoSurfaces
 	}
 	for _, item := range rawSurfaces {
 		entry, ok := item.(map[string]any)
 		if !ok {
-			return rules, fmt.Errorf("md-heading-hierarchy.surfaces names no surface")
+			return rules, errHierarchySurfacesNoSurface
 		}
-		for key := range entry {
-			if key != "glob" {
-				return rules, fmt.Errorf("md-heading-hierarchy.surfaces names unknown key `%s`", key)
-			}
+		if unknown, stray := unknownKey(entry, keyGlob); stray {
+			return rules, fmt.Errorf("%w `%s`", errHierarchySurfacesUnknownKey, unknown)
 		}
-		glob, _ := entry["glob"].(string)
+		glob := valueAs[string](entry[keyGlob])
 		if strings.TrimSpace(glob) == "" {
-			return rules, fmt.Errorf("md-heading-hierarchy.surfaces names no glob")
+			return rules, errHierarchySurfacesNoGlob
 		}
 		rules.surfaces = append(rules.surfaces, glob)
 	}
-	single, ok := mapping["single-h1"].(bool)
-	if !ok {
-		return rules, fmt.Errorf("policies.markdown.heading-hierarchy names no single-h1")
+	single, found := mapping["single-h1"].(bool)
+	if !found {
+		return rules, errHeadingHierarchyNoSingleH1
 	}
 	rules.singleH1 = single
-	jump, ok := mapping["max-level-jump"].(int)
-	if !ok || jump < 0 {
-		return rules, fmt.Errorf("policies.markdown.heading-hierarchy names no max-level-jump")
+	jump, found := mapping["max-level-jump"].(int)
+	if !found || jump < 0 {
+		return rules, errHeadingHierarchyNoMaxLevelJump
 	}
 	rules.maxJump = jump
 	return rules, nil
@@ -210,6 +193,9 @@ func proseLines(text string) []proseLine {
 	return lines
 }
 
+// minFenceLength is the shortest run of backticks or tildes that opens a fence.
+const minFenceLength = 3
+
 // fenceOf reports the fence character and run length a line opens or closes
 // with. Three backticks or three tildes start a fence; anything shorter is
 // prose that happens to carry punctuation.
@@ -230,14 +216,14 @@ func fenceOf(line string) (rune, int) {
 		}
 		length++
 	}
-	if length < 3 {
+	if length < minFenceLength {
 		return 0, 0
 	}
 	return char, length
 }
 
 func headingRefused(format Format, code domain.ErrorCode, reason string) Outcome {
-	report := NewReport("heading-hierarchy", "file")
+	report := NewReport(validatorHeadingHierarchy, subjectFile)
 	report.Refusal = &reason
 	report.RefusalCode = code
 	return report.Render(format)

@@ -5,6 +5,7 @@
 // fails every vault command closed before any write, the way a nil
 // EnvironmentStore fails init, backup, and restore. Validators never receive
 // either port.
+
 package application
 
 import "github.com/wahidyankf/rhino/internal/domain"

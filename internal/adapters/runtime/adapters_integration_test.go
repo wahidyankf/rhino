@@ -47,6 +47,8 @@ func adapterTransaction() application.AdapterTransaction {
 }
 
 func TestDiskAdapterStoreReplacesFamiliesAndExactFiles(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	writeFile(t, root, "AGENTS.md", "Root.\n")
 	writeFile(t, root, "CLAUDE.md", "stale\n")
@@ -78,6 +80,8 @@ func TestDiskAdapterStoreReplacesFamiliesAndExactFiles(t *testing.T) {
 }
 
 func TestDiskAdapterStoreRefusesOutsideItsNarrowBoundary(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	writeFile(t, root, "AGENTS.md", "Root.\n")
 	transaction := adapterTransaction()
@@ -106,6 +110,8 @@ func TestDiskAdapterStoreRefusesOutsideItsNarrowBoundary(t *testing.T) {
 }
 
 func TestDiskAdapterStoreRefusesLinksOnTheWayIn(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	writeFile(t, root, "AGENTS.md", "Root.\n")
 	writeFile(t, root, "real/reviewer.md", "route\n")
@@ -123,6 +129,8 @@ func TestDiskAdapterStoreRefusesLinksOnTheWayIn(t *testing.T) {
 }
 
 func TestDiskModelResolverRunsTheDeclaredVector(t *testing.T) {
+	t.Parallel()
+
 	if _, err := os.Stat("/usr/bin/printf"); err != nil {
 		t.Fatal("printf unavailable")
 	}
@@ -140,6 +148,8 @@ func TestDiskModelResolverRunsTheDeclaredVector(t *testing.T) {
 }
 
 func TestDiskModelResolverRefusesWithoutStartingAnythingUseful(t *testing.T) {
+	t.Parallel()
+
 	falseTool := hostTool(t, "false")
 	rows := []struct {
 		name      string
@@ -154,6 +164,8 @@ func TestDiskModelResolverRefusesWithoutStartingAnythingUseful(t *testing.T) {
 	}
 	for _, row := range rows {
 		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
+
 			_, err := (runtime.DiskModelResolver{}).Resolve(application.ModelLaunch{
 				Arguments: row.arguments, Directory: t.TempDir(), TimeoutSeconds: 30,
 			})
@@ -165,6 +177,8 @@ func TestDiskModelResolverRefusesWithoutStartingAnythingUseful(t *testing.T) {
 }
 
 func TestDiskModelResolverBoundsTimeAndText(t *testing.T) {
+	t.Parallel()
+
 	if _, err := os.Stat("/bin/sleep"); err != nil {
 		t.Fatal("sleep unavailable")
 	}

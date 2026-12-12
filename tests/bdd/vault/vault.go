@@ -14,6 +14,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -23,6 +24,8 @@ import (
 
 // Driver is one scenario's repository and the command under test, as one
 // adapter builds them. Every method receives the scenario context.
+//
+//nolint:interfacebloat // One scenario drives every vault step through this one adapter-neutral surface.
 type Driver interface {
 	// Declare writes the repository's environment configuration and makes the
 	// repository a Git repository.
@@ -130,7 +133,9 @@ type Process struct {
 
 // readOnlyGitVerbs are the Git verbs a validation run may start. Every name
 // query is ls-files, and no other verb reads the repository without a write.
-var readOnlyGitVerbs = map[string]bool{"ls-files": true}
+func readOnlyGitVerbs() map[string]bool {
+	return map[string]bool{"ls-files": true}
+}
 
 // gitVerb returns the Git subcommand in argv, skipping the `-C <dir>` pair an
 // adapter prefixes, or an empty string when none is present.
@@ -294,7 +299,7 @@ func startedOnlyReadOnlyQueries(ctx context.Context) error {
 		if process.Program != "git" {
 			return fmt.Errorf("the last run started %q, which is not a Git query", process.Program)
 		}
-		if verb := gitVerb(process.Args); !readOnlyGitVerbs[verb] {
+		if verb := gitVerb(process.Args); !readOnlyGitVerbs()[verb] {
 			return fmt.Errorf("the last run started git %q, which is not a read-only query", verb)
 		}
 	}
@@ -561,10 +566,8 @@ func summaryLineIs(ctx context.Context, line string) error {
 	if err != nil {
 		return err
 	}
-	for _, got := range strings.Split(last.Stdout, "\n") {
-		if got == line {
-			return nil
-		}
+	if slices.Contains(strings.Split(last.Stdout, "\n"), line) {
+		return nil
 	}
 	return fmt.Errorf("the last run's standard output has no summary line %q", line)
 }
@@ -758,10 +761,8 @@ func loginKeepsHistory(ctx context.Context, name, password string) error {
 	if err != nil {
 		return err
 	}
-	for _, retired := range item.History {
-		if retired == password {
-			return nil
-		}
+	if slices.Contains(item.History, password) {
+		return nil
 	}
 	return fmt.Errorf("the login item %q does not keep the expected retired password in its history", name)
 }

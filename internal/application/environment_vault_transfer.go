@@ -15,6 +15,7 @@
 // The env form lives in environment_vault_env.go, the file form and its
 // generations in environment_vault_file.go, and the env dialect in
 // environment_vault_dialect.go.
+
 package application
 
 import (
@@ -23,7 +24,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/wahidyankf/rhino/internal/adapters/config"
+	"github.com/wahidyankf/rhino/internal/application/config"
 	"github.com/wahidyankf/rhino/internal/domain"
 )
 
@@ -112,27 +113,7 @@ type fileModeTree interface {
 func environmentTransfer(document *config.Document, tree Tree, ports VaultPorts, invocation *Invocation) Outcome {
 	format := invocation.Format
 	operation := strings.TrimPrefix(invocation.Category, "environment-")
-	manifest, failure := vaultManifest(document)
-	if failure == nil && manifest == nil {
-		failure = &vaultFailure{code: domain.ConfigUndeclared,
-			message: "environment vault is not declared in repo-config.yml"}
-	}
-	if failure == nil {
-		failure = transferUsable(manifest)
-	}
-	var entries []config.VaultEntry
-	if failure == nil {
-		entries, failure = selectVaultEntries(manifest, invocation.Entries)
-	}
-	if failure == nil && ports.Vault == nil {
-		failure = &vaultFailure{code: domain.VaultUnavailable, message: "no vault provider is wired into this run"}
-	}
-	if failure == nil && operation == vaultOperationPull && ports.Files == nil {
-		failure = &vaultFailure{code: domain.FileUnwritable, message: "no local file store is wired into this run"}
-	}
-	if failure == nil {
-		failure = faultFailure(ports.Vault.Status(manifest.Server))
-	}
+	manifest, entries, failure := transferInputs(document, ports, invocation, operation)
 	if failure != nil {
 		return failure.refusal(format)
 	}
@@ -140,7 +121,7 @@ func environmentTransfer(document *config.Document, tree Tree, ports VaultPorts,
 		operation: operation, format: format, manifest: manifest, tree: tree,
 		vault: ports.Vault, files: ports.Files,
 		force: invocation.Force, overwrite: invocation.Overwrite,
-		tally: map[entryStatus]int{},
+		tally: make(map[entryStatus]int),
 	}
 	if failure := run.plan(entries); failure != nil {
 		return failure.refusal(format)
@@ -151,6 +132,38 @@ func environmentTransfer(document *config.Document, tree Tree, ports VaultPorts,
 	return run.render()
 }
 
+// transferInputs reads the declared manifest and the selected entries, and
+// checks that the ports the operation needs are wired and the vault is
+// reachable.
+func transferInputs(document *config.Document, ports VaultPorts, invocation *Invocation, operation string) (*config.VaultManifest, []config.VaultEntry, *vaultFailure) {
+	manifest, failure := vaultManifest(document)
+	if failure != nil {
+		return nil, nil, failure
+	}
+	if manifest == nil {
+		return nil, nil, &vaultFailure{
+			code:    domain.ConfigUndeclared,
+			message: "environment vault is not declared in repo-config.yml",
+		}
+	}
+	if failure = transferUsable(manifest); failure != nil {
+		return nil, nil, failure
+	}
+	entries, failure := selectVaultEntries(manifest, invocation.Entries)
+	switch {
+	case failure != nil:
+		return nil, nil, failure
+	case ports.Vault == nil:
+		return nil, nil, &vaultFailure{code: domain.VaultUnavailable, message: "no vault provider is wired into this run"}
+	case operation == vaultOperationPull && ports.Files == nil:
+		return nil, nil, &vaultFailure{code: domain.FileUnwritable, message: "no local file store is wired into this run"}
+	}
+	if failure = faultFailure(ports.Vault.Status(manifest.Server)); failure != nil {
+		return nil, nil, failure
+	}
+	return manifest, entries, nil
+}
+
 // transferUsable applies the manifest rules that do not read Git. A manifest
 // that breaks one refuses the run: a transfer never runs against a manifest
 // `env validate` would reject.
@@ -159,8 +172,10 @@ func transferUsable(manifest *config.VaultManifest) *vaultFailure {
 	rules.checkManifest()
 	rules.checkItems()
 	if len(rules.found) > 0 {
-		return &vaultFailure{code: domain.ConfigUnusable,
-			message: "environment vault manifest breaks its rules; run `rhino env validate` to see which"}
+		return &vaultFailure{
+			code:    domain.ConfigUnusable,
+			message: "environment vault manifest breaks its rules; run `rhino env validate` to see which",
+		}
 	}
 	return nil
 }
@@ -171,7 +186,7 @@ func transferUsable(manifest *config.VaultManifest) *vaultFailure {
 func selectVaultEntries(manifest *config.VaultManifest, selected []string) ([]config.VaultEntry, *vaultFailure) {
 	var entries []config.VaultEntry
 	for _, entry := range manifest.Entries {
-		if entry.Class != "vault" {
+		if entry.Class != classVault {
 			continue
 		}
 		if len(selected) == 0 || contains(selected, entry.Path) {
@@ -180,8 +195,10 @@ func selectVaultEntries(manifest *config.VaultManifest, selected []string) ([]co
 	}
 	for _, path := range selected {
 		if !vaultEntryNamed(manifest, path) {
-			return nil, &vaultFailure{code: domain.ConfigUndeclared,
-				message: "`--entry " + path + "` names no declared vault entry"}
+			return nil, &vaultFailure{
+				code:    domain.ConfigUndeclared,
+				message: "`--entry " + path + "` names no declared vault entry",
+			}
 		}
 	}
 	return entries, nil
@@ -193,7 +210,7 @@ func vaultEntryNamed(manifest *config.VaultManifest, path string) bool {
 		return false
 	}
 	for _, entry := range manifest.Entries {
-		if entry.Class == "vault" && entry.Path == path {
+		if entry.Class == classVault && entry.Path == path {
 			return true
 		}
 	}
@@ -204,21 +221,11 @@ func vaultEntryNamed(manifest *config.VaultManifest, path string) bool {
 // resident entry has no file, so pull and push skip it; diff checks its item.
 func (t *transfer) plan(entries []config.VaultEntry) *vaultFailure {
 	for _, entry := range entries {
-		var findings []transferFinding
-		var changed bool
-		var failure *vaultFailure
-		switch {
-		case entry.Form == "resident" && t.operation != vaultOperationDiff:
+		// A resident entry has nothing to pull or push; only diff reads it.
+		if entry.Form == formResident && t.operation != vaultOperationDiff {
 			continue
-		case entry.Form == "resident":
-			findings, changed, failure = t.planResident(entry)
-		case t.operation == vaultOperationPull:
-			findings, changed, failure = t.planPull(entry)
-		case t.operation == vaultOperationPush:
-			findings, changed, failure = t.planPush(entry)
-		default:
-			findings, changed, failure = t.planDiff(entry)
 		}
+		findings, changed, failure := t.planEntry(entry)
 		if failure != nil {
 			return failure
 		}
@@ -235,13 +242,30 @@ func (t *transfer) plan(entries []config.VaultEntry) *vaultFailure {
 	return nil
 }
 
+// planEntry plans one entry for the run's operation.
+func (t *transfer) planEntry(entry config.VaultEntry) ([]transferFinding, bool, *vaultFailure) {
+	switch {
+	case entry.Form == formResident:
+		findings, failure := t.planResident(entry)
+		return findings, false, failure
+	case t.operation == vaultOperationPull:
+		return t.planPull(entry)
+	case t.operation == vaultOperationPush:
+		return t.planPush(entry)
+	}
+	findings, failure := t.planDiff(entry)
+	return findings, false, failure
+}
+
 // apply makes the planned writes, then the planned provider changes. A failure
 // stops the run and names the first change that could not be made.
 func (t *transfer) apply() *vaultFailure {
 	for _, file := range t.writes {
 		if err := t.files.Write(t.tree.Root(), file); err != nil {
-			return &vaultFailure{code: domain.FileUnwritable,
-				message: "cannot write `" + file.Path + "`: " + err.Error()}
+			return &vaultFailure{
+				code:    domain.FileUnwritable,
+				message: "cannot write `" + file.Path + "`: " + err.Error(),
+			}
 		}
 	}
 	for _, mutate := range t.mutations {
@@ -265,26 +289,33 @@ func (t *transfer) planPull(entry config.VaultEntry) ([]transferFinding, bool, *
 	if failure != nil {
 		return nil, false, failure
 	}
+	findings, changed := t.pullWrite(entry, local, desired)
+	return findings, changed, nil
+}
+
+// pullWrite plans the write that brings a local file to the vault's text
+// and mode. A differing local file is a finding unless the run forces it.
+func (t *transfer) pullWrite(entry config.VaultEntry, local localFile, desired string) ([]transferFinding, bool) {
 	want := entryMode(entry)
 	switch {
 	case local.exists && local.text == desired && local.mode == want:
-		return nil, false, nil
+		return nil, false
 	case local.exists && local.text == desired:
 		t.writes = append(t.writes, VaultFile{Path: entry.Path, Contents: []byte(desired), Mode: want, Replace: true})
-		return nil, true, nil
+		return nil, true
 	case local.exists && !t.force:
-		return []transferFinding{{class: classLocalDiffers, name: entry.Path}}, false, nil
+		return []transferFinding{{class: classLocalDiffers, name: entry.Path}}, false
 	}
 	t.writes = append(t.writes, VaultFile{
 		Path: entry.Path, Contents: []byte(desired), Mode: want, Replace: local.exists,
 	})
-	return nil, true, nil
+	return nil, true
 }
 
 // desired builds the bytes an entry's file must hold, from the vault alone.
 // An entry with any finding has no desired bytes, so nothing is written for it.
 func (t *transfer) desired(entry config.VaultEntry) (string, []transferFinding, *vaultFailure) {
-	if entry.Form == "file" {
+	if entry.Form == formFile {
 		return t.desiredFile(entry)
 	}
 	return t.desiredEnv(entry)
@@ -299,7 +330,7 @@ func (t *transfer) planPush(entry config.VaultEntry) ([]transferFinding, bool, *
 	if !local.exists {
 		return []transferFinding{{class: classLocalMissing, name: entry.Path}}, false, nil
 	}
-	if entry.Form == "file" {
+	if entry.Form == formFile {
 		return t.pushFile(entry, local.text)
 	}
 	return t.pushEnv(entry, local.text)
@@ -308,41 +339,41 @@ func (t *transfer) planPush(entry config.VaultEntry) ([]transferFinding, bool, *
 // planDiff compares one entry with the vault and reports every difference by
 // name. A local file whose permission bits differ from the declared or default
 // mode is a difference of its own, whether or not its bytes match.
-func (t *transfer) planDiff(entry config.VaultEntry) ([]transferFinding, bool, *vaultFailure) {
+func (t *transfer) planDiff(entry config.VaultEntry) ([]transferFinding, *vaultFailure) {
 	local, failure := t.readLocal(entry.Path)
 	if failure != nil {
-		return nil, false, failure
+		return nil, failure
 	}
 	if !local.exists {
-		return []transferFinding{{class: classLocalMissing, name: entry.Path}}, false, nil
+		return []transferFinding{{class: classLocalMissing, name: entry.Path}}, nil
 	}
 	var findings []transferFinding
-	if entry.Form == "file" {
+	if entry.Form == formFile {
 		findings, failure = t.diffFile(entry, local.text)
 	} else {
 		findings, failure = t.diffEnv(entry, local.text)
 	}
 	if failure != nil {
-		return nil, false, failure
+		return nil, failure
 	}
 	if local.mode != entryMode(entry) {
 		findings = append(findings, transferFinding{class: classModeDiffers, name: entry.Path})
 	}
-	return findings, false, nil
+	return findings, nil
 }
 
 // planResident checks that one resident entry's login item is held exactly once
 // under its name. No file is read or written, and no value is compared.
-func (t *transfer) planResident(entry config.VaultEntry) ([]transferFinding, bool, *vaultFailure) {
+func (t *transfer) planResident(entry config.VaultEntry) ([]transferFinding, *vaultFailure) {
 	name := fileItemName(t.manifest, entry)
 	_, class, failure := t.lookup(name, vaultLoginKind)
 	if failure != nil {
-		return nil, false, failure
+		return nil, failure
 	}
 	if class != "" {
-		return []transferFinding{{class: class, name: name}}, false, nil
+		return []transferFinding{{class: class, name: name}}, nil
 	}
-	return nil, false, nil
+	return nil, nil
 }
 
 // lookup returns the one item of kind held under name exactly. Any other answer
@@ -373,8 +404,10 @@ func (t *transfer) lookup(name, kind string) (VaultItem, string, *vaultFailure) 
 // value can be read from it, and an empty value would write a false KEY= line.
 func readablePassword(item VaultItem) *vaultFailure {
 	if item.NoPassword {
-		return &vaultFailure{code: domain.VaultRefused,
-			message: "the vault holds a login item with no password under a declared name; no value is read from it"}
+		return &vaultFailure{
+			code:    domain.VaultRefused,
+			message: "the vault holds a login item with no password under a declared name; no value is read from it",
+		}
 	}
 	return nil
 }
@@ -386,28 +419,38 @@ func (t *transfer) readLocal(path string) (localFile, *vaultFailure) {
 	text, readErr := t.tree.Read(path)
 	if readErr != nil {
 		switch readErr.Kind {
-		case "missing":
+		case ReadMissing:
 			return localFile{}, nil
-		case "escapes":
-			return localFile{}, &vaultFailure{code: domain.PathEscapesRoot,
-				message: "`" + path + "` crosses a symbolic link"}
-		case "not-text":
-			return localFile{}, &vaultFailure{code: domain.FileUnreadable,
-				message: "`" + path + "` holds no text"}
+		case ReadEscapes:
+			return localFile{}, &vaultFailure{
+				code:    domain.PathEscapesRoot,
+				message: "`" + path + "` crosses a symbolic link",
+			}
+		case ReadNotText:
+			return localFile{}, &vaultFailure{
+				code:    domain.FileUnreadable,
+				message: "`" + path + "` holds no text",
+			}
 		default:
-			return localFile{}, &vaultFailure{code: domain.FileUnreadable,
-				message: "`" + path + "` cannot be read: " + readErr.Reason}
+			return localFile{}, &vaultFailure{
+				code:    domain.FileUnreadable,
+				message: "`" + path + "` cannot be read: " + readErr.Reason,
+			}
 		}
 	}
 	modes, ok := t.tree.(fileModeTree)
 	if !ok {
-		return localFile{}, &vaultFailure{code: domain.FileUnreadable,
-			message: "this tree cannot report the mode of `" + path + "`"}
+		return localFile{}, &vaultFailure{
+			code:    domain.FileUnreadable,
+			message: "this tree cannot report the mode of `" + path + "`",
+		}
 	}
 	mode, modeErr := modes.FileMode(path)
 	if modeErr != nil {
-		return localFile{}, &vaultFailure{code: domain.FileUnreadable,
-			message: "`" + path + "` cannot be read: " + modeErr.Reason}
+		return localFile{}, &vaultFailure{
+			code:    domain.FileUnreadable,
+			message: "`" + path + "` cannot be read: " + modeErr.Reason,
+		}
 	}
 	return localFile{exists: true, text: text, mode: mode}, nil
 }
@@ -428,7 +471,12 @@ func entryMode(entry config.VaultEntry) uint32 {
 	if entry.Mode == "" {
 		return vaultDefaultMode
 	}
-	mode, _ := strconv.ParseUint(entry.Mode, 8, 32)
+	// The manifest reader validated the mode, so a parse failure cannot occur;
+	// it would read as no permission bits.
+	mode, err := strconv.ParseUint(entry.Mode, 8, 32)
+	if err != nil {
+		return 0
+	}
 	return uint32(mode)
 }
 
@@ -475,12 +523,14 @@ func (t *transfer) render() Outcome {
 		fmt.Fprintf(&stderr, "[env-%s] %s %s\n", t.operation, finding.class, finding.name)
 	}
 	stdout := t.summary()
+	var stdoutSb478 strings.Builder
 	for _, finding := range findings {
 		if finding.class == classItemMissing && t.operation == vaultOperationDiff {
-			stdout += "[env-diff] an item is missing: sync the vault in your own session if you expect it, then diff again\n"
+			stdoutSb478.WriteString("[env-diff] an item is missing: sync the vault in your own session if you expect it, then diff again\n")
 			break
 		}
 	}
+	stdout += stdoutSb478.String()
 	return Outcome{ExitCode: code, Stdout: stdout, Stderr: stderr.String()}
 }
 

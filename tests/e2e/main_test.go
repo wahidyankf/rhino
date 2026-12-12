@@ -4,7 +4,9 @@
 package e2e_test
 
 import (
+	"context"
 	"fmt"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -18,6 +20,8 @@ import (
 // compiled fake of the Bitwarden CLI that vault scenarios install as bw.
 // TestMain builds both once, before any test runs, and no test writes them
 // afterwards.
+//
+//nolint:gochecknoglobals // TestMain builds both binaries once, and every test reads their paths.
 var (
 	rhinoBinary  string
 	fakeBWBinary string
@@ -32,12 +36,12 @@ func TestMain(m *testing.M) {
 func runWithBinary(m *testing.M) int {
 	dir, err := os.MkdirTemp("", "rhino-e2e-binary-")
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "create binary directory: %v\n", err)
+		log.Printf("create binary directory: %v", err)
 		return 2
 	}
 	defer func() {
-		if err := os.RemoveAll(dir); err != nil {
-			fmt.Fprintf(os.Stderr, "remove binary directory: %v\n", err)
+		if removeErr := os.RemoveAll(dir); removeErr != nil {
+			log.Printf("remove binary directory: %v", removeErr)
 		}
 	}()
 
@@ -46,13 +50,13 @@ func runWithBinary(m *testing.M) int {
 		name += ".exe"
 	}
 	rhinoBinary = filepath.Join(dir, name)
-	if err := buildRhino(rhinoBinary); err != nil {
-		fmt.Fprintf(os.Stderr, "build rhino for the end-to-end suite: %v\n", err)
+	if buildErr := buildRhino(rhinoBinary); buildErr != nil {
+		log.Printf("build rhino for the end-to-end suite: %v", buildErr)
 		return 2
 	}
 	fake, err := fakebw.Build(dir)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "build the fake bw for the end-to-end suite: %v\n", err)
+		log.Printf("build the fake bw for the end-to-end suite: %v", err)
 		return 2
 	}
 	fakeBWBinary = fake
@@ -66,7 +70,7 @@ func buildRhino(output string) error {
 	if err != nil {
 		return fmt.Errorf("locate go toolchain: %w", err)
 	}
-	command := exec.Command(goTool, "build", "-o", output, "./cmd/rhino")
+	command := exec.CommandContext(context.Background(), goTool, "build", "-o", output, "./cmd/rhino")
 	command.Dir = filepath.Join("..", "..")
 	if out, err := command.CombinedOutput(); err != nil {
 		return fmt.Errorf("go build ./cmd/rhino: %w\n%s", err, out)

@@ -5,13 +5,15 @@
 // pairs one term with exact paths, so a broad exception cannot silently
 // disable another term or another part of the tree. A root behind a link is
 // never followed, and a file that cannot be read fails the run closed.
+
 package application
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
-	"github.com/wahidyankf/rhino/internal/adapters/config"
+	"github.com/wahidyankf/rhino/internal/application/config"
 	"github.com/wahidyankf/rhino/internal/domain"
 )
 
@@ -31,98 +33,77 @@ type vendorPolicy struct {
 }
 
 func vendorValidate(document *config.Document, tree Tree, format Format) Outcome {
-	mapping, ok := document.PolicyGroup("governance", "vendor")
+	mapping, ok := document.PolicyGroup(groupGovernance, validatorVendor)
 	if !ok {
-		report := NewReport("vendor", "file")
-		report.Refusal = strptr("policies.governance.vendor is not declared, and RHINO holds no default for it")
-		report.RefusalCode = domain.ConfigUndeclared
-		return report.Render(format)
+		return undeclaredPolicy(validatorVendor, subjectFile, "policies.governance.vendor", format)
 	}
 	policy, refusal := decodeVendor(mapping)
 	if refusal != nil {
 		return vendorRefused(format, domain.ConfigUnusable, refusal.Error())
 	}
-	for _, root := range policy.roots {
-		if !isExactPath(root) {
-			return vendorRefused(format, domain.ConfigUnusable,
-				"vendor roots and excluded binding roots must be exact repository-relative paths")
-		}
+	if reason := policy.declarationReason(); reason != "" {
+		return vendorRefused(format, domain.ConfigUnusable, reason)
 	}
-	for _, root := range policy.excludedBindingRoots {
-		if !isExactPath(root) {
-			return vendorRefused(format, domain.ConfigUnusable,
-				"vendor roots and excluded binding roots must be exact repository-relative paths")
-		}
+	if linked := slices.IndexFunc(policy.roots, tree.PassesThroughLink); linked >= 0 {
+		return vendorRefused(format, domain.FileUnreadable,
+			policy.roots[linked]+": passes through a symbolic link, which RHINO never follows")
 	}
-	for _, term := range policy.forbiddenTerms {
-		if strings.TrimSpace(term) == "" {
-			return vendorRefused(format, domain.ConfigUnusable,
-				"vendor forbidden terms must not be empty")
-		}
-	}
-	for _, exception := range policy.vocabularyExceptions {
-		if strings.TrimSpace(exception.term) == "" {
-			return vendorRefused(format, domain.ConfigUnusable,
-				"vendor exception terms and paths must be exact repository-relative paths")
-		}
-		for _, path := range exception.paths {
-			if !isExactPath(path) {
-				return vendorRefused(format, domain.ConfigUnusable,
-					"vendor exception terms and paths must be exact repository-relative paths")
-			}
-		}
-	}
-	for _, root := range policy.roots {
-		if tree.PassesThroughLink(root) {
-			return vendorRefused(format, domain.FileUnreadable,
-				root+": passes through a symbolic link, which RHINO never follows")
-		}
-	}
-	report := NewReport("vendor", "file")
+	report := NewReport(validatorVendor, subjectFile)
 	for _, path := range tree.Files() {
-		inside := false
-		for _, root := range policy.roots {
-			if vendorUnder(path, root) {
-				inside = true
-				break
-			}
-		}
-		if !inside {
+		if !policy.selects(path) {
 			continue
 		}
-		excluded := false
-		for _, root := range policy.excludedBindingRoots {
-			if vendorUnder(path, root) {
-				excluded = true
-				break
-			}
+		text, absent, unreadable := readSelected(tree, path, path)
+		if unreadable != "" {
+			return vendorRefused(format, domain.FileUnreadable, unreadable)
 		}
-		if excluded {
+		if absent {
 			continue
-		}
-		text, readErr := tree.Read(path)
-		if readErr != nil {
-			switch readErr.Kind {
-			case "missing":
-				continue
-			case "not-text":
-				return vendorRefused(format, domain.FileUnreadable, path+": holds no text")
-			default:
-				return vendorRefused(format, domain.FileUnreadable, path+": "+readErr.Reason)
-			}
 		}
 		report.Scanned = append(report.Scanned, path)
 		report.Inspected++
-		for _, term := range policy.forbiddenTerms {
-			if strings.Contains(text, term) && !vendorExcepted(policy, path, term) {
-				finding := NewFinding("forbidden-vendor-term", path,
-					"a configured vendor term appears outside its exact exception")
-				finding.Details = append(finding.Details, TextDetail("term", term))
-				report.Findings = append(report.Findings, finding)
-			}
-		}
+		report.Findings = append(report.Findings, vendorFindings(policy, path, text)...)
 	}
 	return report.Render(format)
+}
+
+// vendorFindings reports each forbidden term a file holds outside its exact
+// exception.
+func vendorFindings(policy vendorPolicy, path, text string) []Finding {
+	var findings []Finding
+	for _, term := range policy.forbiddenTerms {
+		if strings.Contains(text, term) && !vendorExcepted(policy, path, term) {
+			finding := NewFinding("forbidden-vendor-term", path,
+				"a configured vendor term appears outside its exact exception")
+			finding.Details = append(finding.Details, TextDetail("term", term))
+			findings = append(findings, finding)
+		}
+	}
+	return findings
+}
+
+// declarationReason refuses roots and exception paths that are not exact,
+// and terms that are blank.
+func (policy *vendorPolicy) declarationReason() string {
+	if !all(policy.roots, isExactPath) || !all(policy.excludedBindingRoots, isExactPath) {
+		return "vendor roots and excluded binding roots must be exact repository-relative paths"
+	}
+	if !all(policy.forbiddenTerms, isNotBlank) {
+		return "vendor forbidden terms must not be empty"
+	}
+	for _, exception := range policy.vocabularyExceptions {
+		if !isNotBlank(exception.term) || !all(exception.paths, isExactPath) {
+			return "vendor exception terms and paths must be exact repository-relative paths"
+		}
+	}
+	return ""
+}
+
+// selects reports whether a path sits under a vendor root and under no
+// excluded binding root.
+func (policy *vendorPolicy) selects(path string) bool {
+	under := func(root string) bool { return vendorUnder(path, root) }
+	return slices.ContainsFunc(policy.roots, under) && !slices.ContainsFunc(policy.excludedBindingRoots, under)
 }
 
 // decodeVendor projects the declared vendor vocabulary. Unknown keys refuse:
@@ -132,7 +113,7 @@ func decodeVendor(mapping map[string]any) (vendorPolicy, error) {
 	for key := range mapping {
 		if key != "roots" && key != "excluded-binding-roots" &&
 			key != "forbidden-terms" && key != "vocabulary-exceptions" {
-			return vendorPolicy{}, fmt.Errorf("policies.governance.vendor names unknown key `%s`", key)
+			return vendorPolicy{}, fmt.Errorf("%w `%s`", errPoliciesGovernanceVendorNamesUnknown, key)
 		}
 	}
 	roots, err := decodeVendorStrings(mapping, "roots", "roots")
@@ -167,13 +148,13 @@ func decodeVendorStrings(mapping map[string]any, key, noun string) ([]string, er
 	}
 	items, ok := raw.([]any)
 	if !ok {
-		return nil, fmt.Errorf("vendor.%s names no %s", key, noun)
+		return nil, fmt.Errorf("vendor.%s %w %s", key, errNamesNo, noun)
 	}
 	values := make([]string, 0, len(items))
 	for _, item := range items {
 		value, ok := item.(string)
 		if !ok {
-			return nil, fmt.Errorf("vendor.%s names no %s", key, noun)
+			return nil, fmt.Errorf("vendor.%s %w %s", key, errNamesNo, noun)
 		}
 		values = append(values, value)
 	}
@@ -188,40 +169,45 @@ func decodeVendorExceptions(mapping map[string]any) ([]vendorException, error) {
 	}
 	items, ok := raw.([]any)
 	if !ok {
-		return nil, fmt.Errorf("vendor.vocabulary-exceptions names no exceptions")
+		return nil, errVocabularyExceptionsNoExceptions
 	}
 	exceptions := make([]vendorException, 0, len(items))
 	for _, item := range items {
-		entry, ok := item.(map[string]any)
-		if !ok {
-			return nil, fmt.Errorf("vendor.vocabulary-exceptions names no exceptions")
+		exception, err := decodeVendorException(item)
+		if err != nil {
+			return nil, err
 		}
-		for key := range entry {
-			if key != "term" && key != "paths" {
-				return nil, fmt.Errorf("vendor.vocabulary-exceptions name unknown key `%s`", key)
-			}
-		}
-		term, ok := entry["term"].(string)
-		if !ok {
-			return nil, fmt.Errorf("vendor.vocabulary-exceptions names no term")
-		}
-		var paths []string
-		if entry["paths"] != nil {
-			rawPaths, ok := entry["paths"].([]any)
-			if !ok {
-				return nil, fmt.Errorf("vendor.vocabulary-exceptions names no paths")
-			}
-			for _, rawPath := range rawPaths {
-				path, ok := rawPath.(string)
-				if !ok {
-					return nil, fmt.Errorf("vendor.vocabulary-exceptions names no paths")
-				}
-				paths = append(paths, path)
-			}
-		}
-		exceptions = append(exceptions, vendorException{term: term, paths: paths})
+		exceptions = append(exceptions, exception)
 	}
 	return exceptions, nil
+}
+
+// decodeVendorException decodes one exception: a term and the exact paths
+// that may hold it.
+func decodeVendorException(item any) (vendorException, error) {
+	var none vendorException
+	entry, found := item.(map[string]any)
+	if !found {
+		return none, errVocabularyExceptionsNoExceptions
+	}
+	if unknown, stray := unknownKey(entry, "term", keyPaths); stray {
+		return none, fmt.Errorf("%w `%s`", errVendorVocabularyExceptionsNameUnknown, unknown)
+	}
+	term, found := entry["term"].(string)
+	if !found {
+		return none, errVocabularyExceptionsNoTerm
+	}
+	var paths []string
+	if entry[keyPaths] != nil {
+		rawPaths, ok := entry[keyPaths].([]any)
+		if !ok {
+			return none, errVocabularyExceptionsNoPaths
+		}
+		if paths, ok = textItems(rawPaths, nil); !ok {
+			return none, errVocabularyExceptionsNoPaths
+		}
+	}
+	return vendorException{term: term, paths: paths}, nil
 }
 
 // vendorUnder answers whether a path is the root itself or lives under it: a
@@ -237,17 +223,15 @@ func vendorExcepted(policy vendorPolicy, path, term string) bool {
 		if exception.term != term {
 			continue
 		}
-		for _, allowed := range exception.paths {
-			if allowed == path {
-				return true
-			}
+		if slices.Contains(exception.paths, path) {
+			return true
 		}
 	}
 	return false
 }
 
 func vendorRefused(format Format, code domain.ErrorCode, reason string) Outcome {
-	report := NewReport("vendor", "file")
+	report := NewReport(validatorVendor, subjectFile)
 	report.Refusal = &reason
 	report.RefusalCode = code
 	return report.Render(format)

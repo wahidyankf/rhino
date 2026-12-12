@@ -8,10 +8,13 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
+	goruntime "runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -53,18 +56,15 @@ func openDiskVaultDriver() (*diskVaultDriver, error) {
 	}
 	traceDir, err := os.MkdirTemp("", "rhino-vault-trace-")
 	if err != nil {
-		_ = os.RemoveAll(dir)
-		return nil, err
+		return nil, errors.Join(err, os.RemoveAll(dir))
 	}
 	driver := &diskVaultDriver{dir: dir, traceDir: traceDir}
-	if err := driver.git(context.Background(), "init", "-q"); err != nil {
-		_ = driver.Close()
-		return nil, err
+	if gitErr := driver.git(context.Background(), "init", "-q"); gitErr != nil {
+		return nil, errors.Join(gitErr, driver.Close())
 	}
 	trace, err := vault.NewGitTrace(traceDir)
 	if err != nil {
-		_ = driver.Close()
-		return nil, err
+		return nil, errors.Join(err, driver.Close())
 	}
 	driver.trace = trace
 	return driver, nil
@@ -111,8 +111,7 @@ func (d *diskVaultDriver) Ignore(_ context.Context, path, content string) error 
 		return err
 	}
 	if _, err := file.WriteString("/" + path + "\n"); err != nil {
-		_ = file.Close()
-		return err
+		return errors.Join(err, file.Close())
 	}
 	return file.Close()
 }
@@ -132,7 +131,7 @@ func (d *diskVaultDriver) Validate(_ context.Context, asJSON bool) (vault.Result
 	if err := os.Setenv("PATH", d.trace.PATH()); err != nil {
 		return vault.Result{}, err
 	}
-	outcome := application.Execute(&runtime.DiskTree{Dir: d.dir}, args, nil)
+	outcome := application.ExecuteWithVault(&runtime.DiskTree{Dir: d.dir}, args, nil, nil, nil, nil, nil, nil, nil, application.VaultPorts{}, goruntime.GOOS)
 	if err := os.Setenv("PATH", previous); err != nil {
 		return vault.Result{}, err
 	}
@@ -257,7 +256,7 @@ func (d *diskVaultDriver) Command(_ context.Context, arguments []string) (vault.
 	}
 	restore := setEnvironment(map[string]string{"PATH": d.binDir, "BW_SESSION": d.sessionKey()})
 	ports := application.VaultPorts{Vault: runtime.BitwardenVault{}, Files: runtime.DiskVaultFileStore{}}
-	outcome := application.ExecuteWithVault(&runtime.DiskTree{Dir: d.dir}, arguments, nil, nil, nil, nil, nil, nil, nil, ports)
+	outcome := application.ExecuteWithVault(&runtime.DiskTree{Dir: d.dir}, arguments, nil, nil, nil, nil, nil, nil, nil, ports, goruntime.GOOS)
 	restore()
 	argv, err := fakebw.CallsSince(d.log, start)
 	if err != nil {
@@ -298,20 +297,26 @@ func setEnvironment(values map[string]string) func() {
 	for name, value := range values {
 		old, set := os.LookupEnv(name)
 		previous[name] = saved{value: old, set: set}
-		if value == "" {
-			_ = os.Unsetenv(name)
-		} else {
-			_ = os.Setenv(name, value)
-		}
+		changeEnvironment(name, value, value != "")
 	}
 	return func() {
 		for name, old := range previous {
-			if old.set {
-				_ = os.Setenv(name, old.value)
-			} else {
-				_ = os.Unsetenv(name)
-			}
+			changeEnvironment(name, old.value, old.set)
 		}
+	}
+}
+
+// changeEnvironment sets name to value, or unsets it when set is false. The
+// names are fixed by the suite, so a refusal is a broken test and panics.
+func changeEnvironment(name, value string, set bool) {
+	var err error
+	if set {
+		err = os.Setenv(name, value)
+	} else {
+		err = os.Unsetenv(name)
+	}
+	if err != nil {
+		panic(fmt.Sprintf("change environment variable %s: %v", name, err))
 	}
 }
 
@@ -395,27 +400,30 @@ func TestEnvironmentVaultCommandsAtIntegrationAdapter(t *testing.T) {
 
 // sharedFakeBWDir holds the one fake bw build every integration test in this
 // binary shares; TestMain removes it after the last test.
+//
+//nolint:gochecknoglobals // One build is shared by every test in the binary, and TestMain removes it.
 var (
 	sharedFakeBWOnce sync.Once
 	sharedFakeBWDir  string
 	sharedFakeBWPath string
-	sharedFakeBWErr  error
+	errSharedFakeBW  error
 )
 
 // sharedFakeBW builds the fake bw once per test binary and returns its path.
 func sharedFakeBW(t *testing.T) string {
 	t.Helper()
 	sharedFakeBWOnce.Do(func() {
+		//nolint:usetesting // Every test in the binary shares this build, and TestMain removes it after the last one.
 		dir, err := os.MkdirTemp("", "rhino-fake-bw-")
 		if err != nil {
-			sharedFakeBWErr = err
+			errSharedFakeBW = err
 			return
 		}
 		sharedFakeBWDir = dir
-		sharedFakeBWPath, sharedFakeBWErr = fakebw.Build(dir)
+		sharedFakeBWPath, errSharedFakeBW = fakebw.Build(dir)
 	})
-	if sharedFakeBWErr != nil {
-		t.Fatal(sharedFakeBWErr)
+	if errSharedFakeBW != nil {
+		t.Fatal(errSharedFakeBW)
 	}
 	return sharedFakeBWPath
 }
@@ -424,7 +432,9 @@ func sharedFakeBW(t *testing.T) string {
 func TestMain(m *testing.M) {
 	code := m.Run()
 	if sharedFakeBWDir != "" {
-		_ = os.RemoveAll(sharedFakeBWDir)
+		if err := os.RemoveAll(sharedFakeBWDir); err != nil {
+			log.Printf("remove the shared fake bw build: %v", err)
+		}
 	}
 	os.Exit(code)
 }
@@ -432,7 +442,7 @@ func TestMain(m *testing.M) {
 // bwProcesses names each bw call a run made as a process of the run. The
 // program is bw; the arguments are the call's own, and only the program is printed.
 func bwProcesses(argv [][]string) []vault.Process {
-	var processes []vault.Process
+	processes := make([]vault.Process, 0, len(argv))
 	for _, call := range argv {
 		processes = append(processes, vault.Process{Program: "bw", Args: call})
 	}
@@ -446,37 +456,9 @@ func bwProcesses(argv [][]string) []vault.Process {
 func TestCorruptDownloadRefusesThePushThroughTheRealAdapter(t *testing.T) {
 	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
-	ctx := context.Background()
-	driver, err := openDiskVaultDriver()
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = driver.Close() })
-	driver.fakeBW = sharedFakeBW(t)
-	const server = "https://vault.example.com"
 	const note = "example/fixture/api/local/service-config"
-	const configuration = "schema: rhino/repo-config/v2\nenvironment:\n  vault:\n    provider: bitwarden\n" +
-		"    server: " + server + "\n    prefix: example/fixture\n    environments: [local, stag, prod]\n" +
-		"    entries:\n      - path: config/service.json\n        class: vault\n        form: file\n" +
-		"        app: api\n        env: local\n        secret: service-config\n        mode: \"0600\"\n"
-	if err := driver.Declare(ctx, configuration); err != nil {
-		t.Fatal(err)
-	}
-	if err := driver.Session(ctx, vault.SessionUnlocked, server); err != nil {
-		t.Fatal(err)
-	}
-	if err := driver.Generation(ctx, note, "service.json.g0001", "marker-service-one"); err != nil {
-		t.Fatal(err)
-	}
-	if err := driver.editVault(func(v *fakebw.Vault) error {
-		v.Corrupt = true
-		return nil
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if err := driver.Local(ctx, "config/service.json", "marker-service-two"); err != nil {
-		t.Fatal(err)
-	}
+	ctx := context.Background()
+	driver := corruptDownloadDriver(t, note)
 	result, err := driver.Command(ctx, []string{"env", "push", "--overwrite"})
 	if err != nil {
 		t.Fatal(err)
@@ -500,4 +482,42 @@ func TestCorruptDownloadRefusesThePushThroughTheRealAdapter(t *testing.T) {
 	if _, ok := held[0].Attachments["service.json.g0002"]; ok {
 		t.Fatal("the unverified upload was not removed")
 	}
+}
+
+// corruptDownloadDriver declares, for a test that has already isolated Git
+// configuration, one file entry whose note holds a first
+// generation, with a vault that corrupts every download and a local file
+// that differs.
+func corruptDownloadDriver(t *testing.T, note string) *diskVaultDriver {
+	t.Helper()
+	ctx := context.Background()
+	driver, err := openDiskVaultDriver()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if closeErr := driver.Close(); closeErr != nil {
+			t.Error(closeErr)
+		}
+	})
+	driver.fakeBW = sharedFakeBW(t)
+	const server = "https://vault.example.com"
+	const configuration = "schema: rhino/repo-config/v2\nenvironment:\n  vault:\n    provider: bitwarden\n" +
+		"    server: " + server + "\n    prefix: example/fixture\n    environments: [local, stag, prod]\n" +
+		"    entries:\n      - path: config/service.json\n        class: vault\n        form: file\n" +
+		"        app: api\n        env: local\n        secret: service-config\n        mode: \"0600\"\n"
+	steps := []error{
+		driver.Declare(ctx, configuration),
+		driver.Session(ctx, vault.SessionUnlocked, server),
+		driver.Generation(ctx, note, "service.json.g0001", "marker-service-one"),
+		driver.editVault(func(v *fakebw.Vault) error {
+			v.Corrupt = true
+			return nil
+		}),
+		driver.Local(ctx, "config/service.json", "marker-service-two"),
+	}
+	if err := errors.Join(steps...); err != nil {
+		t.Fatal(err)
+	}
+	return driver
 }

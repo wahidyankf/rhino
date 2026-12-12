@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"sort"
@@ -33,7 +34,7 @@ const (
 // does: a signal death never appears in an outcome, and the CLI boundary
 // translates a cancelled run to 128+N. A nil Ctx runs to completion.
 type OSLauncher struct {
-	Ctx context.Context
+	Ctx context.Context //nolint:containedctx // The launcher port takes no context, so the adapter built per invocation holds it.
 }
 
 // Launch runs the declared vector in its directory and maps the result to
@@ -69,8 +70,7 @@ func (launcher OSLauncher) Launch(launch application.GateLaunch) application.Lau
 		if ctx.Err() != nil {
 			return application.Launched{Refused: "gate child interrupted"}
 		}
-		var exit *exec.ExitError
-		if errors.As(err, &exit) {
+		if exit, ok := errors.AsType[*exec.ExitError](err); ok {
 			return application.Launched{Code: exit.ExitCode()}
 		}
 		switch startStatus(err) {
@@ -95,9 +95,7 @@ func gateEnvironment(launch application.GateLaunch) []string {
 		merged[name] = value
 	}
 	merged[gateSurfaceVariable] = launch.Surface
-	for name, value := range launch.Environment {
-		merged[name] = value
-	}
+	maps.Copy(merged, launch.Environment)
 	names := make([]string, 0, len(merged))
 	for name := range merged {
 		names = append(names, name)

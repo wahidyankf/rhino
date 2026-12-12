@@ -26,9 +26,14 @@ go vet ./...
 
 # Lint is a gate. The pinned golangci-lint (go.mod tool directive) fails on
 # any finding, so warning severity and above fail this gate. Its forbidigo and
-# depguard rules keep the unit tests hermetic (C21); integration files carry the
-# integration build tag, which this default run omits.
+# depguard rules keep the unit tests hermetic (C21); its configuration enables
+# the integration build tag, so the integration files are linted too.
 go tool golangci-lint run ./...
+
+# NilAway is a gate. The pinned tool (go.mod tool directive) traces nil flows
+# across functions in this module's packages, the integration files included,
+# and exits non-zero on any potential nil panic.
+go tool nilaway -tags integration -include-pkgs=github.com/wahidyankf/rhino ./...
 
 # Network denial (C21). The unit suite runs in a fresh network namespace when
 # the host allows one. A host that refuses the namespace prints why, and the

@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/wahidyankf/rhino/internal/adapters/config"
+	"github.com/wahidyankf/rhino/internal/application/config"
 	"github.com/wahidyankf/rhino/internal/domain"
 )
 
@@ -131,8 +131,10 @@ func storeGeneration(vault SecretVault, itemID, base string, generation int, con
 	}
 	if !bytes.Equal(stored, contents) {
 		_ = vault.DeleteAttachment(itemID, attachment.ID)
-		return &vaultFailure{code: domain.VaultRefused,
-			message: "the uploaded `" + base + "` did not verify; the previous generations are kept"}
+		return &vaultFailure{
+			code:    domain.VaultRefused,
+			message: "the uploaded `" + base + "` did not verify; the previous generations are kept",
+		}
 	}
 	for _, old := range retired {
 		if fault := vault.DeleteAttachment(itemID, old.ID); fault != nil {
@@ -190,7 +192,7 @@ func generationsBelow(generations map[int]VaultAttachment, newest int) []VaultAt
 		}
 	}
 	sort.Ints(numbers)
-	var older []VaultAttachment
+	older := make([]VaultAttachment, 0, len(numbers))
 	for _, number := range numbers {
 		older = append(older, generations[number])
 	}

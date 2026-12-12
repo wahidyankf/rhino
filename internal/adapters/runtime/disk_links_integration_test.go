@@ -18,6 +18,8 @@ import (
 // repository. The final component is not a link, so only the walk of every
 // component catches it.
 func TestReadRefusesPathBehindDirectoryLink(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	outside := t.TempDir()
 	write(t, outside, "main.rs", "fn main() {}\n")
@@ -33,6 +35,8 @@ func TestReadRefusesPathBehindDirectoryLink(t *testing.T) {
 // TestLinksClassifiesEachTarget proves a link is listed with where its target
 // lies: inside the root, outside it, or nowhere at all.
 func TestLinksClassifiesEachTarget(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	outside := t.TempDir()
 	write(t, root, "held/long.md", "one two\n")
@@ -53,8 +57,8 @@ func TestLinksClassifiesEachTarget(t *testing.T) {
 	}
 	want := map[string]application.TreeLink{
 		"inside":   {Path: "inside", Target: "held", Kind: application.LinkWithin},
-		"outside":  {Path: "outside", Kind: application.LinkOutside},
-		"dangling": {Path: "dangling", Kind: application.LinkUnresolved},
+		"outside":  {Path: "outside", Kind: application.LinkOutside, Target: ""},
+		"dangling": {Path: "dangling", Kind: application.LinkUnresolved, Target: ""},
 	}
 	if len(got) != len(want) {
 		t.Fatalf("links listed %+v, want %+v", got, want)

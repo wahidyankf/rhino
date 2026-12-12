@@ -21,7 +21,7 @@ func namesGit(t *testing.T, dir string, args ...string) {
 	t.Helper()
 	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
-	if output, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput(); err != nil {
+	if output, err := exec.CommandContext(t.Context(), "git", append([]string{"-C", dir}, args...)...).CombinedOutput(); err != nil {
 		t.Fatalf("git %v: %v: %s", args, err, output)
 	}
 }
@@ -29,6 +29,8 @@ func namesGit(t *testing.T, dir string, args ...string) {
 // TestDiskTreeNameQueriesRefuseANonRepository proves both name queries refuse a
 // directory that is not a Git repository, and name the refusal.
 func TestDiskTreeNameQueriesRefuseANonRepository(t *testing.T) {
+	t.Parallel()
+
 	tree := &runtime.DiskTree{Dir: t.TempDir()}
 	if _, err := tree.TrackedFiles(); err == nil || !strings.Contains(err.Error(), "git refused the tracked name query") {
 		t.Fatalf("TrackedFiles err = %v, want a Git refusal", err)
@@ -41,6 +43,8 @@ func TestDiskTreeNameQueriesRefuseANonRepository(t *testing.T) {
 // TestDiskTreeNameQueriesListSortedUniqueNames proves the tracked names are the
 // index's paths, sorted, and the ignored names are the untracked paths Git
 // ignores, sorted, with no file content read.
+//
+//nolint:paralleltest // The test sets a process environment variable, which a parallel test may not do.
 func TestDiskTreeNameQueriesListSortedUniqueNames(t *testing.T) {
 	dir := t.TempDir()
 	namesGit(t, dir, "init", "-q")

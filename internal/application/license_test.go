@@ -3,6 +3,7 @@ package application_test
 import (
 	"crypto/sha256"
 	"fmt"
+	"maps"
 	"strings"
 	"testing"
 
@@ -12,9 +13,7 @@ import (
 func licenseTree(config string, files map[string]string) *memoryTree {
 	tree := newMemoryTree("/root")
 	tree.files["repo-config.yml"] = config
-	for path, content := range files {
-		tree.files[path] = content
-	}
+	maps.Copy(tree.files, files)
 	return tree
 }
 
@@ -25,15 +24,46 @@ func licenseDigest(text string) string {
 const licenseBase = "schema: rhino/repo-config/v2\npolicies:\n  conventions:\n    license:\n"
 
 func TestExecuteLicenseCleanAndFindings(t *testing.T) {
+	t.Parallel()
+
 	held := "SPDX: MIT\n"
-	cases := []struct {
-		name     string
-		config   string
-		files    map[string]string
-		exitCode int
-		contains []string
-		absent   []string
-	}{
+	cases := executeLicenseCleanAndFindingsCases(held)
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			tree := licenseTree(testCase.config, testCase.files)
+			outcome := application.Execute(tree, args("convention", "license", "validate"), nil)
+			if outcome.ExitCode != testCase.exitCode {
+				t.Fatalf("expected exit %d: %+v", testCase.exitCode, outcome)
+			}
+			for _, want := range testCase.contains {
+				if !strings.Contains(outcome.Stdout+outcome.Stderr, want) {
+					t.Fatalf("expected %q in %+v", want, outcome)
+				}
+			}
+			for _, want := range testCase.absent {
+				if strings.Contains(outcome.Stdout+outcome.Stderr, want) {
+					t.Fatalf("expected %q absent from %+v", want, outcome)
+				}
+			}
+		})
+	}
+}
+
+// executeLicenseCleanAndFindingsCase is one case TestExecuteLicenseCleanAndFindings checks.
+type executeLicenseCleanAndFindingsCase struct {
+	name     string
+	config   string
+	files    map[string]string
+	exitCode int
+	contains []string
+	absent   []string
+}
+
+// executeLicenseCleanAndFindingsCases lists the cases TestExecuteLicenseCleanAndFindings checks.
+func executeLicenseCleanAndFindingsCases(held string) []executeLicenseCleanAndFindingsCase {
+	return []executeLicenseCleanAndFindingsCase{
 		{
 			name:     "a held identifier with a matching digest reports clean",
 			config:   licenseBase + "      paths: [{path: LICENSE, identifiers: [MIT], sha256: \"" + licenseDigest(held) + "\"}]\n",
@@ -95,28 +125,11 @@ func TestExecuteLicenseCleanAndFindings(t *testing.T) {
 			absent:   []string{"ignored"},
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			tree := licenseTree(tc.config, tc.files)
-			outcome := application.Execute(tree, args("convention", "license", "validate"), nil)
-			if outcome.ExitCode != tc.exitCode {
-				t.Fatalf("expected exit %d: %+v", tc.exitCode, outcome)
-			}
-			for _, want := range tc.contains {
-				if !strings.Contains(outcome.Stdout+outcome.Stderr, want) {
-					t.Fatalf("expected %q in %+v", want, outcome)
-				}
-			}
-			for _, want := range tc.absent {
-				if strings.Contains(outcome.Stdout+outcome.Stderr, want) {
-					t.Fatalf("expected %q absent from %+v", want, outcome)
-				}
-			}
-		})
-	}
 }
 
 func TestExecuteLicenseJSONCarriesKinds(t *testing.T) {
+	t.Parallel()
+
 	held := "SPDX: MIT\n"
 	tree := licenseTree(
 		licenseBase+"      paths: [{path: missing}, {path: LICENSE, identifiers: [Apache], sha256: \""+strings.Repeat("0", 64)+"\"}]\n",
@@ -144,17 +157,16 @@ func TestExecuteLicenseJSONCarriesKinds(t *testing.T) {
 }
 
 func TestExecuteLicenseRefusals(t *testing.T) {
+	t.Parallel()
+
+	cases := executeLicenseRefusalsCases()
+	runTreeRefusalCases(t, cases, licenseTree, "convention", "license", "validate")
+}
+
+// executeLicenseRefusalsCases lists the cases TestExecuteLicenseRefusals checks.
+func executeLicenseRefusalsCases() []treeRefusalCase {
 	held := "SPDX: MIT\n"
-	cases := []struct {
-		name     string
-		config   string
-		files    map[string]string
-		unread   []string
-		binary   []string
-		links    []string
-		exitCode int
-		contains []string
-	}{
+	return []treeRefusalCase{
 		{
 			name:     "an undeclared license section refuses rather than defaulting",
 			config:   "schema: rhino/repo-config/v2\npolicies:\n  conventions:\n    emoji:\n      prohibited: []\n",
@@ -223,32 +235,5 @@ func TestExecuteLicenseRefusals(t *testing.T) {
 			exitCode: 2,
 			contains: []string{"rhino.config.undeclared"},
 		},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			tree := licenseTree(tc.config, tc.files)
-			for _, path := range tc.unread {
-				tree.unreadable[path] = true
-			}
-			for _, path := range tc.binary {
-				tree.binary[path] = true
-			}
-			for _, path := range tc.links {
-				tree.links[path] = true
-			}
-			format := args("convention", "license", "validate")
-			if strings.Contains(tc.name, "as JSON") {
-				format = args("convention", "license", "validate", "--output", "json")
-			}
-			outcome := application.Execute(tree, format, nil)
-			if outcome.ExitCode != tc.exitCode {
-				t.Fatalf("expected exit %d: %+v", tc.exitCode, outcome)
-			}
-			for _, want := range tc.contains {
-				if !strings.Contains(outcome.Stdout+outcome.Stderr, want) {
-					t.Fatalf("expected %q in %+v", want, outcome)
-				}
-			}
-		})
 	}
 }

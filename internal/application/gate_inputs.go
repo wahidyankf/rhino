@@ -1,11 +1,12 @@
 package application
 
 import (
-	"fmt"
+	"maps"
+	"slices"
 	"sort"
 	"strings"
 
-	"github.com/wahidyankf/rhino/internal/adapters/config"
+	"github.com/wahidyankf/rhino/internal/application/config"
 	"github.com/wahidyankf/rhino/internal/domain"
 )
 
@@ -24,8 +25,13 @@ type gateInputTree interface {
 	HookMessageFile(path string) (string, *ReadError)
 }
 
+// prePushRecordFields is how many fields one Git pre-push update record holds.
+const prePushRecordFields = 4
+
 // gateInputsOf answers the boundary when the tree carries it, and the
 // oracle's default refusals when it does not.
+//
+//nolint:ireturn // The result is the tree's own gate-input view when it has one, so it is an interface.
 func gateInputsOf(tree Tree) gateInputTree {
 	if inputs, ok := tree.(gateInputTree); ok {
 		return inputs
@@ -38,31 +44,31 @@ func gateInputsOf(tree Tree) gateInputTree {
 type noGitTree struct{}
 
 func (noGitTree) IndexedFiles() ([]string, error) {
-	return nil, fmt.Errorf("this tree has no Git index snapshot boundary")
+	return nil, errNoIndexSnapshotBoundary
 }
 
 func (noGitTree) IndexedRegularFiles() ([]string, error) {
-	return nil, fmt.Errorf("this tree has no regular-file Git index snapshot boundary")
+	return nil, errNoRegularIndexSnapshotBoundary
 }
 
 func (noGitTree) ChangedFiles(_, _ string) ([]string, error) {
-	return nil, fmt.Errorf("this tree has no changed-file range boundary")
+	return nil, errThisTreeHasNoChanged
 }
 
 func (noGitTree) ChangedRegularFiles(_, _ string) ([]string, error) {
-	return nil, fmt.Errorf("this tree has no regular-file changed-file range boundary")
+	return nil, errNoRegularRangeBoundary
 }
 
 func (noGitTree) ResolveGitRef(string) (string, error) {
-	return "", fmt.Errorf("this tree has no Git ref-resolution boundary")
+	return "", errNoRefResolutionBoundary
 }
 
 func (noGitTree) CommitMessages(_, _ string) (string, error) {
-	return "", fmt.Errorf("this tree has no commit-message range boundary")
+	return "", errThisTreeHasNoCommit
 }
 
 func (noGitTree) HookMessageFile(_ string) (string, *ReadError) {
-	return "", &ReadError{Kind: "unreadable", Reason: "the Git hook message-file boundary is unavailable"}
+	return "", &ReadError{Kind: ReadUnreadable, Reason: "the Git hook message-file boundary is unavailable"}
 }
 
 // gateResolvedInput is one resolved typed input: a file list, a message, a
@@ -120,124 +126,167 @@ func resolveGateInputs(gate config.Gate, binds map[string]config.GateBinding, in
 // an invalid typed binding: the declaration names a combination the
 // vocabulary never allows, and dispatch must refuse it rather than guess.
 func resolveGateInput(kind string, binding config.GateBinding, invocation *Invocation, tree Tree, inputs gateInputTree, stdin *string) (gateResolvedInput, *gateResolveRefusal, bool) {
-	incomplete := func(reason string) *gateResolveRefusal {
-		return gateRefuse(domain.ArgsIncomplete, reason)
+	resolution := &gateInputResolution{binding: binding, invocation: invocation, tree: tree, inputs: inputs, stdin: stdin}
+	resolvers := map[[2]string]func() (gateResolvedInput, *gateResolveRefusal, bool){
+		{config.InputFiles, config.SourceCheckout}:                resolution.checkoutFiles,
+		{config.InputFiles, config.SourceExplicitRange}:           resolution.explicitFiles,
+		{config.InputFiles, config.SourceGitIndex}:                resolution.indexedFiles,
+		{config.InputRegularFiles, config.SourceGitIndex}:         resolution.indexedRegularFiles,
+		{config.InputRegularFiles, config.SourceExplicitRange}:    resolution.explicitRegularFiles,
+		{config.InputRepositoryState, config.SourceCheckout}:      resolution.repositoryState,
+		{config.InputCommitMessage, config.SourceHookMessageFile}: resolution.hookMessage,
+		{config.InputCommitMessage, config.SourceExplicitRange}:   resolution.explicitMessages,
+		{config.InputCommitRange, config.SourceExplicitRange}:     resolution.explicitCommitRange,
+		{config.InputCommitRange, config.SourcePushUpdates}:       resolution.pushUpdates,
 	}
-	notCommits := func() *gateResolveRefusal {
-		return gateRefuse(domain.ArgsUnrecognized, "requires hexadecimal commit IDs for `--base` and `--head`")
-	}
-	git := func(reason string) *gateResolveRefusal {
-		return gateRefuse(domain.RepositoryUnusable, reason)
-	}
-	switch {
-	case kind == "files" && binding.Source == "checkout":
-		return gateResolvedInput{files: tree.Files(), kind: "files"}, nil, false
-	case kind == "files" && binding.Source == "explicit-range":
-		if invocation.Base == nil || invocation.Head == nil {
-			return gateResolvedInput{}, incomplete("requires both `--base` and `--head` for an explicit file range"), false
-		}
-		base, head := *invocation.Base, *invocation.Head
-		if !isCommit(base) || !isCommit(head) {
-			return gateResolvedInput{}, notCommits(), false
-		}
-		paths, err := inputs.ChangedFiles(base, head)
-		if err != nil {
-			return gateResolvedInput{}, git("cannot read changed files for the explicit range: " + err.Error()), false
-		}
-		return gateResolvedInput{files: paths, kind: "files"}, nil, false
-	case kind == "regular-files" && binding.Source == "git-index":
-		paths, err := inputs.IndexedRegularFiles()
-		if err != nil {
-			return gateResolvedInput{}, git("cannot resolve regular files from the Git index: " + err.Error()), false
-		}
-		return gateResolvedInput{files: paths, kind: "files"}, nil, false
-	case kind == "regular-files" && binding.Source == "explicit-range":
-		if invocation.Base == nil || invocation.Head == nil {
-			return gateResolvedInput{}, incomplete("requires both `--base` and `--head` for an explicit regular-file range"), false
-		}
-		base, head := *invocation.Base, *invocation.Head
-		if !isCommit(base) || !isCommit(head) {
-			return gateResolvedInput{}, notCommits(), false
-		}
-		paths, err := inputs.ChangedRegularFiles(base, head)
-		if err != nil {
-			return gateResolvedInput{}, git("cannot read regular files for the explicit range: " + err.Error()), false
-		}
-		return gateResolvedInput{files: paths, kind: "files"}, nil, false
-	case kind == "repository-state" && binding.Source == "checkout":
-		return gateResolvedInput{root: tree.Root(), kind: "state"}, nil, false
-	case kind == "commit-message" && binding.Source == "hook-message-file":
-		if invocation.MessageFile == nil {
-			return gateResolvedInput{}, incomplete("requires `--message-file` for a commit-message input"), false
-		}
-		path := *invocation.MessageFile
-		message, readErr := inputs.HookMessageFile(path)
-		if readErr != nil {
-			switch readErr.Kind {
-			case "missing":
-				return gateResolvedInput{}, gateRefuse(domain.FileMissing, "message file `"+path+"` does not exist"), false
-			case "not-text":
-				return gateResolvedInput{}, gateRefuse(domain.FileUnreadable, "message file `"+path+"` is not text"), false
-			default:
-				return gateResolveInputFallback(readErr, path)
-			}
-		}
-		return gateResolvedInput{message: message, kind: "message"}, nil, false
-	case kind == "commit-message" && binding.Source == "explicit-range":
-		if invocation.Base == nil || invocation.Head == nil {
-			return gateResolvedInput{}, incomplete("requires both `--base` and `--head` for an explicit commit range"), false
-		}
-		base, head := *invocation.Base, *invocation.Head
-		if !isCommit(base) || !isCommit(head) {
-			return gateResolvedInput{}, notCommits(), false
-		}
-		messages, err := inputs.CommitMessages(base, head)
-		if err != nil {
-			return gateResolvedInput{}, git("cannot read commit messages for the explicit range: " + err.Error()), false
-		}
-		return gateResolvedInput{message: messages, kind: "message"}, nil, false
-	case kind == "commit-range" && binding.Source == "explicit-range":
-		if invocation.Base == nil || invocation.Head == nil {
-			return gateResolvedInput{}, incomplete("requires both `--base` and `--head` for an explicit commit range"), false
-		}
-		base, head := *invocation.Base, *invocation.Head
-		if !isCommit(base) || !isCommit(head) {
-			return gateResolvedInput{}, notCommits(), false
-		}
-		return gateResolvedInput{base: base, head: head, kind: "range"}, nil, false
-	case kind == "commit-range" && binding.Source == "push-updates":
-		if !invocation.PushUpdatesStdin {
-			return gateResolvedInput{}, incomplete("requires `--push-updates-stdin` for a push-update range"), false
-		}
-		text := ""
-		if stdin != nil {
-			text = *stdin
-		}
-		parsed, reason := parsePushRange(text, binding.Fallback)
-		if reason != "" {
-			return gateResolvedInput{}, gateRefuse(domain.InputUnreadable, reason), false
-		}
-		if parsed.deleted {
-			return gateResolvedInput{}, nil, true
-		}
-		base := parsed.base
-		if parsed.newRef {
-			resolved, err := inputs.ResolveGitRef(parsed.fallback)
-			if err != nil {
-				return gateResolvedInput{}, git("cannot resolve push fallback `" + parsed.fallback + "`: " + err.Error()), false
-			}
-			base = resolved
-		}
-		return gateResolvedInput{base: base, head: parsed.head, kind: "range"}, nil, false
-	case kind == "files" && binding.Source == "git-index":
-		paths, err := inputs.IndexedFiles()
-		if err != nil {
-			return gateResolvedInput{}, git("cannot resolve the Git index: " + err.Error()), false
-		}
-		return gateResolvedInput{files: paths, kind: "files"}, nil, false
-	default:
+	resolve, found := resolvers[[2]string{kind, binding.Source}]
+	if !found {
 		return gateResolvedInput{}, gateRefuse(domain.ConfigUnusable, "has an invalid typed input binding"), false
 	}
+	return resolve()
+}
+
+// gateInputResolution carries what resolving one typed input may read.
+type gateInputResolution struct {
+	binding    config.GateBinding
+	invocation *Invocation
+	tree       Tree
+	inputs     gateInputTree
+	stdin      *string
+}
+
+// checkoutFiles resolves every file in the checkout.
+func (r *gateInputResolution) checkoutFiles() (gateResolvedInput, *gateResolveRefusal, bool) {
+	return gateResolvedInput{files: r.tree.Files(), kind: config.InputFiles}, nil, false
+}
+
+// repositoryState resolves the repository root.
+func (r *gateInputResolution) repositoryState() (gateResolvedInput, *gateResolveRefusal, bool) {
+	return gateResolvedInput{root: r.tree.Root(), kind: "state"}, nil, false
+}
+
+// explicitRange reads --base and --head, both required and both commit IDs.
+func (r *gateInputResolution) explicitRange(what string) (string, string, *gateResolveRefusal) {
+	if r.invocation.Base == nil || r.invocation.Head == nil {
+		return "", "", gateRefuse(domain.ArgsIncomplete, "requires both `--base` and `--head` for an explicit "+what)
+	}
+	base, head := *r.invocation.Base, *r.invocation.Head
+	if !isCommit(base) || !isCommit(head) {
+		return "", "", gateRefuse(domain.ArgsUnrecognized, "requires hexadecimal commit IDs for `--base` and `--head`")
+	}
+	return base, head, nil
+}
+
+// rangeFiles resolves the files an explicit range changed.
+func (r *gateInputResolution) rangeFiles(what, failure string, read func(base, head string) ([]string, error)) (gateResolvedInput, *gateResolveRefusal, bool) {
+	base, head, refusal := r.explicitRange(what)
+	if refusal != nil {
+		return gateResolvedInput{}, refusal, false
+	}
+	paths, err := read(base, head)
+	if err != nil {
+		return gateResolvedInput{}, gateRefuse(domain.RepositoryUnusable, failure+err.Error()), false
+	}
+	return gateResolvedInput{files: paths, kind: config.InputFiles}, nil, false
+}
+
+// explicitFiles resolves the files an explicit range changed.
+func (r *gateInputResolution) explicitFiles() (gateResolvedInput, *gateResolveRefusal, bool) {
+	return r.rangeFiles("file range", "cannot read changed files for the explicit range: ", r.inputs.ChangedFiles)
+}
+
+// explicitRegularFiles resolves the regular files an explicit range changed.
+func (r *gateInputResolution) explicitRegularFiles() (gateResolvedInput, *gateResolveRefusal, bool) {
+	return r.rangeFiles("regular-file range", "cannot read regular files for the explicit range: ", r.inputs.ChangedRegularFiles)
+}
+
+// indexFiles resolves files from the Git index.
+func (r *gateInputResolution) indexFiles(failure string, read func() ([]string, error)) (gateResolvedInput, *gateResolveRefusal, bool) {
+	paths, err := read()
+	if err != nil {
+		return gateResolvedInput{}, gateRefuse(domain.RepositoryUnusable, failure+err.Error()), false
+	}
+	return gateResolvedInput{files: paths, kind: config.InputFiles}, nil, false
+}
+
+// indexedFiles resolves every file the Git index holds.
+func (r *gateInputResolution) indexedFiles() (gateResolvedInput, *gateResolveRefusal, bool) {
+	return r.indexFiles("cannot resolve the Git index: ", r.inputs.IndexedFiles)
+}
+
+// indexedRegularFiles resolves the regular files the Git index holds.
+func (r *gateInputResolution) indexedRegularFiles() (gateResolvedInput, *gateResolveRefusal, bool) {
+	return r.indexFiles("cannot resolve regular files from the Git index: ", r.inputs.IndexedRegularFiles)
+}
+
+// hookMessage resolves the commit message from the hook's message file.
+func (r *gateInputResolution) hookMessage() (gateResolvedInput, *gateResolveRefusal, bool) {
+	if r.invocation.MessageFile == nil {
+		return gateResolvedInput{}, gateRefuse(domain.ArgsIncomplete, "requires `--message-file` for a commit-message input"), false
+	}
+	path := *r.invocation.MessageFile
+	message, readErr := r.inputs.HookMessageFile(path)
+	if readErr != nil {
+		switch readErr.Kind {
+		case ReadMissing:
+			return gateResolvedInput{}, gateRefuse(domain.FileMissing, "message file `"+path+"` does not exist"), false
+		case ReadNotText:
+			return gateResolvedInput{}, gateRefuse(domain.FileUnreadable, "message file `"+path+"` is not text"), false
+		default:
+			return gateResolveInputFallback(readErr, path)
+		}
+	}
+	return gateResolvedInput{message: message, kind: inputMessage}, nil, false
+}
+
+// explicitMessages resolves the commit messages of an explicit range.
+func (r *gateInputResolution) explicitMessages() (gateResolvedInput, *gateResolveRefusal, bool) {
+	base, head, refusal := r.explicitRange("commit range")
+	if refusal != nil {
+		return gateResolvedInput{}, refusal, false
+	}
+	messages, err := r.inputs.CommitMessages(base, head)
+	if err != nil {
+		return gateResolvedInput{}, gateRefuse(domain.RepositoryUnusable, "cannot read commit messages for the explicit range: "+err.Error()), false
+	}
+	return gateResolvedInput{message: messages, kind: inputMessage}, nil, false
+}
+
+// explicitCommitRange resolves an explicit commit range.
+func (r *gateInputResolution) explicitCommitRange() (gateResolvedInput, *gateResolveRefusal, bool) {
+	base, head, refusal := r.explicitRange("commit range")
+	if refusal != nil {
+		return gateResolvedInput{}, refusal, false
+	}
+	return gateResolvedInput{base: base, head: head, kind: inputRange}, nil, false
+}
+
+// pushUpdates resolves the range one pre-push update record names. A deleted
+// ref resolves to nothing to check, and a new ref ranges from its fallback.
+func (r *gateInputResolution) pushUpdates() (gateResolvedInput, *gateResolveRefusal, bool) {
+	if !r.invocation.PushUpdatesStdin {
+		return gateResolvedInput{}, gateRefuse(domain.ArgsIncomplete, "requires `--push-updates-stdin` for a push-update range"), false
+	}
+	text := ""
+	if r.stdin != nil {
+		text = *r.stdin
+	}
+	parsed, reason := parsePushRange(text, r.binding.Fallback)
+	if reason != "" {
+		return gateResolvedInput{}, gateRefuse(domain.InputUnreadable, reason), false
+	}
+	if parsed.deleted {
+		return gateResolvedInput{}, nil, true
+	}
+	base := parsed.base
+	if parsed.newRef {
+		resolved, err := r.inputs.ResolveGitRef(parsed.fallback)
+		if err != nil {
+			return gateResolvedInput{}, gateRefuse(domain.RepositoryUnusable, "cannot resolve push fallback `"+parsed.fallback+"`: "+err.Error()), false
+		}
+		base = resolved
+	}
+	return gateResolvedInput{base: base, head: parsed.head, kind: inputRange}, nil, false
 }
 
 // gateResolveInputFallback maps the hook-file read fault that is neither
@@ -252,33 +301,14 @@ func gateResolveInputFallback(readErr *ReadError, path string) (gateResolvedInpu
 func projectGateCommand(executable string, args []config.GateArg, environment map[string]config.GateEnv, inputs map[string]gateResolvedInput) ([]string, map[string]string, string) {
 	argv := []string{executable}
 	for _, argument := range args {
-		switch {
-		case argument.HasLiteral && !argument.HasInput && argument.Expand == "":
-			argv = append(argv, argument.Literal)
-		case !argument.HasLiteral && argument.HasInput && (argument.Expand == "single" || argument.Expand == "repeat"):
-			values, reason := referencedValues(inputs, argument.Input)
-			if reason != "" {
-				return nil, nil, reason
-			}
-			if argument.Expand == "single" {
-				if len(values) != 1 {
-					return nil, nil, "`" + argument.Input + "` is not one value for `expand: single`"
-				}
-				argv = append(argv, values[0])
-				continue
-			}
-			argv = append(argv, values...)
-		default:
-			return nil, nil, "has an invalid argv item after validation"
+		values, reason := projectArgument(argument, inputs)
+		if reason != "" {
+			return nil, nil, reason
 		}
+		argv = append(argv, values...)
 	}
-	names := make([]string, 0, len(environment))
-	for name := range environment {
-		names = append(names, name)
-	}
-	sort.Strings(names)
 	projected := make(map[string]string, len(environment))
-	for _, name := range names {
+	for _, name := range slices.Sorted(maps.Keys(environment)) {
 		entry := environment[name]
 		values, reason := referencedValues(inputs, entry.Input)
 		if reason != "" {
@@ -292,6 +322,34 @@ func projectGateCommand(executable string, args []config.GateArg, environment ma
 	return argv, projected, ""
 }
 
+// projectArgument projects one argv item: a literal as itself, an input as
+// its one value or its every value.
+func projectArgument(argument config.GateArg, inputs map[string]gateResolvedInput) ([]string, string) {
+	literal, input := gateArgShape(argument)
+	if literal {
+		return []string{argument.Literal}, ""
+	}
+	if !input {
+		return nil, "has an invalid argv item after validation"
+	}
+	values, reason := referencedValues(inputs, argument.Input)
+	if reason != "" {
+		return nil, reason
+	}
+	if argument.Expand == "single" && len(values) != 1 {
+		return nil, "`" + argument.Input + "` is not one value for `expand: single`"
+	}
+	return values, ""
+}
+
+// gateArgShape reports whether an argv item is a plain literal, or an input
+// reference with a known expansion.
+func gateArgShape(argument config.GateArg) (bool, bool) {
+	literal := argument.HasLiteral && !argument.HasInput && argument.Expand == ""
+	input := !argument.HasLiteral && argument.HasInput && (argument.Expand == "single" || argument.Expand == "repeat")
+	return literal, input
+}
+
 // referencedValues reads one `input.field` reference from the resolved
 // inputs: repository root, file paths, commit-message text, or a range side.
 func referencedValues(inputs map[string]gateResolvedInput, reference string) ([]string, string) {
@@ -303,26 +361,14 @@ func referencedValues(inputs map[string]gateResolvedInput, reference string) ([]
 	if !ok {
 		return nil, "`" + reference + "` was not resolved for this surface"
 	}
-	switch input.kind {
-	case "files":
-		if field == "paths" {
-			return append([]string(nil), input.files...), ""
-		}
-	case "message":
-		if field == "text" {
-			return []string{input.message}, ""
-		}
-	case "range":
-		if field == "base" {
-			return []string{input.base}, ""
-		}
-		if field == "head" {
-			return []string{input.head}, ""
-		}
-	case "state":
-		if field == "root" {
-			return []string{input.root}, ""
-		}
+	fields := map[string]map[string][]string{
+		config.InputFiles: {keyPaths: append([]string(nil), input.files...)},
+		inputMessage:      {keyText: {input.message}},
+		inputRange:        {"base": {input.base}, "head": {input.head}},
+		"state":           {keyRoot: {input.root}},
+	}
+	if values, found := fields[input.kind][field]; found {
+		return values, ""
 	}
 	return nil, "`" + reference + "` is not available on its resolved input"
 }
@@ -333,7 +379,7 @@ func isCommit(value string) bool {
 	if len(value) < 7 || len(value) > 64 {
 		return false
 	}
-	for i := 0; i < len(value); i++ {
+	for i := range len(value) {
 		character := value[i]
 		if character >= '0' && character <= '9' || character >= 'a' && character <= 'f' || character >= 'A' && character <= 'F' {
 			continue
@@ -362,44 +408,47 @@ type pushRange struct {
 // carries both sides; a new ref resolves its base through the declared
 // fallback; a deleted ref skips the range gate.
 func parsePushRange(stdin string, fallback *string) (pushRange, string) {
-	// Mirror the oracle's `lines`: a final newline terminates the record
-	// without opening a second one, while any other blank line is a second
-	// record. An input of only `"\n"` is one empty record, not no record.
-	var records []string
-	if stdin != "" {
-		split := strings.Split(stdin, "\n")
-		if strings.HasSuffix(stdin, "\n") {
-			split = split[:len(split)-1]
-		}
-		for _, line := range split {
-			records = append(records, strings.TrimSuffix(line, "\r"))
-		}
-	}
+	records := pushRecords(stdin)
 	if len(records) == 0 {
 		return pushRange{}, "received no pre-push update record"
 	}
 	if len(records) > 1 {
 		return pushRange{}, "received multiple pre-push update records; select one declared ref first"
 	}
+	// A record is: local ref, local object, remote ref, remote object.
 	fields := strings.Fields(records[0])
-	if len(fields) != 4 {
+	if len(fields) != prePushRecordFields {
 		return pushRange{}, "received an invalid pre-push update record"
 	}
 	local, remote := fields[1], fields[3]
-	if isZero(local) {
+	switch {
+	case isZero(local):
 		return pushRange{deleted: true}, ""
-	}
-	if !isCommit(local) {
+	case !isCommit(local):
 		return pushRange{}, "received a push update without a hexadecimal local commit ID"
-	}
-	if isZero(remote) {
+	case isZero(remote):
 		if fallback == nil {
 			return pushRange{}, "received a new push ref without a declared fallback ref"
 		}
 		return pushRange{head: local, fallback: *fallback, newRef: true}, ""
-	}
-	if !isCommit(remote) {
+	case !isCommit(remote):
 		return pushRange{}, "received a push update without a hexadecimal remote commit ID"
 	}
 	return pushRange{base: remote, head: local}, ""
+}
+
+// pushRecords splits the update records the way the oracle's `lines` does:
+// a final newline terminates the record without opening a second one,
+// while any other blank line is a second record. An input of only `"\n"`
+// is one empty record, not no record.
+func pushRecords(stdin string) []string {
+	if stdin == "" {
+		return nil
+	}
+	split := strings.Split(strings.TrimSuffix(stdin, "\n"), "\n")
+	records := make([]string, 0, len(split))
+	for _, line := range split {
+		records = append(records, strings.TrimSuffix(line, "\r"))
+	}
+	return records
 }

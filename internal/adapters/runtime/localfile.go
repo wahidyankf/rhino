@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -27,17 +28,22 @@ type localOpener interface {
 // osLocalOpener opens the file on the host with O_NOFOLLOW and O_NONBLOCK, the only flags the local-file read adds.
 type osLocalOpener struct{}
 
+//nolint:ireturn // The opener seam returns the handle interface so a test double can stand in.
 func (osLocalOpener) OpenLocal(path string) (localHandle, error) {
+	//nolint:gosec // The path is the local file the configuration declares; reading it is the command's purpose.
 	file, err := os.OpenFile(path, syscall.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w", err)
 	}
 	return file, nil
 }
 
+// The local-file seams. Tests replace them with doubles.
+//
+//nolint:gochecknoglobals // Tests replace these seams with doubles; production never reassigns them.
 var (
-	hostLocalFiles  localOpener            = osLocalOpener{}
-	hostMachineName func() (string, error) = os.Hostname
+	hostLocalFiles  localOpener = osLocalOpener{}
+	hostMachineName             = os.Hostname
 )
 
 // ReadLocalFile reads one machine-local file at the repository root.
@@ -63,9 +69,12 @@ func regularFilePresent(path string) bool {
 	if err != nil {
 		return false
 	}
-	defer func() { _ = file.Close() }()
+	defer func() { _ = file.Close() }() //nolint:errcheck // A read-only descriptor loses nothing when its close fails.
 	info, err := file.Stat()
-	return err == nil && info.Mode().IsRegular()
+	if err != nil {
+		return false
+	}
+	return info.Mode().IsRegular()
 }
 
 // primaryCheckout resolves the primary checkout from the worktree's .git file, the git directory's commondir, and its
@@ -106,24 +115,13 @@ func readLocalFile(path string, primary bool) ([]byte, error) {
 		}
 		return nil, application.ErrLocalFileUnreadable
 	}
-	defer func() { _ = file.Close() }()
+	defer func() { _ = file.Close() }() //nolint:errcheck // A read-only descriptor loses nothing when its close fails.
 	info, err := file.Stat()
 	if err != nil {
 		return nil, application.ErrLocalFileUnreadable
 	}
-	if !info.Mode().IsRegular() {
-		return nil, application.ErrLocalFileUnsafe
-	}
-	if primary {
-		if !ownedByCurrentUser(info) {
-			return nil, application.ErrLocalFileNotOwned
-		}
-		if info.Mode().Perm()&0o022 != 0 {
-			return nil, application.ErrLocalFileWritable
-		}
-	}
-	if info.Size() > application.LocalFileLimit {
-		return nil, application.ErrLocalFileTooLarge
+	if err = checkLocalFileInfo(info, primary); err != nil {
+		return nil, err
 	}
 	data, err := io.ReadAll(io.LimitReader(file, application.LocalFileLimit+1))
 	if err != nil {
@@ -135,10 +133,27 @@ func readLocalFile(path string, primary bool) ([]byte, error) {
 	return data, nil
 }
 
+// checkLocalFileInfo refuses a local file that is not regular or is too
+// large; a primary one must also be the current user's and writable by no
+// one else.
+func checkLocalFileInfo(info fs.FileInfo, primary bool) error {
+	switch {
+	case !info.Mode().IsRegular():
+		return application.ErrLocalFileUnsafe
+	case primary && !ownedByCurrentUser(info):
+		return application.ErrLocalFileNotOwned
+	case primary && info.Mode().Perm()&0o022 != 0:
+		return application.ErrLocalFileWritable
+	case info.Size() > application.LocalFileLimit:
+		return application.ErrLocalFileTooLarge
+	}
+	return nil
+}
+
 // ownedByCurrentUser reports whether the file's owner is the user running RHINO.
 func ownedByCurrentUser(info fs.FileInfo) bool {
 	status, ok := info.Sys().(*syscall.Stat_t)
-	return ok && uint32(status.Uid) == uint32(os.Geteuid())
+	return ok && status.Uid == uint32(os.Geteuid()) //nolint:gosec // A user ID is a 32-bit value on every supported platform.
 }
 
 // MachineHostname reports this machine's operating-system hostname. No environment variable overrides it.

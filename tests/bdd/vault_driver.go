@@ -287,7 +287,7 @@ func (d *cliVaultDriver) Close() error { return nil }
 
 // bwProcesses names each bw call a run made as a process of the run.
 func bwProcesses(argv [][]string) []vault.Process {
-	var processes []vault.Process
+	processes := make([]vault.Process, 0, len(argv))
 	for _, call := range argv {
 		processes = append(processes, vault.Process{Program: "bw", Args: call})
 	}

@@ -24,5 +24,7 @@ const behavioursCorpus = "../../specs/behaviours"
 // TestBehaviours runs every scenario in the corpus against the built binary,
 // through RunCorpus. Strict mode and the count check are RunCorpus's.
 func TestBehaviours(t *testing.T) {
+	t.Parallel()
+
 	RunCorpus(t, behavioursCorpus, rhinoBinary, fakeBWBinary)
 }

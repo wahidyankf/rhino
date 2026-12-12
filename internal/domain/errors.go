@@ -9,6 +9,7 @@ import (
 // ErrorCode is the closed refusal vocabulary in rhino.area.reason form.
 type ErrorCode int
 
+// The refusal codes; Code renders each in rhino.area.reason form.
 const (
 	ArgsUnrecognized ErrorCode = iota
 	ArgsIncomplete
@@ -32,81 +33,70 @@ const (
 	VaultRefused
 )
 
-// All lists every member in --help publication order.
-var All = []ErrorCode{
-	ArgsUnrecognized,
-	ArgsIncomplete,
-	InputUnreadable,
-	RepositoryUnusable,
-	ConfigUnusable,
-	ConfigUndeclared,
-	PathEscapesRoot,
-	FileMissing,
-	FileUnreadable,
-	FileExists,
-	FileUnwritable,
-	GateChildNotFound,
-	GateChildNotExecutable,
-	GateChildRefused,
-	GateUndeclared,
-	ToolchainFailed,
-	ToolchainUndeclared,
-	HarnessRefused,
-	VaultUnavailable,
-	VaultRefused,
+// All returns every member in --help publication order.
+func All() []ErrorCode {
+	return []ErrorCode{
+		ArgsUnrecognized,
+		ArgsIncomplete,
+		InputUnreadable,
+		RepositoryUnusable,
+		ConfigUnusable,
+		ConfigUndeclared,
+		PathEscapesRoot,
+		FileMissing,
+		FileUnreadable,
+		FileExists,
+		FileUnwritable,
+		GateChildNotFound,
+		GateChildNotExecutable,
+		GateChildRefused,
+		GateUndeclared,
+		ToolchainFailed,
+		ToolchainUndeclared,
+		HarnessRefused,
+		VaultUnavailable,
+		VaultRefused,
+	}
 }
 
 // String returns the dotted code.
 func (c ErrorCode) String() string {
-	switch c {
-	case ArgsUnrecognized:
-		return "rhino.args.unrecognized"
-	case ArgsIncomplete:
-		return "rhino.args.incomplete"
-	case InputUnreadable:
-		return "rhino.input.unreadable"
-	case RepositoryUnusable:
-		return "rhino.repository.unusable"
-	case ConfigUnusable:
-		return "rhino.config.unusable"
-	case ConfigUndeclared:
-		return "rhino.config.undeclared"
-	case PathEscapesRoot:
-		return "rhino.path.escapes-root"
-	case FileMissing:
-		return "rhino.file.missing"
-	case FileUnreadable:
-		return "rhino.file.unreadable"
-	case FileExists:
-		return "rhino.file.exists"
-	case FileUnwritable:
-		return "rhino.file.unwritable"
-	case GateChildNotFound:
-		return "rhino.gate.child-not-found"
-	case GateChildNotExecutable:
-		return "rhino.gate.child-not-executable"
-	case GateChildRefused:
-		return "rhino.gate.child-refused"
-	case GateUndeclared:
-		return "rhino.gate.undeclared"
-	case ToolchainFailed:
-		return "rhino.toolchain.failed"
-	case ToolchainUndeclared:
-		return "rhino.toolchain.undeclared"
-	case HarnessRefused:
-		return "rhino.harness.refused"
-	case VaultUnavailable:
-		return "rhino.vault.unavailable"
-	case VaultRefused:
-		return "rhino.vault.refused"
-	default:
-		return "rhino.args.unrecognized"
+	if name, known := errorCodeNames()[c]; known {
+		return name
+	}
+	return "rhino.args.unrecognized"
+}
+
+// errorCodeNames maps each member to its published name.
+func errorCodeNames() map[ErrorCode]string {
+	return map[ErrorCode]string{
+		ArgsUnrecognized:       "rhino.args.unrecognized",
+		ArgsIncomplete:         "rhino.args.incomplete",
+		InputUnreadable:        "rhino.input.unreadable",
+		RepositoryUnusable:     "rhino.repository.unusable",
+		ConfigUnusable:         "rhino.config.unusable",
+		ConfigUndeclared:       "rhino.config.undeclared",
+		PathEscapesRoot:        "rhino.path.escapes-root",
+		FileMissing:            "rhino.file.missing",
+		FileUnreadable:         "rhino.file.unreadable",
+		FileExists:             "rhino.file.exists",
+		FileUnwritable:         "rhino.file.unwritable",
+		GateChildNotFound:      "rhino.gate.child-not-found",
+		GateChildNotExecutable: "rhino.gate.child-not-executable",
+		GateChildRefused:       "rhino.gate.child-refused",
+		GateUndeclared:         "rhino.gate.undeclared",
+		ToolchainFailed:        "rhino.toolchain.failed",
+		ToolchainUndeclared:    "rhino.toolchain.undeclared",
+		HarnessRefused:         "rhino.harness.refused",
+		VaultUnavailable:       "rhino.vault.unavailable",
+		VaultRefused:           "rhino.vault.refused",
 	}
 }
 
 // Format selects the refusal rendering.
 type Format int
 
+// The two refusal renderings: plain text or one JSON document.
 const (
 	Text Format = iota
 	JSON
@@ -116,8 +106,8 @@ const (
 func Quote(value string) string {
 	var out strings.Builder
 	out.WriteByte('"')
-	for _, r := range value {
-		switch r {
+	for _, reader := range value {
+		switch reader {
 		case '"':
 			out.WriteString("\\\"")
 		case '\\':
@@ -129,10 +119,10 @@ func Quote(value string) string {
 		case '\t':
 			out.WriteString("\\t")
 		default:
-			if r < ' ' {
-				fmt.Fprintf(&out, "\\u%04x", r)
+			if reader < ' ' {
+				fmt.Fprintf(&out, "\\u%04x", reader)
 			} else {
-				out.WriteRune(r)
+				out.WriteRune(reader)
 			}
 		}
 	}

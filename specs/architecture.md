@@ -41,9 +41,9 @@ flowchart LR
     Cmd["cmd/rhino<br/>process boundary<br/>exit status"] --> Boot["internal/bootstrap<br/>wires adapters"]
     Boot --> App["internal/application<br/>use cases, ports"]
     Boot --> CLI["internal/adapters/cli<br/>argv and streams"]
-    Boot --> Cfg["internal/adapters/config<br/>repo-config decoding"]
     Boot --> Run["internal/adapters/runtime<br/>system interaction"]
     Boot --> Dom["internal/domain<br/>error vocabulary"]
+    App --> Cfg["internal/application/config<br/>repo-config decoding"]
     Rel["scripts/release-archive<br/>build-time tool"] -.-> Cmd
     BDD["tests/bdd<br/>corpus runner"] -.-> Cmd
     classDef entry fill:#0173B2,stroke:#000000,color:#FFFFFF,stroke-width:2px
@@ -58,13 +58,38 @@ There is one product executable, `cmd/rhino`. The other packages are its librari
 exception is `scripts/release-archive`, a build-time tool: `scripts/build-release.sh` compiles it separately to write
 release archives, and it is not part of the binary.
 
+## Dependency Rule
+
+Every package directory has exactly one layer. A production file may import only the module layers its own layer allows:
+
+| Package                                               | Layer            | May import from this module       |
+| ----------------------------------------------------- | ---------------- | --------------------------------- |
+| `internal/domain`                                     | domain           | domain                            |
+| `internal/application`, `internal/application/config` | application      | domain, application               |
+| `internal/adapters/cli`                               | inbound adapter  | domain, application               |
+| `internal/adapters/runtime`                           | outbound adapter | domain, application               |
+| `internal/bootstrap`                                  | composition root | domain, application, adapters     |
+| `cmd/rhino`                                           | entry            | composition root, inbound adapter |
+| `scripts/release-archive`                             | tool entry       | nothing                           |
+| `tests/**`                                            | test-only        | anything                          |
+
+No production file imports `tests/**`. Only the application layer may import a third-party module, and only
+`gopkg.in/yaml.v3` and `github.com/rivo/uniseg`, both pure text libraries. The domain and application layers stay off
+the host: they import no `os`, `net`, `syscall`, `runtime`, `plugin`, `unsafe`, `database/sql`, `io/ioutil`,
+`path/filepath`, or randomness package, and read no clock. Each of those reaches them through a port.
+
+`internal/bootstrap/layers_test.go` holds the checker and proves each rule on synthetic files. A package that no rule
+names fails the check, so a new directory must be given a layer. `internal/bootstrap/layers_integration_test.go` runs
+the checker over the real tree, every build tag included, in `test:integration`.
+
 ## Level 3: Components
 
 ### cmd/rhino and internal/bootstrap
 
 `cmd/rhino` owns the process boundary. It turns SIGINT and SIGTERM into a cancelled context and turns the returned
-integer into the exit status. `internal/bootstrap` wires the production adapters into the CLI application. No other
-package names a concrete adapter.
+integer into the exit status. `internal/bootstrap` wires the production adapters into the CLI application. Apart from
+`cmd/rhino`, which imports the inbound `internal/adapters/cli` to run that application, no other package names a
+concrete adapter.
 
 ### internal/domain
 
@@ -93,8 +118,10 @@ silently replaced by a no-op. Each port documents its own failure:
 - A nil `Models` resolves through the declared fallbacks and reports a warning.
 - A nil `Toolchains` and a nil `Mutations` produce the same refusal an unwired entry point reports.
 - A nil `Launcher` refuses gate dispatch honestly.
+- A nil `Repository` refuses every command with `rhino.repository.unusable`. The composition root wires it to the
+  process working directory; the CLI adapter never opens a directory itself.
 
-### internal/adapters/config
+### internal/application/config
 
 Parses `repo-config.yml` into a `Document`, in three layers applied in order. First, shape checks on gate argv and
 environment entries: a plain scalar or sequence where a struct belongs, an unknown field inside one, and an environment

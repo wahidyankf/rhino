@@ -7,18 +7,21 @@
 // Which diagram syntaxes RHINO can parse is a property of the tool; which
 // colours and label lengths are acceptable is a property of the repository,
 // and every one of them arrives from configuration.
+
 package application
 
 import (
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"unicode"
 
 	"github.com/rivo/uniseg"
-	"github.com/wahidyankf/rhino/internal/adapters/config"
+
+	"github.com/wahidyankf/rhino/internal/application/config"
 	"github.com/wahidyankf/rhino/internal/domain"
 )
 
@@ -108,28 +111,16 @@ type fencedBlock struct {
 }
 
 func mermaidValidate(document *config.Document, tree Tree, files []string, stdin *string, format Format) Outcome {
-	mapping, ok := document.PolicyGroup("markdown", "mermaid")
+	mapping, ok := document.PolicyGroup("markdown", validatorMermaid)
 	if !ok {
-		report := NewReport("mermaid", "diagram")
-		report.Refusal = strptr("policies.markdown.mermaid is not declared, and RHINO holds no default for it")
-		report.RefusalCode = domain.ConfigUndeclared
-		return report.Render(format)
+		return undeclaredPolicy(validatorMermaid, "diagram", "policies.markdown.mermaid", format)
 	}
 	rules, refusal := decodeMermaid(mapping)
 	if refusal != nil {
 		return mermaidRefused(format, domain.ConfigUnusable, refusal.Error())
 	}
-	for _, pattern := range rules.exclude {
-		if _, err := Match(pattern, "probe.md"); err != nil {
-			return mermaidRefused(format, domain.FileUnreadable,
-				"md-mermaid.exclude: "+err.Error())
-		}
-	}
-	for _, canvas := range rules.canvasColors {
-		if !isSixDigitHex(canvas) {
-			return mermaidRefused(format, domain.FileUnreadable,
-				fmt.Sprintf("md-mermaid.canvas-colors: `%s` is not a six-digit hex color", canvas))
-		}
+	if reason := mermaidRulesReason(&rules); reason != "" {
+		return mermaidRefused(format, domain.FileUnreadable, reason)
 	}
 	// Without its own list this command reads the shared corpus; with one
 	// it reads only what that list leaves, replacing the shared scan
@@ -137,8 +128,7 @@ func mermaidValidate(document *config.Document, tree Tree, files []string, stdin
 	var shared []string
 	if !rules.hasExclude {
 		var err error
-		shared, err = document.ScanExcludeDirectories()
-		if err != nil {
+		if shared, err = document.ScanExcludeDirectories(); err != nil {
 			return mermaidRefused(format, domain.ConfigUnusable, err.Error())
 		}
 	}
@@ -146,41 +136,68 @@ func mermaidValidate(document *config.Document, tree Tree, files []string, stdin
 	if refused != nil {
 		return mermaidRefused(format, refused.code, refused.reason)
 	}
-	judgeEveryType := rules.allowedTypes != nil
-	report := NewReport("mermaid", "diagram")
+	report := NewReport(validatorMermaid, "diagram")
 	for _, document := range selected {
-		for _, block := range fencedBlocks(document.text) {
-			if strings.TrimSpace(block.info) != "mermaid" {
-				continue
-			}
-			// The form comes before anything about the diagram's content. A
-			// repository that authors in plain text has said no Mermaid may
-			// appear, and reporting the colours of a diagram that may not be
-			// there would be answering the wrong question politely.
-			if rules.authoring == "plain-text" {
-				report.Inspected++
-				line := 1
-				if len(block.lines) > 0 {
-					line = block.lines[0].number
-				}
-				finding := NewFinding(mermaidAuthoringKind, document.path,
-					"carries a Mermaid diagram, and this repository authors conceptual diagrams in plain text")
-				finding.Line = &line
-				report.Findings = append(report.Findings, finding)
-				continue
-			}
-			parsed := readDiagram(block, judgeEveryType)
-			if parsed == nil {
-				continue
-			}
-			report.Inspected++
-			for _, finding := range inspectDiagram(parsed, rules) {
-				finding.Path = document.path
-				report.Findings = append(report.Findings, finding)
-			}
-		}
+		inspectMermaidDocument(report, document, rules)
 	}
 	return report.Render(format)
+}
+
+// mermaidRulesReason refuses an exclusion glob that does not compile and a
+// canvas colour that is not a six-digit hex colour.
+func mermaidRulesReason(rules *mermaidRules) string {
+	for _, pattern := range rules.exclude {
+		if _, err := Match(pattern, "probe.md"); err != nil {
+			return "md-mermaid.exclude: " + err.Error()
+		}
+	}
+	for _, canvas := range rules.canvasColors {
+		if !isSixDigitHex(canvas) {
+			return fmt.Sprintf("md-mermaid.canvas-colors: `%s` is not a six-digit hex color", canvas)
+		}
+	}
+	return ""
+}
+
+// inspectMermaidDocument inspects each Mermaid block in one document.
+func inspectMermaidDocument(report *Report, document selectedDocument, rules mermaidRules) {
+	judgeEveryType := rules.allowedTypes != nil
+	for _, block := range fencedBlocks(document.text) {
+		if strings.TrimSpace(block.info) != validatorMermaid {
+			continue
+		}
+		// The form comes before anything about the diagram's content. A
+		// repository that authors in plain text has said no Mermaid may
+		// appear, and reporting the colours of a diagram that may not be
+		// there would be answering the wrong question politely.
+		if rules.authoring == "plain-text" {
+			report.Inspected++
+			report.Findings = append(report.Findings, plainTextFinding(document.path, &block))
+			continue
+		}
+		parsed := readDiagram(block, judgeEveryType)
+		if parsed == nil {
+			continue
+		}
+		report.Inspected++
+		for _, finding := range inspectDiagram(parsed, rules) {
+			finding.Path = document.path
+			report.Findings = append(report.Findings, finding)
+		}
+	}
+}
+
+// plainTextFinding reports a Mermaid block in a repository that authors
+// conceptual diagrams in plain text, at the block's first line.
+func plainTextFinding(path string, block *fencedBlock) Finding {
+	line := 1
+	if len(block.lines) > 0 {
+		line = block.lines[0].number
+	}
+	finding := NewFinding(mermaidAuthoringKind, path,
+		"carries a Mermaid diagram, and this repository authors conceptual diagrams in plain text")
+	finding.Line = &line
+	return finding
 }
 
 // mermaidRefusal is why a mermaid selection yielded no document.
@@ -202,61 +219,68 @@ type selectedDocument struct {
 // only the validator list; the walk consults the list in force for it.
 func mermaidSelect(tree Tree, files []string, stdin *string, excluded, shared []string, useShared bool) ([]selectedDocument, *mermaidRefusal) {
 	if len(files) > 0 {
-		var selected []selectedDocument
-		for _, path := range files {
-			if matchesAny(excluded, path) {
-				continue
-			}
-			if path == "-" {
-				if stdin == nil {
-					return nil, &mermaidRefusal{domain.FileUnreadable, "-: cannot be read"}
-				}
-				selected = append(selected, selectedDocument{path: "-", text: *stdin})
-				continue
-			}
-			if tree.PassesThroughLink(path) {
-				return nil, &mermaidRefusal{domain.PathEscapesRoot,
-					path + ": passes through a symbolic link, which RHINO never follows"}
-			}
-			text, readErr := tree.Read(path)
-			if readErr != nil {
-				switch readErr.Kind {
-				case "missing":
-					return nil, &mermaidRefusal{domain.FileMissing, path + ": does not exist"}
-				default:
-					return nil, &mermaidRefusal{domain.FileUnreadable, path + ": cannot be read"}
-				}
-			}
-			selected = append(selected, selectedDocument{path: path, text: text})
-		}
-		return selected, nil
+		return mermaidSelectNamed(tree, files, stdin, excluded)
 	}
 	var selected []selectedDocument
 	for _, path := range tree.Files() {
 		if !isMarkdown(path) {
 			continue
 		}
-		if useShared {
-			if scanExcluded(path, shared) {
-				continue
-			}
-		} else if matchesAny(excluded, path) {
+		if useShared && scanExcluded(path, shared) || !useShared && matchesAny(excluded, path) {
 			continue
 		}
-		text, readErr := tree.Read(path)
-		if readErr != nil {
-			switch readErr.Kind {
-			case "missing":
-				continue
-			case "not-text":
-				return nil, &mermaidRefusal{domain.FileUnreadable, path + ": holds no text"}
-			default:
-				return nil, &mermaidRefusal{domain.FileUnreadable, path + ": " + readErr.Reason}
+		text, missing, unreadable := readSelected(tree, path, path)
+		if unreadable != "" {
+			return nil, &mermaidRefusal{domain.FileUnreadable, unreadable}
+		}
+		if !missing {
+			selected = append(selected, selectedDocument{path: path, text: text})
+		}
+	}
+	return selected, nil
+}
+
+// mermaidSelectNamed reads the named files, - naming standard input. A named
+// file that cannot be read refuses the run.
+func mermaidSelectNamed(tree Tree, files []string, stdin *string, excluded []string) ([]selectedDocument, *mermaidRefusal) {
+	var selected []selectedDocument
+	for _, path := range files {
+		if matchesAny(excluded, path) {
+			continue
+		}
+		if path == "-" {
+			if stdin == nil {
+				return nil, &mermaidRefusal{domain.FileUnreadable, "-: cannot be read"}
 			}
+			selected = append(selected, selectedDocument{path: "-", text: *stdin})
+			continue
+		}
+		text, refused := mermaidReadNamed(tree, path)
+		if refused != nil {
+			return nil, refused
 		}
 		selected = append(selected, selectedDocument{path: path, text: text})
 	}
 	return selected, nil
+}
+
+// mermaidReadNamed reads one named file, which may not pass through a link.
+func mermaidReadNamed(tree Tree, path string) (string, *mermaidRefusal) {
+	if tree.PassesThroughLink(path) {
+		return "", &mermaidRefusal{
+			domain.PathEscapesRoot,
+			path + ": passes through a symbolic link, which RHINO never follows",
+		}
+	}
+	text, readErr := tree.Read(path)
+	switch {
+	case readErr == nil:
+		return text, nil
+	case readErr.Kind == ReadMissing:
+		return "", &mermaidRefusal{domain.FileMissing, path + ": does not exist"}
+	default:
+		return "", &mermaidRefusal{domain.FileUnreadable, path + ": cannot be read"}
+	}
 }
 
 // decodeMermaid projects the declared mermaid policy. The required lists
@@ -271,99 +295,124 @@ func decodeMermaid(mapping map[string]any) (mermaidRules, error) {
 			"require-default-class", "allowed-types", "forbid-theme-overrides",
 			"canvas-colors":
 		default:
-			return rules, fmt.Errorf("policies.markdown.mermaid names unknown key `%s`", key)
+			return rules, fmt.Errorf("%w `%s`", errPoliciesMarkdownMermaidNamesUnknown, key)
 		}
-	}
-	if raw, present := mapping["authoring-rule"]; present {
-		rule, ok := raw.(string)
-		if !ok || (rule != "rendered" && rule != "plain-text") {
-			name := fmt.Sprintf("%v", raw)
-			if !ok {
-				return rules, fmt.Errorf("policies.markdown.mermaid names no authoring-rule")
-			}
-			return rules, fmt.Errorf("md-mermaid.authoring-rule: unrecognized rule `%s`: expected `rendered` or `plain-text`", name)
-		}
-		rules.authoring = rule
 	}
 	var err error
-	if rules.nodeLimit, err = mermaidCount(mapping, "node-label-graphemes"); err != nil {
+	if rules.authoring, err = decodeMermaidAuthoring(mapping); err != nil {
 		return rules, err
 	}
-	if rules.edgeLimit, err = mermaidCount(mapping, "edge-label-graphemes"); err != nil {
+	if err = rules.decodeLimits(mapping); err != nil {
 		return rules, err
 	}
-	if rules.fillColors, err = mermaidColors(mapping, "fill-colors"); err != nil {
+	if err = rules.decodeSelection(mapping); err != nil {
 		return rules, err
-	}
-	if rules.edgeColors, err = mermaidColors(mapping, "edge-colors"); err != nil {
-		return rules, err
-	}
-	if rules.textColors, err = mermaidColors(mapping, "text-colors"); err != nil {
-		return rules, err
-	}
-	if raw, present := mapping["exclude"]; present {
-		rules.hasExclude = true
-		items, ok := raw.([]any)
-		if !ok {
-			return rules, fmt.Errorf("md-mermaid.exclude names no glob")
-		}
-		for _, item := range items {
-			pattern, ok := item.(string)
-			if !ok {
-				return rules, fmt.Errorf("md-mermaid.exclude names no glob")
-			}
-			rules.exclude = append(rules.exclude, pattern)
-		}
-	}
-	if raw, present := mapping["require-default-class"]; present {
-		required, ok := raw.(bool)
-		if !ok {
-			return rules, fmt.Errorf("policies.markdown.mermaid names no require-default-class")
-		}
-		rules.requireDefaultClass = required
-	}
-	if raw, present := mapping["allowed-types"]; present {
-		items, ok := raw.([]any)
-		if !ok {
-			return rules, fmt.Errorf("md-mermaid.allowed-types names no type")
-		}
-		declared := []string{}
-		for _, item := range items {
-			name, ok := item.(string)
-			if !ok {
-				return rules, fmt.Errorf("md-mermaid.allowed-types names no type")
-			}
-			declared = append(declared, name)
-		}
-		rules.allowedTypes = &declared
-	}
-	if raw, present := mapping["forbid-theme-overrides"]; present {
-		forbid, ok := raw.(bool)
-		if !ok {
-			return rules, fmt.Errorf("policies.markdown.mermaid names no forbid-theme-overrides")
-		}
-		rules.forbidThemeOverrides = forbid
-	}
-	if raw, present := mapping["canvas-colors"]; present {
-		items, ok := raw.([]any)
-		if !ok {
-			return rules, fmt.Errorf("md-mermaid.canvas-colors names no color")
-		}
-		for _, item := range items {
-			color, ok := item.(string)
-			if !ok {
-				return rules, fmt.Errorf("md-mermaid.canvas-colors names no color")
-			}
-			rules.canvasColors = append(rules.canvasColors, color)
-		}
 	}
 	return rules, nil
+}
+
+// decodeMermaidAuthoring decodes the optional authoring rule: rendered or
+// plain-text.
+func decodeMermaidAuthoring(mapping map[string]any) (string, error) {
+	raw, present := mapping["authoring-rule"]
+	if !present {
+		return "", nil
+	}
+	rule, ok := raw.(string)
+	if !ok {
+		return "", errMermaidNoAuthoringRule
+	}
+	if rule != "rendered" && rule != "plain-text" {
+		return "", fmt.Errorf("%w `%s`: expected `rendered` or `plain-text`", errMdMermaidAuthoringRuleUnrecognized, rule)
+	}
+	return rule, nil
+}
+
+// decodeLimits decodes the label limits and the colour palettes.
+func (rules *mermaidRules) decodeLimits(mapping map[string]any) error {
+	var err error
+	if rules.nodeLimit, err = mermaidCount(mapping, "node-label-graphemes"); err != nil {
+		return err
+	}
+	if rules.edgeLimit, err = mermaidCount(mapping, "edge-label-graphemes"); err != nil {
+		return err
+	}
+	if rules.fillColors, err = mermaidColors(mapping, "fill-colors"); err != nil {
+		return err
+	}
+	if rules.edgeColors, err = mermaidColors(mapping, "edge-colors"); err != nil {
+		return err
+	}
+	rules.textColors, err = mermaidColors(mapping, "text-colors")
+	return err
+}
+
+// decodeSelection decodes the exclusions, the default-class and theme
+// switches, the allowed types and the canvas colours.
+func (rules *mermaidRules) decodeSelection(mapping map[string]any) error {
+	var err error
+	if raw, present := mapping["exclude"]; present {
+		rules.hasExclude = true
+		if rules.exclude, err = mermaidTexts(raw, errMdMermaidExcludeNamesNo); err != nil {
+			return err
+		}
+	}
+	if rules.requireDefaultClass, err = mermaidFlag(mapping, "require-default-class", errMermaidNoRequireDefaultClass); err != nil {
+		return err
+	}
+	if raw, present := mapping["allowed-types"]; present {
+		var declared []string
+		if declared, err = mermaidTexts(raw, errMdMermaidAllowedTypesNames); err != nil {
+			return err
+		}
+		declared = append([]string{}, declared...)
+		rules.allowedTypes = &declared
+	}
+	if rules.forbidThemeOverrides, err = mermaidFlag(mapping, "forbid-theme-overrides", errMermaidNoForbidThemeOverrides); err != nil {
+		return err
+	}
+	if raw, present := mapping["canvas-colors"]; present {
+		rules.canvasColors, err = mermaidTexts(raw, errMdMermaidCanvasColorsNames)
+	}
+	return err
+}
+
+// mermaidTexts decodes a list whose every item is text; anything else is
+// the invalid error.
+func mermaidTexts(raw any, invalid error) ([]string, error) {
+	items, ok := raw.([]any)
+	if !ok {
+		return nil, invalid
+	}
+	var texts []string
+	for _, item := range items {
+		text, ok := item.(string)
+		if !ok {
+			return nil, invalid
+		}
+		texts = append(texts, text)
+	}
+	return texts, nil
+}
+
+// mermaidFlag decodes an optional switch; a value that is not a boolean is
+// the invalid error.
+func mermaidFlag(mapping map[string]any, key string, invalid error) (bool, error) {
+	raw, present := mapping[key]
+	if !present {
+		return false, nil
+	}
+	flag, ok := raw.(bool)
+	if !ok {
+		return false, invalid
+	}
+	return flag, nil
 }
 
 func mermaidCount(mapping map[string]any, key string) (int, error) {
 	raw, ok := mapping[key].(int)
 	if !ok || raw < 0 {
-		return 0, fmt.Errorf("policies.markdown.mermaid names no %s", key)
+		return 0, fmt.Errorf("%w %s", errMermaidNamesNo, key)
 	}
 	return raw, nil
 }
@@ -371,13 +420,13 @@ func mermaidCount(mapping map[string]any, key string) (int, error) {
 func mermaidColors(mapping map[string]any, key string) ([]string, error) {
 	raw, ok := mapping[key].([]any)
 	if !ok {
-		return nil, fmt.Errorf("md-mermaid.%s names no color", key)
+		return nil, fmt.Errorf("md-mermaid.%s %w", key, errNamesNoColor)
 	}
 	colors := make([]string, 0, len(raw))
 	for _, item := range raw {
 		color, ok := item.(string)
 		if !ok {
-			return nil, fmt.Errorf("md-mermaid.%s names no color", key)
+			return nil, fmt.Errorf("md-mermaid.%s %w", key, errNamesNoColor)
 		}
 		colors = append(colors, color)
 	}
@@ -393,25 +442,36 @@ func fencedBlocks(text string) []fencedBlock {
 	var openChar rune
 	openLen := 0
 	var info string
-	var lines []fencedLine
+	start := 0
 	open := false
-	for index, line := range strings.Split(text, "\n") {
+	rows := strings.Split(text, "\n")
+	for index, line := range rows {
 		char, length := fenceOf(line)
 		switch {
 		case !open && length > 0:
 			trimmed := strings.TrimLeftFunc(line, unicode.IsSpace)
 			info = strings.TrimSpace(strings.TrimLeft(trimmed, string(char)))
-			lines = nil
+			start = index + 1
 			openChar, openLen, open = char, length, true
 		case open && length > 0 && char == openChar && length >= openLen:
-			blocks = append(blocks, fencedBlock{info: info, lines: lines})
-			lines = nil
+			blocks = append(blocks, fencedBlock{info: info, lines: fencedLines(rows, start, index)})
 			openChar, openLen, open = 0, 0, false
-		case open:
-			lines = append(lines, fencedLine{number: index + 1, text: line})
 		}
 	}
 	return blocks
+}
+
+// fencedLines returns the rows from start up to end as numbered block lines,
+// or nil when the block is empty.
+func fencedLines(rows []string, start, end int) []fencedLine {
+	if start == end {
+		return nil
+	}
+	lines := make([]fencedLine, 0, end-start)
+	for index := start; index < end; index++ {
+		lines = append(lines, fencedLine{number: index + 1, text: rows[index]})
+	}
+	return lines
 }
 
 // readDiagram reads a fenced block as a diagram, or declines it. Declining
@@ -419,41 +479,44 @@ func fencedBlocks(text string) []fencedBlock {
 // this build cannot parse. Neither is a finding: reporting on syntax the
 // tool does not understand would be reporting on its own ignorance.
 func readDiagram(block fencedBlock, judgeEveryType bool) *diagram {
-	var lines []fencedLine
 	inFrontMatter := false
 	var kind mermaidKind
-	var declaration string
-	found := false
+	declaration, found := "", false
 	for _, line := range block.lines {
 		trimmed := strings.TrimSpace(line.text)
 		// Front matter is configuration for the renderer, not diagram
 		// source, and the declaration sits after it.
-		if trimmed == "---" {
+		if trimmed == frontMatterFence {
 			inFrontMatter = !inFrontMatter
-			lines = append(lines, line)
 			continue
 		}
-		if !found && !inFrontMatter && trimmed != "" && !strings.HasPrefix(trimmed, "%%") {
-			fields := strings.Fields(trimmed)
-			word := trimmed
-			if len(fields) > 0 {
-				word = fields[0]
-			}
-			parsed, ok := kindOf(word)
-			if !ok && !judgeEveryType {
-				return nil
-			}
-			if !ok {
-				parsed = kindOther
-			}
-			kind, declaration, found = parsed, word, true
+		if found || inFrontMatter || trimmed == "" || strings.HasPrefix(trimmed, "%%") {
+			continue
 		}
-		lines = append(lines, line)
+		parsed, word, judged := declaredKind(trimmed, judgeEveryType)
+		if !judged {
+			return nil
+		}
+		kind, declaration, found = parsed, word, true
 	}
 	if !found {
 		return nil
 	}
-	return &diagram{kind: kind, declaration: declaration, lines: lines}
+	return &diagram{kind: kind, declaration: declaration, lines: slices.Clone(block.lines)}
+}
+
+// declaredKind reads the diagram type from its declaration line. An unknown
+// type is judged only when every type is.
+func declaredKind(trimmed string, judgeEveryType bool) (mermaidKind, string, bool) {
+	word := trimmed
+	if fields := strings.Fields(trimmed); len(fields) > 0 {
+		word = fields[0]
+	}
+	parsed, ok := kindOf(word)
+	if ok {
+		return parsed, word, true
+	}
+	return kindOther, word, judgeEveryType
 }
 
 func inspectDiagram(diagram *diagram, rules mermaidRules) []Finding {
@@ -462,19 +525,20 @@ func inspectDiagram(diagram *diagram, rules mermaidRules) []Finding {
 	if finding, refused := undeclaredType(diagram, rules); refused {
 		return []Finding{finding}
 	}
-	var findings []Finding
-	findings = append(findings, diagramAccessibility(diagram, rules)...)
-	findings = append(findings, diagramColors(diagram, rules)...)
-	findings = append(findings, defaultClass(diagram, rules)...)
-	findings = append(findings, themeOverrides(diagram, rules)...)
-	findings = append(findings, diagramLegibility(diagram, rules)...)
-	sort.SliceStable(findings, func(i, j int) bool {
+	findings := slices.Concat(
+		diagramAccessibility(diagram, rules),
+		diagramColors(diagram, rules),
+		defaultClass(diagram, rules),
+		themeOverrides(diagram, rules),
+		diagramLegibility(diagram, rules),
+	)
+	sort.SliceStable(findings, func(i, inner int) bool {
 		left, right := 0, 0
 		if findings[i].Line != nil {
 			left = *findings[i].Line
 		}
-		if findings[j].Line != nil {
-			right = *findings[j].Line
+		if findings[inner].Line != nil {
+			right = *findings[inner].Line
 		}
 		return left < right
 	})
@@ -487,10 +551,8 @@ func undeclaredType(diagram *diagram, rules mermaidRules) (Finding, bool) {
 	if rules.allowedTypes == nil {
 		return Finding{}, false
 	}
-	for _, allowed := range *rules.allowedTypes {
-		if allowed == diagram.declaration {
-			return Finding{}, false
-		}
+	if slices.Contains(*rules.allowedTypes, diagram.declaration) {
+		return Finding{}, false
 	}
 	line := diagramFirstLine(diagram)
 	finding := NewFinding(mermaidAccessibilityKind, "",
@@ -517,7 +579,7 @@ func diagramAccessibility(diagram *diagram, rules mermaidRules) []Finding {
 	}
 	line := diagramFirstLine(diagram)
 	var findings []Finding
-	for _, wanted := range [][2]string{{"accTitle", "title"}, {"accDescr", "description"}} {
+	for _, wanted := range [][2]string{{"accTitle", "title"}, {"accDescr", keyDescription}} {
 		declared := false
 		for _, text := range diagram.lines {
 			trimmed := strings.TrimSpace(text.text)
@@ -574,7 +636,9 @@ func diagramColors(diagram *diagram, rules mermaidRules) []Finding {
 
 // defaultClassRoles are what a `classDef default` must set for every node to
 // be legible with no class of its own.
-var defaultClassRoles = []string{"fill", "stroke", "color"}
+func defaultClassRoles() []string {
+	return []string{roleFill, roleStroke, roleColor}
+}
 
 // appliesDefaultClass reports whether the renderer applies `classDef
 // default` to a diagram of this kind. A state diagram ignores it, so
@@ -588,40 +652,35 @@ func defaultClass(diagram *diagram, rules mermaidRules) []Finding {
 		return nil
 	}
 	line := diagramFirstLine(diagram)
-	declared := ""
-	present := false
+	declared, present := "", false
 	for _, text := range diagram.lines {
 		if rest, ok := strings.CutPrefix(strings.TrimSpace(text.text), "classDef default "); ok {
 			declared, present = rest, true
 			break
 		}
 	}
-	at := line
 	if !present {
-		finding := NewFinding(mermaidAccessibilityKind, "",
-			"declares no `classDef default`, so every unclassed node takes a colour the palette never chose")
-		finding.Line = &at
-		return []Finding{finding}
+		return []Finding{mermaidFinding(mermaidAccessibilityKind,
+			"declares no `classDef default`, so every unclassed node takes a colour the palette never chose", line)}
 	}
 	var findings []Finding
-	for _, role := range defaultClassRoles {
-		set := false
-		for _, assignment := range strings.Split(declared, ",") {
-			name, _, ok := strings.Cut(assignment, ":")
-			if ok && strings.TrimSpace(name) == role {
-				set = true
-				break
-			}
-		}
-		if !set {
-			finding := NewFinding(mermaidAccessibilityKind, "",
-				fmt.Sprintf("`classDef default` sets no `%s`, so unclassed nodes fall back to an unchosen one", role))
-			missing := line
-			finding.Line = &missing
-			findings = append(findings, finding)
+	for _, role := range defaultClassRoles() {
+		if !setsRole(declared, role) {
+			findings = append(findings, mermaidFinding(mermaidAccessibilityKind,
+				fmt.Sprintf("`classDef default` sets no `%s`, so unclassed nodes fall back to an unchosen one", role), line))
 		}
 	}
 	return findings
+}
+
+// setsRole reports whether a class's assignments set the role.
+func setsRole(declared, role string) bool {
+	for assignment := range strings.SplitSeq(declared, ",") {
+		if name, _, ok := strings.Cut(assignment, ":"); ok && strings.TrimSpace(name) == role {
+			return true
+		}
+	}
+	return false
 }
 
 // themeOverrides refuses an initialization directive or a front-matter theme,
@@ -635,125 +694,163 @@ func themeOverrides(diagram *diagram, rules mermaidRules) []Finding {
 	inFrontMatter := false
 	for _, line := range diagram.lines {
 		trimmed := strings.TrimSpace(line.text)
-		if trimmed == "---" {
+		if trimmed == frontMatterFence {
 			inFrontMatter = !inFrontMatter
 			continue
 		}
-		directive := strings.HasPrefix(trimmed, "%%{") &&
-			(strings.Contains(trimmed, "init") || strings.Contains(trimmed, "initialize"))
-		frontMatter := inFrontMatter &&
-			(strings.HasPrefix(trimmed, "theme:") ||
-				strings.HasPrefix(trimmed, "themeVariables:") ||
-				strings.HasPrefix(trimmed, "themeCSS:"))
-		if directive || frontMatter {
-			finding := NewFinding(mermaidAccessibilityKind, "",
-				"a theme override replaces the renderer's light and dark switching with colours the palette never measured")
-			at := line.number
-			finding.Line = &at
-			findings = append(findings, finding)
+		if isThemeOverride(trimmed, inFrontMatter) {
+			findings = append(findings, mermaidFinding(mermaidAccessibilityKind,
+				"a theme override replaces the renderer's light and dark switching with colours the palette never measured", line.number))
 		}
 	}
 	return findings
 }
 
-func classDefinition(line int, rest string, rules mermaidRules) []Finding {
-	var findings []Finding
-	var fill, stroke, textColor *string
-	// `classDef name k:v,k:v` -- the name is the first token, the rest are
-	// the roles.
-	assignments := ""
-	if _, tail, ok := cutOnSpace(rest); ok {
-		assignments = tail
+// isThemeOverride reports an init directive, or a theme key in the front
+// matter.
+func isThemeOverride(trimmed string, inFrontMatter bool) bool {
+	if strings.HasPrefix(trimmed, "%%{") && (strings.Contains(trimmed, "init") || strings.Contains(trimmed, "initialize")) {
+		return true
 	}
-	for _, assignment := range strings.Split(assignments, ",") {
+	return inFrontMatter &&
+		(strings.HasPrefix(trimmed, "theme:") ||
+			strings.HasPrefix(trimmed, "themeVariables:") ||
+			strings.HasPrefix(trimmed, "themeCSS:"))
+}
+
+func classDefinition(line int, rest string, rules mermaidRules) []Finding {
+	roles := parseClassRoles(rest)
+	judge := &classJudge{line: line, rules: rules, findings: nil}
+	judge.hexRoles(roles)
+	switch {
+	case roles.fill != nil:
+		judge.filled(roles)
+	case roles.stroke != nil:
+		// Stroke alone is a legitimate outline-only class.
+		judge.declaredEdge(*roles.stroke)
+	case roles.textColor != nil:
+		judge.refuse("a class that sets only text color has neither a fill nor a stroke to make it legible")
+	}
+	return append(judge.findings, canvasFindings(line, roles.fill, roles.stroke, rules)...)
+}
+
+// classRoles holds the colour roles one class definition sets.
+type classRoles struct {
+	fill      *string
+	stroke    *string
+	textColor *string
+}
+
+// parseClassRoles reads `classDef name k:v,k:v`: the name is the first
+// token, the rest are the roles.
+func parseClassRoles(rest string) classRoles {
+	roles := classRoles{fill: nil, stroke: nil, textColor: nil}
+	_, assignments, _ := cutOnSpace(rest)
+	for assignment := range strings.SplitSeq(assignments, ",") {
 		role, value, ok := strings.Cut(assignment, ":")
 		if !ok {
 			continue
 		}
 		trimmed := strings.TrimSpace(value)
 		switch strings.TrimSpace(role) {
-		case "fill":
-			fill = &trimmed
-		case "stroke":
-			stroke = &trimmed
-		case "color":
-			textColor = &trimmed
+		case roleFill:
+			roles.fill = &trimmed
+		case roleStroke:
+			roles.stroke = &trimmed
+		case roleColor:
+			roles.textColor = &trimmed
 		}
 	}
-	refuse := func(message string) {
-		finding := NewFinding(mermaidAccessibilityKind, "", message)
-		at := line
-		finding.Line = &at
-		findings = append(findings, finding)
-	}
+	return roles
+}
+
+// classJudge gathers the accessibility findings for one class definition.
+type classJudge struct {
+	line     int
+	rules    mermaidRules
+	findings []Finding
+}
+
+// refuse records one accessibility finding at the definition's line.
+func (judge *classJudge) refuse(message string) *Finding {
+	finding := NewFinding(mermaidAccessibilityKind, "", message)
+	at := judge.line
+	finding.Line = &at
+	judge.findings = append(judge.findings, finding)
+	return &judge.findings[len(judge.findings)-1]
+}
+
+// hexRoles refuses a role whose value is not a six-digit hex colour, which
+// cannot be compared with the declared palette.
+func (judge *classJudge) hexRoles(roles classRoles) {
 	for _, role := range []struct {
 		name  string
 		value *string
-	}{{"fill", fill}, {"stroke", stroke}, {"color", textColor}} {
+	}{{roleFill, roles.fill}, {roleStroke, roles.stroke}, {roleColor, roles.textColor}} {
 		if role.value != nil && !isSixDigitHex(*role.value) {
-			refuse(fmt.Sprintf("`%s:%s` is not a six-digit hex color, so it cannot be compared with the declared palette",
+			judge.refuse(fmt.Sprintf("`%s:%s` is not a six-digit hex color, so it cannot be compared with the declared palette",
 				role.name, *role.value))
 		}
 	}
-	switch {
-	case fill != nil:
-		if isSixDigitHex(*fill) && !declares(rules.fillColors, *fill) {
-			refuse(fmt.Sprintf("fill `%s` is not a declared fill color", *fill))
-		}
-		switch stroke {
-		case nil:
-			refuse("a filled class has no stroke, so its boundary disappears against the background")
-		default:
-			if isSixDigitHex(*stroke) && !declares(rules.edgeColors, *stroke) {
-				refuse(fmt.Sprintf("stroke `%s` is not a declared edge color", *stroke))
-			}
-			if strings.EqualFold(*stroke, *fill) {
-				refuse(fmt.Sprintf("fill and stroke are both `%s`, so the shape has no visible boundary", *fill))
-			}
-		}
-		switch textColor {
-		case nil:
-			refuse("a filled class declares no text color, so its label inherits an unknown one")
-		default:
-			if isSixDigitHex(*textColor) && !declares(rules.textColors, *textColor) {
-				refuse(fmt.Sprintf("text color `%s` is not a declared text color", *textColor))
-			}
-			// Only measure a pairing the repository actually permits.
-			// Contrast against a colour it already rejected is a second
-			// finding about a value that has to change anyway, and it
-			// buries the one a reader can act on.
-			if declares(rules.fillColors, *fill) && declares(rules.textColors, *textColor) {
-				if background, ok := luminance(*fill); ok {
-					if foreground, ok := luminance(*textColor); ok {
-						if ratio := contrast(background, foreground); ratio < normalTextContrast {
-							finding := NewFinding(mermaidAccessibilityKind, "",
-								fmt.Sprintf("text `%s` on fill `%s` is below the normal-text contrast threshold",
-									*textColor, *fill))
-							at := line
-							finding.Line = &at
-							finding.Details = append(finding.Details,
-								TextDetail("ratio", fmt.Sprintf("%.2f", ratio)),
-								TextDetail("threshold", fmt.Sprintf("%.1f", normalTextContrast)))
-							findings = append(findings, finding)
-						}
-					}
-				}
-			}
-		}
-	case stroke != nil && textColor == nil:
-		// Stroke alone is a legitimate outline-only class.
-		if isSixDigitHex(*stroke) && !declares(rules.edgeColors, *stroke) {
-			refuse(fmt.Sprintf("stroke `%s` is not a declared edge color", *stroke))
-		}
-	case fill == nil && stroke == nil && textColor != nil:
-		refuse("a class that sets only text color has neither a fill nor a stroke to make it legible")
-	case stroke != nil && textColor != nil:
-		if isSixDigitHex(*stroke) && !declares(rules.edgeColors, *stroke) {
-			refuse(fmt.Sprintf("stroke `%s` is not a declared edge color", *stroke))
+}
+
+// declaredEdge refuses a hex stroke the palette does not declare.
+func (judge *classJudge) declaredEdge(stroke string) {
+	if isSixDigitHex(stroke) && !declares(judge.rules.edgeColors, stroke) {
+		judge.refuse(fmt.Sprintf("stroke `%s` is not a declared edge color", stroke))
+	}
+}
+
+// filled judges a filled class: a declared fill, a visible stroke, and a
+// declared text colour with enough contrast.
+func (judge *classJudge) filled(roles classRoles) {
+	fill := *roles.fill
+	if isSixDigitHex(fill) && !declares(judge.rules.fillColors, fill) {
+		judge.refuse(fmt.Sprintf("fill `%s` is not a declared fill color", fill))
+	}
+	if roles.stroke == nil {
+		judge.refuse("a filled class has no stroke, so its boundary disappears against the background")
+	} else {
+		judge.declaredEdge(*roles.stroke)
+		if strings.EqualFold(*roles.stroke, fill) {
+			judge.refuse(fmt.Sprintf("fill and stroke are both `%s`, so the shape has no visible boundary", fill))
 		}
 	}
-	findings = append(findings, canvasFindings(line, fill, stroke, rules)...)
-	return findings
+	if roles.textColor == nil {
+		judge.refuse("a filled class declares no text color, so its label inherits an unknown one")
+		return
+	}
+	text := *roles.textColor
+	if isSixDigitHex(text) && !declares(judge.rules.textColors, text) {
+		judge.refuse(fmt.Sprintf("text color `%s` is not a declared text color", text))
+	}
+	judge.contrast(fill, text)
+}
+
+// contrast refuses text below the normal-text contrast threshold on its
+// fill. It measures only a pairing the repository actually permits.
+// Contrast against a colour it already rejected is a second finding about a
+// value that has to change anyway, and it buries the one a reader can act on.
+func (judge *classJudge) contrast(fill, text string) {
+	if !declares(judge.rules.fillColors, fill) || !declares(judge.rules.textColors, text) {
+		return
+	}
+	background, ok := luminance(fill)
+	if !ok {
+		return
+	}
+	foreground, ok := luminance(text)
+	if !ok {
+		return
+	}
+	ratio := contrast(background, foreground)
+	if ratio >= normalTextContrast {
+		return
+	}
+	finding := judge.refuse(fmt.Sprintf("text `%s` on fill `%s` is below the normal-text contrast threshold", text, fill))
+	finding.Details = append(finding.Details,
+		TextDetail("ratio", fmt.Sprintf("%.2f", ratio)),
+		TextDetail("threshold", fmt.Sprintf("%.1f", normalTextContrast)))
 }
 
 // cutOnSpace splits at the first whitespace character, the way a class name
@@ -794,26 +891,30 @@ func canvasFindings(line int, fill, stroke *string, rules mermaidRules) []Findin
 		if !ok {
 			continue
 		}
-		best := 0.0
-		for _, shape := range shapes {
-			if ratio := contrast(shape, background); ratio > best {
-				best = ratio
-			}
+		best := bestContrast(shapes, background)
+		if best >= nonTextContrast {
+			continue
 		}
-		if best < nonTextContrast {
-			finding := NewFinding(mermaidAccessibilityKind, "",
-				fmt.Sprintf("neither fill `%s` nor its outline reaches the non-text contrast threshold against the canvas `%s`",
-					*fill, canvas))
-			at := line
-			finding.Line = &at
-			finding.Details = append(finding.Details,
-				TextDetail("ratio", fmt.Sprintf("%.2f", best)),
-				TextDetail("threshold", fmt.Sprintf("%.1f", nonTextContrast)),
-				TextDetail("canvas", canvas))
-			findings = append(findings, finding)
-		}
+		finding := mermaidFinding(mermaidAccessibilityKind,
+			fmt.Sprintf("neither fill `%s` nor its outline reaches the non-text contrast threshold against the canvas `%s`",
+				*fill, canvas), line)
+		finding.Details = append(finding.Details,
+			TextDetail("ratio", fmt.Sprintf("%.2f", best)),
+			TextDetail("threshold", fmt.Sprintf("%.1f", nonTextContrast)),
+			TextDetail("canvas", canvas))
+		findings = append(findings, finding)
 	}
 	return findings
+}
+
+// bestContrast is the highest contrast any shape colour reaches against the
+// background, or zero for no shape.
+func bestContrast(shapes []float64, background float64) float64 {
+	best := 0.0
+	for _, shape := range shapes {
+		best = max(best, contrast(shape, background))
+	}
+	return best
 }
 
 // normalTextContrast is the WCAG 2 threshold for normal-size text. Not
@@ -834,10 +935,10 @@ func isSixDigitHex(value string) bool {
 	if !ok {
 		return false
 	}
-	if len(digits) != 6 {
+	if len(digits) != hexColorDigits {
 		return false
 	}
-	for i := 0; i < len(digits); i++ {
+	for i := range len(digits) {
 		character := digits[i]
 		if (character < '0' || character > '9') && (character < 'a' || character > 'f') && (character < 'A' || character > 'F') {
 			return false
@@ -853,16 +954,19 @@ func containsColor(line string, strict bool) bool {
 	if strings.Contains(line, "rgb(") || strings.Contains(line, "rgba(") || strings.Contains(line, "hsl(") {
 		return true
 	}
+	return containsHexColor(line, strict) || containsNamedColor(line)
+}
+
+// containsHexColor reports whether a line holds a # with three to eight hex
+// digits; under strict it must also be assigned to a colour role.
+func containsHexColor(line string, strict bool) bool {
 	for index, character := range line {
 		if character != '#' {
 			continue
 		}
-		digits := 0
-		for _, following := range line[index+1:] {
-			if !isASCIIHexDigit(following) {
-				break
-			}
-			digits++
+		digits := strings.IndexFunc(line[index+1:], func(following rune) bool { return !isASCIIHexDigit(following) })
+		if digits < 0 {
+			digits = len(line) - index - 1
 		}
 		if digits < 3 || digits > 8 {
 			continue
@@ -871,15 +975,19 @@ func containsColor(line string, strict bool) bool {
 			return true
 		}
 	}
-	// A colour named as a word rather than a value, in a role that sets one.
-	for _, assignment := range strings.Split(line, ",") {
+	return false
+}
+
+// containsNamedColor reports a colour named as a word rather than a value,
+// in a role that sets one.
+func containsNamedColor(line string) bool {
+	for assignment := range strings.SplitSeq(line, ",") {
 		role, value, ok := strings.Cut(assignment, ":")
-		if !ok {
+		if !ok || strings.TrimSpace(value) == "" {
 			continue
 		}
 		fields := strings.Split(strings.TrimSpace(role), " ")
-		if last := fields[len(fields)-1]; (last == "fill" || last == "stroke" || last == "color") &&
-			strings.TrimSpace(value) != "" {
+		if last := fields[len(fields)-1]; last == roleFill || last == roleStroke || last == roleColor {
 			return true
 		}
 	}
@@ -904,13 +1012,16 @@ func isAssignedColor(before string) bool {
 	for index > 0 && isASCIIAlphanumeric(trimmed[index-1]) {
 		index--
 	}
-	switch word := strings.ToLower(trimmed[index:]); {
-	case word == "fill" || word == "stroke" || word == "background" || word == "bkg":
-		return true
-	case strings.HasSuffix(word, "color") || strings.HasSuffix(word, "bkg") || strings.HasSuffix(word, "border"):
+	return isColorProperty(strings.ToLower(trimmed[index:]))
+}
+
+// isColorProperty reports whether a property name sets a colour.
+func isColorProperty(word string) bool {
+	switch word {
+	case roleFill, roleStroke, "background", "bkg":
 		return true
 	}
-	return false
+	return strings.HasSuffix(word, roleColor) || strings.HasSuffix(word, "bkg") || strings.HasSuffix(word, "border")
 }
 
 func cutSuffix(text, suffix string) (string, bool) {
@@ -946,31 +1057,31 @@ func colorsABox(line string) bool {
 }
 
 func luminance(color string) (float64, bool) {
-	digits, ok := strings.CutPrefix(color, "#")
-	if !ok || len(digits) != 6 {
+	digits, found := strings.CutPrefix(color, "#")
+	if !found || len(digits) != hexColorDigits {
 		return 0, false
 	}
 	channel := func(from int) (float64, bool) {
-		value, err := strconv.ParseUint(digits[from:from+2], 16, 8)
+		value, err := strconv.ParseUint(digits[from:from+channelDigits], 16, 8)
 		if err != nil {
 			return 0, false
 		}
-		scaled := float64(value) / 255.0
-		if scaled <= 0.03928 {
-			return scaled / 12.92, true
+		scaled := float64(value) / channelMax
+		if scaled <= linearThreshold {
+			return scaled / linearSlope, true
 		}
-		return math.Pow((scaled+0.055)/1.055, 2.4), true
+		return math.Pow((scaled+gammaOffset)/(1+gammaOffset), gammaExponent), true
 	}
-	red, ok := channel(0)
-	if !ok {
+	red, found := channel(0)
+	if !found {
 		return 0, false
 	}
-	green, ok := channel(2)
-	if !ok {
+	green, found := channel(greenAt)
+	if !found {
 		return 0, false
 	}
-	blue, ok := channel(4)
-	if !ok {
+	blue, found := channel(blueAt)
+	if !found {
 		return 0, false
 	}
 	return 0.2126*red + 0.7152*green + 0.0722*blue, true
@@ -981,8 +1092,23 @@ func contrast(first, second float64) float64 {
 	if darker > lighter {
 		lighter, darker = darker, lighter
 	}
-	return (lighter + 0.05) / (darker + 0.05)
+	return (lighter + contrastFlare) / (darker + contrastFlare)
 }
+
+// The WCAG 2 relative-luminance and contrast constants, and the shape of a
+// six-digit hexadecimal color.
+const (
+	hexColorDigits  = 6
+	channelDigits   = 2
+	greenAt         = channelDigits
+	blueAt          = 2 * channelDigits
+	channelMax      = 255.0
+	linearThreshold = 0.03928
+	linearSlope     = 12.92
+	gammaOffset     = 0.055
+	gammaExponent   = 2.4
+	contrastFlare   = 0.05
+)
 
 // -- Legibility -------------------------------------------------------------
 
@@ -1024,44 +1150,51 @@ func diagramLegibility(diagram *diagram, rules mermaidRules) []Finding {
 		// label a sighted reader sees, so its length and punctuation are
 		// not drawn.
 		if inAccessibilityBlock {
-			if strings.Contains(trimmed, "}") {
-				inAccessibilityBlock = false
-			}
+			inAccessibilityBlock = !strings.Contains(trimmed, "}")
 			continue
 		}
 		if opensAccessibilityBlock(trimmed) {
 			inAccessibilityBlock = true
 			continue
 		}
-		if isNotLabelSource(diagram.kind, trimmed) {
-			continue
+		if !isNotLabelSource(diagram.kind, trimmed) {
+			findings = append(findings, lineLegibility(diagram.kind, line.number, trimmed, rules)...)
 		}
-		// A transition ending in a semicolon renders as part of the label
-		// in some viewers, which is a legibility fault rather than a
-		// syntax one.
-		if diagram.kind == kindState && strings.Contains(trimmed, "-->") && strings.HasSuffix(trimmed, ";") {
-			finding := NewFinding(mermaidLegibilityKind, "",
-				"a state transition ends in a semicolon, which some renderers draw as part of the label")
-			at := line.number
-			finding.Line = &at
-			findings = append(findings, finding)
-		}
-		for _, labeled := range lineLabels(diagram.kind, trimmed) {
-			limit := labeled.segment.limit(rules)
-			for _, visible := range labelSegments(labeled.label) {
-				if measured := graphemeCount(visible); measured > limit {
-					finding := NewFinding(mermaidLegibilityKind, "",
-						fmt.Sprintf("a %s label is longer than the declared limit", labeled.segment.name()))
-					at := line.number
-					finding.Line = &at
-					measuredCopy, limitCopy := measured, limit
-					finding.Details = append(finding.Details,
-						TextDetail("segment", labeled.segment.name()),
-						CountDetail("measured", measuredCopy),
-						CountDetail("limit", limitCopy))
-					findings = append(findings, finding)
-				}
+	}
+	return findings
+}
+
+// mermaidFinding is one finding of a kind at a diagram line.
+func mermaidFinding(kind, message string, line int) Finding {
+	finding := NewFinding(kind, "", message)
+	finding.Line = &line
+	return finding
+}
+
+// lineLegibility judges one label line: a state transition ending in a
+// semicolon, and each label longer than its segment's limit.
+func lineLegibility(kind mermaidKind, number int, trimmed string, rules mermaidRules) []Finding {
+	var findings []Finding
+	// A transition ending in a semicolon renders as part of the label in
+	// some viewers, which is a legibility fault rather than a syntax one.
+	if kind == kindState && strings.Contains(trimmed, "-->") && strings.HasSuffix(trimmed, ";") {
+		findings = append(findings, mermaidFinding(mermaidLegibilityKind,
+			"a state transition ends in a semicolon, which some renderers draw as part of the label", number))
+	}
+	for _, labeled := range lineLabels(kind, trimmed) {
+		limit := labeled.segment.limit(rules)
+		for _, visible := range labelSegments(labeled.label) {
+			measured := graphemeCount(visible)
+			if measured <= limit {
+				continue
 			}
+			finding := mermaidFinding(mermaidLegibilityKind,
+				fmt.Sprintf("a %s label is longer than the declared limit", labeled.segment.name()), number)
+			finding.Details = append(finding.Details,
+				TextDetail("segment", labeled.segment.name()),
+				CountDetail("measured", measured),
+				CountDetail("limit", limit))
+			findings = append(findings, finding)
 		}
 	}
 	return findings
@@ -1092,7 +1225,7 @@ func opensAccessibilityBlock(line string) bool {
 // class diagram it names a node a reader sees, and in a flowchart it applies
 // a classDef to one.
 func isNotLabelSource(kind mermaidKind, line string) bool {
-	if line == "" || strings.HasPrefix(line, "%%") || line == "---" {
+	if line == "" || strings.HasPrefix(line, "%%") || line == frontMatterFence {
 		return true
 	}
 	first := line
@@ -1115,26 +1248,27 @@ func lineLabels(kind mermaidKind, line string) []labeledText {
 	case kindFlow, kindBlock:
 		return flowLabels(line)
 	case kindClass:
-		if name, ok := enclosedAfter(line, "class"); ok {
-			return []labeledText{{segment: segNode, label: name}}
-		}
-		return nil
+		return nodeLabel(enclosedAfter(line, "class"))
 	case kindState:
-		if label, ok := quoted(line); ok {
-			return []labeledText{{segment: segNode, label: label}}
-		}
-		return nil
+		return nodeLabel(quoted(line))
 	case kindEntity:
 		return entityLabels(line)
 	case kindRequirement:
-		if name, ok := enclosedAfter(line, "requirement"); ok {
-			return []labeledText{{segment: segNode, label: name}}
-		}
-		return nil
+		return nodeLabel(enclosedAfter(line, "requirement"))
+	case kindOther:
+		fallthrough
 	default:
 		// No grammar is known, so no label can be told from other text.
 		return nil
 	}
+}
+
+// nodeLabel returns the one node label found, or none.
+func nodeLabel(label string, found bool) []labeledText {
+	if !found {
+		return nil
+	}
+	return []labeledText{{segment: segNode, label: label}}
 }
 
 func flowLabels(line string) []labeledText {
@@ -1149,13 +1283,13 @@ func flowLabels(line string) []labeledText {
 			break
 		}
 		after := rest[start+1:]
-		end := strings.Index(after, "|")
-		if end < 0 {
+		before, after0, ok := strings.Cut(after, "|")
+		if !ok {
 			break
 		}
-		found = append(found, labeledText{segment: segEdge, label: after[:end]})
+		found = append(found, labeledText{segment: segEdge, label: before})
 		remainder.WriteString(rest[:start])
-		rest = after[end+1:]
+		rest = after0
 	}
 	remainder.WriteString(rest)
 	// A text edge writes its label between the dashes: `A -- label --> B`.
@@ -1176,11 +1310,11 @@ func flowLabels(line string) []labeledText {
 func entityLabels(line string) []labeledText {
 	// `ALPHA ||--|| BETA : places` -- the entity names are what a reader sees.
 	head := line
-	if index := strings.Index(line, ":"); index >= 0 {
-		head = line[:index]
+	if before, _, ok := strings.Cut(line, ":"); ok {
+		head = before
 	}
 	var found []labeledText
-	for _, token := range strings.Fields(head) {
+	for token := range strings.FieldsSeq(head) {
 		plain := true
 		for _, character := range token {
 			if !unicode.IsLetter(character) && !unicode.IsDigit(character) && character != '_' && character != '-' {
@@ -1210,20 +1344,20 @@ func enclosedAfter(line, keyword string) (string, bool) {
 }
 
 func quoted(line string) (string, bool) {
-	start := strings.IndexByte(line, '"')
-	if start < 0 {
+	_, after, ok := strings.Cut(line, "\"")
+	if !ok {
 		return "", false
 	}
-	rest := line[start+1:]
-	end := strings.IndexByte(rest, '"')
-	if end < 0 {
+	rest := after
+	before0, _, ok0 := strings.Cut(rest, "\"")
+	if !ok0 {
 		return "", false
 	}
-	return rest[:end], true
+	return before0, true
 }
 
 // between returns every run of text between a delimiter pair, innermost first.
-func between(line string, open, close rune) []string {
+func between(line string, open, closing rune) []string {
 	var found []string
 	depth := 0
 	start := 0
@@ -1233,7 +1367,7 @@ func between(line string, open, close rune) []string {
 				start = index + len(string(character))
 			}
 			depth++
-		} else if character == close && depth > 0 {
+		} else if character == closing && depth > 0 {
 			depth--
 			if depth == 0 {
 				found = append(found, strings.Trim(line[start:index], "\""))
@@ -1296,31 +1430,12 @@ func decodeEntities(text string) string {
 		}
 		out.WriteString(rest[:start])
 		after := rest[start:]
+		decoded, found := rune(0), false
 		end := strings.IndexByte(after, ';')
-		if end < 0 {
-			out.WriteByte('&')
-			rest = after[1:]
-			continue
+		if end >= 0 {
+			decoded, found = decodeEntity(after[1:end])
 		}
-		var decoded rune
-		ok := true
-		switch entity := after[1:end]; entity {
-		case "amp":
-			decoded = '&'
-		case "lt":
-			decoded = '<'
-		case "gt":
-			decoded = '>'
-		case "quot":
-			decoded = '"'
-		case "apos":
-			decoded = '\''
-		case "nbsp":
-			decoded = ' '
-		default:
-			decoded, ok = numericEntity(entity)
-		}
-		if ok {
+		if found {
 			out.WriteRune(decoded)
 			rest = after[end+1:]
 		} else {
@@ -1330,16 +1445,40 @@ func decodeEntities(text string) string {
 	}
 }
 
+// decodeEntity decodes one named or numeric character reference.
+func decodeEntity(entity string) (rune, bool) {
+	switch entity {
+	case "amp":
+		return '&', true
+	case "lt":
+		return '<', true
+	case "gt":
+		return '>', true
+	case "quot":
+		return '"', true
+	case "apos":
+		return '\'', true
+	case "nbsp":
+		return ' ', true
+	default:
+		return numericEntity(entity)
+	}
+}
+
 func numericEntity(entity string) (rune, bool) {
 	digits, ok := strings.CutPrefix(entity, "#")
-	if !ok || digits == "" {
+	if !ok || digits == "" || strings.ContainsAny(digits, "+-") {
 		return 0, false
 	}
-	for i := 0; i < len(digits); i++ {
-		if digits[i] == '+' || digits[i] == '-' {
-			return 0, false
-		}
+	code, ok := parseEntityCode(digits)
+	if !ok || code >= 0xD800 && code <= 0xDFFF || code > 0x10FFFF {
+		return 0, false
 	}
+	return rune(code), true
+}
+
+// parseEntityCode reads a hexadecimal code after x or X, else a decimal one.
+func parseEntityCode(digits string) (uint64, bool) {
 	var code uint64
 	var err error
 	if rest, ok := strings.CutPrefix(digits, "x"); ok {
@@ -1349,13 +1488,7 @@ func numericEntity(entity string) (rune, bool) {
 	} else {
 		code, err = strconv.ParseUint(digits, 10, 32)
 	}
-	if err != nil {
-		return 0, false
-	}
-	if code >= 0xD800 && code <= 0xDFFF || code > 0x10FFFF {
-		return 0, false
-	}
-	return rune(code), true
+	return code, err == nil
 }
 
 // graphemeCount measures a visible segment in extended grapheme clusters,
@@ -1370,7 +1503,7 @@ func graphemeCount(text string) int {
 }
 
 func mermaidRefused(format Format, code domain.ErrorCode, reason string) Outcome {
-	report := NewReport("mermaid", "diagram")
+	report := NewReport(validatorMermaid, "diagram")
 	report.Refusal = &reason
 	report.RefusalCode = code
 	return report.Render(format)

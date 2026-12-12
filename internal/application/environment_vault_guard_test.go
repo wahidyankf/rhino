@@ -12,6 +12,8 @@ import (
 // holds with a null password refuses the run before any write. No empty value is
 // written as a KEY= line in its place.
 func TestEnvironmentVaultRefusesALoginWithNoPassword(t *testing.T) {
+	t.Parallel()
+
 	v, inner := fixtureVault()
 	v.Create(fakebw.Item{Name: "example/fixture/web/local/alpha-key", Type: 1, Login: &fakebw.Login{}})
 	addLogin(v, "example/fixture/web/local/beta-key", "marker-beta-vault")
@@ -28,8 +30,10 @@ func TestEnvironmentVaultRefusesALoginWithNoPassword(t *testing.T) {
 // proves a newest generation the provider cannot read refuses the pull, and the
 // run never falls back to an older generation of the secret.
 func TestEnvironmentVaultNeverPullsAnOlderGenerationForANewestOneThatWillNotRead(t *testing.T) {
+	t.Parallel()
+
 	v, inner := fixtureVault()
-	addNote(v, "example/fixture/api/local/service-config", map[string]string{
+	addNote(v, map[string]string{
 		"service.json.g0001": "marker-service-one",
 		"service.json.g0002": "marker-service-two",
 	})

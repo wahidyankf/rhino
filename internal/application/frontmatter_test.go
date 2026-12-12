@@ -1,6 +1,7 @@
 package application_test
 
 import (
+	"maps"
 	"strings"
 	"testing"
 
@@ -10,22 +11,51 @@ import (
 func frontmatterTree(config string, files map[string]string) *memoryTree {
 	tree := newMemoryTree("/root")
 	tree.files["repo-config.yml"] = config
-	for path, content := range files {
-		tree.files[path] = content
-	}
+	maps.Copy(tree.files, files)
 	return tree
 }
 
 const frontmatterConfig = "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    frontmatter:\n      surfaces:\n        - glob: \"notes/*.md\"\n          require: [title, status]\n          enum:\n            status: [draft, published]\n          iso-date: [date]\n          forbid: [legacy]\n"
 
 func TestExecuteFrontmatterFindings(t *testing.T) {
-	cases := []struct {
-		name     string
-		files    map[string]string
-		exitCode int
-		contains []string
-		absent   []string
-	}{
+	t.Parallel()
+
+	cases := executeFrontmatterFindingsCases()
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			outcome := application.Execute(frontmatterTree(frontmatterConfig, testCase.files),
+				args("md", "frontmatter", "validate"), nil)
+			if outcome.ExitCode != testCase.exitCode {
+				t.Fatalf("exit %d want %d: %+v", outcome.ExitCode, testCase.exitCode, outcome)
+			}
+			for _, want := range testCase.contains {
+				if !strings.Contains(outcome.Stderr, want) {
+					t.Fatalf("stderr misses %q: %+v", want, outcome)
+				}
+			}
+			for _, miss := range testCase.absent {
+				if strings.Contains(outcome.Stderr, miss) {
+					t.Fatalf("stderr holds %q: %+v", miss, outcome)
+				}
+			}
+		})
+	}
+}
+
+// executeFrontmatterFindingsCase is one case TestExecuteFrontmatterFindings runs.
+type executeFrontmatterFindingsCase struct {
+	name     string
+	files    map[string]string
+	exitCode int
+	contains []string
+	absent   []string
+}
+
+// executeFrontmatterFindingsCases returns the cases TestExecuteFrontmatterFindings runs.
+func executeFrontmatterFindingsCases() []executeFrontmatterFindingsCase {
+	return []executeFrontmatterFindingsCase{
 		{
 			name:     "valid block passes",
 			files:    map[string]string{"notes/a.md": "---\ntitle: Entry\nstatus: draft\ndate: 2024-02-29\n---\n# body\n"},
@@ -140,28 +170,11 @@ func TestExecuteFrontmatterFindings(t *testing.T) {
 			exitCode: 0,
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			outcome := application.Execute(frontmatterTree(frontmatterConfig, tc.files),
-				args("md", "frontmatter", "validate"), nil)
-			if outcome.ExitCode != tc.exitCode {
-				t.Fatalf("exit %d want %d: %+v", outcome.ExitCode, tc.exitCode, outcome)
-			}
-			for _, want := range tc.contains {
-				if !strings.Contains(outcome.Stderr, want) {
-					t.Fatalf("stderr misses %q: %+v", want, outcome)
-				}
-			}
-			for _, miss := range tc.absent {
-				if strings.Contains(outcome.Stderr, miss) {
-					t.Fatalf("stderr holds %q: %+v", miss, outcome)
-				}
-			}
-		})
-	}
 }
 
 func TestExecuteFrontmatterUnreadableFiles(t *testing.T) {
+	t.Parallel()
+
 	tree := frontmatterTree(frontmatterConfig, map[string]string{"notes/a.md": "---\n---\n"})
 	tree.unreadable["notes/a.md"] = true
 	if outcome := application.Execute(tree, args("md", "frontmatter", "validate"), nil); outcome.ExitCode != 2 {
@@ -175,6 +188,8 @@ func TestExecuteFrontmatterUnreadableFiles(t *testing.T) {
 }
 
 func TestExecuteFrontmatterKindsInJSON(t *testing.T) {
+	t.Parallel()
+
 	tree := frontmatterTree(frontmatterConfig, map[string]string{
 		"notes/a.md": "---\nstatus: wrong\ndate: 2026-02-30\nlegacy: yes\n---\n",
 	})
@@ -201,11 +216,17 @@ func TestExecuteFrontmatterKindsInJSON(t *testing.T) {
 }
 
 func TestExecuteFrontmatterRefusals(t *testing.T) {
-	cases := []struct {
-		name   string
-		config string
-		stderr []string
-	}{
+	t.Parallel()
+
+	cases := executeFrontmatterRefusalsCases()
+	runRefusalCases(t, cases, frontmatterTree, "md", "frontmatter", "validate")
+}
+
+// executeFrontmatterRefusalsCases lists the cases TestExecuteFrontmatterRefusals checks.
+//
+//nolint:dupl // Two validators share a refusal-table shape; their cases differ.
+func executeFrontmatterRefusalsCases() []refusalCase {
+	return []refusalCase{
 		{
 			name:   "undeclared policy is refused at its owner",
 			config: "schema: rhino/repo-config/v2\npolicies:\n  markdown: {}\n",
@@ -271,19 +292,5 @@ func TestExecuteFrontmatterRefusals(t *testing.T) {
 			config: "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    frontmatter:\n      surfaces:\n        - glob: \"notes/*.md\"\n          require: []\n          forbid: [42]\n",
 			stderr: []string{"no forbid"},
 		},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			outcome := application.Execute(frontmatterTree(tc.config, nil),
-				args("md", "frontmatter", "validate"), nil)
-			if outcome.ExitCode != 2 {
-				t.Fatalf("expected refusal: %+v", outcome)
-			}
-			for _, want := range tc.stderr {
-				if !strings.Contains(outcome.Stderr, want) {
-					t.Fatalf("stderr misses %q: %+v", want, outcome)
-				}
-			}
-		})
 	}
 }

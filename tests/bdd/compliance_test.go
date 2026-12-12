@@ -36,34 +36,14 @@ func corpusProblems(parsed corpus, featureFiles int, bound []binding) []error {
 	if parsed.features != featureFiles {
 		problems = append(problems, fmt.Errorf("parsed %d of %d feature files", parsed.features, featureFiles))
 	}
-
-	patterns := make([]*regexp.Regexp, len(bound))
+	patterns, invalid := compileBindings(bound)
+	problems = append(problems, invalid...)
 	used := make([]bool, len(bound))
-	for i, b := range bound {
-		pattern, err := regexp.Compile(b.pattern)
-		if err != nil {
-			problems = append(problems, fmt.Errorf("invalid binding %q: %w", b.pattern, err))
-			continue
-		}
-		patterns[i] = pattern
-	}
-
 	for _, step := range parsed.steps {
-		matches := 0
-		for i, pattern := range patterns {
-			if pattern != nil && pattern.MatchString(step) {
-				matches++
-				used[i] = true
-			}
-		}
-		switch {
-		case matches == 0:
-			problems = append(problems, fmt.Errorf("undefined behaviour step %q", step))
-		case matches > 1:
-			problems = append(problems, fmt.Errorf("ambiguous behaviour step %q matches %d bindings", step, matches))
+		if problem := stepProblem(step, patterns, used); problem != nil {
+			problems = append(problems, problem)
 		}
 	}
-
 	for i, b := range bound {
 		if !used[i] {
 			problems = append(problems, fmt.Errorf("unused behaviour binding %q", b.pattern))
@@ -72,10 +52,47 @@ func corpusProblems(parsed corpus, featureFiles int, bound []binding) []error {
 	return problems
 }
 
+// compileBindings compiles each binding's pattern; an invalid one is a
+// problem and leaves a nil pattern in its place.
+func compileBindings(bound []binding) ([]*regexp.Regexp, []error) {
+	patterns := make([]*regexp.Regexp, len(bound))
+	var problems []error
+	for index, b := range bound {
+		pattern, err := regexp.Compile(b.pattern)
+		if err != nil {
+			problems = append(problems, fmt.Errorf("invalid binding %q: %w", b.pattern, err))
+			continue
+		}
+		patterns[index] = pattern
+	}
+	return patterns, problems
+}
+
+// stepProblem marks the bindings a step matches, and reports a step that
+// matches none or more than one.
+func stepProblem(step string, patterns []*regexp.Regexp, used []bool) error {
+	matches := 0
+	for i, pattern := range patterns {
+		if pattern != nil && pattern.MatchString(step) {
+			matches++
+			used[i] = true
+		}
+	}
+	switch {
+	case matches == 0:
+		return fmt.Errorf("undefined behaviour step %q", step)
+	case matches > 1:
+		return fmt.Errorf("ambiguous behaviour step %q matches %d bindings", step, matches)
+	}
+	return nil
+}
+
 // TestFeatureCompliance proves the corpus is complete and every step is bound
 // exactly once. It never runs a scenario, so a failure here names the defect
 // without a scenario failure hiding it.
 func TestFeatureCompliance(t *testing.T) {
+	t.Parallel()
+
 	parsed, err := loadCorpus(behavioursCorpus)
 	if err != nil {
 		t.Fatal(err)
@@ -92,6 +109,8 @@ func TestFeatureCompliance(t *testing.T) {
 // TestCorpusProblemsRejectDefects proves each rejection path fires, so the
 // compliance check cannot pass by accident.
 func TestCorpusProblemsRejectDefects(t *testing.T) {
+	t.Parallel()
+
 	known := binding{pattern: `^known$`, handler: func() {}}
 	other := binding{pattern: `^other$`, handler: func() {}}
 	tests := []struct {
@@ -110,6 +129,8 @@ func TestCorpusProblemsRejectDefects(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			problems := corpusProblems(test.parsed, test.files, test.bound)
 			for _, problem := range problems {
 				if strings.Contains(problem.Error(), test.message) {
@@ -123,6 +144,8 @@ func TestCorpusProblemsRejectDefects(t *testing.T) {
 
 // TestCorpusProblemsAcceptCleanCorpus proves a complete, bound corpus passes.
 func TestCorpusProblemsAcceptCleanCorpus(t *testing.T) {
+	t.Parallel()
+
 	clean := corpus{features: 2, scenarios: 2, steps: []string{"known", "other"}}
 	bound := []binding{{pattern: `^known$`, handler: func() {}}, {pattern: `^other$`, handler: func() {}}}
 	if problems := corpusProblems(clean, 2, bound); len(problems) != 0 {

@@ -15,6 +15,8 @@ type unindexedTree struct{ application.Tree }
 // refuses a tree with no index boundary, rather than reading the working copy as
 // if it were what is staged.
 func TestEnvironmentStagingNeedsAnIndexSnapshotBoundary(t *testing.T) {
+	t.Parallel()
+
 	inner := newMemoryTree("/root")
 	inner.files["repo-config.yml"] = "schema: rhino/repo-config/v2\nenvironment:\n  staged:\n    forbidden: [\".env*\"]\n"
 	outcome := application.Execute(unindexedTree{inner}, args("env", "validate"), nil)
@@ -26,6 +28,8 @@ func TestEnvironmentStagingNeedsAnIndexSnapshotBoundary(t *testing.T) {
 // TestEnvironmentStagedAllowlistMustBeAList proves a staged allowlist that is not
 // a list of paths refuses the declaration.
 func TestEnvironmentStagedAllowlistMustBeAList(t *testing.T) {
+	t.Parallel()
+
 	tree := envConfig("environment:\n  staged:\n    allowed: {}\n")
 	outcome := runEnv(tree, &memoryEnvStore{tree: tree}, "env", "validate")
 	if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "names no paths") {
@@ -36,6 +40,8 @@ func TestEnvironmentStagedAllowlistMustBeAList(t *testing.T) {
 // TestEnvironmentDetectorPathsMustBeAList proves a detector whose paths are not a
 // list refuses the declaration rather than reading no source.
 func TestEnvironmentDetectorPathsMustBeAList(t *testing.T) {
+	t.Parallel()
+
 	tree := envConfig("environment:\n  detectors:\n    - language: rust\n      paths: x\n")
 	outcome := runEnv(tree, &memoryEnvStore{tree: tree}, "env", "validate")
 	if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "names no paths") {
@@ -46,6 +52,8 @@ func TestEnvironmentDetectorPathsMustBeAList(t *testing.T) {
 // TestEnvironmentInitAppliesAndReportsJSON proves a first apply writes the
 // declared target and reports it as completed in the JSON form.
 func TestEnvironmentInitAppliesAndReportsJSON(t *testing.T) {
+	t.Parallel()
+
 	tree := envConfig("environment:\n  examples:\n    - source: .env.example\n      target: .env.generated\n")
 	tree.files[".env.example"] = "EXAMPLE_KEY=placeholder\n"
 	outcome := runEnv(tree, &memoryEnvStore{tree: tree}, "env", "init", "--apply", "--output", "json")
@@ -60,6 +68,8 @@ func TestEnvironmentInitAppliesAndReportsJSON(t *testing.T) {
 // declared path. That path already holds the file being backed up, so the write
 // refuses rather than overwrite it.
 func TestEnvironmentBackupToTheRootDirectoryWritesEachTargetWhereItIs(t *testing.T) {
+	t.Parallel()
+
 	tree := envConfig("environment:\n  examples:\n    - source: .env.fixture\n      target: .env.fixture\n")
 	tree.files[".env.fixture"] = "FIXTURE=1\n"
 	outcome := runEnv(tree, &memoryEnvStore{tree: tree}, "env", "backup", "--dir", ".")
@@ -74,6 +84,8 @@ func TestEnvironmentBackupToTheRootDirectoryWritesEachTargetWhereItIs(t *testing
 // TestEnvironmentRestoreRefusesAnEscapingTarget proves a restore whose declared
 // target leaves the repository refuses, as a backup of the same policy does.
 func TestEnvironmentRestoreRefusesAnEscapingTarget(t *testing.T) {
+	t.Parallel()
+
 	tree := envConfig("environment:\n  examples:\n    - source: ex\n      target: ../outside\n")
 	tree.files["saved/ex"] = "x\n"
 	outcome := runEnv(tree, &memoryEnvStore{tree: tree}, "env", "restore", "--dir", "saved", "--force")

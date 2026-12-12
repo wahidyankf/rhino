@@ -64,8 +64,12 @@ func assertNoStaged(t *testing.T, dir string) {
 // fails at any step before its rename leaves an existing target with its old
 // bytes and mode, and removes its temporary file, so nothing is left behind.
 func TestVaultFileWriteFailureBeforeTheRenameKeepsTheOldTarget(t *testing.T) {
+	t.Parallel()
+
 	for _, step := range []string{stepStage, stepWrite, stepChmod, stepSync, stepClose, stepRename} {
 		t.Run(step, func(t *testing.T) {
+			t.Parallel()
+
 			root := t.TempDir()
 			dir := filepath.Join(root, "config")
 			if err := os.Mkdir(dir, 0o700); err != nil {
@@ -89,8 +93,12 @@ func TestVaultFileWriteFailureBeforeTheRenameKeepsTheOldTarget(t *testing.T) {
 // TestVaultFileWriteFailureBeforeTheRenameLeavesNoNewTarget proves a write of a
 // new file that fails before its rename creates no target and no temporary file.
 func TestVaultFileWriteFailureBeforeTheRenameLeavesNoNewTarget(t *testing.T) {
+	t.Parallel()
+
 	for _, step := range []string{stepWrite, stepChmod, stepSync, stepClose, stepRename} {
 		t.Run(step, func(t *testing.T) {
+			t.Parallel()
+
 			root := t.TempDir()
 			store := DiskVaultFileStore{fail: failAt(step)}
 			err := store.Write(root, application.VaultFile{Path: "config/app.env", Contents: []byte("new\n"), Mode: 0o600})
@@ -109,6 +117,8 @@ func TestVaultFileWriteFailureBeforeTheRenameLeavesNoNewTarget(t *testing.T) {
 // failure after the rename, while the directory is synced, leaves the target
 // fully new with its declared mode, never a mix, and still removes its temporary file.
 func TestVaultFileWriteFailureAfterTheRenameLeavesTheNewTargetWhole(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	dir := filepath.Join(root, "config")
 	if err := os.Mkdir(dir, 0o700); err != nil {
@@ -130,6 +140,8 @@ func TestVaultFileWriteFailureAfterTheRenameLeavesTheNewTargetWhole(t *testing.T
 // TestDiskTreeFileModeNeverFollowsALink proves the mode query refuses a path that
 // passes through a link, the way a read does, and reads the mode of a regular file.
 func TestDiskTreeFileModeNeverFollowsALink(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	outside := t.TempDir()
 	if err := os.WriteFile(filepath.Join(outside, "app.env"), []byte("x\n"), 0o600); err != nil {

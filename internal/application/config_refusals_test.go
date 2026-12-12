@@ -14,12 +14,34 @@ const emojiPolicy = "policies:\n  conventions:\n    emoji:\n      prohibited:\n 
 // repository configuration refuses the run with its own reason, so no command
 // reads a partial policy.
 func TestConfigurationRefusesAMalformedDeclaration(t *testing.T) {
-	cases := []struct {
-		name   string
-		config string
-		words  []string
-		reason string
-	}{
+	t.Parallel()
+
+	cases := configurationRefusesAMalformedDeclarationCases()
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			tree := newMemoryTree("/root")
+			tree.files["repo-config.yml"] = testCase.config
+			outcome := application.Execute(tree, args(testCase.words...), nil)
+			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, testCase.reason) {
+				t.Fatalf("expected refusal naming %q: %+v", testCase.reason, outcome)
+			}
+		})
+	}
+}
+
+// configurationRefusesAMalformedDeclarationCase is one case TestConfigurationRefusesAMalformedDeclaration runs.
+type configurationRefusesAMalformedDeclarationCase struct {
+	name   string
+	config string
+	words  []string
+	reason string
+}
+
+// configurationRefusesAMalformedDeclarationCases returns the cases TestConfigurationRefusesAMalformedDeclaration runs.
+func configurationRefusesAMalformedDeclarationCases() []configurationRefusesAMalformedDeclarationCase {
+	return []configurationRefusesAMalformedDeclarationCase{
 		{
 			name:   "text that is not YAML refuses at the configuration file",
 			config: "schema: [\n",
@@ -96,22 +118,14 @@ func TestConfigurationRefusesAMalformedDeclaration(t *testing.T) {
 			reason: "no adapter profiles are declared",
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			tree := newMemoryTree("/root")
-			tree.files["repo-config.yml"] = tc.config
-			outcome := application.Execute(tree, args(tc.words...), nil)
-			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, tc.reason) {
-				t.Fatalf("expected refusal naming %q: %+v", tc.reason, outcome)
-			}
-		})
-	}
 }
 
 // TestScanWithNoExclusionsExcludesNothing proves a scan section that declares
 // an empty mapping, or none, excludes no directory, so a prohibited file under
 // any directory is still found.
 func TestScanWithNoExclusionsExcludesNothing(t *testing.T) {
+	t.Parallel()
+
 	for _, config := range []string{
 		"schema: rhino/repo-config/v2\nscan: {}\npolicies:\n  conventions:\n    emoji:\n      prohibited:\n        - glob: \"**/*.json\"\n",
 		"schema: rhino/repo-config/v2\npolicies:\n  conventions:\n    emoji:\n      prohibited:\n        - glob: \"**/*.json\"\n",

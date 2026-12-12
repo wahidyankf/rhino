@@ -28,5 +28,7 @@ const behaviourCorpus = "../../specs/behaviours"
 // TestBehaviourCorpus runs every scenario of the corpus against the built rhino
 // binary, one child process per rhino run, through the shared corpus runner.
 func TestBehaviourCorpus(t *testing.T) {
+	t.Parallel()
+
 	bdd.RunCorpus(t, behaviourCorpus, rhinoBinary, fakeBWBinary)
 }

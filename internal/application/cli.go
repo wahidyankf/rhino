@@ -3,15 +3,18 @@ package application
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
+	"github.com/wahidyankf/rhino/internal/application/config"
 	"github.com/wahidyankf/rhino/internal/domain"
 )
 
 // Format re-exports the domain format at the consumer boundary.
 type Format = domain.Format
 
+// The two refusal renderings, re-exported with Format.
 const (
 	Text = domain.Text
 	JSON = domain.JSON
@@ -20,6 +23,7 @@ const (
 // Accepts names one flag a leaf may take.
 type Accepts int
 
+// The flags a leaf may accept, one per command-line option.
 const (
 	AcceptFile Accepts = iota
 	AcceptDirectory
@@ -47,42 +51,44 @@ type Leaf struct {
 	Summary  string
 }
 
-// Leaves is the closed command table. Adding is free; moving is not.
-var Leaves = []Leaf{
-	{Path: []string{"repo-config", "validate"}, Category: "repo-config", Accepts: []Accepts{}, Summary: "Check that repo-config.yml is complete and usable."},
-	{Path: []string{"gate", "run"}, Category: "gate", Accepts: []Accepts{AcceptSurface, AcceptMessageFile, AcceptPushUpdatesStdin, AcceptRange, AcceptGateEntry}, Summary: "Run the gates the declared surface selects, in declaration order."},
-	{Path: []string{"gate", "list"}, Category: "gate-list", Accepts: []Accepts{}, Summary: "List the declared v0.4 lifecycle gates for each closed surface."},
-	{Path: []string{"gate", "validate"}, Category: "gate-validate", Accepts: []Accepts{}, Summary: "Validate v0.4 lifecycle membership and pull-request composition."},
-	{Path: []string{"behaviour", "coverage", "validate"}, Category: "behaviour-coverage", Accepts: []Accepts{AcceptRules}, Summary: "Check that every corpus scenario is bound to a unit test and bound or exempt at the integration and e2e levels."},
-	{Path: []string{"gate", "wiring", "validate"}, Category: "gate-wiring", Accepts: []Accepts{}, Summary: "Check that hook files, workflow files, and the declared registry agree on surfaces and local entries."},
-	{Path: []string{"governance", "vendor", "validate"}, Category: "vendor", Accepts: []Accepts{}, Summary: "Check declared roots for declared vendor terms and exact exceptions."},
-	{Path: []string{"governance", "layers", "validate"}, Category: "layers", Accepts: []Accepts{}, Summary: "Check the declared governance layer and category structure."},
-	{Path: []string{"governance", "traceability", "validate"}, Category: "traceability", Accepts: []Accepts{}, Summary: "Check declared artifacts and their declared local links."},
-	{Path: []string{"governance", "quality-gates", "validate"}, Category: "quality-gates", Accepts: []Accepts{}, Summary: "Check the declared quality-gate layout, headings, verdicts, and cycle ceiling."},
-	{Path: []string{"governance", "word-budget", "validate"}, Category: "word-budget", Accepts: []Accepts{}, Summary: "Check every declared surface against its declared word budget."},
-	{Path: []string{"governance", "directory-map", "validate"}, Category: "directory-map", Accepts: []Accepts{AcceptDirectory}, Summary: "Check that every mapped tree's READMEs list their siblings."},
-	{Path: []string{"context", "list"}, Category: "context-list", Accepts: []Accepts{AcceptExample}, Summary: "List the machine-local agent context that applies to this machine, from the declared local file."},
-	{Path: []string{"harness", "adapters", "validate"}, Category: "harness-adapters-validate", Accepts: []Accepts{}, Summary: "Validate canonical harness adapters without writing them."},
-	{Path: []string{"harness", "adapters", "generate"}, Category: "harness-adapters-generate", Accepts: []Accepts{AcceptLocal}, Summary: "Generate canonical harness adapters in one declared transaction."},
-	{Path: []string{"env", "backup"}, Category: "environment-backup", Accepts: []Accepts{AcceptBackupDirectory}, Summary: "Copy declared environment targets into an explicit backup destination."},
-	{Path: []string{"env", "validate"}, Category: "environment-validate", Accepts: []Accepts{}, Summary: "Validate declared environment policy without reporting values."},
-	{Path: []string{"env", "init"}, Category: "environment-init", Accepts: []Accepts{AcceptApply}, Summary: "Initialize declared environment targets only with explicit authorization."},
-	{Path: []string{"env", "restore"}, Category: "environment-restore", Accepts: []Accepts{AcceptBackupDirectory, AcceptForce}, Summary: "Restore declared environment targets from an explicit backup directory."},
-	{Path: []string{"env", "pull"}, Category: "environment-pull", Accepts: []Accepts{AcceptEntry, AcceptForce}, Summary: "Write declared vault-held files from an unlocked vault session."},
-	{Path: []string{"env", "push"}, Category: "environment-push", Accepts: []Accepts{AcceptEntry, AcceptOverwrite}, Summary: "Seed or overwrite declared vault items from local files, by name."},
-	{Path: []string{"env", "diff"}, Category: "environment-diff", Accepts: []Accepts{AcceptEntry}, Summary: "Compare declared vault items with local files, reporting names only."},
-	{Path: []string{"toolchain", "validate"}, Category: "toolchain-validate", Accepts: []Accepts{}, Summary: "Probe declared toolchains without installing or reporting their output."},
-	{Path: []string{"toolchain", "provision"}, Category: "toolchain-provision", Accepts: []Accepts{AcceptApply}, Summary: "Provision declared toolchains only with explicit authorization."},
-	{Path: []string{"md", "frontmatter", "validate"}, Category: "frontmatter", Accepts: []Accepts{}, Summary: "Check every declared surface's front matter against its declared schema."},
-	{Path: []string{"md", "heading-hierarchy", "validate"}, Category: "heading-hierarchy", Accepts: []Accepts{}, Summary: "Check every declared surface's heading structure."},
-	{Path: []string{"metadata", "validate"}, Category: "metadata", Accepts: []Accepts{}, Summary: "Check every declared surface against its path-selected metadata schema."},
-	{Path: []string{"md", "internal-link", "validate"}, Category: "internal-link", Accepts: []Accepts{}, Summary: "Check that every local Markdown link resolves inside the repository."},
-	{Path: []string{"md", "mermaid", "validate"}, Category: "mermaid", Accepts: []Accepts{AcceptFile}, Summary: "Check Mermaid diagrams for label length and colour contrast."},
-	{Path: []string{"md", "naming", "validate"}, Category: "naming", Accepts: []Accepts{}, Summary: "Check every declared surface's filenames against its declared style."},
-	{Path: []string{"md", "readme-index", "validate"}, Category: "readme-index", Accepts: []Accepts{}, Summary: "Check that every directory in a declared tree carries a README."},
-	{Path: []string{"convention", "emoji", "validate"}, Category: "emoji", Accepts: []Accepts{}, Summary: "Check that no declared file carries an emoji code point."},
-	{Path: []string{"convention", "license", "validate"}, Category: "license", Accepts: []Accepts{}, Summary: "Check configured license paths, identifiers, and digests."},
-	{Path: []string{"version"}, Category: "version", Accepts: []Accepts{AcceptJSON}, Summary: "Report this build's release identity."},
+// Leaves returns the closed command table. Adding is free; moving is not.
+func Leaves() []Leaf {
+	return []Leaf{
+		{Path: []string{validatorRepoConfig, verbValidate}, Category: validatorRepoConfig, Accepts: []Accepts{}, Summary: "Check that repo-config.yml is complete and usable."},
+		{Path: []string{commandGate, "run"}, Category: commandGate, Accepts: []Accepts{AcceptSurface, AcceptMessageFile, AcceptPushUpdatesStdin, AcceptRange, AcceptGateEntry}, Summary: "Run the gates the declared surface selects, in declaration order."},
+		{Path: []string{commandGate, "list"}, Category: "gate-list", Accepts: []Accepts{}, Summary: "List the declared v0.4 lifecycle gates for each closed surface."},
+		{Path: []string{commandGate, verbValidate}, Category: "gate-validate", Accepts: []Accepts{}, Summary: "Validate v0.4 lifecycle membership and pull-request composition."},
+		{Path: []string{"behaviour", "coverage", verbValidate}, Category: "behaviour-coverage", Accepts: []Accepts{AcceptRules}, Summary: "Check that every corpus scenario is bound to a unit test and bound or exempt at the integration and e2e levels."},
+		{Path: []string{commandGate, "wiring", verbValidate}, Category: "gate-wiring", Accepts: []Accepts{}, Summary: "Check that hook files, workflow files, and the declared registry agree on surfaces and local entries."},
+		{Path: []string{groupGovernance, validatorVendor, verbValidate}, Category: validatorVendor, Accepts: []Accepts{}, Summary: "Check declared roots for declared vendor terms and exact exceptions."},
+		{Path: []string{groupGovernance, validatorLayers, verbValidate}, Category: validatorLayers, Accepts: []Accepts{}, Summary: "Check the declared governance layer and category structure."},
+		{Path: []string{groupGovernance, validatorTraceability, verbValidate}, Category: validatorTraceability, Accepts: []Accepts{}, Summary: "Check declared artifacts and their declared local links."},
+		{Path: []string{groupGovernance, validatorQualityGates, verbValidate}, Category: validatorQualityGates, Accepts: []Accepts{}, Summary: "Check the declared quality-gate layout, headings, verdicts, and cycle ceiling."},
+		{Path: []string{groupGovernance, validatorWordBudget, verbValidate}, Category: validatorWordBudget, Accepts: []Accepts{}, Summary: "Check every declared surface against its declared word budget."},
+		{Path: []string{groupGovernance, validatorDirectoryMap, verbValidate}, Category: validatorDirectoryMap, Accepts: []Accepts{AcceptDirectory}, Summary: "Check that every mapped tree's READMEs list their siblings."},
+		{Path: []string{"context", "list"}, Category: commandContextList, Accepts: []Accepts{AcceptExample}, Summary: "List the machine-local agent context that applies to this machine, from the declared local file."},
+		{Path: []string{"harness", "adapters", verbValidate}, Category: "harness-adapters-validate", Accepts: []Accepts{}, Summary: "Validate canonical harness adapters without writing them."},
+		{Path: []string{"harness", "adapters", "generate"}, Category: "harness-adapters-generate", Accepts: []Accepts{AcceptLocal}, Summary: "Generate canonical harness adapters in one declared transaction."},
+		{Path: []string{commandEnv, "backup"}, Category: "environment-backup", Accepts: []Accepts{AcceptBackupDirectory}, Summary: "Copy declared environment targets into an explicit backup destination."},
+		{Path: []string{commandEnv, verbValidate}, Category: "environment-validate", Accepts: []Accepts{}, Summary: "Validate declared environment policy without reporting values."},
+		{Path: []string{commandEnv, "init"}, Category: "environment-init", Accepts: []Accepts{AcceptApply}, Summary: "Initialize declared environment targets only with explicit authorization."},
+		{Path: []string{commandEnv, "restore"}, Category: "environment-restore", Accepts: []Accepts{AcceptBackupDirectory, AcceptForce}, Summary: "Restore declared environment targets from an explicit backup directory."},
+		{Path: []string{commandEnv, "pull"}, Category: "environment-pull", Accepts: []Accepts{AcceptEntry, AcceptForce}, Summary: "Write declared vault-held files from an unlocked vault session."},
+		{Path: []string{commandEnv, "push"}, Category: "environment-push", Accepts: []Accepts{AcceptEntry, AcceptOverwrite}, Summary: "Seed or overwrite declared vault items from local files, by name."},
+		{Path: []string{commandEnv, "diff"}, Category: "environment-diff", Accepts: []Accepts{AcceptEntry}, Summary: "Compare declared vault items with local files, reporting names only."},
+		{Path: []string{"toolchain", verbValidate}, Category: "toolchain-validate", Accepts: []Accepts{}, Summary: "Probe declared toolchains without installing or reporting their output."},
+		{Path: []string{"toolchain", "provision"}, Category: "toolchain-provision", Accepts: []Accepts{AcceptApply}, Summary: "Provision declared toolchains only with explicit authorization."},
+		{Path: []string{"md", validatorFrontmatter, verbValidate}, Category: validatorFrontmatter, Accepts: []Accepts{}, Summary: "Check every declared surface's front matter against its declared schema."},
+		{Path: []string{"md", validatorHeadingHierarchy, verbValidate}, Category: validatorHeadingHierarchy, Accepts: []Accepts{}, Summary: "Check every declared surface's heading structure."},
+		{Path: []string{validatorMetadata, verbValidate}, Category: validatorMetadata, Accepts: []Accepts{}, Summary: "Check every declared surface against its path-selected metadata schema."},
+		{Path: []string{"md", validatorInternalLink, verbValidate}, Category: validatorInternalLink, Accepts: []Accepts{}, Summary: "Check that every local Markdown link resolves inside the repository."},
+		{Path: []string{"md", validatorMermaid, verbValidate}, Category: validatorMermaid, Accepts: []Accepts{AcceptFile}, Summary: "Check Mermaid diagrams for label length and colour contrast."},
+		{Path: []string{"md", validatorNaming, verbValidate}, Category: validatorNaming, Accepts: []Accepts{}, Summary: "Check every declared surface's filenames against its declared style."},
+		{Path: []string{"md", validatorReadmeIndex, verbValidate}, Category: validatorReadmeIndex, Accepts: []Accepts{}, Summary: "Check that every directory in a declared tree carries a README."},
+		{Path: []string{"convention", validatorEmoji, verbValidate}, Category: validatorEmoji, Accepts: []Accepts{}, Summary: "Check that no declared file carries an emoji code point."},
+		{Path: []string{"convention", validatorLicense, verbValidate}, Category: validatorLicense, Accepts: []Accepts{}, Summary: "Check configured license paths, identifiers, and digests."},
+		{Path: []string{commandVersion}, Category: commandVersion, Accepts: []Accepts{AcceptJSON}, Summary: "Report this build's release identity."},
+	}
 }
 
 // Invocation is one runnable request.
@@ -116,14 +122,14 @@ type Parsed struct {
 	Help *Help
 }
 
-// Refusal is why an invocation cannot run.
-type Refusal struct {
+// RefusalError is why an invocation cannot run.
+type RefusalError struct {
 	Code    domain.ErrorCode
 	Message string
 	Format  Format
 }
 
-func (r *Refusal) Error() string { return "rhino: " + r.Message }
+func (r *RefusalError) Error() string { return "rhino: " + r.Message }
 
 func partialFormat(output *string, jsonFlag bool) Format {
 	if jsonFlag || (output != nil && *output == "json") {
@@ -134,153 +140,185 @@ func partialFormat(output *string, jsonFlag bool) Format {
 
 // Parse implements the command line. Flags may appear before or after the
 // command path; an unknown flag, command, or flag-for-leaf refuses with 2.
-func Parse(args []string) (Parsed, *Refusal) {
-	var path []string
-	var wantsHelp, wantsVersion bool
-	var root, format, directory, backupDir, surface, messageFile, base, head *string
-	var files, entries []string
-	var rules *string
-	var pushStdin, apply, force, overwrite, jsonFlag, example, localOnly bool
-
-	set := func(name string, held **string, rest []string, i *int, seen Format) *Refusal {
-		*i++
-		if *i >= len(rest) {
-			return &Refusal{Code: domain.ArgsIncomplete, Message: "`" + name + "` needs a value", Format: seen}
-		}
-		value := rest[*i]
-		*held = &value
-		return nil
+func Parse(args []string) (Parsed, *RefusalError) {
+	var flags parsedFlags
+	if refusal := flags.read(args); refusal != nil {
+		return Parsed{}, refusal
 	}
-
-	for i := 0; i < len(args); i++ {
-		seen := partialFormat(format, jsonFlag)
-		arg := args[i]
-		switch arg {
-		case "--help", "-h":
-			wantsHelp = true
-		case "--version", "-V":
-			wantsVersion = true
-		case "--root":
-			if refusal := set("--root", &root, args, &i, seen); refusal != nil {
-				return Parsed{}, refusal
-			}
-		case "--output":
-			if refusal := set("--output", &format, args, &i, seen); refusal != nil {
-				return Parsed{}, refusal
-			}
-		case "--directory":
-			if refusal := set("--directory", &directory, args, &i, seen); refusal != nil {
-				return Parsed{}, refusal
-			}
-		case "--dir":
-			if refusal := set("--dir", &backupDir, args, &i, seen); refusal != nil {
-				return Parsed{}, refusal
-			}
-		case "--surface":
-			if refusal := set("--surface", &surface, args, &i, seen); refusal != nil {
-				return Parsed{}, refusal
-			}
-		case "--message-file":
-			if refusal := set("--message-file", &messageFile, args, &i, seen); refusal != nil {
-				return Parsed{}, refusal
-			}
-		case "--push-updates-stdin":
-			pushStdin = true
-		case "--base":
-			if refusal := set("--base", &base, args, &i, seen); refusal != nil {
-				return Parsed{}, refusal
-			}
-		case "--head":
-			if refusal := set("--head", &head, args, &i, seen); refusal != nil {
-				return Parsed{}, refusal
-			}
-		case "--apply":
-			apply = true
-		case "--force":
-			force = true
-		case "--rules":
-			if refusal := set("--rules", &rules, args, &i, seen); refusal != nil {
-				return Parsed{}, refusal
-			}
-		case "--overwrite":
-			overwrite = true
-		case "--example":
-			example = true
-		case "--local":
-			localOnly = true
-		case "--entry":
-			var held *string
-			if refusal := set("--entry", &held, args, &i, seen); refusal != nil {
-				return Parsed{}, refusal
-			}
-			entries = append(entries, *held)
-		case "--":
-			path = append(path, args[i+1:]...)
-			i = len(args)
-		case "--file":
-			var held *string
-			if refusal := set("--file", &held, args, &i, seen); refusal != nil {
-				return Parsed{}, refusal
-			}
-			files = append(files, *held)
-		case "--json":
-			jsonFlag = true
-		case "--quiet", "--verbose", "--no-color":
-		default:
-			if strings.HasPrefix(arg, "-") {
-				seenNow := partialFormat(format, jsonFlag)
-				return Parsed{}, &Refusal{Code: domain.ArgsUnrecognized, Message: "unrecognized option `" + arg + "`", Format: seenNow}
-			}
-			path = append(path, arg)
+	path := flags.commandPath()
+	if flags.wantsHelp {
+		return flags.help(path)
+	}
+	leaves := Leaves()
+	index := slices.IndexFunc(leaves, func(leaf Leaf) bool { return equalPath(leaf.Path, path) })
+	if index < 0 {
+		return Parsed{}, &RefusalError{Code: domain.ArgsUnrecognized, Message: unrecognized(path), Format: flags.seen()}
+	}
+	leaf := &leaves[index]
+	resolved, refusal := flags.resolvedFormat()
+	if refusal != nil {
+		return Parsed{}, refusal
+	}
+	for _, check := range []func(*Leaf, Format) *RefusalError{
+		flags.refuseUnaccepted, flags.refuseEscapes, flags.refuseConflicts, flags.refuseGateSurface,
+	} {
+		if refusal := check(leaf, resolved); refusal != nil {
+			return Parsed{}, refusal
 		}
 	}
+	effective := resolved
+	if flags.jsonFlag {
+		effective = JSON
+	}
+	return Parsed{Run: &Invocation{
+		Category: leaf.Category, Root: flags.root, Format: effective, Files: flags.files,
+		Directory: flags.directory, BackupDirectory: flags.backupDir, Surface: flags.surface,
+		MessageFile: flags.messageFile, PushUpdatesStdin: flags.pushStdin,
+		Base: flags.base, Head: flags.head, Apply: flags.apply, Force: flags.force,
+		Entries: flags.entries, Overwrite: flags.overwrite, Rules: flags.rules, Example: flags.example,
+		LocalOnly: flags.localOnly,
+	}}, nil
+}
 
+// commandPath is the command the arguments name: `help` as the first
+// segment asks for help on the rest, and `--version` without help names the
+// version command.
+func (flags *parsedFlags) commandPath() []string {
+	path := flags.path
 	if len(path) > 0 && path[0] == "help" {
 		path = path[1:]
-		wantsHelp = true
+		flags.wantsHelp = true
 	}
-	if wantsVersion && !wantsHelp {
-		path = []string{"version"}
+	if flags.wantsVersion && !flags.wantsHelp {
+		path = []string{commandVersion}
 	}
+	return path
+}
 
-	if wantsHelp {
-		text, ok := HelpFor(path)
-		if !ok {
-			seen := partialFormat(format, jsonFlag)
-			return Parsed{}, &Refusal{Code: domain.ArgsUnrecognized, Message: unrecognized(path), Format: seen}
+// help is the help for a command path, refused when no command has it.
+func (flags *parsedFlags) help(path []string) (Parsed, *RefusalError) {
+	text, ok := HelpFor(path)
+	if !ok {
+		return Parsed{}, &RefusalError{Code: domain.ArgsUnrecognized, Message: unrecognized(path), Format: flags.seen()}
+	}
+	return Parsed{Help: &Help{Text: text}}, nil
+}
+
+// The flags that select paths, named in more than one check.
+const (
+	flagDirectory = "--directory"
+	flagEntry     = "--entry"
+	flagFile      = "--file"
+)
+
+// parsedFlags holds what the arguments said, before any of it is checked
+// against the command they select.
+type parsedFlags struct {
+	path                                                                        []string
+	wantsHelp, wantsVersion, presentation                                       bool
+	root, format, directory, backupDir, surface, messageFile, base, head, rules *string
+	files, entries                                                              []string
+	pushStdin, apply, force, overwrite, jsonFlag, example, localOnly            bool
+}
+
+// seen is the format the arguments read so far ask for, which a refusal
+// during parsing is written in.
+func (flags *parsedFlags) seen() Format {
+	return partialFormat(flags.format, flags.jsonFlag)
+}
+
+// switches maps each flag that takes no value to what it sets.
+func (flags *parsedFlags) switches() map[string]*bool {
+	return map[string]*bool{
+		"--help": &flags.wantsHelp, "-h": &flags.wantsHelp,
+		"--version": &flags.wantsVersion, "-V": &flags.wantsVersion,
+		"--push-updates-stdin": &flags.pushStdin, "--apply": &flags.apply, "--force": &flags.force,
+		"--overwrite": &flags.overwrite, "--example": &flags.example, "--local": &flags.localOnly,
+		"--json": &flags.jsonFlag,
+		// Presentation only: accepted everywhere and changing nothing.
+		"--quiet": &flags.presentation, "--verbose": &flags.presentation, "--no-color": &flags.presentation,
+	}
+}
+
+// values maps each flag that takes one value to where it is held.
+func (flags *parsedFlags) values() map[string]**string {
+	return map[string]**string{
+		"--root": &flags.root, "--output": &flags.format, flagDirectory: &flags.directory,
+		"--dir": &flags.backupDir, "--surface": &flags.surface, "--message-file": &flags.messageFile,
+		"--base": &flags.base, "--head": &flags.head, "--rules": &flags.rules,
+	}
+}
+
+// read reads the arguments in order. Everything after `--` is a path
+// segment, and an unknown option is refused.
+func (flags *parsedFlags) read(args []string) *RefusalError {
+	switches, values := flags.switches(), flags.values()
+	repeated := map[string]*[]string{flagEntry: &flags.entries, flagFile: &flags.files}
+	for index := 0; index < len(args); index++ {
+		arg := args[index]
+		if arg == "--" {
+			flags.path = append(flags.path, args[index+1:]...)
+			return nil
 		}
-		return Parsed{Help: &Help{Text: text}}, nil
-	}
-
-	var leaf *Leaf
-	for i := range Leaves {
-		if equalPath(Leaves[i].Path, path) {
-			leaf = &Leaves[i]
-			break
+		if held, found := switches[arg]; found {
+			*held = true
+			continue
 		}
-	}
-	if leaf == nil {
-		seen := partialFormat(format, jsonFlag)
-		return Parsed{}, &Refusal{Code: domain.ArgsUnrecognized, Message: unrecognized(path), Format: seen}
-	}
-
-	formatGiven := format != nil
-	resolved := Text
-	if format != nil {
-		switch *format {
-		case "text":
-			resolved = Text
-		case "json":
-			resolved = JSON
+		held, single := values[arg]
+		list, repeatable := repeated[arg]
+		switch {
+		case single:
+			value, refusal := flags.valueAfter(args, index, arg)
+			if refusal != nil {
+				return refusal
+			}
+			index++
+			*held = &value
+		case repeatable:
+			value, refusal := flags.valueAfter(args, index, arg)
+			if refusal != nil {
+				return refusal
+			}
+			index++
+			*list = append(*list, value)
+		case strings.HasPrefix(arg, "-"):
+			return &RefusalError{Code: domain.ArgsUnrecognized, Message: "unrecognized option `" + arg + "`", Format: flags.seen()}
 		default:
-			seen := partialFormat(nil, jsonFlag)
-			return Parsed{}, &Refusal{Code: domain.ArgsUnrecognized,
-				Message: "`--output " + *format + "` is not a format this build writes; expected `text` or `json`",
-				Format:  seen}
+			flags.path = append(flags.path, arg)
 		}
 	}
+	return nil
+}
 
-	accepted := map[Accepts]bool{}
+// valueAfter reads the value that follows the flag at index.
+func (flags *parsedFlags) valueAfter(args []string, index int, arg string) (string, *RefusalError) {
+	if index+1 >= len(args) {
+		return "", &RefusalError{Code: domain.ArgsIncomplete, Message: "`" + arg + "` needs a value", Format: flags.seen()}
+	}
+	return args[index+1], nil
+}
+
+// resolvedFormat is the format `--output` names, text when it names none.
+func (flags *parsedFlags) resolvedFormat() (Format, *RefusalError) {
+	if flags.format == nil {
+		return Text, nil
+	}
+	switch *flags.format {
+	case formatNameText:
+		return Text, nil
+	case "json":
+		return JSON, nil
+	}
+	return Text, &RefusalError{
+		Code:    domain.ArgsUnrecognized,
+		Message: "`--output " + *flags.format + "` is not a format this build writes; expected `text` or `json`",
+		Format:  partialFormat(nil, flags.jsonFlag),
+	}
+}
+
+// refuseUnaccepted refuses a flag the selected command does not accept.
+func (flags *parsedFlags) refuseUnaccepted(leaf *Leaf, resolved Format) *RefusalError {
+	accepted := make(map[Accepts]bool)
 	for _, flag := range leaf.Accepts {
 		accepted[flag] = true
 	}
@@ -289,95 +327,108 @@ func Parse(args []string) (Parsed, *Refusal) {
 		flag  Accepts
 		name  string
 	}{
-		{len(files) > 0, AcceptFile, "--file"},
-		{directory != nil, AcceptDirectory, "--directory"},
-		{backupDir != nil, AcceptBackupDirectory, "--dir"},
-		{surface != nil, AcceptSurface, "--surface"},
-		{messageFile != nil, AcceptMessageFile, "--message-file"},
-		{pushStdin, AcceptPushUpdatesStdin, "--push-updates-stdin"},
-		{base != nil || head != nil, AcceptRange, "--base/--head"},
-		{jsonFlag, AcceptJSON, "--json"},
-		{apply, AcceptApply, "--apply"},
-		{force, AcceptForce, "--force"},
+		{len(flags.files) > 0, AcceptFile, flagFile},
+		{flags.directory != nil, AcceptDirectory, flagDirectory},
+		{flags.backupDir != nil, AcceptBackupDirectory, "--dir"},
+		{flags.surface != nil, AcceptSurface, "--surface"},
+		{flags.messageFile != nil, AcceptMessageFile, "--message-file"},
+		{flags.pushStdin, AcceptPushUpdatesStdin, "--push-updates-stdin"},
+		{flags.base != nil || flags.head != nil, AcceptRange, "--base/--head"},
+		{flags.jsonFlag, AcceptJSON, "--json"},
+		{flags.apply, AcceptApply, "--apply"},
+		{flags.force, AcceptForce, "--force"},
 		// `gate run` takes gate identifiers under its own flag, so the vault
 		// entry check applies only to a leaf that does not accept them.
-		{len(entries) > 0 && !accepted[AcceptGateEntry], AcceptEntry, "--entry"},
-		{overwrite, AcceptOverwrite, "--overwrite"},
-		{rules != nil, AcceptRules, "--rules"},
-		{example, AcceptExample, "--example"},
-		{localOnly, AcceptLocal, "--local"},
+		{len(flags.entries) > 0 && !accepted[AcceptGateEntry], AcceptEntry, flagEntry},
+		{flags.overwrite, AcceptOverwrite, "--overwrite"},
+		{flags.rules != nil, AcceptRules, "--rules"},
+		{flags.example, AcceptExample, "--example"},
+		{flags.localOnly, AcceptLocal, "--local"},
 	}
 	for _, check := range checks {
 		if check.given && !accepted[check.flag] {
-			return Parsed{}, &Refusal{Code: domain.ArgsUnrecognized,
+			return &RefusalError{
+				Code:    domain.ArgsUnrecognized,
 				Message: "`" + check.name + "` is not accepted by `" + strings.Join(leaf.Path, " ") + "`",
-				Format:  resolved}
+				Format:  resolved,
+			}
 		}
 	}
-
-	if directory != nil {
-		if reason := notRepositoryRelative(*directory); reason != "" {
-			return Parsed{}, &Refusal{Code: domain.PathEscapesRoot,
-				Message: "`--directory " + *directory + "` " + reason, Format: resolved}
-		}
-	}
-	for _, selected := range files {
-		if selected == "-" {
-			continue
-		}
-		if reason := notRepositoryRelative(selected); reason != "" {
-			return Parsed{}, &Refusal{Code: domain.PathEscapesRoot,
-				Message: "`--file " + selected + "` " + reason, Format: resolved}
-		}
-	}
-	for _, selected := range entries {
-		if reason := notRepositoryRelative(selected); reason != "" {
-			return Parsed{}, &Refusal{Code: domain.PathEscapesRoot,
-				Message: "`--entry " + selected + "` " + reason, Format: resolved}
-		}
-	}
-	if jsonFlag && formatGiven && resolved == Text {
-		return Parsed{}, &Refusal{Code: domain.ArgsIncomplete,
-			Message: "`--json` and `--output text` ask for different things", Format: resolved}
-	}
-	if (base != nil) != (head != nil) {
-		return Parsed{}, &Refusal{Code: domain.ArgsIncomplete,
-			Message: "`--base` and `--head` must be supplied together", Format: resolved}
-	}
-	if leaf.Category == "gate" {
-		selected := ""
-		if surface != nil {
-			selected = *surface
-		}
-		if messageFile != nil && selected != "commit-msg" {
-			return Parsed{}, &Refusal{Code: domain.ArgsIncomplete,
-				Message: "`--message-file` is accepted only with `--surface commit-msg`", Format: resolved}
-		}
-		if pushStdin && selected != "pre-push" {
-			return Parsed{}, &Refusal{Code: domain.ArgsIncomplete,
-				Message: "`--push-updates-stdin` is accepted only with `--surface pre-push`", Format: resolved}
-		}
-		if base != nil && selected != "pull-request" {
-			return Parsed{}, &Refusal{Code: domain.ArgsIncomplete,
-				Message: "`--base` and `--head` are accepted only with `--surface pull-request`", Format: resolved}
-		}
-	}
-
-	effective := resolved
-	if jsonFlag {
-		effective = JSON
-	}
-	return Parsed{Run: &Invocation{
-		Category: leaf.Category, Root: root, Format: effective, Files: files,
-		Directory: directory, BackupDirectory: backupDir, Surface: surface,
-		MessageFile: messageFile, PushUpdatesStdin: pushStdin,
-		Base: base, Head: head, Apply: apply, Force: force,
-		Entries: entries, Overwrite: overwrite, Rules: rules, Example: example,
-		LocalOnly: localOnly,
-	}}, nil
+	return nil
 }
 
-func equalPath(a []string, b []string) bool {
+// refuseEscapes refuses a selected path that is not repository-relative.
+// Standard input, `--file -`, is not a path.
+func (flags *parsedFlags) refuseEscapes(_ *Leaf, resolved Format) *RefusalError {
+	type selection struct{ flag, value string }
+	var selections []selection
+	if flags.directory != nil {
+		selections = append(selections, selection{flagDirectory, *flags.directory})
+	}
+	for _, selected := range flags.files {
+		if selected != "-" {
+			selections = append(selections, selection{flagFile, selected})
+		}
+	}
+	for _, selected := range flags.entries {
+		selections = append(selections, selection{flagEntry, selected})
+	}
+	for _, selected := range selections {
+		if reason := notRepositoryRelative(selected.value); reason != "" {
+			return &RefusalError{
+				Code:    domain.PathEscapesRoot,
+				Message: "`" + selected.flag + " " + selected.value + "` " + reason, Format: resolved,
+			}
+		}
+	}
+	return nil
+}
+
+// refuseConflicts refuses flags that contradict each other.
+func (flags *parsedFlags) refuseConflicts(_ *Leaf, resolved Format) *RefusalError {
+	if flags.jsonFlag && flags.format != nil && resolved == Text {
+		return &RefusalError{
+			Code:    domain.ArgsIncomplete,
+			Message: "`--json` and `--output text` ask for different things", Format: resolved,
+		}
+	}
+	if (flags.base != nil) != (flags.head != nil) {
+		return &RefusalError{
+			Code:    domain.ArgsIncomplete,
+			Message: "`--base` and `--head` must be supplied together", Format: resolved,
+		}
+	}
+	return nil
+}
+
+// refuseGateSurface refuses a gate input flag given for a surface other than
+// the one that reads it.
+func (flags *parsedFlags) refuseGateSurface(leaf *Leaf, resolved Format) *RefusalError {
+	if leaf.Category != commandGate {
+		return nil
+	}
+	selected := ""
+	if flags.surface != nil {
+		selected = *flags.surface
+	}
+	rules := []struct {
+		given   bool
+		surface string
+		message string
+	}{
+		{flags.messageFile != nil, config.SurfaceCommitMsg, "`--message-file` is accepted only with `--surface commit-msg`"},
+		{flags.pushStdin, config.SurfacePrePush, "`--push-updates-stdin` is accepted only with `--surface pre-push`"},
+		{flags.base != nil, config.SurfacePullRequest, "`--base` and `--head` are accepted only with `--surface pull-request`"},
+	}
+	for _, rule := range rules {
+		if rule.given && selected != rule.surface {
+			return &RefusalError{Code: domain.ArgsIncomplete, Message: rule.message, Format: resolved}
+		}
+	}
+	return nil
+}
+
+func equalPath(a, b []string) bool {
 	if len(a) != len(b) {
 		return false
 	}
@@ -396,12 +447,35 @@ func unrecognized(segments []string) string {
 	return "unrecognized command `" + strings.Join(segments, " ") + "`"
 }
 
+// acceptHelpTexts is the help line for each flag a command accepts.
+func acceptHelpTexts() map[Accepts]string {
+	//nolint:exhaustive // The help lists only the flags in its order, and --rules is not one of them.
+	return map[Accepts]string{
+		AcceptFile:             "  --file <path>          Inspect these paths instead of the declared surface.\n                         Repeatable; `-` reads standard input.\n",
+		AcceptDirectory:        "  --directory <path>     Inspect this directory instead of the declared trees.\n",
+		AcceptBackupDirectory:  "  --dir <path>           Explicit repository-relative backup destination.\n",
+		AcceptApply:            "  --apply                Authorize this declared mutation.\n",
+		AcceptForce:            "  --force                Replace an existing target. Environment restore plans a backup first.\n",
+		AcceptEntry:            "  --entry <path>         Narrow the run to one declared entry. Repeatable.\n",
+		AcceptGateEntry:        "  --entry <id>           Run only this declared gate on the surface, in declaration\n                         order. Repeatable; an id the surface does not declare is refused.\n",
+		AcceptOverwrite:        "  --overwrite            Replace a differing vault value. Only a file entry keeps\n                         its previous generation.\n",
+		AcceptSurface:          "  --surface <name>       Which closed lifecycle surface is dispatching.\n",
+		AcceptMessageFile:      "  --message-file <path>  Exact commit-msg hook path, read only for that surface.\n",
+		AcceptPushUpdatesStdin: "  --push-updates-stdin   Read Git pre-push update records from standard input.\n",
+		AcceptRange:            "  --base <sha> --head <sha>\n                         Explicit immutable pull-request range.\n",
+		AcceptExample:          "  --example              Read the tracked example, context.example, instead of the local file.\n                         A missing example is refused.\n",
+		AcceptJSON:             "  --json                 Shorthand for --output json.\n",
+		AcceptLocal:            "  --local                Write only the machine-local adapter families. Needs harness.machine-local.\n",
+	}
+}
+
 // HelpFor builds usage for a path prefix.
 func HelpFor(segments []string) (string, bool) {
 	var matching []*Leaf
-	for i := range Leaves {
-		if hasPrefix(Leaves[i].Path, segments) {
-			matching = append(matching, &Leaves[i])
+	leaves := Leaves()
+	for i := range leaves {
+		if hasPrefix(leaves[i].Path, segments) {
+			matching = append(matching, &leaves[i])
 		}
 	}
 	if len(matching) == 0 {
@@ -426,30 +500,14 @@ func HelpFor(segments []string) (string, bool) {
 	out.WriteString("  --quiet, --verbose, --no-color\n")
 	out.WriteString("                         Accepted everywhere; presentation only.\n")
 
-	union := map[Accepts]bool{}
+	union := make(map[Accepts]bool)
 	for _, leaf := range matching {
 		for _, flag := range leaf.Accepts {
 			union[flag] = true
 		}
 	}
 	order := []Accepts{AcceptFile, AcceptDirectory, AcceptBackupDirectory, AcceptApply, AcceptForce, AcceptSurface, AcceptMessageFile, AcceptPushUpdatesStdin, AcceptRange, AcceptJSON, AcceptEntry, AcceptGateEntry, AcceptOverwrite, AcceptExample, AcceptLocal}
-	texts := map[Accepts]string{
-		AcceptFile:             "  --file <path>          Inspect these paths instead of the declared surface.\n                         Repeatable; `-` reads standard input.\n",
-		AcceptDirectory:        "  --directory <path>     Inspect this directory instead of the declared trees.\n",
-		AcceptBackupDirectory:  "  --dir <path>           Explicit repository-relative backup destination.\n",
-		AcceptApply:            "  --apply                Authorize this declared mutation.\n",
-		AcceptForce:            "  --force                Replace an existing target. Environment restore plans a backup first.\n",
-		AcceptEntry:            "  --entry <path>         Narrow the run to one declared entry. Repeatable.\n",
-		AcceptGateEntry:        "  --entry <id>           Run only this declared gate on the surface, in declaration\n                         order. Repeatable; an id the surface does not declare is refused.\n",
-		AcceptOverwrite:        "  --overwrite            Replace a differing vault value. Only a file entry keeps\n                         its previous generation.\n",
-		AcceptSurface:          "  --surface <name>       Which closed lifecycle surface is dispatching.\n",
-		AcceptMessageFile:      "  --message-file <path>  Exact commit-msg hook path, read only for that surface.\n",
-		AcceptPushUpdatesStdin: "  --push-updates-stdin   Read Git pre-push update records from standard input.\n",
-		AcceptRange:            "  --base <sha> --head <sha>\n                         Explicit immutable pull-request range.\n",
-		AcceptExample:          "  --example              Read the tracked example, context.example, instead of the local file.\n                         A missing example is refused.\n",
-		AcceptJSON:             "  --json                 Shorthand for --output json.\n",
-		AcceptLocal:            "  --local                Write only the machine-local adapter families. Needs harness.machine-local.\n",
-	}
+	texts := acceptHelpTexts()
 	for _, flag := range order {
 		if !union[flag] {
 			continue
@@ -461,7 +519,7 @@ func HelpFor(segments []string) (string, bool) {
 	return out.String(), true
 }
 
-func hasPrefix(path []string, prefix []string) bool {
+func hasPrefix(path, prefix []string) bool {
 	if len(prefix) > len(path) {
 		return false
 	}
@@ -476,11 +534,8 @@ func hasPrefix(path []string, prefix []string) bool {
 func scopeNote(matching []*Leaf, flag Accepts) string {
 	var accepting []string
 	for _, leaf := range matching {
-		for _, candidate := range leaf.Accepts {
-			if candidate == flag {
-				accepting = append(accepting, "`"+strings.Join(leaf.Path, " ")+"`")
-				break
-			}
+		if slices.Contains(leaf.Accepts, flag) {
+			accepting = append(accepting, "`"+strings.Join(leaf.Path, " ")+"`")
 		}
 	}
 	if len(accepting) == len(matching) {
@@ -498,7 +553,7 @@ func notRepositoryRelative(value string) string {
 		return "is absolute, and a selection is relative to the repository root"
 	}
 	depth := 0
-	for _, segment := range strings.Split(value, "/") {
+	for segment := range strings.SplitSeq(value, "/") {
 		switch segment {
 		case "..":
 			depth--

@@ -3,7 +3,7 @@
 These JSON Schema artifacts describe the grouped repository configuration for editors. They are maintained by hand:
 there is no schema generator in this tree. The `tests/bdd/*_drift_test.go` files check only that the `context` property
 allows `null` and that the two local examples decode with the Go reader; the rest is maintained by hand.
-`internal/adapters/config` decides what Rhino accepts. Regenerating them is future work.
+`internal/application/config` decides what Rhino accepts. Regenerating them is future work.
 
 ## Directory Map
 

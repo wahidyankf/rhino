@@ -76,8 +76,8 @@ A catalog owner with no local counterpart stays named in the adopted text withou
   - Reason: every scenario is a command-line scenario
 - `golang`
   - Decision: static analysis and vulnerability checks
-  - Choice: `go vet`, and `go tool govulncheck ./...` in the full gate; gaps: no linter, licence, duplicate-module, or
-    `unsafe` check
+  - Choice: `go vet`, the strict `golangci-lint` configuration, and NilAway in the quick gate, and
+    `go tool govulncheck ./...` in the full gate; gaps: no licence or duplicate-module check
   - Reason: review covers the rest
 - `shell-scripts.md`
   - Decision: interpreter
@@ -116,5 +116,5 @@ A catalog owner with no local counterpart stays named in the adopted text withou
 
 ## Version Sources
 
-- `golang`: `go.mod` and `go.sum`, which pin the Go toolchain and the `govulncheck` tool
+- `golang`: `go.mod` and `go.sum`, which pin the Go toolchain and the `golangci-lint`, NilAway, and `govulncheck` tools
 - `shell`: `.github/workflows/pr-quality-gate.yml` (ShellCheck)

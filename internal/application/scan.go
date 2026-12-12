@@ -1,8 +1,10 @@
 // Scanning: path selection over the read-only tree.
+
 package application
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -13,10 +15,10 @@ import (
 // would be worse than refusing, and the compiler reports that earlier.
 func Match(pattern, path string) (bool, error) {
 	if strings.HasPrefix(pattern, "/") || isClimbing(pattern) {
-		return false, fmt.Errorf("`%s` must be relative to the repository root", pattern)
+		return false, fmt.Errorf("`%s` %w", pattern, errMustBeRelativeToThe)
 	}
 	if err := checkBrackets(pattern); err != nil {
-		return false, fmt.Errorf("`%s`: %s", pattern, err.Error())
+		return false, fmt.Errorf("`%s`: %w", pattern, err)
 	}
 	patternSegments := strings.Split(strings.ToLower(pattern), "/")
 	pathSegments := strings.Split(strings.ToLower(path), "/")
@@ -27,35 +29,35 @@ func Match(pattern, path string) (bool, error) {
 // bad pattern that matched nothing would be a policy that quietly governs
 // nothing.
 func checkBrackets(pattern string) error {
-	for i := 0; i < len(pattern); i++ {
-		if pattern[i] != '[' {
+	for index := 0; index < len(pattern); index++ {
+		if pattern[index] != '[' {
 			continue
 		}
-		j := i + 1
-		if j < len(pattern) && (pattern[j] == '!' || pattern[j] == '^') {
-			j++
+		index = bracketClose(pattern, index+1)
+		if index >= len(pattern) {
+			return errUnterminatedCharacterClass
 		}
-		if j < len(pattern) && pattern[j] == ']' {
-			j++
-		}
-		for j < len(pattern) && pattern[j] != ']' {
-			j++
-		}
-		if j >= len(pattern) {
-			return fmt.Errorf("unterminated character class")
-		}
-		i = j
 	}
 	return nil
 }
 
-func isClimbing(pattern string) bool {
-	for _, segment := range strings.Split(pattern, "/") {
-		if segment == ".." {
-			return true
-		}
+// bracketClose finds the `]` that closes a class opened just before inner;
+// a leading `]`, after any negation, is a member rather than the close.
+func bracketClose(pattern string, inner int) int {
+	if inner < len(pattern) && (pattern[inner] == '!' || pattern[inner] == '^') {
+		inner++
 	}
-	return false
+	if inner < len(pattern) && pattern[inner] == ']' {
+		inner++
+	}
+	for inner < len(pattern) && pattern[inner] != ']' {
+		inner++
+	}
+	return inner
+}
+
+func isClimbing(pattern string) bool {
+	return slices.Contains(strings.Split(pattern, "/"), "..")
 }
 
 func matchSegments(pattern, path []string) bool {
@@ -79,6 +81,14 @@ func matchSegments(pattern, path []string) bool {
 	return matchSegments(pattern[1:], path[1:])
 }
 
+// matchesValidated reports whether a glob the caller has already validated
+// matches path. Match refuses a pattern on its shape alone, so a validated glob
+// cannot fail here, and a refusal reads as no match.
+func matchesValidated(glob, path string) bool {
+	matched, err := Match(glob, path)
+	return err == nil && matched
+}
+
 func matchSegment(pattern, name string) bool {
 	return matchBytes([]byte(pattern), []byte(name))
 }
@@ -86,85 +96,89 @@ func matchSegment(pattern, name string) bool {
 // matchBytes matches one path segment. Character classes were validated by
 // checkBrackets, so an opening bracket always closes here.
 func matchBytes(pattern, name []byte) bool {
-	px, nx := 0, 0
+	patternAt, nameAt := 0, 0
 	star := -1
 	mark := 0
-	for nx < len(name) {
-		if px < len(pattern) && pattern[px] == '[' {
-			end := classEnd(pattern[px:])
-			if end >= 0 && classMatches(pattern[px+1:px+end], name[nx]) {
-				px += end + 1
-				nx++
-				continue
-			}
-			if star != -1 {
-				px = star + 1
-				mark++
-				nx = mark
-				continue
-			}
-			return false
+	for nameAt < len(name) {
+		if width := singleMatch(pattern[patternAt:], name[nameAt]); width > 0 {
+			patternAt += width
+			nameAt++
+			continue
 		}
-		if px < len(pattern) && (pattern[px] == '?' || pattern[px] == name[nx]) {
-			px++
-			nx++
-		} else if px < len(pattern) && pattern[px] == '*' {
-			star = px
-			mark = nx
-			px++
-		} else if star != -1 {
-			px = star + 1
+		switch {
+		case patternAt < len(pattern) && pattern[patternAt] == '*':
+			star = patternAt
+			mark = nameAt
+			patternAt++
+		case star != -1:
+			patternAt = star + 1
 			mark++
-			nx = mark
-		} else {
+			nameAt = mark
+		default:
 			return false
 		}
 	}
-	for px < len(pattern) && pattern[px] == '*' {
-		px++
+	for patternAt < len(pattern) && pattern[patternAt] == '*' {
+		patternAt++
 	}
-	return px == len(pattern)
+	return patternAt == len(pattern)
+}
+
+// singleMatch is how many pattern bytes match one name character: a class,
+// a `?` or the character itself; zero when the pattern's head does not
+// match it. A `[` that opens no usable class never matches as a literal.
+func singleMatch(rest []byte, char byte) int {
+	switch {
+	case len(rest) == 0:
+		return 0
+	case rest[0] == '[':
+		end := classEnd(rest)
+		if end >= 0 && classMatches(rest[1:end], char) {
+			return end + 1
+		}
+		return 0
+	case rest[0] == '?' || rest[0] == char:
+		return 1
+	}
+	return 0
 }
 
 // classEnd returns the offset of the closing bracket, or -1.
 func classEnd(pattern []byte) int {
-	i := 1
-	if i < len(pattern) && (pattern[i] == '!' || pattern[i] == '^') {
-		i++
+	index := 1
+	if index < len(pattern) && (pattern[index] == '!' || pattern[index] == '^') {
+		index++
 	}
-	if i < len(pattern) && pattern[i] == ']' {
-		i++
+	if index < len(pattern) && pattern[index] == ']' {
+		index++
 	}
-	for i < len(pattern) {
-		if pattern[i] == ']' {
-			return i
+	for index < len(pattern) {
+		if pattern[index] == ']' {
+			return index
 		}
-		i++
+		index++
 	}
 	return -1
 }
 
 func classMatches(class []byte, char byte) bool {
-	negate := false
 	if len(class) > 0 && (class[0] == '!' || class[0] == '^') {
-		negate = true
-		class = class[1:]
+		return !classContains(class[1:], char)
 	}
+	return classContains(class, char)
+}
+
+// classContains reports whether a class's characters and ranges hold the
+// character.
+func classContains(class []byte, char byte) bool {
 	matched := false
-	for i := 0; i < len(class); i++ {
-		if i+2 < len(class) && class[i+1] == '-' {
-			if class[i] <= char && char <= class[i+2] {
-				matched = true
-			}
-			i += 2
+	for index := 0; index < len(class); index++ {
+		if index+2 < len(class) && class[index+1] == '-' {
+			matched = matched || class[index] <= char && char <= class[index+2]
+			index += 2
 			continue
 		}
-		if class[i] == char {
-			matched = true
-		}
-	}
-	if negate {
-		return !matched
+		matched = matched || class[index] == char
 	}
 	return matched
 }
@@ -177,10 +191,8 @@ func classMatches(class []byte, char byte) bool {
 func scanExcluded(path string, excluded []string) bool {
 	segments := strings.Split(path, "/")
 	for _, segment := range segments[:len(segments)-1] {
-		for _, name := range excluded {
-			if segment == name {
-				return true
-			}
+		if slices.Contains(excluded, segment) {
+			return true
 		}
 	}
 	return false
@@ -189,7 +201,7 @@ func scanExcluded(path string, excluded []string) bool {
 // scanFiles returns the walked files outside every shared-excluded directory,
 // in walk order: the shared selection every scan-based validator starts from.
 // An omitted scan section excludes nothing; the walk itself is unchanged.
-func scanFiles(files []string, excluded []string) []string {
+func scanFiles(files, excluded []string) []string {
 	if len(excluded) == 0 {
 		return files
 	}
@@ -204,7 +216,7 @@ func scanFiles(files []string, excluded []string) []string {
 
 // scanMarkdown returns the Markdown files outside every shared-excluded
 // directory, in walk order: the shared corpus every Markdown validator reads.
-func scanMarkdown(files []string, excluded []string) []string {
+func scanMarkdown(files, excluded []string) []string {
 	var out []string
 	for _, file := range files {
 		if isMarkdown(file) && !scanExcluded(file, excluded) {
@@ -223,7 +235,7 @@ func Select(files []string, key string, patterns []string) ([]string, error) {
 		for _, file := range files {
 			ok, err := Match(pattern, file)
 			if err != nil {
-				return nil, fmt.Errorf("%s: %s", key, err.Error())
+				return nil, fmt.Errorf("%s: %w", key, err)
 			}
 			if ok && !seen[file] {
 				seen[file] = true

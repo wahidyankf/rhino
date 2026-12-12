@@ -48,37 +48,42 @@ func parseEnvDialect(text string) (map[string]string, int) {
 // \' outside quotes for a quote, the run the single-quoted form writes for it.
 func decodeEnvValue(value string) (string, bool) {
 	var out strings.Builder
-	for i := 0; i < len(value); {
-		switch c := value[i]; {
-		case c == '\'':
-			end := strings.IndexByte(value[i+1:], '\'')
-			if end < 0 {
-				return "", false
-			}
-			out.WriteString(value[i+1 : i+1+end])
-			i += end + 2
-		case c == '"':
-			end := strings.IndexByte(value[i+1:], '"')
-			if end < 0 {
-				return "", false
-			}
-			inner := value[i+1 : i+1+end]
-			if strings.ContainsAny(inner, "\\$`") {
+	for index := 0; index < len(value); {
+		switch char := value[index]; {
+		case char == '\'' || char == '"':
+			inner, next, ok := envQuoted(value, index)
+			if !ok {
 				return "", false
 			}
 			out.WriteString(inner)
-			i += end + 2
-		case c == '\\' && i+1 < len(value) && value[i+1] == '\'':
+			index = next
+		case char == '\\' && index+1 < len(value) && value[index+1] == '\'':
 			out.WriteByte('\'')
-			i += 2
-		case envBarePattern.MatchString(string(c)):
-			out.WriteByte(c)
-			i++
+			index += 2
+		case envBarePattern.MatchString(string(char)):
+			out.WriteByte(char)
+			index++
 		default:
 			return "", false
 		}
 	}
 	return out.String(), true
+}
+
+// envQuoted reads the quoted text that opens at index, and where reading
+// resumes past both quotes. A double-quoted text may not hold anything a
+// shell would expand.
+func envQuoted(value string, index int) (string, int, bool) {
+	quote := value[index]
+	end := strings.IndexByte(value[index+1:], quote)
+	if end < 0 {
+		return "", 0, false
+	}
+	inner := value[index+1 : index+1+end]
+	if quote == '"' && strings.ContainsAny(inner, "\\$`") {
+		return "", 0, false
+	}
+	return inner, index + 1 + end + 1, true
 }
 
 // encodeEnvValue writes one value: bare when every byte is plain, otherwise

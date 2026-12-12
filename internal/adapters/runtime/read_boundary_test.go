@@ -15,17 +15,21 @@ import (
 // verbs it may start. Each finder has a positive control.
 
 // osWriteFunctions are the os calls that create, change, or remove a file.
-var osWriteFunctions = map[string]bool{
-	"Chmod": true, "Chown": true, "Chtimes": true, "Create": true, "CreateTemp": true,
-	"Lchown": true, "Link": true, "Mkdir": true, "MkdirAll": true, "MkdirTemp": true,
-	"OpenFile": true, "Remove": true, "RemoveAll": true, "Rename": true, "Symlink": true,
-	"Truncate": true, "WriteFile": true,
+func osWriteFunctions() map[string]bool {
+	return map[string]bool{
+		"Chmod": true, "Chown": true, "Chtimes": true, "Create": true, "CreateTemp": true,
+		"Lchown": true, "Link": true, "Mkdir": true, "MkdirAll": true, "MkdirTemp": true,
+		"OpenFile": true, "Remove": true, "RemoveAll": true, "Rename": true, "Symlink": true,
+		"Truncate": true, "WriteFile": true,
+	}
 }
 
 // readOnlyGitVerbs are the only Git subcommands the tree adapter may start.
 // ls-files reads the index's tracked and ignored names for the environment
 // vault rules; it lists names and reads no file content.
-var readOnlyGitVerbs = map[string]bool{"diff": true, "log": true, "rev-parse": true, "ls-files": true}
+func readOnlyGitVerbs() map[string]bool {
+	return map[string]bool{"diff": true, "log": true, "rev-parse": true, "ls-files": true}
+}
 
 // adapterScan records, per function, the os write calls it makes and the Git
 // verb each exec.Command call starts. A verb that is not a literal is "?".
@@ -82,32 +86,38 @@ func scanAdapter(t *testing.T, name string, source any) adapterScan {
 		}
 		owner := functionName(fn)
 		ast.Inspect(fn.Body, func(node ast.Node) bool {
-			call, ok := node.(*ast.CallExpr)
-			if !ok {
-				return true
-			}
-			selector, ok := call.Fun.(*ast.SelectorExpr)
-			if !ok {
-				return true
-			}
-			pkg, ok := selector.X.(*ast.Ident)
-			if !ok {
-				return true
-			}
-			switch {
-			case (pkg.Name == "os" || pkg.Name == "hostFiles") && osWriteFunctions[selector.Sel.Name]:
-				scan.writes[owner] = append(scan.writes[owner], selector.Sel.Name)
-			case (pkg.Name == "exec" || pkg.Name == "hostCommands") && selector.Sel.Name == "Command":
-				scan.gitVerbs[owner] = append(scan.gitVerbs[owner], gitVerb(call.Args))
-			}
+			scan.record(owner, node)
 			return true
 		})
 	}
 	return scan
 }
 
+// record notes a disk write or a child command a call under the owner
+// makes.
+func (scan adapterScan) record(owner string, node ast.Node) {
+	call, found := node.(*ast.CallExpr)
+	if !found {
+		return
+	}
+	selector, found := call.Fun.(*ast.SelectorExpr)
+	if !found {
+		return
+	}
+	pkg, found := selector.X.(*ast.Ident)
+	if !found {
+		return
+	}
+	switch {
+	case (pkg.Name == "os" || pkg.Name == "hostFiles") && osWriteFunctions()[selector.Sel.Name]:
+		scan.writes[owner] = append(scan.writes[owner], selector.Sel.Name)
+	case (pkg.Name == "exec" || pkg.Name == "hostCommands") && selector.Sel.Name == "Command":
+		scan.gitVerbs[owner] = append(scan.gitVerbs[owner], gitVerb(call.Args))
+	}
+}
+
 func namesOf(values map[string][]string) []string {
-	var names []string
+	names := make([]string, 0, len(values))
 	for name := range values {
 		names = append(names, name)
 	}
@@ -116,6 +126,8 @@ func namesOf(values map[string][]string) []string {
 }
 
 func TestTreeAdapterScannerFindsWritesAndGitVerbsInASyntheticFile(t *testing.T) {
+	t.Parallel()
+
 	source := `package p
 
 import (
@@ -143,6 +155,8 @@ func (t *DiskTree) Bad() {
 // disk.go that can change the disk. Only the environment store's transaction
 // writes; the tree reads. A new writer must be added here deliberately.
 func TestTreeAdapterWritesOnlyInTheEnvironmentTransaction(t *testing.T) {
+	t.Parallel()
+
 	scan := scanAdapter(t, "disk.go", nil)
 	// Positive control: the environment transaction really writes.
 	if len(scan.writes) == 0 {
@@ -150,10 +164,16 @@ func TestTreeAdapterWritesOnlyInTheEnvironmentTransaction(t *testing.T) {
 	}
 	// finishStage removes the transaction's own staging directory, and
 	// finishStagedFile removes its own temporary file, so each is a writer of the
-	// same transaction, not a new one.
+	// same transaction, not a new one. The environmentRestore methods and
+	// installEnvironmentFile are the restore and install steps of that same
+	// transaction.
 	want := []string{
+		"environmentRestore.install",
+		"environmentRestore.preserveExisting",
+		"environmentRestore.rollback",
 		"finishStage",
 		"finishStagedFile",
+		"installEnvironmentFile",
 		"installEnvironmentFiles",
 		"removeEnvironmentFiles",
 		"restoreEnvironmentFiles",
@@ -173,6 +193,8 @@ func TestTreeAdapterWritesOnlyInTheEnvironmentTransaction(t *testing.T) {
 // TestTreeAdapterStartsOnlyReadOnlyGitQueries pins the child processes disk.go
 // starts: Git queries that read the index, a range, a ref, or a message.
 func TestTreeAdapterStartsOnlyReadOnlyGitQueries(t *testing.T) {
+	t.Parallel()
+
 	scan := scanAdapter(t, "disk.go", nil)
 	// Positive control: the tree adapter does start Git queries.
 	if len(scan.gitVerbs) == 0 {
@@ -180,7 +202,7 @@ func TestTreeAdapterStartsOnlyReadOnlyGitQueries(t *testing.T) {
 	}
 	for owner, verbs := range scan.gitVerbs {
 		for _, verb := range verbs {
-			if !readOnlyGitVerbs[verb] {
+			if !readOnlyGitVerbs()[verb] {
 				t.Errorf("%s starts git %q, which is not a read-only query", owner, verb)
 			}
 		}

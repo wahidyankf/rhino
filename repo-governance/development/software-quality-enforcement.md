@@ -22,6 +22,8 @@ Tree validators read files and write nothing. The validator cores (the domain, a
 no `os`, `os/exec`, `net`, `syscall`, `unsafe`, `plugin`, or cgo package, so they cannot open, write, or start anything
 directly. The binary's dependency graph has no `net` package, and no product source imports `net`, `unsafe`, or cgo.
 `internal/bootstrap/boundary_integration_test.go` enforces these; `boundary_test.go` holds the positive controls.
+`internal/bootstrap/layers_integration_test.go` checks that every package has one layer and imports only the layers it
+may; `layers_test.go` proves each rule on synthetic files.
 
 The remaining reach is confined, and each confinement is a test unless noted:
 

@@ -9,6 +9,19 @@ import (
 )
 
 func TestParseValueAndScopeEdges(t *testing.T) {
+	t.Parallel()
+
+	checkParseValueEdges(t)
+	checkParseScopeEdges(t)
+	checkParseHelpAndMatchEdges(t)
+}
+
+// checkParseValueEdges checks flags that need a value, and the flags and
+// forms that change only how a command is named or shown.
+//
+//nolint:cyclop // Each branch is an independent assertion that fails the test, so the test has no control flow of its own.
+func checkParseValueEdges(t *testing.T) {
+	t.Helper()
 	for _, cmd := range [][]string{
 		{"--root"},
 		{"--output"},
@@ -35,6 +48,12 @@ func TestParseValueAndScopeEdges(t *testing.T) {
 	if parsed, refusal := application.Parse(args("-V")); refusal != nil || parsed.Run.Category != "version" {
 		t.Fatalf("-V failed: %+v", refusal)
 	}
+}
+
+// checkParseScopeEdges checks flags a command does not accept, paths that
+// leave the root, and gate inputs given for the wrong surface.
+func checkParseScopeEdges(t *testing.T) {
+	t.Helper()
 	if parsed, refusal := application.Parse(args("gate", "list", "--directory", "x")); refusal == nil || !strings.Contains(refusal.Message, "not accepted") {
 		t.Fatalf("directory on gate list: %+v %+v", parsed, refusal)
 	}
@@ -58,6 +77,13 @@ func TestParseValueAndScopeEdges(t *testing.T) {
 	if _, refusal := application.Parse(args("gate", "run", "--surface", "pre-commit", "--base", "a", "--head", "b")); refusal == nil {
 		t.Fatal("range on pre-commit was not refused")
 	}
+}
+
+// checkParseHelpAndMatchEdges checks help prefixes and glob backtracking.
+//
+//nolint:cyclop // Each branch is an independent assertion that fails the test, so the test has no control flow of its own.
+func checkParseHelpAndMatchEdges(t *testing.T) {
+	t.Helper()
 	if _, refusal := application.Parse(args("nope", "--help")); refusal == nil || !strings.Contains(refusal.Message, "unrecognized command") {
 		t.Fatalf("unknown help prefix: %+v", refusal)
 	}
@@ -75,7 +101,10 @@ func TestParseValueAndScopeEdges(t *testing.T) {
 	}
 }
 
+//nolint:cyclop // Each branch is an independent assertion that fails the test, so the test has no control flow of its own.
 func TestExecuteRootSurfaceAndJSONValidate(t *testing.T) {
+	t.Parallel()
+
 	tree := newMemoryTree("/root")
 	tree.files["repo-config.yml"] = "schema: rhino/repo-config/v2\ngates: {}\n"
 	if outcome := application.Execute(tree, args("gate", "list", "--root", "missing"), nil); outcome.ExitCode != 2 {

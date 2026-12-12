@@ -11,6 +11,8 @@ import (
 // token, a cloud credential, a Terraform or AWS variable, an unlisted credential,
 // and every BW_* variable except the session key never reach it.
 func TestChildEnvironmentAllowsOnlyListedVariables(t *testing.T) {
+	t.Parallel()
+
 	parent := []string{
 		"PATH=/bin", "HOME=/opt/fixture", "BW_SESSION=key", "BW_CLEANEXIT=1", "BW_RESPONSE=1",
 		"BW_QUIET=1", "BW_RAW=1", "GITHUB_TOKEN=t", "GH_TOKEN=t", "CLOUDFLARE_API_TOKEN=t",
@@ -33,6 +35,8 @@ func TestChildEnvironmentAllowsOnlyListedVariables(t *testing.T) {
 // TestDecodeStrictReadsOneValueOnly proves an answer must be exactly one JSON
 // value, with no trailing content and no empty output.
 func TestDecodeStrictReadsOneValueOnly(t *testing.T) {
+	t.Parallel()
+
 	var target map[string]string
 	if err := decodeStrict([]byte(`{"status":"unlocked"}`), &target); err != nil {
 		t.Fatalf("one value refused: %v", err)
@@ -47,6 +51,8 @@ func TestDecodeStrictReadsOneValueOnly(t *testing.T) {
 
 // TestKeepChildVariableNamesEachRule pins each rule of the child allowlist by name.
 func TestKeepChildVariableNamesEachRule(t *testing.T) {
+	t.Parallel()
+
 	cases := map[string]bool{
 		"BW_SESSION": true, "PATH": true, "HOME": true, "TMPDIR": true, "LANG": true, "LC_CTYPE": true,
 		"XDG_STATE_HOME": true, "TZ": true, "USER": true, "LOGNAME": true, "BITWARDENCLI_APPDATA_DIR": true,
@@ -65,6 +71,8 @@ func TestKeepChildVariableNamesEachRule(t *testing.T) {
 // TestToVaultMarksALoginWithNoPasswordAsSo proves a login whose password the
 // provider holds as null is marked, and a login holding an empty password is not.
 func TestToVaultMarksALoginWithNoPasswordAsSo(t *testing.T) {
+	t.Parallel()
+
 	var missing, empty bwItem
 	if err := json.Unmarshal([]byte(`{"id":"1","name":"x","type":1,"login":{}}`), &missing); err != nil {
 		t.Fatal(err)

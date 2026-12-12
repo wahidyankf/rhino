@@ -8,8 +8,10 @@ import (
 )
 
 func TestErrorCodesAreClosedNamespacedAndUnique(t *testing.T) {
+	t.Parallel()
+
 	seen := map[string]bool{}
-	for _, code := range domain.All {
+	for _, code := range domain.All() {
 		text := code.String()
 		parts := strings.Split(text, ".")
 		if len(parts) != 3 {
@@ -26,12 +28,14 @@ func TestErrorCodesAreClosedNamespacedAndUnique(t *testing.T) {
 		}
 		seen[text] = true
 	}
-	if len(domain.All) != 20 {
-		t.Fatalf("expected 20 codes, got %d", len(domain.All))
+	if len(domain.All()) != 20 {
+		t.Fatalf("expected 20 codes, got %d", len(domain.All()))
 	}
 }
 
 func TestBodyRendersTextAndJSON(t *testing.T) {
+	t.Parallel()
+
 	text := domain.Body(domain.Text, domain.ArgsUnrecognized, "no such flag\n")
 	if text != "rhino: no such flag\n" {
 		t.Fatalf("unexpected text body %q", text)
@@ -44,6 +48,8 @@ func TestBodyRendersTextAndJSON(t *testing.T) {
 }
 
 func TestBodyEscapesMessage(t *testing.T) {
+	t.Parallel()
+
 	json := domain.Body(domain.JSON, domain.FileUnreadable, "a \"quoted\" \\ path\twith\r\nbreaks\x01")
 	if strings.Count(json, "\n") != 1 {
 		t.Fatalf("message broke the document: %q", json)

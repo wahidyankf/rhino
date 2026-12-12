@@ -5,10 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -40,9 +43,11 @@ func (t *DiskTree) Root() string { return t.Dir }
 // selection inside it, so any existing directory is accepted: one reached
 // through `..`, one outside the working directory, or one named by an absolute
 // path. A path that names nothing, or names a file, is refused.
+//
+//nolint:ireturn // RootedAt implements the Tree port, whose method returns a Tree.
 func (t *DiskTree) RootedAt(path string) (application.Tree, error) {
 	if strings.TrimSpace(path) == "" {
-		return nil, fmt.Errorf("`--root` names nothing")
+		return nil, errRootNamesNothing
 	}
 	candidate := path
 	if !filepath.IsAbs(candidate) {
@@ -53,13 +58,13 @@ func (t *DiskTree) RootedAt(path string) (application.Tree, error) {
 	}
 	info, err := hostFiles.Stat(candidate)
 	if err != nil || !info.IsDir() {
-		return nil, fmt.Errorf("`--root %s` names nothing usable", path)
+		return nil, fmt.Errorf("`--root %s` %w", path, errNamesNothingUsable)
 	}
 	// The resolved directory is the repository the run reads, so every later
 	// path is relative to it, whatever link or spelling named it.
 	resolved, err := hostFiles.EvalSymlinks(candidate)
 	if err != nil {
-		return nil, fmt.Errorf("`--root %s` names nothing usable", path)
+		return nil, fmt.Errorf("`--root %s` %w", path, errNamesNothingUsable)
 	}
 	return &DiskTree{Dir: resolved}, nil
 }
@@ -71,7 +76,7 @@ func (t *DiskTree) Files() []string {
 	// error here, and Read names an unreadable path when it is asked for one.
 	walked := hostFiles.WalkDir(t.Dir, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
-			return nil
+			return nil //nolint:nilerr // An entry the walk cannot read is skipped; the listing holds what it can read.
 		}
 		if entry.Type()&fs.ModeSymlink != 0 {
 			if entry.IsDir() {
@@ -87,7 +92,7 @@ func (t *DiskTree) Files() []string {
 		}
 		rel, err := filepath.Rel(t.Dir, path)
 		if err != nil {
-			return err
+			return fmt.Errorf("%w", err)
 		}
 		out = append(out, filepath.ToSlash(rel))
 		return nil
@@ -104,32 +109,32 @@ func (t *DiskTree) Files() []string {
 // Read returns one file as text. Links are never followed.
 func (t *DiskTree) Read(path string) (string, *TreeError) {
 	if leavesRoot(path) {
-		return "", &TreeError{Kind: "escapes", Reason: "`" + path + "` escapes the repository root"}
+		return "", &TreeError{Kind: application.ReadEscapes, Reason: "`" + path + "` escapes the repository root"}
 	}
 	// Every component is checked, the last included, before the file is
 	// opened: the operating system would otherwise follow a directory link in
 	// the middle of the path and read outside the repository.
 	if t.PassesThroughLink(path) {
-		return "", &TreeError{Kind: "escapes", Reason: "`" + path + "` passes through a filesystem link"}
+		return "", &TreeError{Kind: application.ReadEscapes, Reason: "`" + path + "` passes through a filesystem link"}
 	}
 	full := filepath.Join(t.Dir, filepath.FromSlash(path))
 	if _, err := hostFiles.Lstat(full); err != nil {
 		if os.IsNotExist(err) {
-			return "", &TreeError{Kind: "missing", Reason: path + ": no such file"}
+			return "", &TreeError{Kind: application.ReadMissing, Reason: path + ": no such file"}
 		}
 		// The path names something the repository cannot open: a blocked
 		// parent, a denied component. Only an absent path is missing.
-		return "", &TreeError{Kind: "unreadable", Reason: path + ": " + err.Error()}
+		return "", &TreeError{Kind: application.ReadUnreadable, Reason: path + ": " + err.Error()}
 	}
 	data, err := hostFiles.ReadFile(full)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return "", &TreeError{Kind: "missing", Reason: path + ": no such file"}
+			return "", &TreeError{Kind: application.ReadMissing, Reason: path + ": no such file"}
 		}
-		return "", &TreeError{Kind: "unreadable", Reason: path + ": " + err.Error()}
+		return "", &TreeError{Kind: application.ReadUnreadable, Reason: path + ": " + err.Error()}
 	}
 	if !utf8.Valid(data) {
-		return "", &TreeError{Kind: "not-text", Reason: path + ": holds no text"}
+		return "", &TreeError{Kind: application.ReadNotText, Reason: path + ": holds no text"}
 	}
 	return string(data), nil
 }
@@ -138,14 +143,14 @@ func (t *DiskTree) Read(path string) (string, *TreeError) {
 // path that passes through a link refuses, as Read does, and nothing is followed.
 func (t *DiskTree) FileMode(path string) (uint32, *TreeError) {
 	if leavesRoot(path) || t.PassesThroughLink(path) {
-		return 0, &TreeError{Kind: "escapes", Reason: "`" + path + "` passes through a filesystem link"}
+		return 0, &TreeError{Kind: application.ReadEscapes, Reason: "`" + path + "` passes through a filesystem link"}
 	}
 	info, err := hostFiles.Lstat(filepath.Join(t.Dir, filepath.FromSlash(path)))
 	if err != nil {
 		if os.IsNotExist(err) {
-			return 0, &TreeError{Kind: "missing", Reason: path + ": no such file"}
+			return 0, &TreeError{Kind: application.ReadMissing, Reason: path + ": no such file"}
 		}
-		return 0, &TreeError{Kind: "unreadable", Reason: path + ": " + err.Error()}
+		return 0, &TreeError{Kind: application.ReadUnreadable, Reason: path + ": " + err.Error()}
 	}
 	return uint32(info.Mode().Perm()), nil
 }
@@ -162,12 +167,12 @@ func (t *DiskTree) Links() []application.TreeLink {
 	// as Files: the port has no error to return.
 	walked := hostFiles.WalkDir(t.Dir, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
-			return nil
+			return nil //nolint:nilerr // An entry the walk cannot read is skipped; the listing holds what it can read.
 		}
 		if entry.Type()&fs.ModeSymlink != 0 {
 			rel, relErr := filepath.Rel(t.Dir, path)
 			if relErr != nil {
-				return relErr
+				return fmt.Errorf("%w", relErr)
 			}
 			out = append(out, classifyLink(filepath.ToSlash(rel), path, realRoot))
 			return nil
@@ -189,18 +194,18 @@ func (t *DiskTree) Links() []application.TreeLink {
 func classifyLink(rel, full, realRoot string) application.TreeLink {
 	target, err := hostFiles.Readlink(full)
 	if err != nil {
-		return application.TreeLink{Path: rel, Kind: application.LinkUnresolved}
+		return application.TreeLink{Path: rel, Kind: application.LinkUnresolved, Target: ""}
 	}
 	if !filepath.IsAbs(target) {
 		target = filepath.Join(filepath.Dir(full), target)
 	}
 	resolved, err := hostFiles.EvalSymlinks(target)
 	if err != nil {
-		return application.TreeLink{Path: rel, Kind: application.LinkUnresolved}
+		return application.TreeLink{Path: rel, Kind: application.LinkUnresolved, Target: ""}
 	}
 	inside, err := filepath.Rel(realRoot, resolved)
 	if err != nil || inside == ".." || strings.HasPrefix(inside, ".."+string(filepath.Separator)) {
-		return application.TreeLink{Path: rel, Kind: application.LinkOutside}
+		return application.TreeLink{Path: rel, Kind: application.LinkOutside, Target: ""}
 	}
 	if inside == "." {
 		inside = ""
@@ -254,7 +259,7 @@ func (t *DiskTree) PassesThroughLink(path string) bool {
 		return false
 	}
 	current := t.Dir
-	for _, segment := range strings.Split(trimmed, "/") {
+	for segment := range strings.SplitSeq(trimmed, "/") {
 		if segment == "" || segment == "." {
 			continue
 		}
@@ -290,22 +295,21 @@ func (t *DiskTree) IndexedPresentFiles() ([]string, error) {
 // repository-relative paths, and refuses a failed query or an unusable name.
 func indexedNamePaths(output []byte, err error) ([]string, error) {
 	if err != nil {
-		var exit *exec.ExitError
-		if errors.As(err, &exit) {
-			return nil, fmt.Errorf("git refused the index query with status %d", exit.ExitCode())
+		if exit, ok := errors.AsType[*exec.ExitError](err); ok {
+			return nil, fmt.Errorf("%w %d", errGitRefusedTheIndexQuery, exit.ExitCode())
 		}
-		return nil, fmt.Errorf("could not read the Git index: %s", err.Error())
+		return nil, fmt.Errorf("%w: %s", errCouldNotReadTheGit, err.Error())
 	}
 	if !utf8.Valid(output) {
-		return nil, fmt.Errorf("the Git index contains a non-UTF-8 path")
+		return nil, errTheGitIndexContainsA
 	}
 	var paths []string
-	for _, raw := range strings.Split(string(output), "\x00") {
+	for raw := range strings.SplitSeq(string(output), "\x00") {
 		if raw == "" {
 			continue
 		}
 		if !isRepositoryPath(raw) {
-			return nil, fmt.Errorf("the Git index returned an escaping path `%s`", raw)
+			return nil, fmt.Errorf("%w `%s`", errTheGitIndexReturnedAn, raw)
 		}
 		paths = append(paths, raw)
 	}
@@ -341,26 +345,25 @@ func (t *DiskTree) IgnoredFiles() ([]string, error) {
 
 // gitNameQueryError names a failed name query without printing its output.
 func gitNameQueryError(what string, err error) error {
-	var exit *exec.ExitError
-	if errors.As(err, &exit) {
-		return fmt.Errorf("git refused the %s name query with status %d", what, exit.ExitCode())
+	if exit, ok := errors.AsType[*exec.ExitError](err); ok {
+		return fmt.Errorf("git refused the %s %w %d", what, errNameQueryWithStatus, exit.ExitCode())
 	}
-	return fmt.Errorf("could not read the %s names from Git: %s", what, err.Error())
+	return fmt.Errorf("%w %s names from Git: %s", errCouldNotReadThe, what, err.Error())
 }
 
 // gitNamePaths parses a NUL-separated name list into sorted, unique
 // repository-relative paths. A path that escapes the repository is refused.
 func gitNamePaths(what string, output []byte) ([]string, error) {
 	if !utf8.Valid(output) {
-		return nil, fmt.Errorf("the %s names from Git contain a non-UTF-8 path", what)
+		return nil, fmt.Errorf("the %s %w", what, errNamesFromGitContainA)
 	}
 	var paths []string
-	for _, raw := range strings.Split(string(output), "\x00") {
+	for raw := range strings.SplitSeq(string(output), "\x00") {
 		if raw == "" {
 			continue
 		}
 		if !isRepositoryPath(raw) {
-			return nil, fmt.Errorf("the %s names from Git return an escaping path `%s`", what, raw)
+			return nil, fmt.Errorf("the %s %w `%s`", what, errNamesFromGitReturnAn, raw)
 		}
 		paths = append(paths, raw)
 	}
@@ -381,11 +384,10 @@ func (t *DiskTree) IndexedRegularFiles() ([]string, error) {
 	output, err := hostCommands.Output(hostCommands.Command("git", "-C", t.Dir, "diff", "--cached", "--raw",
 		"-z", "--no-renames", "--no-ext-diff", "--no-textconv", "--"))
 	if err != nil {
-		var exit *exec.ExitError
-		if errors.As(err, &exit) {
-			return nil, fmt.Errorf("git refused the regular-file index query with status %d", exit.ExitCode())
+		if exit, ok := errors.AsType[*exec.ExitError](err); ok {
+			return nil, fmt.Errorf("%w %d", errGitRefusedTheRegularFile, exit.ExitCode())
 		}
-		return nil, fmt.Errorf("could not read regular files from the Git index: %s", err.Error())
+		return nil, fmt.Errorf("%w: %s", errReadIndexedRegularFiles, err.Error())
 	}
 	return regularFilePaths(output)
 }
@@ -397,21 +399,21 @@ func (t *DiskTree) ChangedFiles(base, head string) ([]string, error) {
 	output, err := hostCommands.Output(hostCommands.Command("git", "-C", t.Dir, "diff", "--name-only", "-z",
 		"--no-renames", "--end-of-options", base+".."+head))
 	if err != nil {
-		if _, ok := err.(*exec.ExitError); ok {
-			return nil, fmt.Errorf("git refused the declared changed-file range")
+		if _, ok := errors.AsType[*exec.ExitError](err); ok {
+			return nil, errGitRefusedTheDeclaredChanged
 		}
-		return nil, fmt.Errorf("could not read changed files for the declared range: %s", err.Error())
+		return nil, fmt.Errorf("%w: %s", errCouldNotReadChangedFiles, err.Error())
 	}
 	if !utf8.Valid(output) {
-		return nil, fmt.Errorf("git returned a non-UTF-8 changed path")
+		return nil, errGitUtf8ChangedPath
 	}
 	var paths []string
-	for _, raw := range strings.Split(string(output), "\x00") {
+	for raw := range strings.SplitSeq(string(output), "\x00") {
 		if raw == "" {
 			continue
 		}
 		if !gitRepositoryPath(raw) {
-			return nil, fmt.Errorf("git returned an escaping changed path `%s`", raw)
+			return nil, fmt.Errorf("%w `%s`", errGitReturnedAnEscapingChanged, raw)
 		}
 		paths = append(paths, raw)
 	}
@@ -433,10 +435,10 @@ func (t *DiskTree) ChangedRegularFiles(base, head string) ([]string, error) {
 		"--no-renames", "--no-ext-diff", "--no-textconv",
 		"--end-of-options", base+".."+head, "--"))
 	if err != nil {
-		if _, ok := err.(*exec.ExitError); ok {
-			return nil, fmt.Errorf("git refused the declared regular-file range")
+		if _, ok := errors.AsType[*exec.ExitError](err); ok {
+			return nil, errGitRefusedTheDeclaredRegular
 		}
-		return nil, fmt.Errorf("could not read regular files for the declared Git range: %s", err.Error())
+		return nil, fmt.Errorf("%w: %s", errReadRangeRegularFiles, err.Error())
 	}
 	return regularFilePaths(output)
 }
@@ -445,31 +447,31 @@ func (t *DiskTree) ChangedRegularFiles(base, head string) ([]string, error) {
 // immutable commit, for a pre-push update that creates a new ref and
 // supplies no remote base object.
 func (t *DiskTree) ResolveGitRef(reference string) (string, error) {
-	if reference == "" || strings.HasPrefix(reference, "-") || strings.ContainsFunc(reference, func(r rune) bool {
-		return r == ' ' || r == '\t' || r == '\n' || r == '\r' || r == '\v' || r == '\f'
-	}) {
-		return "", fmt.Errorf("the declared fallback ref is invalid")
+	if reference == "" || strings.HasPrefix(reference, "-") || strings.ContainsAny(reference, " \t\n\r\v\f") {
+		return "", errTheDeclaredFallbackRefIs
 	}
 	output, err := hostCommands.Output(hostCommands.Command("git", "-C", t.Dir, "rev-parse", "--verify",
 		"--end-of-options", reference+"^{commit}"))
 	if err != nil {
-		if _, ok := err.(*exec.ExitError); ok {
-			return "", fmt.Errorf("the declared fallback ref does not resolve to a commit")
+		if _, ok := errors.AsType[*exec.ExitError](err); ok {
+			return "", errTheDeclaredFallbackRefDoes
 		}
-		return "", fmt.Errorf("could not resolve the declared fallback ref: %s", err.Error())
+		return "", fmt.Errorf("%w: %s", errCouldNotResolveTheDeclared, err.Error())
 	}
 	if !utf8.Valid(output) {
-		return "", fmt.Errorf("git returned a non-UTF-8 fallback commit")
+		return "", errGitUtf8FallbackCommit
 	}
 	commit := strings.TrimSpace(string(output))
-	for i := 0; i < len(commit); i++ {
-		character := commit[i]
-		if character >= '0' && character <= '9' || character >= 'a' && character <= 'f' || character >= 'A' && character <= 'F' {
-			continue
-		}
-		return "", fmt.Errorf("git returned an invalid fallback commit")
+	if strings.ContainsFunc(commit, func(character rune) bool { return !isHexDigit(character) }) {
+		return "", errGitReturnedAnInvalidFallback
 	}
 	return commit, nil
+}
+
+// isHexDigit reports whether a character is a hexadecimal digit of either
+// case.
+func isHexDigit(character rune) bool {
+	return character >= '0' && character <= '9' || character >= 'a' && character <= 'f' || character >= 'A' && character <= 'F'
 }
 
 // CommitMessages reads the non-merge commit-message text for one already
@@ -479,13 +481,13 @@ func (t *DiskTree) CommitMessages(base, head string) (string, error) {
 	output, err := hostCommands.Output(hostCommands.Command("git", "-C", t.Dir, "log", "--format=%B",
 		"--no-merges", "--end-of-options", base+".."+head))
 	if err != nil {
-		if _, ok := err.(*exec.ExitError); ok {
-			return "", fmt.Errorf("git refused the declared commit-message range")
+		if _, ok := errors.AsType[*exec.ExitError](err); ok {
+			return "", errGitRefusedTheDeclaredCommit
 		}
-		return "", fmt.Errorf("could not read commit messages for the declared range: %s", err.Error())
+		return "", fmt.Errorf("%w: %s", errCouldNotReadCommitMessages, err.Error())
 	}
 	if !utf8.Valid(output) {
-		return "", fmt.Errorf("git returned non-UTF-8 commit-message text")
+		return "", errGitReturnedNonUtf8
 	}
 	return string(output), nil
 }
@@ -497,34 +499,34 @@ func (t *DiskTree) HookMessageFile(path string) (string, *TreeError) {
 	output, err := hostCommands.Output(hostCommands.Command("git", "-C", t.Dir, "rev-parse",
 		"--path-format=absolute", "--git-path", "COMMIT_EDITMSG"))
 	if err != nil {
-		if _, ok := err.(*exec.ExitError); ok {
-			return "", &TreeError{Kind: "unreadable", Reason: "the Git hook message-file boundary is unavailable"}
+		if _, ok := errors.AsType[*exec.ExitError](err); ok {
+			return "", &TreeError{Kind: application.ReadUnreadable, Reason: "the Git hook message-file boundary is unavailable"}
 		}
-		return "", &TreeError{Kind: "unreadable", Reason: "the Git hook message-file boundary is unavailable: " + err.Error()}
+		return "", &TreeError{Kind: application.ReadUnreadable, Reason: "the Git hook message-file boundary is unavailable: " + err.Error()}
 	}
 	if !utf8.Valid(output) {
-		return "", &TreeError{Kind: "unreadable", Reason: "the Git hook message-file boundary returned a non-UTF-8 path"}
+		return "", &TreeError{Kind: application.ReadUnreadable, Reason: "the Git hook message-file boundary returned a non-UTF-8 path"}
 	}
 	canonical := strings.TrimSpace(string(output))
 	if !filepath.IsAbs(canonical) {
-		return "", &TreeError{Kind: "unreadable", Reason: "the Git hook message-file boundary returned a relative path"}
+		return "", &TreeError{Kind: application.ReadUnreadable, Reason: "the Git hook message-file boundary returned a relative path"}
 	}
 	supplied := path
 	if !filepath.IsAbs(supplied) {
 		supplied = filepath.Join(t.Dir, filepath.FromSlash(path))
 	}
 	if supplied != canonical {
-		return "", &TreeError{Kind: "unreadable", Reason: "the supplied path is not Git's canonical COMMIT_EDITMSG"}
+		return "", &TreeError{Kind: application.ReadUnreadable, Reason: "the supplied path is not Git's canonical COMMIT_EDITMSG"}
 	}
 	data, err := hostFiles.ReadFile(canonical)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return "", &TreeError{Kind: "missing", Reason: path + ": no such file"}
+			return "", &TreeError{Kind: application.ReadMissing, Reason: path + ": no such file"}
 		}
-		return "", &TreeError{Kind: "unreadable", Reason: path + ": " + err.Error()}
+		return "", &TreeError{Kind: application.ReadUnreadable, Reason: path + ": " + err.Error()}
 	}
 	if !utf8.Valid(data) {
-		return "", &TreeError{Kind: "not-text", Reason: path + ": holds no text"}
+		return "", &TreeError{Kind: application.ReadNotText, Reason: path + ": holds no text"}
 	}
 	return string(data), nil
 }
@@ -537,7 +539,7 @@ func gitRepositoryPath(path string) bool {
 	if path == "" || strings.HasPrefix(path, "/") {
 		return false
 	}
-	for _, segment := range strings.Split(path, "/") {
+	for segment := range strings.SplitSeq(path, "/") {
 		if segment == "" || segment == "." || segment == ".." {
 			return false
 		}
@@ -556,7 +558,7 @@ func (DiskEnvironmentStore) Create(root string, files []application.EnvironmentF
 	contents := make(map[string]string, len(files))
 	for _, file := range files {
 		if seen[file.Path] {
-			return fmt.Errorf("duplicate environment target `%s`", file.Path)
+			return fmt.Errorf("%w `%s`", errDuplicateEnvironmentTarget, file.Path)
 		}
 		seen[file.Path] = true
 		contents[file.Path] = file.Contents
@@ -570,7 +572,7 @@ func (DiskEnvironmentStore) Restore(root string, files []application.Environment
 	desired := make(map[string]restoreDesired, len(files))
 	for _, file := range files {
 		if _, ok := desired[file.Path]; ok {
-			return fmt.Errorf("duplicate environment target `%s`", file.Path)
+			return fmt.Errorf("%w `%s`", errDuplicateEnvironmentTarget, file.Path)
 		}
 		desired[file.Path] = restoreDesired{contents: file.Contents, replace: file.Replace}
 	}
@@ -584,34 +586,25 @@ type restoreDesired struct {
 	replace  bool
 }
 
-func environmentRoot(root string) (string, error) {
+func environmentRoot(root string) error {
 	info, err := hostFiles.Lstat(root)
 	if err != nil {
-		return "", fmt.Errorf("cannot inspect environment root: %s", err.Error())
+		return fmt.Errorf("%w: %s", errCannotInspectEnvironmentRoot, err.Error())
 	}
 	if !info.IsDir() || info.Mode()&fs.ModeSymlink != 0 {
-		return "", fmt.Errorf("the repository root is not a non-link directory")
+		return errTheRepositoryRootIsNot
 	}
-	return root, nil
+	return nil
 }
 
 func installEnvironmentFiles(root string, files map[string]string) (err error) {
-	if _, err := environmentRoot(root); err != nil {
+	ordered, err := orderedEnvironmentTargets(root, files)
+	if err != nil {
 		return err
-	}
-	ordered := make([]string, 0, len(files))
-	for path := range files {
-		ordered = append(ordered, path)
-	}
-	sort.Strings(ordered)
-	for _, path := range ordered {
-		if !isNormalPath(path) {
-			return fmt.Errorf("invalid environment target `%s`", path)
-		}
 	}
 	stage, err := hostFiles.MkdirTemp(root, ".rhino-environment-transaction-*")
 	if err != nil {
-		return fmt.Errorf("cannot stage environment transaction: %s", err.Error())
+		return fmt.Errorf("%w: %s", errCannotStageEnvironmentTransaction, err.Error())
 	}
 	defer func() { err = finishStage(err, stage) }()
 	for _, path := range ordered {
@@ -621,23 +614,29 @@ func installEnvironmentFiles(root string, files map[string]string) (err error) {
 	}
 	var installed []string
 	for _, path := range ordered {
-		target := filepath.Join(root, filepath.FromSlash(path))
-		if err := hostFiles.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-			return failWithRollback(fmt.Errorf("cannot create environment parent `%s`: %s", path, err.Error()),
-				removeEnvironmentFiles(root, installed))
-		}
-		if err := ensureEnvironmentPathIsSafe(root, path); err != nil {
+		if err := installEnvironmentFile(root, stage, path); err != nil {
 			return failWithRollback(err, removeEnvironmentFiles(root, installed))
 		}
-		if _, err := hostFiles.Lstat(target); err == nil {
-			return failWithRollback(fmt.Errorf("environment target `%s` already exists", path),
-				removeEnvironmentFiles(root, installed))
-		}
-		if err := hostFiles.Rename(filepath.Join(stage, filepath.FromSlash(path)), target); err != nil {
-			return failWithRollback(fmt.Errorf("cannot install environment target `%s`: %s", path, err.Error()),
-				removeEnvironmentFiles(root, installed))
-		}
 		installed = append(installed, path)
+	}
+	return nil
+}
+
+// installEnvironmentFile moves one staged file to a target that must not
+// exist yet.
+func installEnvironmentFile(root, stage, path string) error {
+	target := filepath.Join(root, filepath.FromSlash(path))
+	if err := hostFiles.MkdirAll(filepath.Dir(target), directoryMode); err != nil {
+		return fmt.Errorf("%w `%s`: %s", errCannotCreateEnvironmentParent, path, err.Error())
+	}
+	if err := ensureEnvironmentPathIsSafe(root, path); err != nil {
+		return err
+	}
+	if _, err := hostFiles.Lstat(target); err == nil {
+		return fmt.Errorf("%w `%s` already exists", errEnvironmentTarget, path)
+	}
+	if err := hostFiles.Rename(filepath.Join(stage, filepath.FromSlash(path)), target); err != nil {
+		return fmt.Errorf("%w `%s`: %s", errCannotInstallEnvironmentTarget, path, err.Error())
 	}
 	return nil
 }
@@ -673,27 +672,18 @@ func failWithRollback(failure, rollback error) error {
 }
 
 func restoreEnvironmentFiles(root string, files map[string]restoreDesired) (err error) {
-	if _, err := environmentRoot(root); err != nil {
+	ordered, err := orderedEnvironmentTargets(root, files)
+	if err != nil {
 		return err
-	}
-	ordered := make([]string, 0, len(files))
-	for path := range files {
-		ordered = append(ordered, path)
-	}
-	sort.Strings(ordered)
-	for _, path := range ordered {
-		if !isNormalPath(path) {
-			return fmt.Errorf("invalid environment target `%s`", path)
-		}
 	}
 	stage, err := hostFiles.MkdirTemp(root, ".rhino-environment-transaction-*")
 	if err != nil {
-		return fmt.Errorf("cannot stage environment transaction: %s", err.Error())
+		return fmt.Errorf("%w: %s", errCannotStageEnvironmentTransaction, err.Error())
 	}
 	defer func() { err = finishStage(err, stage) }()
 	desired := filepath.Join(stage, "desired")
-	if err := hostFiles.Mkdir(desired, 0o755); err != nil {
-		return fmt.Errorf("cannot stage environment restore: %s", err.Error())
+	if err := hostFiles.Mkdir(desired, directoryMode); err != nil {
+		return fmt.Errorf("%w: %s", errCannotStageEnvironmentRestore, err.Error())
 	}
 	for _, path := range ordered {
 		if err := stageEnvironmentFile(desired, path, files[path].contents); err != nil {
@@ -701,86 +691,138 @@ func restoreEnvironmentFiles(root string, files map[string]restoreDesired) (err 
 		}
 	}
 	backups := filepath.Join(stage, "backups")
-	if err := hostFiles.Mkdir(backups, 0o755); err != nil {
-		return fmt.Errorf("cannot prepare environment rollback: %s", err.Error())
+	if err := hostFiles.Mkdir(backups, directoryMode); err != nil {
+		return fmt.Errorf("%w: %s", errCannotPrepareEnvironmentRollback, err.Error())
 	}
-	type installed struct {
-		target string
-		backup string
-	}
-	var done []installed
-	rollback := func() error {
-		var failures []error
-		for i := len(done) - 1; i >= 0; i-- {
-			if err := hostFiles.Remove(done[i].target); err != nil {
-				failures = append(failures, err)
-			}
-			if done[i].backup != "" {
-				if err := hostFiles.Rename(done[i].backup, done[i].target); err != nil {
-					failures = append(failures, err)
-				}
-			}
-		}
-		return errors.Join(failures...)
-	}
+	restore := &environmentRestore{root: root, desired: desired, backups: backups, files: files, done: nil}
 	for index, path := range ordered {
-		target := filepath.Join(root, filepath.FromSlash(path))
-		parent := filepath.Dir(target)
-		if err := hostFiles.MkdirAll(parent, 0o755); err != nil {
-			return failWithRollback(fmt.Errorf("cannot create environment parent `%s`: %s", path, err.Error()), rollback())
+		if err := restore.install(index, path); err != nil {
+			return err
 		}
-		if err := ensureEnvironmentPathIsSafe(root, path); err != nil {
-			return failWithRollback(err, rollback())
-		}
-		backup := ""
-		if _, err := hostFiles.Lstat(target); err == nil {
-			info, err := hostFiles.Lstat(target)
-			if err == nil && (info.Mode()&fs.ModeSymlink != 0 || info.IsDir()) {
-				return failWithRollback(fmt.Errorf("environment target `%s` is not a regular non-link file", path), rollback())
-			}
-			if !files[path].replace {
-				return failWithRollback(fmt.Errorf("environment target `%s` already exists", path), rollback())
-			}
-			backup = filepath.Join(backups, fmt.Sprintf("%d", index))
-			if err := hostFiles.Rename(target, backup); err != nil {
-				return failWithRollback(fmt.Errorf("cannot preserve environment target `%s`: %s", path, err.Error()), rollback())
-			}
-		}
-		if err := hostFiles.Rename(filepath.Join(desired, filepath.FromSlash(path)), target); err != nil {
-			var undo error
-			if backup != "" {
-				undo = hostFiles.Rename(backup, target)
-			}
-			return failWithRollback(fmt.Errorf("cannot restore environment target `%s`: %s", path, err.Error()),
-				errors.Join(undo, rollback()))
-		}
-		done = append(done, installed{target: target, backup: backup})
 	}
 	return nil
 }
 
+// orderedEnvironmentTargets checks the environment root, and returns the
+// target paths in order once every one is a normal path.
+func orderedEnvironmentTargets[V any](root string, files map[string]V) ([]string, error) {
+	if environmentErr := environmentRoot(root); environmentErr != nil {
+		return nil, environmentErr
+	}
+	ordered := slices.Sorted(maps.Keys(files))
+	for _, path := range ordered {
+		if !isNormalPath(path) {
+			return nil, fmt.Errorf("%w `%s`", errInvalidEnvironmentTarget, path)
+		}
+	}
+	return ordered, nil
+}
+
+// environmentRestore installs staged environment files, preserving each
+// target it replaces so a failure can roll every install back.
+type environmentRestore struct {
+	root    string
+	desired string
+	backups string
+	files   map[string]restoreDesired
+	done    []restoredTarget
+}
+
+// restoredTarget is one installed target and the backup of what it
+// replaced, if anything.
+type restoredTarget struct {
+	target string
+	backup string
+}
+
+// rollback removes every installed target, newest first, and returns each
+// backup.
+func (restore *environmentRestore) rollback() error {
+	var failures []error
+	for _, done := range slices.Backward(restore.done) {
+		failures = append(failures, hostFiles.Remove(done.target))
+		if done.backup != "" {
+			failures = append(failures, hostFiles.Rename(done.backup, done.target))
+		}
+	}
+	return errors.Join(failures...)
+}
+
+// install installs one staged file. A target that is a link or a
+// directory, or that exists when the restore may not replace it, rolls the
+// restore back.
+func (restore *environmentRestore) install(index int, path string) error {
+	target := filepath.Join(restore.root, filepath.FromSlash(path))
+	if err := hostFiles.MkdirAll(filepath.Dir(target), directoryMode); err != nil {
+		return failWithRollback(fmt.Errorf("%w `%s`: %s", errCannotCreateEnvironmentParent, path, err.Error()), restore.rollback())
+	}
+	if err := ensureEnvironmentPathIsSafe(restore.root, path); err != nil {
+		return failWithRollback(err, restore.rollback())
+	}
+	backup, err := restore.preserve(index, path, target)
+	if err != nil {
+		return failWithRollback(err, restore.rollback())
+	}
+	if err := hostFiles.Rename(filepath.Join(restore.desired, filepath.FromSlash(path)), target); err != nil {
+		var undo error
+		if backup != "" {
+			undo = hostFiles.Rename(backup, target)
+		}
+		return failWithRollback(fmt.Errorf("%w `%s`: %s", errCannotRestoreEnvironmentTarget, path, err.Error()),
+			errors.Join(undo, restore.rollback()))
+	}
+	restore.done = append(restore.done, restoredTarget{target: target, backup: backup})
+	return nil
+}
+
+// preserve moves an existing target aside and names its backup; a target
+// that is absent needs none.
+func (restore *environmentRestore) preserve(index int, path, target string) (string, error) {
+	info, err := hostFiles.Lstat(target)
+	if err == nil {
+		return restore.preserveExisting(index, path, target, info)
+	}
+	return "", nil
+}
+
+// preserveExisting moves an existing regular target aside, when the restore
+// may replace it.
+func (restore *environmentRestore) preserveExisting(index int, path, target string, info fs.FileInfo) (string, error) {
+	if info.Mode()&fs.ModeSymlink != 0 || info.IsDir() {
+		return "", fmt.Errorf("environment target `%s` %w", path, errIsNotARegularNon)
+	}
+	if !restore.files[path].replace {
+		return "", fmt.Errorf("%w `%s` already exists", errEnvironmentTarget, path)
+	}
+	backup := filepath.Join(restore.backups, strconv.Itoa(index))
+	if err := hostFiles.Rename(target, backup); err != nil {
+		return "", fmt.Errorf("%w `%s`: %s", errCannotPreserveEnvironmentTarget, path, err.Error())
+	}
+	return backup, nil
+}
+
 func stageEnvironmentFile(stage, path, contents string) error {
 	staged := filepath.Join(stage, filepath.FromSlash(path))
-	if err := hostFiles.MkdirAll(filepath.Dir(staged), 0o755); err != nil {
-		return fmt.Errorf("cannot stage environment target `%s`: %s", path, err.Error())
+	if err := hostFiles.MkdirAll(filepath.Dir(staged), directoryMode); err != nil {
+		return fmt.Errorf("%w `%s`: %s", errCannotStageEnvironmentTarget, path, err.Error())
 	}
-	file, err := hostFiles.OpenFile(staged, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	file, err := hostFiles.OpenFile(staged, os.O_WRONLY|os.O_CREATE|os.O_EXCL, privateFileMode)
 	if err != nil {
-		return fmt.Errorf("cannot create environment stage `%s`: %s", path, err.Error())
+		return fmt.Errorf("%w `%s`: %s", errCannotCreateEnvironmentStage, path, err.Error())
 	}
 	if _, err := file.WriteString(contents); err != nil {
-		return errors.Join(fmt.Errorf("cannot write environment stage `%s`: %s", path, err.Error()), file.Close())
+		return errors.Join(fmt.Errorf("%w `%s`: %s", errCannotWriteEnvironmentStage, path, err.Error()), file.Close())
 	}
 	if err := file.Sync(); err != nil {
-		return errors.Join(fmt.Errorf("cannot sync environment stage `%s`: %s", path, err.Error()), file.Close())
+		return errors.Join(fmt.Errorf("%w `%s`: %s", errCannotSyncEnvironmentStage, path, err.Error()), file.Close())
 	}
 	return file.Close()
 }
 
 func removeEnvironmentFiles(root string, installed []string) error {
 	var failures []error
-	for i := len(installed) - 1; i >= 0; i-- {
-		if err := hostFiles.Remove(filepath.Join(root, filepath.FromSlash(installed[i]))); err != nil {
+	for _, i := range slices.Backward(installed) {
+		if err := hostFiles.Remove(filepath.Join(root, filepath.FromSlash(i))); err != nil {
 			failures = append(failures, err)
 		}
 	}
@@ -791,10 +833,10 @@ func removeEnvironmentFiles(root string, installed []string) error {
 // checked component by component from the link itself, never by following it.
 func ensureEnvironmentPathIsSafe(root, relative string) error {
 	current := root
-	for _, segment := range strings.Split(relative, "/") {
+	for segment := range strings.SplitSeq(relative, "/") {
 		current = filepath.Join(current, segment)
 		if info, err := hostFiles.Lstat(current); err == nil && info.Mode()&fs.ModeSymlink != 0 {
-			return fmt.Errorf("environment target `%s` crosses a symbolic link", relative)
+			return fmt.Errorf("environment target `%s` %w", relative, errCrossesASymbolicLink)
 		}
 	}
 	return nil
@@ -805,7 +847,7 @@ func isNormalPath(path string) bool {
 	if trimmed == "" {
 		return false
 	}
-	for _, segment := range strings.Split(trimmed, "/") {
+	for segment := range strings.SplitSeq(trimmed, "/") {
 		if segment == "" || segment == "." || segment == ".." || strings.ContainsRune(segment, '\\') {
 			return false
 		}
@@ -818,7 +860,7 @@ func isRepositoryPath(path string) bool {
 		return false
 	}
 	depth := 0
-	for _, segment := range strings.Split(path, "/") {
+	for segment := range strings.SplitSeq(path, "/") {
 		switch segment {
 		case "..":
 			depth--
@@ -838,7 +880,7 @@ func leavesRoot(path string) bool {
 		return true
 	}
 	depth := 0
-	for _, segment := range strings.Split(path, "/") {
+	for segment := range strings.SplitSeq(path, "/") {
 		switch segment {
 		case "..":
 			depth--

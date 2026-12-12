@@ -2,6 +2,8 @@ package application_test
 
 import (
 	"errors"
+	"maps"
+	"slices"
 	"strings"
 	"testing"
 
@@ -37,13 +39,7 @@ func (s *memoryHarnessStore) Replace(root string, transaction application.Adapte
 		if under {
 			continue
 		}
-		exact := false
-		for _, single := range transaction.ExactPaths {
-			if path == single {
-				exact = true
-				break
-			}
-		}
+		exact := slices.Contains(transaction.ExactPaths, path)
 		if exact {
 			continue
 		}
@@ -111,6 +107,8 @@ const harnessInstructionConfig = `harness:
 const harnessRootInstruction = "---\nname: root\n---\nRoot.\n"
 
 func TestHarnessLeavesAcceptNoFlags(t *testing.T) {
+	t.Parallel()
+
 	for _, words := range [][]string{
 		{"harness", "adapters", "validate", "--file", "a.md"},
 		{"harness", "adapters", "generate", "--file", "a.md"},
@@ -124,23 +122,39 @@ func TestHarnessLeavesAcceptNoFlags(t *testing.T) {
 }
 
 func TestHarnessUndeclaredGroup(t *testing.T) {
+	t.Parallel()
+
 	rows := []struct {
 		name    string
 		words   []string
 		stream  string
 		payload string
 	}{
-		{"validate text", []string{"harness", "adapters", "validate"},
-			"rhino: [harness-adapters] harness: no adapter profiles are declared\n", ""},
-		{"generate text", []string{"harness", "adapters", "generate"},
-			"rhino: [harness-adapters] harness: no adapter profiles are declared\n", ""},
-		{"validate json", []string{"harness", "adapters", "validate", "--output", "json"},
-			"", `"code":"rhino.config.undeclared","message":"[harness-adapters] harness: no adapter profiles are declared"`},
-		{"generate json", []string{"harness", "adapters", "generate", "--output", "json"},
-			"", `"code":"rhino.config.undeclared","message":"[harness-adapters] harness: no adapter profiles are declared"`},
+		{
+			"validate text",
+			[]string{"harness", "adapters", "validate"},
+			"rhino: [harness-adapters] harness: no adapter profiles are declared\n", "",
+		},
+		{
+			"generate text",
+			[]string{"harness", "adapters", "generate"},
+			"rhino: [harness-adapters] harness: no adapter profiles are declared\n", "",
+		},
+		{
+			"validate json",
+			[]string{"harness", "adapters", "validate", "--output", "json"},
+			"", `"code":"rhino.config.undeclared","message":"[harness-adapters] harness: no adapter profiles are declared"`,
+		},
+		{
+			"generate json",
+			[]string{"harness", "adapters", "generate", "--output", "json"},
+			"", `"code":"rhino.config.undeclared","message":"[harness-adapters] harness: no adapter profiles are declared"`,
+		},
 	}
 	for _, row := range rows {
 		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
+
 			tree := harnessTree("policies: {}\n")
 			outcome := runHarnessValidate(tree, row.words...)
 			if outcome.ExitCode != 2 {
@@ -189,91 +203,13 @@ denials:
 `
 
 func TestHarnessPlannerRefusesBeforeAnyWrite(t *testing.T) {
-	rows := []struct {
-		name   string
-		config string
-		files  map[string]string
-		cause  string
-	}{
-		{"empty roster", "harness:\n  profiles: []\n", nil,
-			"harness: at least one adapter profile is required"},
-		{"agents need canonical", "harness:\n  profiles:\n    - id: alpha\n" + harnessFrontMatterAdapter, nil,
-			"harness: agent adapters require a canonical agent field declaration"},
-		{"dispatches need canonical field", "harness:\n  canonical:\n    agents: {name: name, description: description, grants: grants, denials: denials, constraints: constraints}\n  profiles:\n    - id: alpha\n      agent-adapter: {path: 'adapters/alpha/{name}.md', format: front-matter, route-field: body, route: 'See {path}.', dispatches: {field: tools, format: 'spawn({names})'}}\n", nil,
-			"harness: a dispatches adapter key requires a canonical dispatches field declaration"},
-		{"skills need canonical", "harness:\n  canonical:\n    agents: {name: name, description: description, grants: grants, denials: denials, constraints: constraints}\n  profiles:\n    - id: alpha\n      skill-adapter: {path: 'adapters/alpha/{name}.md', format: front-matter, route-field: body, route: 'See {path}.'}\n", nil,
-			"harness: skill adapters require a canonical skill field declaration"},
-		{"empty identifier", "harness:\n  profiles:\n    - id: '  '\n      instruction-adapter: {path: OUT.md, route: 'See {path}.'}\n", nil,
-			"harness: an adapter profile has an empty id"},
-		{"duplicated identifier", "harness:\n  profiles:\n    - id: alpha\n      instruction-adapter: {path: A.md, route: 'See {path}.'}\n    - id: alpha\n      instruction-adapter: {path: B.md, route: 'See {path}.'}\n", nil,
-			"harness: duplicated adapter profile `alpha`"},
-		{"no native representation", "harness:\n  profiles:\n    - id: alpha\n", nil,
-			"profile `alpha` declares no native adapter representation"},
-		{"adapter root under agents", harnessAgentProfile("      agent-adapter:\n        path: .agents/other/{name}.md\n        format: front-matter\n        route-field: body\n        route: 'See {path}.'\n"), nil,
-			"profile `alpha` has an invalid adapter path"},
-		{"adapter placeholder doubled", harnessAgentProfile("      agent-adapter:\n        path: adapters/{name}/{name}.md\n        format: front-matter\n        route-field: body\n        route: 'See {path}.'\n"), nil,
-			"profile `alpha` has an invalid adapter path"},
-		{"instruction under agents", "harness:\n  profiles:\n    - id: alpha\n      instruction-adapter: {path: .agents/OUT.md, route: 'See {path}.'}\n", nil,
-			"profile `alpha` has an invalid instruction adapter path"},
-		{"instruction is the root", "harness:\n  profiles:\n    - id: alpha\n      instruction-adapter: {path: AGENTS.md, route: 'See {path}.'}\n", nil,
-			"profile `alpha` has an invalid instruction adapter path"},
-		{"route without placeholder", "harness:\n  profiles:\n    - id: alpha\n      instruction-adapter: {path: OUT.md, route: 'See it.'}\n", nil,
-			"profile `alpha` must declare exactly one `{path}` route placeholder"},
-		{"route with two placeholders", "harness:\n  profiles:\n    - id: alpha\n      instruction-adapter: {path: OUT.md, route: 'See {path} and {path}.'}\n", nil,
-			"profile `alpha` must declare exactly one `{path}` route placeholder"},
-		{"required capability gap", "harness:\n  requirements: {capabilities: [read]}\n  profiles:\n    - id: alpha\n      instruction-adapter: {path: OUT.md, route: 'See {path}.'}\n", nil,
-			"profile `alpha` cannot represent required capability `read`"},
-		{"empty required capability", "harness:\n  requirements: {capabilities: ['']}\n  profiles:\n    - id: alpha\n      instruction-adapter: {path: OUT.md, route: 'See {path}.'}\n", nil,
-			"harness: required capability is empty"},
-		{"nested family roots", "harness:\n  canonical:\n    agents: {name: name, description: description, grants: grants, denials: denials, constraints: constraints}\n    skills: {name: name, description: description}\n  profiles:\n    - id: alpha\n" + harnessFrontMatterAdapter + "      skill-adapter:\n        path: adapters/alpha/{name}.md\n        format: front-matter\n        route-field: body\n        route: 'See {path}.'\n", nil,
-			"harness: adapter roots must be distinct, non-overlapping repository paths"},
-		{"route field mismatches format", harnessAgentProfile("      agent-adapter:\n        path: adapters/alpha/agents/{name}.toml\n        format: toml\n        route-field: body\n        route: 'See {path}.'\n"), nil,
-			"profile `alpha` has a route field incompatible with its adapter format"},
-		{"empty route field", harnessAgentProfile("      agent-adapter:\n        path: adapters/alpha/agents/{name}.toml\n        format: toml\n        route-field: '  '\n        route: 'See {path}.'\n"), nil,
-			"profile `alpha` has an empty adapter route field"},
-		{"exact agent pattern with a bad route", "harness:\n  canonical:\n    agents: {name: name, description: description, grants: grants, denials: denials, constraints: constraints}\n  profiles:\n    - id: alpha\n      agent-adapter: {path: '.agents/agents/{name}/adapter.md', format: front-matter, route-field: body, route: 'See it.'}\n", nil,
-			"profile `alpha` must declare exactly one `{path}` route placeholder"},
-		{"translation members collide with a scalar", harnessAgentProfile("      agent-adapter:\n        path: adapters/alpha/agents/{name}.md\n        format: front-matter\n        route-field: body\n        route: 'See {path}.'\n        fixed: {tools: agent}\n        translations: [{when: always, field: tools, members: [run]}]\n"), nil,
-			"profile `alpha` has an invalid capability translation"},
-		{"translation entries rival members", harnessAgentProfile("      agent-adapter:\n        path: adapters/alpha/agents/{name}.md\n        format: front-matter\n        route-field: body\n        route: 'See {path}.'\n        translations: [{when: always, field: tools, members: [run]}, {when: always, field: tools, entries: {mode: strict}}]\n"), nil,
-			"profile `alpha` mixes incompatible capability translations"},
-		{"translation entries meet a fixed scalar", harnessAgentProfile("      agent-adapter:\n        path: adapters/alpha/agents/{name}.md\n        format: front-matter\n        route-field: body\n        route: 'See {path}.'\n        fixed: {tools: agent}\n        translations: [{when: always, field: tools, entries: {mode: strict}}]\n"), nil,
-			"profile `alpha` has an invalid capability translation"},
-		{"allow-map with a missing canonical field", harnessAgentProfile("      agent-adapter:\n        path: adapters/alpha/agents/{name}.md\n        format: front-matter\n        route-field: body\n        route: 'See {path}.'\n        translations: [{when: always, field: tools, entries: {mode: strict}}]\n        dispatches: {field: tools, format: allow-map}\n"), nil,
-			"harness: a dispatches adapter key requires a canonical dispatches field declaration"},
-		{"flat agent pattern stays invalid", "harness:\n  canonical:\n    agents: {name: name, description: description, grants: grants, denials: denials, constraints: constraints}\n  profiles:\n    - id: alpha\n      agent-adapter: {path: '.agents/agents/{name}.md', format: front-matter, route-field: body, route: 'See {path}.'}\n", nil,
-			"profile `alpha` has an invalid adapter path"},
-		{"duplicated instruction path", "harness:\n  profiles:\n    - id: alpha\n      instruction-adapter: {path: OUT.md, route: 'See {path}.'}\n    - id: beta\n      instruction-adapter: {path: OUT.md, route: 'See {path}.'}\n", nil,
-			"harness: exact adapter paths must be distinct and outside every adapter root"},
-		{"instruction path inside a family", "harness:\n  canonical:\n    agents: {name: name, description: description, grants: grants, denials: denials, constraints: constraints}\n  profiles:\n    - id: alpha\n      instruction-adapter: {path: 'adapters/alpha/agents/OUT.md', route: 'See {path}.'}\n" + harnessFrontMatterAdapter, nil,
-			"harness: exact adapter paths must be distinct and outside every adapter root"},
-		{"exact pattern under the wrong root", "harness:\n  canonical:\n    agents: {name: name, description: description, grants: grants, denials: denials, constraints: constraints}\n  profiles:\n    - id: alpha\n      agent-adapter: {path: '.agents/skills/{name}/adapter.md', format: front-matter, route-field: body, route: 'See {path}.'}\n", nil,
-			"profile `alpha` has an invalid adapter path"},
-		{"pattern sample escapes the root", "harness:\n  canonical:\n    agents: {name: name, description: description, grants: grants, denials: denials, constraints: constraints}\n  profiles:\n    - id: alpha\n      agent-adapter: {path: 'adapters/../gone/{name}/adapter.md', format: front-matter, route-field: body, route: 'See {path}.'}\n", nil,
-			"profile `alpha` has an invalid adapter path"},
-		{"exact agent root is not a family", "harness:\n  canonical:\n    agents: {name: name, description: description, grants: grants, denials: denials, constraints: constraints}\n  profiles:\n    - id: alpha\n      agent-adapter: {path: '.agents/other/{name}/adapter.md', format: front-matter, route-field: body, route: 'See {path}.'}\n", nil,
-			"profile `alpha` has an invalid adapter path"},
-		{"repeated native field", harnessAgentProfile("      agent-adapter:\n        path: adapters/alpha/agents/{name}.md\n        format: front-matter\n        route-field: body\n        route: 'See {path}.'\n        identity: {title: name}\n        fixed: {title: agent}\n"), nil,
-			"profile `alpha` repeats or omits an adapter field"},
-		{"dispatches collide with a field", "harness:\n  canonical:\n    agents: {name: name, description: description, grants: grants, denials: denials, constraints: constraints, dispatches: dispatches}\n  profiles:\n    - id: alpha\n      agent-adapter:\n        path: adapters/alpha/agents/{name}.md\n        format: front-matter\n        route-field: body\n        route: 'See {path}.'\n        fixed: {tools: agent}\n        dispatches: {field: tools, format: 'spawn({names})'}\n", nil,
-			"profile `alpha` repeats or omits an adapter field"},
-		{"invalid dispatches declaration", "harness:\n  canonical:\n    agents: {name: name, description: description, grants: grants, denials: denials, constraints: constraints, dispatches: dispatches}\n  profiles:\n    - id: alpha\n      agent-adapter:\n        path: adapters/alpha/agents/{name}.md\n        format: front-matter\n        route-field: body\n        route: 'See {path}.'\n        dispatches: {field: a.b.c, format: allow-map}\n", nil,
-			"profile `alpha` has an invalid dispatches declaration"},
-		{"translation without its capability", harnessAgentProfile("      agent-adapter:\n        path: adapters/alpha/agents/{name}.md\n        format: front-matter\n        route-field: body\n        route: 'See {path}.'\n        translations: [{when: requires, field: access, members: [read]}]\n"), nil,
-			"profile `alpha` has an invalid capability translation"},
-		{"mixed translation kinds", harnessAgentProfile("      agent-adapter:\n        path: adapters/alpha/agents/{name}.md\n        format: front-matter\n        route-field: body\n        route: 'See {path}.'\n        translations: [{when: always, field: access, members: [read]}, {when: always, field: access, entries: {mode: strict}}]\n"), nil,
-			"profile `alpha` mixes incompatible capability translations"},
-		{"tier fields share a name", harnessAgentProfile("      agent-adapter:\n        path: adapters/alpha/agents/{name}.md\n        format: front-matter\n        route-field: body\n        route: 'See {path}.'\n        tier-fields: {model: model, effort: model}\n"), nil,
-			"profile `alpha` has invalid tier fields"},
-		{"missing declared agents root", "harness:\n  agents-root: gone\n  profiles:\n    - id: alpha\n      instruction-adapter: {path: OUT.md, route: 'See {path}.'}\n", nil,
-			"canonical agents root `gone` is missing"},
-		{"invalid declared agents root", "harness:\n  agents-root: '..'\n  profiles:\n    - id: alpha\n      instruction-adapter: {path: OUT.md, route: 'See {path}.'}\n", nil,
-			"harness: invalid canonical agents root `..`"},
-		{"missing root instruction", "harness:\n  profiles:\n    - id: alpha\n      instruction-adapter: {path: OUT.md, route: 'See {path}.'}\n", map[string]string{},
-			"canonical source `AGENTS.md` is missing"},
-	}
+	t.Parallel()
+
+	rows := harnessPlannerRefusesBeforeAnyWriteCases()
 	for _, row := range rows {
 		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
+
 			for _, leaf := range [][]string{{"harness", "adapters", "validate"}, {"harness", "adapters", "generate"}} {
 				tree := harnessTree(row.config)
 				if row.files == nil {
@@ -295,71 +231,186 @@ func TestHarnessPlannerRefusesBeforeAnyWrite(t *testing.T) {
 	}
 }
 
-func TestHarnessDiscoveryAndRenderRefusals(t *testing.T) {
-	rows := []struct {
-		name    string
-		profile string
-		files   map[string]string
-		cause   string
-	}{
-		{"selection without a source", harnessFrontMatterAdapter + "        agents: [ghost]\n",
-			map[string]string{".agents/agents/reviewer.md": harnessReviewerAgent},
-			"profile `alpha` selects agent `ghost` with no canonical source"},
-		{"tier missing from an agent", harnessFrontMatterAdapter + "      tiers: {fast: {model: m1, effort: low}}\n",
-			map[string]string{".agents/agents/reviewer.md": harnessReviewerAgent},
-			"harness-tier-missing: canonical agent `.agents/agents/reviewer.md` declares no tier in its `tier` field"},
-		{"tier undeclared by a profile", "      agent-adapter:\n        path: adapters/alpha/agents/{name}.md\n        format: front-matter\n        route-field: body\n        route: 'See {path}.'\n      tiers: {slow: {model: m9, effort: low}}\n",
-			map[string]string{".agents/agents/reviewer.md": "---\nname: reviewer\ndescription: Review changes.\ntier: fast\ngrants:\n  - read\ndenials:\n  - net\n---\n"},
-			"harness-tier-undeclared: profile `alpha` declares no tier `fast` for canonical agent `.agents/agents/reviewer.md`"},
-		{"agent name mismatches its path", harnessFrontMatterAdapter,
-			map[string]string{".agents/agents/reviewer.md": "---\nname: other\ndescription: Review changes.\ngrants:\n  - read\ndenials:\n  - net\n---\n"},
-			"canonical agent `.agents/agents/reviewer.md` has a name that does not match its path"},
-		{"front matter never opens", harnessFrontMatterAdapter,
-			map[string]string{".agents/agents/reviewer.md": "name: reviewer\n"},
-			"canonical source `.agents/agents/reviewer.md` has no leading front matter"},
-		{"front matter never closes", harnessFrontMatterAdapter,
-			map[string]string{".agents/agents/reviewer.md": "---\nname: reviewer\n"},
-			"canonical source `.agents/agents/reviewer.md` has unterminated front matter"},
-		{"indented front matter key", harnessFrontMatterAdapter,
-			map[string]string{".agents/agents/reviewer.md": "---\n name: reviewer\n---\n"},
-			"canonical source `.agents/agents/reviewer.md` has malformed front matter"},
-		{"repeated front matter key", harnessFrontMatterAdapter,
-			map[string]string{".agents/agents/reviewer.md": "---\nname: reviewer\nname: reviewer\n---\n"},
-			"canonical source `.agents/agents/reviewer.md` repeats or omits a front matter key"},
-		{"missing required metadata", harnessFrontMatterAdapter,
-			map[string]string{".agents/agents/reviewer.md": "---\nname: reviewer\n---\n"},
-			"canonical source `.agents/agents/reviewer.md` has no `description` metadata field"},
-		{"blank scalar metadata", harnessFrontMatterAdapter,
-			map[string]string{".agents/agents/reviewer.md": "---\nname: reviewer\ndescription: '   '\ngrants:\n  - read\ndenials:\n  - net\n---\n"},
-			"canonical source `.agents/agents/reviewer.md` has a non-scalar `description` metadata field"},
-		{"scalar where a list belongs", harnessFrontMatterAdapter,
-			map[string]string{".agents/agents/reviewer.md": "---\nname: reviewer\ndescription: Review changes.\ngrants: read\ndenials: [net]\n---\n"},
-			"canonical source `.agents/agents/reviewer.md` has a non-list `grants` metadata field"},
-		{"absent field already rendered", "      agent-adapter:\n        path: adapters/alpha/agents/{name}.md\n        format: front-matter\n        route-field: body\n        route: 'See {path}.'\n        fixed: {kind: agent}\n        absent: [kind]\n",
-			map[string]string{".agents/agents/reviewer.md": "---\nname: reviewer\ndescription: Review changes.\ntier: fast\ngrants:\n  - read\ndenials:\n  - net\n---\n"},
-			"canonical source `.agents/agents/reviewer.md` requires an absent adapter field"},
-		{"unscoped spawn tool", "      agent-adapter:\n        path: adapters/alpha/agents/{name}.md\n        format: front-matter\n        route-field: body\n        route: 'See {path}.'\n        translations: [{when: always, field: tools, members: [run]}]\n        dispatches: {field: tools, format: 'run({names})'}\n",
-			map[string]string{".agents/agents/reviewer.md": "---\nname: reviewer\ndescription: Review changes.\ntier: fast\ngrants:\n  - read\ndenials:\n  - net\ndispatches:\n  - run\n---\n"},
-			"harness-dispatch-unscoped: profile `alpha` renders an unscoped `run` for canonical agent `.agents/agents/reviewer.md`"},
-		{"absent removal without a member list", "      agent-adapter:\n        path: adapters/alpha/agents/{name}.md\n        format: front-matter\n        route-field: body\n        route: 'See {path}.'\n        translations: [{when: always, field: tools, absent-members: [run]}]\n",
-			map[string]string{".agents/agents/reviewer.md": "---\nname: reviewer\ndescription: Review changes.\ntier: fast\ngrants:\n  - read\ndenials:\n  - net\n---\n"},
-			"adapter output cannot remove members from undeclared field `tools`"},
-		{"dispatches collide with entries", "      agent-adapter:\n        path: adapters/alpha/agents/{name}.md\n        format: front-matter\n        route-field: body\n        route: 'See {path}.'\n        translations: [{when: always, field: tools, entries: {mode: strict}}]\n        dispatches: {field: tools, format: 'spawn({names})'}\n",
-			map[string]string{".agents/agents/reviewer.md": "---\nname: reviewer\ndescription: Review changes.\ntier: fast\ngrants:\n  - read\ndenials:\n  - net\ndispatches:\n  - x\n---\n"},
-			"adapter output conflicts at `tools`"},
-		{"allow-map repeats translation entries", "      agent-adapter:\n        path: adapters/alpha/agents/{name}.md\n        format: front-matter\n        route-field: body\n        route: 'See {path}.'\n        translations: [{when: always, field: tools, entries: {mode: strict}}]\n        dispatches: {field: tools, format: allow-map}\n",
-			map[string]string{".agents/agents/reviewer.md": "---\nname: reviewer\ndescription: Review changes.\ntier: fast\ngrants:\n  - read\ndenials:\n  - net\ndispatches:\n  - x\n---\n"},
-			"adapter output repeats field `tools`"},
+// harnessPlannerRefusesBeforeAnyWriteCase is one case TestHarnessPlannerRefusesBeforeAnyWrite runs.
+type harnessPlannerRefusesBeforeAnyWriteCase struct {
+	name   string
+	config string
+	files  map[string]string
+	cause  string
+}
+
+// harnessPlannerRefusesBeforeAnyWriteCases returns the cases TestHarnessPlannerRefusesBeforeAnyWrite runs.
+func harnessPlannerRefusesBeforeAnyWriteCases() []harnessPlannerRefusesBeforeAnyWriteCase {
+	return []harnessPlannerRefusesBeforeAnyWriteCase{
+		{
+			"empty roster", "harness:\n  profiles: []\n", nil,
+			"harness: at least one adapter profile is required",
+		},
+		{
+			"agents need canonical", "harness:\n  profiles:\n    - id: alpha\n" + harnessFrontMatterAdapter, nil,
+			"harness: agent adapters require a canonical agent field declaration",
+		},
+		{
+			"dispatches need canonical field", "harness:\n  canonical:\n    agents: {name: name, description: description, grants: grants, denials: denials, constraints: constraints}\n  profiles:\n    - id: alpha\n      agent-adapter: {path: 'adapters/alpha/{name}.md', format: front-matter, route-field: body, route: 'See {path}.', dispatches: {field: tools, format: 'spawn({names})'}}\n", nil,
+			"harness: a dispatches adapter key requires a canonical dispatches field declaration",
+		},
+		{
+			"skills need canonical", "harness:\n  canonical:\n    agents: {name: name, description: description, grants: grants, denials: denials, constraints: constraints}\n  profiles:\n    - id: alpha\n      skill-adapter: {path: 'adapters/alpha/{name}.md', format: front-matter, route-field: body, route: 'See {path}.'}\n", nil,
+			"harness: skill adapters require a canonical skill field declaration",
+		},
+		{
+			"empty identifier", "harness:\n  profiles:\n    - id: '  '\n      instruction-adapter: {path: OUT.md, route: 'See {path}.'}\n", nil,
+			"harness: an adapter profile has an empty id",
+		},
+		{
+			"duplicated identifier", "harness:\n  profiles:\n    - id: alpha\n      instruction-adapter: {path: A.md, route: 'See {path}.'}\n    - id: alpha\n      instruction-adapter: {path: B.md, route: 'See {path}.'}\n", nil,
+			"harness: duplicated adapter profile `alpha`",
+		},
+		{
+			"no native representation", "harness:\n  profiles:\n    - id: alpha\n", nil,
+			"profile `alpha` declares no native adapter representation",
+		},
+		{
+			"adapter root under agents", harnessAgentProfile("      agent-adapter:\n        path: .agents/other/{name}.md\n        format: front-matter\n        route-field: body\n        route: 'See {path}.'\n"), nil,
+			"profile `alpha` has an invalid adapter path",
+		},
+		{
+			"adapter placeholder doubled", harnessAgentProfile("      agent-adapter:\n        path: adapters/{name}/{name}.md\n        format: front-matter\n        route-field: body\n        route: 'See {path}.'\n"), nil,
+			"profile `alpha` has an invalid adapter path",
+		},
+		{
+			"instruction under agents", "harness:\n  profiles:\n    - id: alpha\n      instruction-adapter: {path: .agents/OUT.md, route: 'See {path}.'}\n", nil,
+			"profile `alpha` has an invalid instruction adapter path",
+		},
+		{
+			"instruction is the root", "harness:\n  profiles:\n    - id: alpha\n      instruction-adapter: {path: AGENTS.md, route: 'See {path}.'}\n", nil,
+			"profile `alpha` has an invalid instruction adapter path",
+		},
+		{
+			"route without placeholder", "harness:\n  profiles:\n    - id: alpha\n      instruction-adapter: {path: OUT.md, route: 'See it.'}\n", nil,
+			"profile `alpha` must declare exactly one `{path}` route placeholder",
+		},
+		{
+			"route with two placeholders", "harness:\n  profiles:\n    - id: alpha\n      instruction-adapter: {path: OUT.md, route: 'See {path} and {path}.'}\n", nil,
+			"profile `alpha` must declare exactly one `{path}` route placeholder",
+		},
+		{
+			"required capability gap", "harness:\n  requirements: {capabilities: [read]}\n  profiles:\n    - id: alpha\n      instruction-adapter: {path: OUT.md, route: 'See {path}.'}\n", nil,
+			"profile `alpha` cannot represent required capability `read`",
+		},
+		{
+			"empty required capability", "harness:\n  requirements: {capabilities: ['']}\n  profiles:\n    - id: alpha\n      instruction-adapter: {path: OUT.md, route: 'See {path}.'}\n", nil,
+			"harness: required capability is empty",
+		},
+		{
+			"nested family roots", "harness:\n  canonical:\n    agents: {name: name, description: description, grants: grants, denials: denials, constraints: constraints}\n    skills: {name: name, description: description}\n  profiles:\n    - id: alpha\n" + harnessFrontMatterAdapter + "      skill-adapter:\n        path: adapters/alpha/{name}.md\n        format: front-matter\n        route-field: body\n        route: 'See {path}.'\n", nil,
+			"harness: adapter roots must be distinct, non-overlapping repository paths",
+		},
+		{
+			"route field mismatches format", harnessAgentProfile("      agent-adapter:\n        path: adapters/alpha/agents/{name}.toml\n        format: toml\n        route-field: body\n        route: 'See {path}.'\n"), nil,
+			"profile `alpha` has a route field incompatible with its adapter format",
+		},
+		{
+			"empty route field", harnessAgentProfile("      agent-adapter:\n        path: adapters/alpha/agents/{name}.toml\n        format: toml\n        route-field: '  '\n        route: 'See {path}.'\n"), nil,
+			"profile `alpha` has an empty adapter route field",
+		},
+		{
+			"exact agent pattern with a bad route", "harness:\n  canonical:\n    agents: {name: name, description: description, grants: grants, denials: denials, constraints: constraints}\n  profiles:\n    - id: alpha\n      agent-adapter: {path: '.agents/agents/{name}/adapter.md', format: front-matter, route-field: body, route: 'See it.'}\n", nil,
+			"profile `alpha` must declare exactly one `{path}` route placeholder",
+		},
+		{
+			"translation members collide with a scalar", harnessAgentProfile("      agent-adapter:\n        path: adapters/alpha/agents/{name}.md\n        format: front-matter\n        route-field: body\n        route: 'See {path}.'\n        fixed: {tools: agent}\n        translations: [{when: always, field: tools, members: [run]}]\n"), nil,
+			"profile `alpha` has an invalid capability translation",
+		},
+		{
+			"translation entries rival members", harnessAgentProfile("      agent-adapter:\n        path: adapters/alpha/agents/{name}.md\n        format: front-matter\n        route-field: body\n        route: 'See {path}.'\n        translations: [{when: always, field: tools, members: [run]}, {when: always, field: tools, entries: {mode: strict}}]\n"), nil,
+			"profile `alpha` mixes incompatible capability translations",
+		},
+		{
+			"translation entries meet a fixed scalar", harnessAgentProfile("      agent-adapter:\n        path: adapters/alpha/agents/{name}.md\n        format: front-matter\n        route-field: body\n        route: 'See {path}.'\n        fixed: {tools: agent}\n        translations: [{when: always, field: tools, entries: {mode: strict}}]\n"), nil,
+			"profile `alpha` has an invalid capability translation",
+		},
+		{
+			"allow-map with a missing canonical field", harnessAgentProfile("      agent-adapter:\n        path: adapters/alpha/agents/{name}.md\n        format: front-matter\n        route-field: body\n        route: 'See {path}.'\n        translations: [{when: always, field: tools, entries: {mode: strict}}]\n        dispatches: {field: tools, format: allow-map}\n"), nil,
+			"harness: a dispatches adapter key requires a canonical dispatches field declaration",
+		},
+		{
+			"flat agent pattern stays invalid", "harness:\n  canonical:\n    agents: {name: name, description: description, grants: grants, denials: denials, constraints: constraints}\n  profiles:\n    - id: alpha\n      agent-adapter: {path: '.agents/agents/{name}.md', format: front-matter, route-field: body, route: 'See {path}.'}\n", nil,
+			"profile `alpha` has an invalid adapter path",
+		},
+		{
+			"duplicated instruction path", "harness:\n  profiles:\n    - id: alpha\n      instruction-adapter: {path: OUT.md, route: 'See {path}.'}\n    - id: beta\n      instruction-adapter: {path: OUT.md, route: 'See {path}.'}\n", nil,
+			"harness: exact adapter paths must be distinct and outside every adapter root",
+		},
+		{
+			"instruction path inside a family", "harness:\n  canonical:\n    agents: {name: name, description: description, grants: grants, denials: denials, constraints: constraints}\n  profiles:\n    - id: alpha\n      instruction-adapter: {path: 'adapters/alpha/agents/OUT.md', route: 'See {path}.'}\n" + harnessFrontMatterAdapter, nil,
+			"harness: exact adapter paths must be distinct and outside every adapter root",
+		},
+		{
+			"exact pattern under the wrong root", "harness:\n  canonical:\n    agents: {name: name, description: description, grants: grants, denials: denials, constraints: constraints}\n  profiles:\n    - id: alpha\n      agent-adapter: {path: '.agents/skills/{name}/adapter.md', format: front-matter, route-field: body, route: 'See {path}.'}\n", nil,
+			"profile `alpha` has an invalid adapter path",
+		},
+		{
+			"pattern sample escapes the root", "harness:\n  canonical:\n    agents: {name: name, description: description, grants: grants, denials: denials, constraints: constraints}\n  profiles:\n    - id: alpha\n      agent-adapter: {path: 'adapters/../gone/{name}/adapter.md', format: front-matter, route-field: body, route: 'See {path}.'}\n", nil,
+			"profile `alpha` has an invalid adapter path",
+		},
+		{
+			"exact agent root is not a family", "harness:\n  canonical:\n    agents: {name: name, description: description, grants: grants, denials: denials, constraints: constraints}\n  profiles:\n    - id: alpha\n      agent-adapter: {path: '.agents/other/{name}/adapter.md', format: front-matter, route-field: body, route: 'See {path}.'}\n", nil,
+			"profile `alpha` has an invalid adapter path",
+		},
+		{
+			"repeated native field", harnessAgentProfile("      agent-adapter:\n        path: adapters/alpha/agents/{name}.md\n        format: front-matter\n        route-field: body\n        route: 'See {path}.'\n        identity: {title: name}\n        fixed: {title: agent}\n"), nil,
+			"profile `alpha` repeats or omits an adapter field",
+		},
+		{
+			"dispatches collide with a field", "harness:\n  canonical:\n    agents: {name: name, description: description, grants: grants, denials: denials, constraints: constraints, dispatches: dispatches}\n  profiles:\n    - id: alpha\n      agent-adapter:\n        path: adapters/alpha/agents/{name}.md\n        format: front-matter\n        route-field: body\n        route: 'See {path}.'\n        fixed: {tools: agent}\n        dispatches: {field: tools, format: 'spawn({names})'}\n", nil,
+			"profile `alpha` repeats or omits an adapter field",
+		},
+		{
+			"invalid dispatches declaration", "harness:\n  canonical:\n    agents: {name: name, description: description, grants: grants, denials: denials, constraints: constraints, dispatches: dispatches}\n  profiles:\n    - id: alpha\n      agent-adapter:\n        path: adapters/alpha/agents/{name}.md\n        format: front-matter\n        route-field: body\n        route: 'See {path}.'\n        dispatches: {field: a.b.c, format: allow-map}\n", nil,
+			"profile `alpha` has an invalid dispatches declaration",
+		},
+		{
+			"translation without its capability", harnessAgentProfile("      agent-adapter:\n        path: adapters/alpha/agents/{name}.md\n        format: front-matter\n        route-field: body\n        route: 'See {path}.'\n        translations: [{when: requires, field: access, members: [read]}]\n"), nil,
+			"profile `alpha` has an invalid capability translation",
+		},
+		{
+			"mixed translation kinds", harnessAgentProfile("      agent-adapter:\n        path: adapters/alpha/agents/{name}.md\n        format: front-matter\n        route-field: body\n        route: 'See {path}.'\n        translations: [{when: always, field: access, members: [read]}, {when: always, field: access, entries: {mode: strict}}]\n"), nil,
+			"profile `alpha` mixes incompatible capability translations",
+		},
+		{
+			"tier fields share a name", harnessAgentProfile("      agent-adapter:\n        path: adapters/alpha/agents/{name}.md\n        format: front-matter\n        route-field: body\n        route: 'See {path}.'\n        tier-fields: {model: model, effort: model}\n"), nil,
+			"profile `alpha` has invalid tier fields",
+		},
+		{
+			"missing declared agents root", "harness:\n  agents-root: gone\n  profiles:\n    - id: alpha\n      instruction-adapter: {path: OUT.md, route: 'See {path}.'}\n", nil,
+			"canonical agents root `gone` is missing",
+		},
+		{
+			"invalid declared agents root", "harness:\n  agents-root: '..'\n  profiles:\n    - id: alpha\n      instruction-adapter: {path: OUT.md, route: 'See {path}.'}\n", nil,
+			"harness: invalid canonical agents root `..`",
+		},
+		{
+			"missing root instruction", "harness:\n  profiles:\n    - id: alpha\n      instruction-adapter: {path: OUT.md, route: 'See {path}.'}\n",
+			map[string]string{},
+			"canonical source `AGENTS.md` is missing",
+		},
 	}
+}
+
+func TestHarnessDiscoveryAndRenderRefusals(t *testing.T) {
+	t.Parallel()
+
+	rows := harnessDiscoveryAndRenderRefusalsCases()
 	prefix := "harness:\n  canonical:\n    agents: {name: name, description: description, grants: grants, denials: denials, constraints: constraints, tier: tier, dispatches: dispatches}\n  profiles:\n    - id: alpha\n"
 	for _, row := range rows {
 		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
+
 			for _, leaf := range [][]string{{"harness", "adapters", "validate"}, {"harness", "adapters", "generate"}} {
 				tree := harnessTree(prefix + row.profile)
 				tree.files["AGENTS.md"] = harnessRootInstruction
-				for path, contents := range row.files {
-					tree.files[path] = contents
-				}
+				maps.Copy(tree.files, row.files)
 				store := &memoryHarnessStore{tree: tree}
 				outcome := runHarnessGenerate(tree, store, &stubModelResolver{}, leaf...)
 				if outcome.ExitCode != 2 {
@@ -376,7 +427,103 @@ func TestHarnessDiscoveryAndRenderRefusals(t *testing.T) {
 	}
 }
 
+// harnessDiscoveryAndRenderRefusalsCase is one case TestHarnessDiscoveryAndRenderRefusals runs.
+type harnessDiscoveryAndRenderRefusalsCase struct {
+	name    string
+	profile string
+	files   map[string]string
+	cause   string
+}
+
+// harnessDiscoveryAndRenderRefusalsCases returns the cases TestHarnessDiscoveryAndRenderRefusals runs.
+func harnessDiscoveryAndRenderRefusalsCases() []harnessDiscoveryAndRenderRefusalsCase {
+	return []harnessDiscoveryAndRenderRefusalsCase{
+		{
+			"selection without a source", harnessFrontMatterAdapter + "        agents: [ghost]\n",
+			map[string]string{".agents/agents/reviewer.md": harnessReviewerAgent},
+			"profile `alpha` selects agent `ghost` with no canonical source",
+		},
+		{
+			"tier missing from an agent", harnessFrontMatterAdapter + "      tiers: {fast: {model: m1, effort: low}}\n",
+			map[string]string{".agents/agents/reviewer.md": harnessReviewerAgent},
+			"harness-tier-missing: canonical agent `.agents/agents/reviewer.md` declares no tier in its `tier` field",
+		},
+		{
+			"tier undeclared by a profile", "      agent-adapter:\n        path: adapters/alpha/agents/{name}.md\n        format: front-matter\n        route-field: body\n        route: 'See {path}.'\n      tiers: {slow: {model: m9, effort: low}}\n",
+			map[string]string{".agents/agents/reviewer.md": "---\nname: reviewer\ndescription: Review changes.\ntier: fast\ngrants:\n  - read\ndenials:\n  - net\n---\n"},
+			"harness-tier-undeclared: profile `alpha` declares no tier `fast` for canonical agent `.agents/agents/reviewer.md`",
+		},
+		{
+			"agent name mismatches its path", harnessFrontMatterAdapter,
+			map[string]string{".agents/agents/reviewer.md": "---\nname: other\ndescription: Review changes.\ngrants:\n  - read\ndenials:\n  - net\n---\n"},
+			"canonical agent `.agents/agents/reviewer.md` has a name that does not match its path",
+		},
+		{
+			"front matter never opens", harnessFrontMatterAdapter,
+			map[string]string{".agents/agents/reviewer.md": "name: reviewer\n"},
+			"canonical source `.agents/agents/reviewer.md` has no leading front matter",
+		},
+		{
+			"front matter never closes", harnessFrontMatterAdapter,
+			map[string]string{".agents/agents/reviewer.md": "---\nname: reviewer\n"},
+			"canonical source `.agents/agents/reviewer.md` has unterminated front matter",
+		},
+		{
+			"indented front matter key", harnessFrontMatterAdapter,
+			map[string]string{".agents/agents/reviewer.md": "---\n name: reviewer\n---\n"},
+			"canonical source `.agents/agents/reviewer.md` has malformed front matter",
+		},
+		{
+			"repeated front matter key", harnessFrontMatterAdapter,
+			map[string]string{".agents/agents/reviewer.md": "---\nname: reviewer\nname: reviewer\n---\n"},
+			"canonical source `.agents/agents/reviewer.md` repeats or omits a front matter key",
+		},
+		{
+			"missing required metadata", harnessFrontMatterAdapter,
+			map[string]string{".agents/agents/reviewer.md": "---\nname: reviewer\n---\n"},
+			"canonical source `.agents/agents/reviewer.md` has no `description` metadata field",
+		},
+		{
+			"blank scalar metadata", harnessFrontMatterAdapter,
+			map[string]string{".agents/agents/reviewer.md": "---\nname: reviewer\ndescription: '   '\ngrants:\n  - read\ndenials:\n  - net\n---\n"},
+			"canonical source `.agents/agents/reviewer.md` has a non-scalar `description` metadata field",
+		},
+		{
+			"scalar where a list belongs", harnessFrontMatterAdapter,
+			map[string]string{".agents/agents/reviewer.md": "---\nname: reviewer\ndescription: Review changes.\ngrants: read\ndenials: [net]\n---\n"},
+			"canonical source `.agents/agents/reviewer.md` has a non-list `grants` metadata field",
+		},
+		{
+			"absent field already rendered", "      agent-adapter:\n        path: adapters/alpha/agents/{name}.md\n        format: front-matter\n        route-field: body\n        route: 'See {path}.'\n        fixed: {kind: agent}\n        absent: [kind]\n",
+			map[string]string{".agents/agents/reviewer.md": "---\nname: reviewer\ndescription: Review changes.\ntier: fast\ngrants:\n  - read\ndenials:\n  - net\n---\n"},
+			"canonical source `.agents/agents/reviewer.md` requires an absent adapter field",
+		},
+		{
+			"unscoped spawn tool", "      agent-adapter:\n        path: adapters/alpha/agents/{name}.md\n        format: front-matter\n        route-field: body\n        route: 'See {path}.'\n        translations: [{when: always, field: tools, members: [run]}]\n        dispatches: {field: tools, format: 'run({names})'}\n",
+			map[string]string{".agents/agents/reviewer.md": "---\nname: reviewer\ndescription: Review changes.\ntier: fast\ngrants:\n  - read\ndenials:\n  - net\ndispatches:\n  - run\n---\n"},
+			"harness-dispatch-unscoped: profile `alpha` renders an unscoped `run` for canonical agent `.agents/agents/reviewer.md`",
+		},
+		{
+			"absent removal without a member list", "      agent-adapter:\n        path: adapters/alpha/agents/{name}.md\n        format: front-matter\n        route-field: body\n        route: 'See {path}.'\n        translations: [{when: always, field: tools, absent-members: [run]}]\n",
+			map[string]string{".agents/agents/reviewer.md": "---\nname: reviewer\ndescription: Review changes.\ntier: fast\ngrants:\n  - read\ndenials:\n  - net\n---\n"},
+			"adapter output cannot remove members from undeclared field `tools`",
+		},
+		{
+			"dispatches collide with entries", "      agent-adapter:\n        path: adapters/alpha/agents/{name}.md\n        format: front-matter\n        route-field: body\n        route: 'See {path}.'\n        translations: [{when: always, field: tools, entries: {mode: strict}}]\n        dispatches: {field: tools, format: 'spawn({names})'}\n",
+			map[string]string{".agents/agents/reviewer.md": "---\nname: reviewer\ndescription: Review changes.\ntier: fast\ngrants:\n  - read\ndenials:\n  - net\ndispatches:\n  - x\n---\n"},
+			"adapter output conflicts at `tools`",
+		},
+		{
+			"allow-map repeats translation entries", "      agent-adapter:\n        path: adapters/alpha/agents/{name}.md\n        format: front-matter\n        route-field: body\n        route: 'See {path}.'\n        translations: [{when: always, field: tools, entries: {mode: strict}}]\n        dispatches: {field: tools, format: allow-map}\n",
+			map[string]string{".agents/agents/reviewer.md": "---\nname: reviewer\ndescription: Review changes.\ntier: fast\ngrants:\n  - read\ndenials:\n  - net\ndispatches:\n  - x\n---\n"},
+			"adapter output repeats field `tools`",
+		},
+	}
+}
+
 func TestHarnessValidateFindingsAndClean(t *testing.T) {
+	t.Parallel()
+
 	rows := []struct {
 		name   string
 		extra  map[string]string
@@ -384,24 +531,37 @@ func TestHarnessValidateFindingsAndClean(t *testing.T) {
 		stderr string
 		code   int
 	}{
-		{"missing adapter text", nil,
-			"", "[harness-adapters] CLAUDE.md: missing-adapter\n", 1},
-		{"missing adapter json", nil,
-			"{\"schemaVersion\":1,\"command\":\"harness-adapters\",\"status\":\"findings\",\"findings\":[\"CLAUDE.md: missing-adapter\"]}\n", "", 1},
-		{"divergent adapter", map[string]string{"CLAUDE.md": "stale words\n"},
-			"", "[harness-adapters] CLAUDE.md: divergent-adapter\n", 1},
-		{"clean text", map[string]string{"CLAUDE.md": "Read AGENTS.md and follow it.\n"},
-			"[harness-adapters] canonical adapter validation is clean\n", "", 0},
-		{"clean json", map[string]string{"CLAUDE.md": "Read AGENTS.md and follow it.\n"},
-			"{\"schemaVersion\":1,\"command\":\"harness-adapters\",\"status\":\"clean\",\"message\":\"canonical adapter validation is clean\"}\n", "", 0},
+		{
+			"missing adapter text", nil,
+			"", "[harness-adapters] CLAUDE.md: missing-adapter\n", 1,
+		},
+		{
+			"missing adapter json", nil,
+			"{\"schemaVersion\":1,\"command\":\"harness-adapters\",\"status\":\"findings\",\"findings\":[\"CLAUDE.md: missing-adapter\"]}\n", "", 1,
+		},
+		{
+			"divergent adapter",
+			map[string]string{"CLAUDE.md": "stale words\n"},
+			"", "[harness-adapters] CLAUDE.md: divergent-adapter\n", 1,
+		},
+		{
+			"clean text",
+			map[string]string{"CLAUDE.md": "Read AGENTS.md and follow it.\n"},
+			"[harness-adapters] canonical adapter validation is clean\n", "", 0,
+		},
+		{
+			"clean json",
+			map[string]string{"CLAUDE.md": "Read AGENTS.md and follow it.\n"},
+			"{\"schemaVersion\":1,\"command\":\"harness-adapters\",\"status\":\"clean\",\"message\":\"canonical adapter validation is clean\"}\n", "", 0,
+		},
 	}
 	for _, row := range rows {
 		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
+
 			tree := harnessTree(harnessInstructionConfig)
 			tree.files["AGENTS.md"] = harnessRootInstruction
-			for path, contents := range row.extra {
-				tree.files[path] = contents
-			}
+			maps.Copy(tree.files, row.extra)
 			words := []string{"harness", "adapters", "validate"}
 			if strings.Contains(row.stream, "json") || strings.Contains(row.name, "json") {
 				words = append(words, "--output", "json")
@@ -421,6 +581,8 @@ func TestHarnessValidateFindingsAndClean(t *testing.T) {
 }
 
 func TestHarnessPlanRefusalJSONCarriesHarnessCode(t *testing.T) {
+	t.Parallel()
+
 	tree := harnessTree("harness:\n  profiles: []\n")
 	tree.files["AGENTS.md"] = harnessRootInstruction
 	for _, leaf := range [][]string{{"harness", "adapters", "validate"}, {"harness", "adapters", "generate"}} {
@@ -437,6 +599,8 @@ func TestHarnessPlanRefusalJSONCarriesHarnessCode(t *testing.T) {
 }
 
 func TestHarnessGenerateWritesThenValidatesClean(t *testing.T) {
+	t.Parallel()
+
 	tree := harnessTree(harnessInstructionConfig)
 	tree.files["AGENTS.md"] = harnessRootInstruction
 	store := &memoryHarnessStore{tree: tree}
@@ -466,32 +630,9 @@ func TestHarnessGenerateWritesThenValidatesClean(t *testing.T) {
 }
 
 func TestHarnessGenerateRendersFrontMatterAndCatalog(t *testing.T) {
-	config := `harness:
-  canonical:
-    agents: {name: name, description: description, grants: grants, denials: denials, constraints: constraints, tier: tier}
-    skills: {name: name, description: description}
-  profiles:
-    - id: alpha
-      agent-adapter:
-        path: adapters/alpha/agents/{name}.md
-        format: front-matter
-        route-field: body
-        route: "Read {path}."
-        identity: {title: name}
-        fixed: {kind: agent}
-        lists: {abilities: skills}
-        tier-fields: {model: model, effort: effort}
-        empty-tier: {model: session}
-        translations:
-          - {when: requires, capability: read, field: access, members: [read-files]}
-      tiers: {fast: {model: model-a-1.0, effort: low}}
-      skill-adapter:
-        path: adapters/alpha/skills/{name}.toml
-        format: toml
-        route-field: source
-        route: "Read {path}."
-        identity: {title: name}
-`
+	t.Parallel()
+
+	config := harnessFrontMatterCatalogConfig
 	tree := harnessTree(config)
 	tree.files["AGENTS.md"] = harnessRootInstruction
 	tree.files[".agents/agents/reviewer.md"] = "---\nname: reviewer\ndescription: Review changes thoroughly.\ntier: fast\ngrants:\n  - read\ndenials:\n  - net\nskills:\n  - tidy\n---\n"
@@ -501,18 +642,7 @@ func TestHarnessGenerateRendersFrontMatterAndCatalog(t *testing.T) {
 	if outcome.ExitCode != 0 {
 		t.Fatalf("generate exit = %d (%q)", outcome.ExitCode, outcome.Stderr)
 	}
-	wantAdapter := `---
-abilities:
-  - tidy
-access: read-files
-effort: low
-kind: agent
-model: model-a-1.0
-title: reviewer
----
-
-Read .agents/agents/reviewer.md.
-`
+	wantAdapter := harnessFrontMatterReviewer
 	if got := tree.files["adapters/alpha/agents/reviewer.md"]; got != wantAdapter {
 		t.Fatalf("adapter = %q, want %q", got, wantAdapter)
 	}
@@ -543,7 +673,51 @@ Read .agents/agents/reviewer.md.
 	}
 }
 
+// harnessFrontMatterReviewer is the exact front-matter adapter that profile renders.
+const harnessFrontMatterReviewer = `---
+abilities:
+  - tidy
+access: read-files
+effort: low
+kind: agent
+model: model-a-1.0
+title: reviewer
+---
+
+Read .agents/agents/reviewer.md.
+`
+
+// harnessFrontMatterCatalogConfig declares a front-matter agent adapter and a TOML skill adapter.
+const harnessFrontMatterCatalogConfig = `harness:
+  canonical:
+    agents: {name: name, description: description, grants: grants, denials: denials, constraints: constraints, tier: tier}
+    skills: {name: name, description: description}
+  profiles:
+    - id: alpha
+      agent-adapter:
+        path: adapters/alpha/agents/{name}.md
+        format: front-matter
+        route-field: body
+        route: "Read {path}."
+        identity: {title: name}
+        fixed: {kind: agent}
+        lists: {abilities: skills}
+        tier-fields: {model: model, effort: effort}
+        empty-tier: {model: session}
+        translations:
+          - {when: requires, capability: read, field: access, members: [read-files]}
+      tiers: {fast: {model: model-a-1.0, effort: low}}
+      skill-adapter:
+        path: adapters/alpha/skills/{name}.toml
+        format: toml
+        route-field: source
+        route: "Read {path}."
+        identity: {title: name}
+`
+
 func TestHarnessValidateReportsStaleFamilyFiles(t *testing.T) {
+	t.Parallel()
+
 	tree := harnessTree(harnessAgentProfile(harnessFrontMatterAdapter))
 	tree.files["AGENTS.md"] = harnessRootInstruction
 	tree.files[".agents/agents/reviewer.md"] = harnessReviewerAgent
@@ -563,6 +737,8 @@ func TestHarnessValidateReportsStaleFamilyFiles(t *testing.T) {
 }
 
 func TestHarnessGenerateWithoutAStoreRefusesClosed(t *testing.T) {
+	t.Parallel()
+
 	tree := harnessTree(harnessInstructionConfig)
 	tree.files["AGENTS.md"] = harnessRootInstruction
 	outcome := runHarnessGenerate(tree, nil, &stubModelResolver{}, "harness", "adapters", "generate")
@@ -575,7 +751,10 @@ func TestHarnessGenerateWithoutAStoreRefusesClosed(t *testing.T) {
 	}
 }
 
+//nolint:cyclop // Each branch is an independent assertion that fails the test, so the test has no control flow of its own.
 func TestHarnessGenerateResolvesNewestModelAndWarnsOnFallback(t *testing.T) {
+	t.Parallel()
+
 	canonical := "harness:\n  canonical:\n    agents: {name: name, description: description, grants: grants, denials: denials, constraints: constraints, tier: tier}\n  profiles:\n    - id: alpha\n      agent-adapter: {path: 'adapters/alpha/{name}.md', format: front-matter, route-field: body, route: 'See {path}.', tier-fields: {model: model, effort: effort}}\n      tiers: {fast: {model-resolve: {command: [list-models], pattern: 'model-*', fallback: model-0.9}, effort: low}}\n"
 	tree := harnessTree(canonical)
 	tree.files["AGENTS.md"] = harnessRootInstruction
@@ -628,6 +807,8 @@ func TestHarnessGenerateResolvesNewestModelAndWarnsOnFallback(t *testing.T) {
 }
 
 func TestHarnessReadsBlockScalarsAndLiteralDashes(t *testing.T) {
+	t.Parallel()
+
 	config := `harness:
   canonical:
     agents: {name: name, description: description, grants: grants, denials: denials, constraints: constraints}
@@ -658,6 +839,8 @@ func TestHarnessReadsBlockScalarsAndLiteralDashes(t *testing.T) {
 }
 
 func TestHarnessRendersQuotedMultilineTOML(t *testing.T) {
+	t.Parallel()
+
 	config := "harness:\n  canonical:\n    agents: {name: name, description: description, grants: grants, denials: denials, constraints: constraints}\n  profiles:\n    - id: alpha\n      agent-adapter: {path: 'adapters/alpha/{name}.toml', format: toml, route-field: source, route: 'See {path}.', fixed: {dash: '-lead', mixed: \"a\\u0001b\\nc\", quotes3: 'a\"\"\"b', squote: \"it'\\\\s\", both: \"a\\\"b'c\"}}\n"
 	tree := harnessTree(config)
 	tree.files["AGENTS.md"] = harnessRootInstruction
@@ -675,6 +858,8 @@ func TestHarnessRendersQuotedMultilineTOML(t *testing.T) {
 }
 
 func TestHarnessResolvingTiersNeedNoAdapter(t *testing.T) {
+	t.Parallel()
+
 	config := "harness:\n  profiles:\n    - id: alpha\n      instruction-adapter: {path: OUT.md, route: 'See {path}.'}\n      tiers: {fast: {model: model-a-1.0, effort: low}}\n"
 	tree := harnessTree(config)
 	tree.files["AGENTS.md"] = harnessRootInstruction
@@ -688,7 +873,11 @@ func TestHarnessResolvingTiersNeedNoAdapter(t *testing.T) {
 }
 
 func TestHarnessUnreadableAndForeignBytesRefuse(t *testing.T) {
+	t.Parallel()
+
 	t.Run("non-text canonical source", func(t *testing.T) {
+		t.Parallel()
+
 		tree := harnessTree(harnessAgentProfile(harnessFrontMatterAdapter))
 		tree.files["AGENTS.md"] = harnessRootInstruction
 		tree.files[".agents/agents/reviewer.md"] = "x"
@@ -699,6 +888,8 @@ func TestHarnessUnreadableAndForeignBytesRefuse(t *testing.T) {
 		}
 	})
 	t.Run("unreadable marker", func(t *testing.T) {
+		t.Parallel()
+
 		config := harnessInstructionConfig + "  marker-surfaces: ['docs/*.md']\n"
 		tree := harnessTree(config)
 		tree.files["AGENTS.md"] = harnessRootInstruction
@@ -706,6 +897,7 @@ func TestHarnessUnreadableAndForeignBytesRefuse(t *testing.T) {
 		tree.files["docs/notes.md"] = "rhino generated\n"
 		tree.unreadable["docs/notes.md"] = true
 		outcome := runHarnessValidate(tree, "harness", "adapters", "validate")
+		//nolint:dupword // The refusal names the path twice: the finding's path, then the read error's.
 		if outcome.ExitCode != 2 || outcome.Stderr != "rhino: [harness-adapters] docs/notes.md: docs/notes.md: permission denied\n" {
 			t.Fatalf("outcome = %+v", outcome)
 		}
@@ -715,6 +907,8 @@ func TestHarnessUnreadableAndForeignBytesRefuse(t *testing.T) {
 		}
 	})
 	t.Run("malformed provenance resolves the fallback", func(t *testing.T) {
+		t.Parallel()
+
 		config := "harness:\n  canonical:\n    agents: {name: name, description: description, grants: grants, denials: denials, constraints: constraints, tier: tier}\n  profiles:\n    - id: alpha\n      agent-adapter: {path: 'adapters/alpha/{name}.md', format: front-matter, route-field: body, route: 'See {path}.', tier-fields: {model: model, effort: effort}}\n      tiers: {fast: {model-resolve: {command: [list-models], pattern: 'model-*', fallback: model-0.9}, effort: low}}\n"
 		tree := harnessTree(config)
 		tree.files["AGENTS.md"] = harnessRootInstruction
@@ -734,6 +928,8 @@ func TestHarnessUnreadableAndForeignBytesRefuse(t *testing.T) {
 }
 
 func TestHarnessAppendsTranslationMembersInOrder(t *testing.T) {
+	t.Parallel()
+
 	config := "harness:\n  canonical:\n    agents: {name: name, description: description, grants: grants, denials: denials, constraints: constraints}\n  profiles:\n    - id: alpha\n      agent-adapter: {path: 'adapters/alpha/{name}.md', format: front-matter, route-field: body, route: 'See {path}.', translations: [{when: requires, capability: read, field: access, members: [a]}, {when: requires, capability: write, field: access, members: [b]}]}\n"
 	tree := harnessTree(config)
 	tree.files["AGENTS.md"] = harnessRootInstruction
@@ -750,6 +946,8 @@ func TestHarnessAppendsTranslationMembersInOrder(t *testing.T) {
 }
 
 func TestHarnessReadsSingleQuotedNames(t *testing.T) {
+	t.Parallel()
+
 	tree := harnessTree(harnessAgentProfile(harnessFrontMatterAdapter))
 	tree.files["AGENTS.md"] = harnessRootInstruction
 	tree.files[".agents/agents/reviewer.md"] = "---\nname: 'reviewer'\ndescription: Review changes.\ngrants:\n  - read\ndenials:\n  - net\n---\n"
@@ -759,6 +957,8 @@ func TestHarnessReadsSingleQuotedNames(t *testing.T) {
 }
 
 func TestHarnessRefusesUnportableGeneratedPaths(t *testing.T) {
+	t.Parallel()
+
 	config := "harness:\n  canonical:\n    agents: {name: name, description: description, grants: grants, denials: denials, constraints: constraints}\n  profiles:\n    - id: alpha\n      agent-adapter: {path: 'adapters/alpha/{name}.md', format: front-matter, route-field: body, route: 'See {path}.'}\n"
 	tree := harnessTree(config)
 	tree.files["AGENTS.md"] = harnessRootInstruction
@@ -771,6 +971,8 @@ func TestHarnessRefusesUnportableGeneratedPaths(t *testing.T) {
 }
 
 func TestHarnessRendersDispatchShapesExactly(t *testing.T) {
+	t.Parallel()
+
 	config := `harness:
   canonical:
     agents: {name: name, description: description, grants: grants, denials: denials, constraints: constraints, dispatches: dispatches}
@@ -809,6 +1011,8 @@ func TestHarnessRendersDispatchShapesExactly(t *testing.T) {
 }
 
 func TestHarnessValidationKeepsRecordedFallbacks(t *testing.T) {
+	t.Parallel()
+
 	config := "harness:\n  canonical:\n    agents: {name: name, description: description, grants: grants, denials: denials, constraints: constraints, tier: tier}\n  profiles:\n    - id: alpha\n      agent-adapter: {path: 'adapters/alpha/{name}.md', format: front-matter, route-field: body, route: 'See {path}.', tier-fields: {model: model, effort: effort}}\n      tiers: {fast: {model-resolve: {command: [list-models], pattern: 'model-*', fallback: model-0.9}, effort: low}}\n"
 	tree := harnessTree(config)
 	tree.files["AGENTS.md"] = harnessRootInstruction
@@ -826,6 +1030,8 @@ func TestHarnessValidationKeepsRecordedFallbacks(t *testing.T) {
 }
 
 func TestHarnessSkipsBlankFrontMatterLines(t *testing.T) {
+	t.Parallel()
+
 	tree := harnessTree(harnessAgentProfile(harnessFrontMatterAdapter))
 	tree.files["AGENTS.md"] = harnessRootInstruction
 	tree.files[".agents/agents/reviewer.md"] = "---\nname: reviewer\n\ndescription: Review changes.\ngrants:\n  - read\ndenials:\n  - net\n---\n"
@@ -835,6 +1041,8 @@ func TestHarnessSkipsBlankFrontMatterLines(t *testing.T) {
 }
 
 func TestHarnessOwnedFamilyFilesAreNeverStaleMarkers(t *testing.T) {
+	t.Parallel()
+
 	config := "harness:\n  canonical:\n    agents: {name: name, description: description, grants: grants, denials: denials, constraints: constraints}\n  profiles:\n    - id: alpha\n" + harnessFrontMatterAdapter + "  marker-surfaces: ['adapters/**']\n"
 	tree := harnessTree(config)
 	tree.files["AGENTS.md"] = harnessRootInstruction
@@ -855,6 +1063,8 @@ func TestHarnessOwnedFamilyFilesAreNeverStaleMarkers(t *testing.T) {
 }
 
 func TestHarnessRendersNestedDispatchTables(t *testing.T) {
+	t.Parallel()
+
 	config := `harness:
   agents-root: canon/agents
   canonical:
@@ -886,6 +1096,8 @@ func TestHarnessRendersNestedDispatchTables(t *testing.T) {
 }
 
 func TestHarnessMarkerScanHonoursExcludes(t *testing.T) {
+	t.Parallel()
+
 	config := "scan:\n  exclude-directories: [gen]\n" + harnessInstructionConfig + "  marker-surfaces: ['**']\n"
 	tree := harnessTree(config)
 	tree.files["AGENTS.md"] = harnessRootInstruction
@@ -899,6 +1111,8 @@ func TestHarnessMarkerScanHonoursExcludes(t *testing.T) {
 }
 
 func TestHarnessGenerateFallsBackWithoutARecord(t *testing.T) {
+	t.Parallel()
+
 	canonical := "harness:\n  canonical:\n    agents: {name: name, description: description, grants: grants, denials: denials, constraints: constraints, tier: tier}\n  profiles:\n    - id: alpha\n      agent-adapter: {path: 'adapters/alpha/{name}.md', format: front-matter, route-field: body, route: 'See {path}.', tier-fields: {model: model, effort: effort}}\n      tiers: {fast: {model-resolve: {command: [list-models], pattern: 'model-*', fallback: model-0.9}, effort: low}}\n"
 	tree := harnessTree(canonical)
 	tree.files["AGENTS.md"] = harnessRootInstruction
@@ -925,76 +1139,107 @@ func TestHarnessGenerateFallsBackWithoutARecord(t *testing.T) {
 }
 
 func TestHarnessMarkerSurfaces(t *testing.T) {
-	config := harnessInstructionConfig + "  marker-surfaces: ['docs/*.md']\n"
+	t.Parallel()
+
 	newTree := func() *memoryTree {
-		tree := harnessTree(config)
+		tree := harnessTree(harnessInstructionConfig + "  marker-surfaces: ['docs/*.md']\n")
 		tree.files["AGENTS.md"] = harnessRootInstruction
 		tree.files["CLAUDE.md"] = "Read AGENTS.md and follow it.\n"
 		return tree
 	}
 	t.Run("unowned marker is stale", func(t *testing.T) {
-		tree := newTree()
-		tree.files["docs/notes.md"] = "# Notes\n<!-- rhino generated -->\n"
-		outcome := runHarnessValidate(tree, "harness", "adapters", "validate")
-		if outcome.ExitCode != 1 || outcome.Stderr != "[harness-adapters] docs/notes.md: stale-marker\n" {
-			t.Fatalf("outcome = %+v", outcome)
-		}
-		jsoned := runHarnessValidate(tree, "harness", "adapters", "validate", "--output", "json")
-		want := "{\"schemaVersion\":1,\"command\":\"harness-adapters\",\"status\":\"findings\",\"findings\":[\"docs/notes.md: stale-marker\"]}\n"
-		if jsoned.ExitCode != 1 || jsoned.Stdout != want {
-			t.Fatalf("json outcome = %+v", jsoned)
-		}
+		t.Parallel()
+
+		markerUnownedMarkerIsStale(t, newTree)
 	})
-	t.Run("owned marker is not stale", func(t *testing.T) {
-		config := "harness:\n  canonical:\n    agents: {name: name, description: description, grants: grants, denials: denials, constraints: constraints}\n  profiles:\n    - id: alpha\n" + harnessFrontMatterAdapter + "  marker-surfaces: ['adapters/**']\n"
-		tree := harnessTree(config)
-		tree.files["AGENTS.md"] = harnessRootInstruction
-		tree.files[".agents/agents/reviewer.md"] = harnessReviewerAgent
-		store := &memoryHarnessStore{tree: tree}
-		if generated := runHarnessGenerate(tree, store, &stubModelResolver{}, "harness", "adapters", "generate"); generated.ExitCode != 0 {
-			t.Fatalf("generate = %+v", generated)
-		}
-		// A generation marker inside an owned family file reads as a
-		// divergent adapter, never as a stale marker: the comparison
-		// already owns every file under the family roots.
-		tree.files["adapters/alpha/agents/reviewer.md"] += "<!-- rhino generated -->\n"
-		outcome := runHarnessValidate(tree, "harness", "adapters", "validate")
-		want := "[harness-adapters] adapters/alpha/agents/reviewer.md: divergent-adapter\n"
-		if outcome.ExitCode != 1 || outcome.Stderr != want {
-			t.Fatalf("outcome = %+v", outcome)
-		}
-	})
+	t.Run("owned marker is not stale", markerOwnedMarkerIsNotStale)
 	t.Run("generate reports markers after writing", func(t *testing.T) {
-		tree := newTree()
-		delete(tree.files, "CLAUDE.md")
-		tree.files["docs/notes.md"] = "rhino generated\n"
-		store := &memoryHarnessStore{tree: tree}
-		outcome := runHarnessGenerate(tree, store, &stubModelResolver{}, "harness", "adapters", "generate")
-		if outcome.ExitCode != 2 {
-			t.Fatalf("exit = %d, want 2 (%q)", outcome.ExitCode, outcome.Stderr)
-		}
-		want := "rhino: [harness-adapters] generation wrote its adapters, but these generated markers remain: docs/notes.md: stale-marker\n"
-		if outcome.Stderr != want {
-			t.Fatalf("stderr = %q, want %q", outcome.Stderr, want)
-		}
-		if tree.files["CLAUDE.md"] != "Read AGENTS.md and follow it.\n" {
-			t.Fatalf("CLAUDE.md = %q", tree.files["CLAUDE.md"])
-		}
+		t.Parallel()
+
+		markerGenerateReportsMarkersAfterWriting(t, newTree)
 	})
-	t.Run("climbing marker surface refuses", func(t *testing.T) {
-		tree := harnessTree(harnessInstructionConfig + "  marker-surfaces: ['../docs/*.md']\n")
-		tree.files["AGENTS.md"] = harnessRootInstruction
-		outcome := runHarnessValidate(tree, "harness", "adapters", "validate")
-		if outcome.ExitCode != 2 {
-			t.Fatalf("exit = %d, want 2", outcome.ExitCode)
-		}
-		if !strings.Contains(outcome.Stderr, "[harness-adapters] harness.marker-surfaces: `../docs/*.md` must be relative to the repository root") {
-			t.Fatalf("stderr = %q", outcome.Stderr)
-		}
-	})
+	t.Run("climbing marker surface refuses", markerClimbingMarkerSurfaceRefuses)
+}
+
+// markerUnownedMarkerIsStale checks that unowned marker is stale.
+func markerUnownedMarkerIsStale(t *testing.T, newTree func() *memoryTree) {
+	t.Helper()
+
+	tree := newTree()
+	tree.files["docs/notes.md"] = "# Notes\n<!-- rhino generated -->\n"
+	outcome := runHarnessValidate(tree, "harness", "adapters", "validate")
+	if outcome.ExitCode != 1 || outcome.Stderr != "[harness-adapters] docs/notes.md: stale-marker\n" {
+		t.Fatalf("outcome = %+v", outcome)
+	}
+	jsoned := runHarnessValidate(tree, "harness", "adapters", "validate", "--output", "json")
+	want := "{\"schemaVersion\":1,\"command\":\"harness-adapters\",\"status\":\"findings\",\"findings\":[\"docs/notes.md: stale-marker\"]}\n"
+	if jsoned.ExitCode != 1 || jsoned.Stdout != want {
+		t.Fatalf("json outcome = %+v", jsoned)
+	}
+}
+
+// markerOwnedMarkerIsNotStale checks that owned marker is not stale.
+func markerOwnedMarkerIsNotStale(t *testing.T) {
+	t.Parallel()
+
+	config := "harness:\n  canonical:\n    agents: {name: name, description: description, grants: grants, denials: denials, constraints: constraints}\n  profiles:\n    - id: alpha\n" + harnessFrontMatterAdapter + "  marker-surfaces: ['adapters/**']\n"
+	tree := harnessTree(config)
+	tree.files["AGENTS.md"] = harnessRootInstruction
+	tree.files[".agents/agents/reviewer.md"] = harnessReviewerAgent
+	store := &memoryHarnessStore{tree: tree}
+	if generated := runHarnessGenerate(tree, store, &stubModelResolver{}, "harness", "adapters", "generate"); generated.ExitCode != 0 {
+		t.Fatalf("generate = %+v", generated)
+	}
+	// A generation marker inside an owned family file reads as a
+	// divergent adapter, never as a stale marker: the comparison
+	// already owns every file under the family roots.
+	tree.files["adapters/alpha/agents/reviewer.md"] += "<!-- rhino generated -->\n"
+	outcome := runHarnessValidate(tree, "harness", "adapters", "validate")
+	want := "[harness-adapters] adapters/alpha/agents/reviewer.md: divergent-adapter\n"
+	if outcome.ExitCode != 1 || outcome.Stderr != want {
+		t.Fatalf("outcome = %+v", outcome)
+	}
+}
+
+// markerGenerateReportsMarkersAfterWriting checks that generate reports markers after writing.
+func markerGenerateReportsMarkersAfterWriting(t *testing.T, newTree func() *memoryTree) {
+	t.Helper()
+
+	tree := newTree()
+	delete(tree.files, "CLAUDE.md")
+	tree.files["docs/notes.md"] = "rhino generated\n"
+	store := &memoryHarnessStore{tree: tree}
+	outcome := runHarnessGenerate(tree, store, &stubModelResolver{}, "harness", "adapters", "generate")
+	if outcome.ExitCode != 2 {
+		t.Fatalf("exit = %d, want 2 (%q)", outcome.ExitCode, outcome.Stderr)
+	}
+	want := "rhino: [harness-adapters] generation wrote its adapters, but these generated markers remain: docs/notes.md: stale-marker\n"
+	if outcome.Stderr != want {
+		t.Fatalf("stderr = %q, want %q", outcome.Stderr, want)
+	}
+	if tree.files["CLAUDE.md"] != "Read AGENTS.md and follow it.\n" {
+		t.Fatalf("CLAUDE.md = %q", tree.files["CLAUDE.md"])
+	}
+}
+
+// markerClimbingMarkerSurfaceRefuses checks that climbing marker surface refuses.
+func markerClimbingMarkerSurfaceRefuses(t *testing.T) {
+	t.Parallel()
+
+	tree := harnessTree(harnessInstructionConfig + "  marker-surfaces: ['../docs/*.md']\n")
+	tree.files["AGENTS.md"] = harnessRootInstruction
+	outcome := runHarnessValidate(tree, "harness", "adapters", "validate")
+	if outcome.ExitCode != 2 {
+		t.Fatalf("exit = %d, want 2", outcome.ExitCode)
+	}
+	if !strings.Contains(outcome.Stderr, "[harness-adapters] harness.marker-surfaces: `../docs/*.md` must be relative to the repository root") {
+		t.Fatalf("stderr = %q", outcome.Stderr)
+	}
 }
 
 func TestHarnessExactAgentPatternRoundTrip(t *testing.T) {
+	t.Parallel()
+
 	config := `harness:
   canonical:
     agents: {name: name, description: description, grants: grants, denials: denials, constraints: constraints}
@@ -1025,123 +1270,13 @@ func TestHarnessExactAgentPatternRoundTrip(t *testing.T) {
 }
 
 func TestHarnessDecodeRefusesMalformedGroups(t *testing.T) {
-	rows := []struct {
-		name     string
-		fragment string
-		cause    string
-	}{
-		{"unknown group key", "bogus: 1", "harness names unknown key `bogus`"},
-		{"canonical not a mapping", "canonical: [1]", "harness canonical names no canonical declaration"},
-		{"canonical unknown key", "canonical: {bogus: 1}", "harness canonical names unknown key `bogus`"},
-		{"agents not a mapping", "canonical: {agents: [1]}", "harness canonical agents names no agent declaration"},
-		{"agents unknown key", "canonical: {agents: {name: n, description: d, grants: g, denials: e, constraints: c, bogus: 1}}",
-			"harness canonical agents names unknown key `bogus`"},
-		{"agents missing name", "canonical: {agents: {description: d, grants: g, denials: e, constraints: c}}",
-			"harness canonical agents names no name"},
-		{"agents mistyped name", "canonical: {agents: {name: 1, description: d, grants: g, denials: e, constraints: c}}",
-			"harness canonical agents names no name"},
-		{"agents mistyped tier", "canonical: {agents: {name: n, description: d, grants: g, denials: e, constraints: c, tier: 1}}",
-			"harness canonical agents tier names no tier"},
-		{"agents mistyped dispatches", "canonical: {agents: {name: n, description: d, grants: g, denials: e, constraints: c, dispatches: 1}}",
-			"harness canonical agents dispatches names no dispatches"},
-		{"skills not a mapping", "canonical: {skills: [1]}", "harness canonical skills names no skill declaration"},
-		{"skills unknown key", "canonical: {skills: {name: n, description: d, bogus: 1}}",
-			"harness canonical skills names unknown key `bogus`"},
-		{"skills missing description", "canonical: {skills: {name: n}}", "harness canonical skills names no description"},
-		{"agents root mistyped", "agents-root: [1]", "harness agents-root names no agents root"},
-		{"requirements not a mapping", "requirements: [1]", "harness.requirements names no requirement axes"},
-		{"requirements unknown key", "requirements: {bogus: [a]}", "harness.requirements names unknown key `bogus`"},
-		{"requirements axis mistyped", "requirements: {capabilities: x}", "harness.requirements capabilities names no capabilities"},
-		{"requirements item mistyped", "requirements: {capabilities: [1]}", "harness.requirements capabilities names no capabilities"},
-		{"profiles not a list", "profiles: {}", "harness profiles names no adapter profiles"},
-		{"profile not a mapping", "profiles: [1]", "harness profiles names no adapter profile"},
-		{"profile unknown key", "profiles: [{id: a, bogus: 1}]", "harness profiles names unknown key `bogus`"},
-		{"profile missing id", "profiles: [{}]", "harness profiles id names no identifier"},
-		{"supports not a mapping", "profiles: [{id: a, supports: [1]}]", "harness.profiles supports names no requirement axes"},
-		{"supports axis mistyped", "profiles: [{id: a, supports: {capabilities: 1}}]",
-			"harness.profiles supports capabilities names no capabilities"},
-		{"supports item mistyped", "profiles: [{id: a, supports: {grants: [1]}}]",
-			"harness.profiles supports grants names no grants"},
-		{"instruction adapter mistyped", "profiles: [{id: a, instruction-adapter: [1]}]",
-			"harness profiles instruction-adapter names no instruction adapter"},
-		{"instruction unknown key", "profiles: [{id: a, instruction-adapter: {path: O.md, route: 'See {path}.', bogus: 1}}]",
-			"harness profiles instruction-adapter names unknown key `bogus`"},
-		{"instruction missing route", "profiles: [{id: a, instruction-adapter: {path: O.md}}]",
-			"harness profiles instruction-adapter names no route"},
-		{"adapter mistyped", "profiles: [{id: a, agent-adapter: [1]}]", "harness profiles agent-adapter names no adapter"},
-		{"adapter unknown key", "profiles: [{id: a, agent-adapter: {path: 'a/{n}.md', format: front-matter, route-field: body, route: 'See {path}.', bogus: 1}}]",
-			"harness profiles agent-adapter names unknown key `bogus`"},
-		{"adapter missing format", "profiles: [{id: a, agent-adapter: {path: 'a/{n}.md', route-field: body, route: 'See {path}.'}}]",
-			"harness profiles agent-adapter names no format"},
-		{"adapter unknown format", "profiles: [{id: a, agent-adapter: {path: 'a/{n}.md', format: yaml, route-field: body, route: 'See {path}.'}}]",
-			"harness profiles agent-adapter names unknown format `yaml`: expected `front-matter` or `toml`"},
-		{"identity mistyped", "profiles: [{id: a, agent-adapter: {path: 'a/{n}.md', format: front-matter, route-field: body, route: 'See {path}.', identity: [1]}}]",
-			"harness profiles agent-adapter identity names no identity"},
-		{"identity unknown value", "profiles: [{id: a, agent-adapter: {path: 'a/{n}.md', format: front-matter, route-field: body, route: 'See {path}.', identity: {t: bogus}}}]",
-			"harness profiles identity names unknown identity `bogus`: expected `name` or `description`"},
-		{"fixed value mistyped", "profiles: [{id: a, agent-adapter: {path: 'a/{n}.md', format: front-matter, route-field: body, route: 'See {path}.', fixed: {k: 1}}}]",
-			"harness profiles fixed names no fixed value"},
-		{"lists mistyped", "profiles: [{id: a, agent-adapter: {path: 'a/{n}.md', format: front-matter, route-field: body, route: 'See {path}.', lists: [1]}}]",
-			"harness profiles agent-adapter lists names no lists"},
-		{"lists unknown name", "profiles: [{id: a, agent-adapter: {path: 'a/{n}.md', format: front-matter, route-field: body, route: 'See {path}.', lists: {t: agents}}}]",
-			"harness profiles lists: unknown variant `agents`, expected `skills`"},
-		{"tier fields mistyped", "profiles: [{id: a, agent-adapter: {path: 'a/{n}.md', format: front-matter, route-field: body, route: 'See {path}.', tier-fields: [1]}}]",
-			"harness profiles agent-adapter tier-fields names no tier fields"},
-		{"tier fields unknown", "profiles: [{id: a, agent-adapter: {path: 'a/{n}.md', format: front-matter, route-field: body, route: 'See {path}.', tier-fields: {model: m, effort: e, bogus: 1}}}]",
-			"harness profiles agent-adapter tier-fields names unknown key `bogus`"},
-		{"tier fields missing effort", "profiles: [{id: a, agent-adapter: {path: 'a/{n}.md', format: front-matter, route-field: body, route: 'See {path}.', tier-fields: {model: m}}}]",
-			"harness profiles agent-adapter tier-fields names no effort"},
-		{"empty tier mistyped", "profiles: [{id: a, agent-adapter: {path: 'a/{n}.md', format: front-matter, route-field: body, route: 'See {path}.', empty-tier: [1]}}]",
-			"harness profiles agent-adapter empty-tier names no empty tier"},
-		{"empty tier model mistyped", "profiles: [{id: a, agent-adapter: {path: 'a/{n}.md', format: front-matter, route-field: body, route: 'See {path}.', empty-tier: {model: 1}}}]",
-			"harness profiles agent-adapter empty-tier model names no model"},
-		{"dispatches mistyped", "profiles: [{id: a, agent-adapter: {path: 'a/{n}.md', format: front-matter, route-field: body, route: 'See {path}.', dispatches: [1]}}]",
-			"harness profiles agent-adapter dispatches names no dispatches"},
-		{"dispatches missing format", "profiles: [{id: a, agent-adapter: {path: 'a/{n}.md', format: front-matter, route-field: body, route: 'See {path}.', dispatches: {field: t}}}]",
-			"harness profiles agent-adapter dispatches names no format"},
-		{"agents selection mistyped", "profiles: [{id: a, agent-adapter: {path: 'a/{n}.md', format: front-matter, route-field: body, route: 'See {path}.', agents: x}}]",
-			"harness profiles agent-adapter agents names no agents"},
-		{"agents item mistyped", "profiles: [{id: a, agent-adapter: {path: 'a/{n}.md', format: front-matter, route-field: body, route: 'See {path}.', agents: [1]}}]",
-			"harness profiles agent-adapter agents names no agents"},
-		{"absent mistyped", "profiles: [{id: a, agent-adapter: {path: 'a/{n}.md', format: front-matter, route-field: body, route: 'See {path}.', absent: x}}]",
-			"harness absent names no absent fields"},
-		{"translations mistyped", "profiles: [{id: a, agent-adapter: {path: 'a/{n}.md', format: front-matter, route-field: body, route: 'See {path}.', translations: x}}]",
-			"harness profiles agent-adapter translations names no translations"},
-		{"translation mistyped", "profiles: [{id: a, agent-adapter: {path: 'a/{n}.md', format: front-matter, route-field: body, route: 'See {path}.', translations: [1]}}]",
-			"harness profiles agent-adapter translations names no translation"},
-		{"translation unknown key", "profiles: [{id: a, agent-adapter: {path: 'a/{n}.md', format: front-matter, route-field: body, route: 'See {path}.', translations: [{when: always, field: f, members: [m], bogus: 1}]}}]",
-			"harness profiles agent-adapter translations names unknown key `bogus`"},
-		{"translation missing occasion", "profiles: [{id: a, agent-adapter: {path: 'a/{n}.md', format: front-matter, route-field: body, route: 'See {path}.', translations: [{field: f, members: [m]}]}}]",
-			"harness profiles agent-adapter translations names no occasion"},
-		{"translation unknown occasion", "profiles: [{id: a, agent-adapter: {path: 'a/{n}.md', format: front-matter, route-field: body, route: 'See {path}.', translations: [{when: sometimes, field: f, members: [m]}]}}]",
-			"harness profiles agent-adapter translations names unknown occasion `sometimes`"},
-		{"translation capability mistyped", "profiles: [{id: a, agent-adapter: {path: 'a/{n}.md', format: front-matter, route-field: body, route: 'See {path}.', translations: [{when: requires, capability: 1, field: f, members: [m]}]}}]",
-			"harness profiles agent-adapter translations capability names no capability"},
-		{"translation members mistyped", "profiles: [{id: a, agent-adapter: {path: 'a/{n}.md', format: front-matter, route-field: body, route: 'See {path}.', translations: [{when: always, field: f, members: x}]}}]",
-			"harness members names no members"},
-		{"translation entries mistyped", "profiles: [{id: a, agent-adapter: {path: 'a/{n}.md', format: front-matter, route-field: body, route: 'See {path}.', translations: [{when: always, field: f, entries: 1}]}}]",
-			"harness profiles agent-adapter translations entries names no entries"},
-		{"translation entry mistyped", "profiles: [{id: a, agent-adapter: {path: 'a/{n}.md', format: front-matter, route-field: body, route: 'See {path}.', translations: [{when: always, field: f, entries: {k: 1}}]}}]",
-			"harness profiles agent-adapter translations entries names no entry"},
-		{"tiers mistyped", "profiles: [{id: a, tiers: [1]}]", "harness profiles tiers names no tiers"},
-		{"tier mistyped", "profiles: [{id: a, tiers: {fast: 1}}]", "harness profiles tiers names no tier"},
-		{"tier unknown key", "profiles: [{id: a, tiers: {fast: {bogus: 1}}}]", "harness profiles tiers names unknown key `bogus`"},
-		{"tier model mistyped", "profiles: [{id: a, tiers: {fast: {model: 1}}}]", "harness profiles tiers model names no model"},
-		{"resolve mistyped", "profiles: [{id: a, tiers: {fast: {model-resolve: 1}}}]",
-			"harness profiles tiers model-resolve names no model resolution"},
-		{"resolve command missing", "profiles:\n- id: a\n  tiers:\n    fast:\n      model-resolve:\n        pattern: 'x-*'\n        fallback: x",
-			"harness profiles tiers model-resolve names no command"},
-		{"resolve command item mistyped", "profiles:\n- id: a\n  tiers:\n    fast:\n      model-resolve:\n        command:\n        - 1\n        pattern: 'x-*'\n        fallback: x",
-			"harness profiles tiers model-resolve names no command"},
-		{"resolve missing fallback", "profiles: [{id: a, tiers: {fast: {model-resolve: {command: [list], pattern: 'x-*'}}}}]",
-			"harness profiles tiers model-resolve names no fallback"},
-		{"marker surfaces mistyped", "marker-surfaces: {}", "harness marker-surfaces names no marker surfaces"},
-		{"marker surface item mistyped", "marker-surfaces: [1]", "harness marker-surfaces names no marker surfaces"},
-		{"skill adapter threading", "profiles: [{id: a, skill-adapter: {path: 's/{n}.md', format: front-matter, route-field: body, route: 'See {path}.', bogus: 1}}]",
-			"harness profiles skill-adapter names unknown key `bogus`"},
-	}
+	t.Parallel()
+
+	rows := harnessDecodeRefusesMalformedGroupsCases()
 	for _, row := range rows {
 		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
+
 			tree := harnessTree("harness:\n  " + strings.ReplaceAll(row.fragment, "\n", "\n  ") + "\n")
 			tree.files["AGENTS.md"] = harnessRootInstruction
 			outcome := runHarnessValidate(tree, "harness", "adapters", "validate")
@@ -1155,8 +1290,272 @@ func TestHarnessDecodeRefusesMalformedGroups(t *testing.T) {
 	}
 }
 
+// harnessDecodeRefusesMalformedGroupsCase is one case TestHarnessDecodeRefusesMalformedGroups runs.
+type harnessDecodeRefusesMalformedGroupsCase struct {
+	name     string
+	fragment string
+	cause    string
+}
+
+// harnessDecodeRefusesMalformedGroupsCases returns the cases TestHarnessDecodeRefusesMalformedGroups runs.
+func harnessDecodeRefusesMalformedGroupsCases() []harnessDecodeRefusesMalformedGroupsCase {
+	return []harnessDecodeRefusesMalformedGroupsCase{
+		{"unknown group key", "bogus: 1", "harness names unknown key `bogus`"},
+		{"canonical not a mapping", "canonical: [1]", "harness canonical names no canonical declaration"},
+		{"canonical unknown key", "canonical: {bogus: 1}", "harness canonical names unknown key `bogus`"},
+		{"agents not a mapping", "canonical: {agents: [1]}", "harness canonical agents names no agent declaration"},
+		{
+			"agents unknown key", "canonical: {agents: {name: n, description: d, grants: g, denials: e, constraints: c, bogus: 1}}",
+			"harness canonical agents names unknown key `bogus`",
+		},
+		{
+			"agents missing name", "canonical: {agents: {description: d, grants: g, denials: e, constraints: c}}",
+			"harness canonical agents names no name",
+		},
+		{
+			"agents mistyped name", "canonical: {agents: {name: 1, description: d, grants: g, denials: e, constraints: c}}",
+			"harness canonical agents names no name",
+		},
+		{
+			"agents mistyped tier", "canonical: {agents: {name: n, description: d, grants: g, denials: e, constraints: c, tier: 1}}",
+			"harness canonical agents tier names no tier",
+		},
+		{
+			"agents mistyped dispatches", "canonical: {agents: {name: n, description: d, grants: g, denials: e, constraints: c, dispatches: 1}}",
+			"harness canonical agents dispatches names no dispatches",
+		},
+		{"skills not a mapping", "canonical: {skills: [1]}", "harness canonical skills names no skill declaration"},
+		{
+			"skills unknown key", "canonical: {skills: {name: n, description: d, bogus: 1}}",
+			"harness canonical skills names unknown key `bogus`",
+		},
+		{"skills missing description", "canonical: {skills: {name: n}}", "harness canonical skills names no description"},
+		{"agents root mistyped", "agents-root: [1]", "harness agents-root names no agents root"},
+		{"requirements not a mapping", "requirements: [1]", "harness.requirements names no requirement axes"},
+		{"requirements unknown key", "requirements: {bogus: [a]}", "harness.requirements names unknown key `bogus`"},
+		{"requirements axis mistyped", "requirements: {capabilities: x}", "harness.requirements capabilities names no capabilities"},
+		{"requirements item mistyped", "requirements: {capabilities: [1]}", "harness.requirements capabilities names no capabilities"},
+		{"profiles not a list", "profiles: {}", "harness profiles names no adapter profiles"},
+		{"profile not a mapping", "profiles: [1]", "harness profiles names no adapter profile"},
+		{"profile unknown key", "profiles: [{id: a, bogus: 1}]", "harness profiles names unknown key `bogus`"},
+		{"profile missing id", "profiles: [{}]", "harness profiles id names no identifier"},
+		{"supports not a mapping", "profiles: [{id: a, supports: [1]}]", "harness.profiles supports names no requirement axes"},
+		{
+			"supports axis mistyped", "profiles: [{id: a, supports: {capabilities: 1}}]",
+			"harness.profiles supports capabilities names no capabilities",
+		},
+		{
+			"supports item mistyped", "profiles: [{id: a, supports: {grants: [1]}}]",
+			"harness.profiles supports grants names no grants",
+		},
+		{
+			"instruction adapter mistyped", "profiles: [{id: a, instruction-adapter: [1]}]",
+			"harness profiles instruction-adapter names no instruction adapter",
+		},
+		{
+			"instruction unknown key", "profiles: [{id: a, instruction-adapter: {path: O.md, route: 'See {path}.', bogus: 1}}]",
+			"harness profiles instruction-adapter names unknown key `bogus`",
+		},
+		{
+			"instruction missing route", "profiles: [{id: a, instruction-adapter: {path: O.md}}]",
+			"harness profiles instruction-adapter names no route",
+		},
+		{"adapter mistyped", "profiles: [{id: a, agent-adapter: [1]}]", "harness profiles agent-adapter names no adapter"},
+		{
+			"adapter unknown key", "profiles: [{id: a, agent-adapter: {path: 'a/{n}.md', format: front-matter, route-field: body, route: 'See {path}.', bogus: 1}}]",
+			"harness profiles agent-adapter names unknown key `bogus`",
+		},
+		{
+			"adapter missing format", "profiles: [{id: a, agent-adapter: {path: 'a/{n}.md', route-field: body, route: 'See {path}.'}}]",
+			"harness profiles agent-adapter names no format",
+		},
+		{
+			"adapter unknown format", "profiles: [{id: a, agent-adapter: {path: 'a/{n}.md', format: yaml, route-field: body, route: 'See {path}.'}}]",
+			"harness profiles agent-adapter names unknown format `yaml`: expected `front-matter` or `toml`",
+		},
+		{
+			"identity mistyped", "profiles: [{id: a, agent-adapter: {path: 'a/{n}.md', format: front-matter, route-field: body, route: 'See {path}.', identity: [1]}}]",
+			"harness profiles agent-adapter identity names no identity",
+		},
+		{
+			"identity unknown value", "profiles: [{id: a, agent-adapter: {path: 'a/{n}.md', format: front-matter, route-field: body, route: 'See {path}.', identity: {t: bogus}}}]",
+			"harness profiles identity names unknown identity `bogus`: expected `name` or `description`",
+		},
+		{
+			"fixed value mistyped", "profiles: [{id: a, agent-adapter: {path: 'a/{n}.md', format: front-matter, route-field: body, route: 'See {path}.', fixed: {k: 1}}}]",
+			"harness profiles fixed names no fixed value",
+		},
+		{
+			"lists mistyped", "profiles: [{id: a, agent-adapter: {path: 'a/{n}.md', format: front-matter, route-field: body, route: 'See {path}.', lists: [1]}}]",
+			"harness profiles agent-adapter lists names no lists",
+		},
+		{
+			"lists unknown name", "profiles: [{id: a, agent-adapter: {path: 'a/{n}.md', format: front-matter, route-field: body, route: 'See {path}.', lists: {t: agents}}}]",
+			"harness profiles lists: unknown variant `agents`, expected `skills`",
+		},
+		{
+			"tier fields mistyped", "profiles: [{id: a, agent-adapter: {path: 'a/{n}.md', format: front-matter, route-field: body, route: 'See {path}.', tier-fields: [1]}}]",
+			"harness profiles agent-adapter tier-fields names no tier fields",
+		},
+		{
+			"tier fields unknown", "profiles: [{id: a, agent-adapter: {path: 'a/{n}.md', format: front-matter, route-field: body, route: 'See {path}.', tier-fields: {model: m, effort: e, bogus: 1}}}]",
+			"harness profiles agent-adapter tier-fields names unknown key `bogus`",
+		},
+		{
+			"tier fields missing effort", "profiles: [{id: a, agent-adapter: {path: 'a/{n}.md', format: front-matter, route-field: body, route: 'See {path}.', tier-fields: {model: m}}}]",
+			"harness profiles agent-adapter tier-fields names no effort",
+		},
+		{
+			"empty tier mistyped", "profiles: [{id: a, agent-adapter: {path: 'a/{n}.md', format: front-matter, route-field: body, route: 'See {path}.', empty-tier: [1]}}]",
+			"harness profiles agent-adapter empty-tier names no empty tier",
+		},
+		{
+			"empty tier model mistyped", "profiles: [{id: a, agent-adapter: {path: 'a/{n}.md', format: front-matter, route-field: body, route: 'See {path}.', empty-tier: {model: 1}}}]",
+			"harness profiles agent-adapter empty-tier model names no model",
+		},
+		{
+			"dispatches mistyped", "profiles: [{id: a, agent-adapter: {path: 'a/{n}.md', format: front-matter, route-field: body, route: 'See {path}.', dispatches: [1]}}]",
+			"harness profiles agent-adapter dispatches names no dispatches",
+		},
+		{
+			"dispatches missing format", "profiles: [{id: a, agent-adapter: {path: 'a/{n}.md', format: front-matter, route-field: body, route: 'See {path}.', dispatches: {field: t}}}]",
+			"harness profiles agent-adapter dispatches names no format",
+		},
+		{
+			"agents selection mistyped", "profiles: [{id: a, agent-adapter: {path: 'a/{n}.md', format: front-matter, route-field: body, route: 'See {path}.', agents: x}}]",
+			"harness profiles agent-adapter agents names no agents",
+		},
+		{
+			"agents item mistyped", "profiles: [{id: a, agent-adapter: {path: 'a/{n}.md', format: front-matter, route-field: body, route: 'See {path}.', agents: [1]}}]",
+			"harness profiles agent-adapter agents names no agents",
+		},
+		{
+			"absent mistyped", "profiles: [{id: a, agent-adapter: {path: 'a/{n}.md', format: front-matter, route-field: body, route: 'See {path}.', absent: x}}]",
+			"harness absent names no absent fields",
+		},
+		{
+			"translations mistyped", "profiles: [{id: a, agent-adapter: {path: 'a/{n}.md', format: front-matter, route-field: body, route: 'See {path}.', translations: x}}]",
+			"harness profiles agent-adapter translations names no translations",
+		},
+		{
+			"translation mistyped", "profiles: [{id: a, agent-adapter: {path: 'a/{n}.md', format: front-matter, route-field: body, route: 'See {path}.', translations: [1]}}]",
+			"harness profiles agent-adapter translations names no translation",
+		},
+		{
+			"translation unknown key", "profiles: [{id: a, agent-adapter: {path: 'a/{n}.md', format: front-matter, route-field: body, route: 'See {path}.', translations: [{when: always, field: f, members: [m], bogus: 1}]}}]",
+			"harness profiles agent-adapter translations names unknown key `bogus`",
+		},
+		{
+			"translation missing occasion", "profiles: [{id: a, agent-adapter: {path: 'a/{n}.md', format: front-matter, route-field: body, route: 'See {path}.', translations: [{field: f, members: [m]}]}}]",
+			"harness profiles agent-adapter translations names no occasion",
+		},
+		{
+			"translation unknown occasion", "profiles: [{id: a, agent-adapter: {path: 'a/{n}.md', format: front-matter, route-field: body, route: 'See {path}.', translations: [{when: sometimes, field: f, members: [m]}]}}]",
+			"harness profiles agent-adapter translations names unknown occasion `sometimes`",
+		},
+		{
+			"translation capability mistyped", "profiles: [{id: a, agent-adapter: {path: 'a/{n}.md', format: front-matter, route-field: body, route: 'See {path}.', translations: [{when: requires, capability: 1, field: f, members: [m]}]}}]",
+			"harness profiles agent-adapter translations capability names no capability",
+		},
+		{
+			"translation members mistyped", "profiles: [{id: a, agent-adapter: {path: 'a/{n}.md', format: front-matter, route-field: body, route: 'See {path}.', translations: [{when: always, field: f, members: x}]}}]",
+			"harness members names no members",
+		},
+		{
+			"translation entries mistyped", "profiles: [{id: a, agent-adapter: {path: 'a/{n}.md', format: front-matter, route-field: body, route: 'See {path}.', translations: [{when: always, field: f, entries: 1}]}}]",
+			"harness profiles agent-adapter translations entries names no entries",
+		},
+		{
+			"translation entry mistyped", "profiles: [{id: a, agent-adapter: {path: 'a/{n}.md', format: front-matter, route-field: body, route: 'See {path}.', translations: [{when: always, field: f, entries: {k: 1}}]}}]",
+			"harness profiles agent-adapter translations entries names no entry",
+		},
+		{"tiers mistyped", "profiles: [{id: a, tiers: [1]}]", "harness profiles tiers names no tiers"},
+		{"tier mistyped", "profiles: [{id: a, tiers: {fast: 1}}]", "harness profiles tiers names no tier"},
+		{"tier unknown key", "profiles: [{id: a, tiers: {fast: {bogus: 1}}}]", "harness profiles tiers names unknown key `bogus`"},
+		{"tier model mistyped", "profiles: [{id: a, tiers: {fast: {model: 1}}}]", "harness profiles tiers model names no model"},
+		{
+			"resolve mistyped", "profiles: [{id: a, tiers: {fast: {model-resolve: 1}}}]",
+			"harness profiles tiers model-resolve names no model resolution",
+		},
+		{
+			"resolve command missing", "profiles:\n- id: a\n  tiers:\n    fast:\n      model-resolve:\n        pattern: 'x-*'\n        fallback: x",
+			"harness profiles tiers model-resolve names no command",
+		},
+		{
+			"resolve command item mistyped", "profiles:\n- id: a\n  tiers:\n    fast:\n      model-resolve:\n        command:\n        - 1\n        pattern: 'x-*'\n        fallback: x",
+			"harness profiles tiers model-resolve names no command",
+		},
+		{
+			"resolve missing fallback", "profiles: [{id: a, tiers: {fast: {model-resolve: {command: [list], pattern: 'x-*'}}}}]",
+			"harness profiles tiers model-resolve names no fallback",
+		},
+		{"marker surfaces mistyped", "marker-surfaces: {}", "harness marker-surfaces names no marker surfaces"},
+		{"marker surface item mistyped", "marker-surfaces: [1]", "harness marker-surfaces names no marker surfaces"},
+		{
+			"skill adapter threading", "profiles: [{id: a, skill-adapter: {path: 's/{n}.md', format: front-matter, route-field: body, route: 'See {path}.', bogus: 1}}]",
+			"harness profiles skill-adapter names unknown key `bogus`",
+		},
+	}
+}
+
 func TestHarnessRendersNativeFormatsExactly(t *testing.T) {
-	config := `harness:
+	t.Parallel()
+
+	config := harnessNativeFormatsConfig
+	tree := harnessTree(config)
+	tree.files["AGENTS.md"] = harnessRootInstruction
+	tree.files["canon/agents/reviewer.md"] = "---\nname: reviewer\ndescription: Reviews changes.\ntier: fast\ngrants:\n  - read\n  - write\ndenials:\n  - network\nconstraints:\n  - small\n  - focused\ndispatches:\n  - helper\n  - run\nskills:\n  - tidy\n  - C++\n---\n# R\n"
+	tree.files[".agents/skills/tidy/SKILL.md"] = "---\nname: tidy\ndescription: Tidy the tree.\n---\n# T\n"
+	store := &memoryHarnessStore{tree: tree}
+	if outcome := runHarnessGenerate(tree, store, &stubModelResolver{}, "harness", "adapters", "generate"); outcome.ExitCode != 0 {
+		t.Fatalf("generate exit = %d (%q)", outcome.ExitCode, outcome.Stderr)
+	}
+	wantReviewer := harnessNativeReviewer
+	if got := tree.files["adapters/alpha/agents/reviewer.md"]; got != wantReviewer {
+		t.Fatalf("front-matter adapter = %q, want %q", got, wantReviewer)
+	}
+	wantBeta := "[caps]\n\"*\" = \"deny\"\n\"my key\" = \"allow\"\nkind = \"agent\"\nquoted = 'say \"hi\" \\ bye'\nsource = \"Read canon/agents/reviewer.md.\"\ntags = [\"tidy\", \"C++\"]\ntitle = \"reviewer\"\n"
+	if got := tree.files["adapters/beta/reviewer.toml"]; got != wantBeta {
+		t.Fatalf("toml agent adapter = %q, want %q", got, wantBeta)
+	}
+	wantSkill := "[caps]\n\"*\" = \"deny\"\n\"my key\" = \"allow\"\nkind = \"skill\"\nquoted = 'say \"hi\" \\ bye'\nsource = \"Read .agents/skills/tidy/SKILL.md.\"\ntitle = \"tidy\"\n"
+	if got := tree.files["adapters/alpha/skills/tidy.toml"]; got != wantSkill {
+		t.Fatalf("toml skill adapter = %q, want %q", got, wantSkill)
+	}
+	if validated := runHarnessValidate(tree, "harness", "adapters", "validate"); validated.ExitCode != 0 {
+		t.Fatalf("validate = %+v", validated)
+	}
+}
+
+// harnessNativeReviewer is the exact front-matter adapter the native-format profile renders.
+const harnessNativeReviewer = `---
+abilities:
+  - tidy
+  - "C++"
+about: Reviews changes.
+access: read-files
+effort: low
+kind: agent
+limits: tiny
+model: model-a-1.0
+note: |-
+  line1
+  line2
+notes:
+  level: high
+permissions:
+  "*": deny
+  helper: allow
+  run: allow
+team: core
+title: reviewer
+---
+
+Read canon/agents/reviewer.md ` + "\u2014" + ` follow it.
+`
+
+// harnessNativeFormatsConfig declares one profile per native format, with every field a rendering reads.
+const harnessNativeFormatsConfig = `harness:
   agents-root: canon/agents
   canonical:
     agents: {name: name, description: description, tier: tier, grants: grants, denials: denials, constraints: constraints, dispatches: dispatches}
@@ -1206,56 +1605,10 @@ func TestHarnessRendersNativeFormatsExactly(t *testing.T) {
         translations:
           - {when: always, field: caps, entries: {"*": deny, "my key": allow}}
 `
-	tree := harnessTree(config)
-	tree.files["AGENTS.md"] = harnessRootInstruction
-	tree.files["canon/agents/reviewer.md"] = "---\nname: reviewer\ndescription: Reviews changes.\ntier: fast\ngrants:\n  - read\n  - write\ndenials:\n  - network\nconstraints:\n  - small\n  - focused\ndispatches:\n  - helper\n  - run\nskills:\n  - tidy\n  - C++\n---\n# R\n"
-	tree.files[".agents/skills/tidy/SKILL.md"] = "---\nname: tidy\ndescription: Tidy the tree.\n---\n# T\n"
-	store := &memoryHarnessStore{tree: tree}
-	if outcome := runHarnessGenerate(tree, store, &stubModelResolver{}, "harness", "adapters", "generate"); outcome.ExitCode != 0 {
-		t.Fatalf("generate exit = %d (%q)", outcome.ExitCode, outcome.Stderr)
-	}
-	wantReviewer := `---
-abilities:
-  - tidy
-  - "C++"
-about: Reviews changes.
-access: read-files
-effort: low
-kind: agent
-limits: tiny
-model: model-a-1.0
-note: |-
-  line1
-  line2
-notes:
-  level: high
-permissions:
-  "*": deny
-  helper: allow
-  run: allow
-team: core
-title: reviewer
----
-
-Read canon/agents/reviewer.md ` + "\u2014" + ` follow it.
-`
-	if got := tree.files["adapters/alpha/agents/reviewer.md"]; got != wantReviewer {
-		t.Fatalf("front-matter adapter = %q, want %q", got, wantReviewer)
-	}
-	wantBeta := "[caps]\n\"*\" = \"deny\"\n\"my key\" = \"allow\"\nkind = \"agent\"\nquoted = 'say \"hi\" \\ bye'\nsource = \"Read canon/agents/reviewer.md.\"\ntags = [\"tidy\", \"C++\"]\ntitle = \"reviewer\"\n"
-	if got := tree.files["adapters/beta/reviewer.toml"]; got != wantBeta {
-		t.Fatalf("toml agent adapter = %q, want %q", got, wantBeta)
-	}
-	wantSkill := "[caps]\n\"*\" = \"deny\"\n\"my key\" = \"allow\"\nkind = \"skill\"\nquoted = 'say \"hi\" \\ bye'\nsource = \"Read .agents/skills/tidy/SKILL.md.\"\ntitle = \"tidy\"\n"
-	if got := tree.files["adapters/alpha/skills/tidy.toml"]; got != wantSkill {
-		t.Fatalf("toml skill adapter = %q, want %q", got, wantSkill)
-	}
-	if validated := runHarnessValidate(tree, "harness", "adapters", "validate"); validated.ExitCode != 0 {
-		t.Fatalf("validate = %+v", validated)
-	}
-}
 
 func TestHarnessSelectsDeclaredAgents(t *testing.T) {
+	t.Parallel()
+
 	config := `harness:
   canonical:
     agents: {name: name, description: description, grants: grants, denials: denials, constraints: constraints}
@@ -1301,6 +1654,8 @@ func fileNames(tree *memoryTree) []string {
 }
 
 func TestHarnessGenerateWithoutModelsWarnsAndFallsBack(t *testing.T) {
+	t.Parallel()
+
 	config := "harness:\n  canonical:\n    agents: {name: name, description: description, grants: grants, denials: denials, constraints: constraints, tier: tier}\n  profiles:\n    - id: alpha\n      agent-adapter: {path: 'adapters/alpha/{name}.md', format: front-matter, route-field: body, route: 'See {path}.', tier-fields: {model: model, effort: effort}}\n      tiers: {fast: {model-resolve: {command: [list-models], pattern: 'model-*', fallback: model-0.9}, effort: low}}\n"
 	tree := harnessTree(config)
 	tree.files["AGENTS.md"] = harnessRootInstruction
@@ -1320,23 +1675,35 @@ func TestHarnessGenerateWithoutModelsWarnsAndFallsBack(t *testing.T) {
 }
 
 func TestHarnessFrontMatterEdgeCases(t *testing.T) {
+	t.Parallel()
+
 	rows := []struct {
 		name     string
 		contents string
 		cause    string
 	}{
-		{"indented key that is not a list", "---\nname: reviewer\ndescription: Review changes.\n  stray\n---\n",
-			"canonical source `.agents/agents/reviewer.md` has malformed front matter"},
-		{"indented line inside a list without a dash", "---\nname: reviewer\ndescription: Review changes.\ngrants:\n  - read\n  stray\ndenials:\n  - net\n---\n",
-			"canonical source `.agents/agents/reviewer.md` has a non-list metadata value"},
-		{"duplicated list member", "---\nname: reviewer\ndescription: Review changes.\ngrants:\n  - read\n  - read\ndenials:\n  - net\n---\n",
-			"canonical source `.agents/agents/reviewer.md` has an invalid metadata list"},
-		{"blank member", "---\nname: reviewer\ndescription: Review changes.\ngrants:\n  - read\n  -\ndenials:\n  - net\n---\n",
-			"canonical source `.agents/agents/reviewer.md` has a non-list metadata value"},
+		{
+			"indented key that is not a list", "---\nname: reviewer\ndescription: Review changes.\n  stray\n---\n",
+			"canonical source `.agents/agents/reviewer.md` has malformed front matter",
+		},
+		{
+			"indented line inside a list without a dash", "---\nname: reviewer\ndescription: Review changes.\ngrants:\n  - read\n  stray\ndenials:\n  - net\n---\n",
+			"canonical source `.agents/agents/reviewer.md` has a non-list metadata value",
+		},
+		{
+			"duplicated list member", "---\nname: reviewer\ndescription: Review changes.\ngrants:\n  - read\n  - read\ndenials:\n  - net\n---\n",
+			"canonical source `.agents/agents/reviewer.md` has an invalid metadata list",
+		},
+		{
+			"blank member", "---\nname: reviewer\ndescription: Review changes.\ngrants:\n  - read\n  -\ndenials:\n  - net\n---\n",
+			"canonical source `.agents/agents/reviewer.md` has a non-list metadata value",
+		},
 	}
 	prefix := "harness:\n  canonical:\n    agents: {name: name, description: description, grants: grants, denials: denials, constraints: constraints}\n  profiles:\n    - id: alpha\n" + harnessFrontMatterAdapter
 	for _, row := range rows {
 		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
+
 			tree := harnessTree(prefix)
 			tree.files["AGENTS.md"] = harnessRootInstruction
 			tree.files[".agents/agents/reviewer.md"] = row.contents
@@ -1358,6 +1725,8 @@ func TestHarnessFrontMatterEdgeCases(t *testing.T) {
 }
 
 func TestHarnessTOMLControlEscapes(t *testing.T) {
+	t.Parallel()
+
 	config := "harness:\n  canonical:\n    agents: {name: name, description: description, grants: grants, denials: denials, constraints: constraints}\n  profiles:\n    - id: alpha\n      agent-adapter: {path: 'adapters/alpha/{name}.toml', format: toml, route-field: source, route: 'See {path}.', fixed: {tabbed: \"a\\tb\", rung: \"a\\rb\", chimed: \"a\\bb\", fed: \"a\\fb\", unit: \"a\\u0001b\"}}\n"
 	tree := harnessTree(config)
 	tree.files["AGENTS.md"] = harnessRootInstruction
@@ -1373,32 +1742,13 @@ func TestHarnessTOMLControlEscapes(t *testing.T) {
 }
 
 func TestHarnessTierModelAndEffortTravelTogether(t *testing.T) {
-	rows := []struct {
-		name  string
-		tier  string
-		cause string
-	}{
-		{"model without effort", "model: m1", "declares a model or an effort without the other; a tier pins both or neither"},
-		{"effort without model", "effort: low", "declares a model or an effort without the other; a tier pins both or neither"},
-		{"model and resolve together", "model: m1\nmodel-resolve: {command: [list], pattern: \"x-*\", fallback: x-1}",
-			"declares both a model and a model-resolve; a tier names one model"},
-		{"resolve without effort", "model-resolve: {command: [list], pattern: \"x-*\", fallback: x-1}",
-			"declares a model or an effort without the other; a tier pins both or neither"},
-		{"empty resolve executable", "model-resolve: {command: [''], pattern: \"x-*\", fallback: x-1}\neffort: low",
-			"declares a model-resolve command with no executable"},
-		{"starless pattern", "model-resolve: {command: [list], pattern: \"plain\", fallback: x-1}\neffort: low",
-			"declares a model-resolve pattern that is not one `*` among model-name characters"},
-		{"double star pattern", "model-resolve: {command: [list], pattern: \"x-*-*\", fallback: x-1}\neffort: low",
-			"declares a model-resolve pattern that is not one `*` among model-name characters"},
-		{"spaced pattern", "model-resolve: {command: [list], pattern: \"x- *\", fallback: x-1}\neffort: low",
-			"declares a model-resolve pattern that is not one `*` among model-name characters"},
-		{"empty fallback", "model-resolve: {command: [list], pattern: \"x-*\", fallback: ''}\neffort: low",
-			"declares a model-resolve fallback that is not a model name"},
-		{"spaced fallback", "model-resolve: {command: [list], pattern: \"x-*\", fallback: 'x 1'}\neffort: low",
-			"declares a model-resolve fallback that is not a model name"},
-	}
+	t.Parallel()
+
+	rows := harnessTierModelAndEffortTravelTogetherCases()
 	for _, row := range rows {
 		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
+
 			for _, leaf := range [][]string{{"harness", "adapters", "validate"}, {"harness", "adapters", "generate"}} {
 				tree := harnessTree("harness:\n  profiles:\n    - id: alpha\n      tiers:\n        fast:\n          " + strings.ReplaceAll(row.tier, "\n", "\n          ") + "\n")
 				tree.files["AGENTS.md"] = harnessRootInstruction
@@ -1413,5 +1763,52 @@ func TestHarnessTierModelAndEffortTravelTogether(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// harnessTierModelAndEffortTravelTogetherCase is one case TestHarnessTierModelAndEffortTravelTogether runs.
+type harnessTierModelAndEffortTravelTogetherCase struct {
+	name  string
+	tier  string
+	cause string
+}
+
+// harnessTierModelAndEffortTravelTogetherCases returns the cases TestHarnessTierModelAndEffortTravelTogether runs.
+func harnessTierModelAndEffortTravelTogetherCases() []harnessTierModelAndEffortTravelTogetherCase {
+	return []harnessTierModelAndEffortTravelTogetherCase{
+		{"model without effort", "model: m1", "declares a model or an effort without the other; a tier pins both or neither"},
+		{"effort without model", "effort: low", "declares a model or an effort without the other; a tier pins both or neither"},
+		{
+			"model and resolve together", "model: m1\nmodel-resolve: {command: [list], pattern: \"x-*\", fallback: x-1}",
+			"declares both a model and a model-resolve; a tier names one model",
+		},
+		{
+			"resolve without effort", "model-resolve: {command: [list], pattern: \"x-*\", fallback: x-1}",
+			"declares a model or an effort without the other; a tier pins both or neither",
+		},
+		{
+			"empty resolve executable", "model-resolve: {command: [''], pattern: \"x-*\", fallback: x-1}\neffort: low",
+			"declares a model-resolve command with no executable",
+		},
+		{
+			"starless pattern", "model-resolve: {command: [list], pattern: \"plain\", fallback: x-1}\neffort: low",
+			"declares a model-resolve pattern that is not one `*` among model-name characters",
+		},
+		{
+			"double star pattern", "model-resolve: {command: [list], pattern: \"x-*-*\", fallback: x-1}\neffort: low",
+			"declares a model-resolve pattern that is not one `*` among model-name characters",
+		},
+		{
+			"spaced pattern", "model-resolve: {command: [list], pattern: \"x- *\", fallback: x-1}\neffort: low",
+			"declares a model-resolve pattern that is not one `*` among model-name characters",
+		},
+		{
+			"empty fallback", "model-resolve: {command: [list], pattern: \"x-*\", fallback: ''}\neffort: low",
+			"declares a model-resolve fallback that is not a model name",
+		},
+		{
+			"spaced fallback", "model-resolve: {command: [list], pattern: \"x-*\", fallback: 'x 1'}\neffort: low",
+			"declares a model-resolve fallback that is not a model name",
+		},
 	}
 }

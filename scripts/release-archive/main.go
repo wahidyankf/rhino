@@ -40,13 +40,34 @@ type fileSystem interface {
 // osFiles forwards each call to the operating system.
 type osFiles struct{}
 
-func (osFiles) Open(name string) (sourceFile, error) { return os.Open(name) }
-
-func (osFiles) Create(name string) (io.WriteCloser, error) {
-	return os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o644)
+//nolint:ireturn // The file seam returns the source interface so a test double can stand in.
+func (osFiles) Open(name string) (sourceFile, error) {
+	//nolint:gosec // The name is a release input the build passes on the command line.
+	file, err := os.Open(name)
+	if err != nil {
+		return nil, fmt.Errorf("%w", err)
+	}
+	return file, nil
 }
 
+func (osFiles) Create(name string) (io.WriteCloser, error) {
+	//nolint:gosec // The build names the archive it publishes, and a published archive is readable by all.
+	file, err := os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, archiveMode)
+	if err != nil {
+		return nil, fmt.Errorf("%w", err)
+	}
+	return file, nil
+}
+
+// The modes of the archive file and of the executable inside it.
+const (
+	archiveMode    = 0o644
+	executableMode = 0o755
+)
+
 // hostFiles is the file access production uses.
+//
+//nolint:gochecknoglobals // Tests replace this seam with a double; production never reassigns it.
 var hostFiles fileSystem = osFiles{}
 
 func main() {
@@ -57,11 +78,15 @@ func main() {
 // returns the exit status.
 func execute(arguments []string, stderr io.Writer) int {
 	if err := run(arguments, stderr); err != nil {
-		_, _ = fmt.Fprintln(stderr, "release-archive:", err)
+		_, _ = fmt.Fprintln(stderr, "release-archive:", err) //nolint:errcheck // The exit status carries the failure; nothing is left to report a refused line to.
 		return 1
 	}
 	return 0
 }
+
+// errUsage is the refusal for a malformed invocation; it names the one
+// form the tool accepts.
+var errUsage = errors.New("usage: release-archive -binary <path> -mtime <unix-seconds> -output <path>")
 
 func run(arguments []string, stderr io.Writer) error {
 	flags := flag.NewFlagSet("release-archive", flag.ContinueOnError)
@@ -70,10 +95,10 @@ func run(arguments []string, stderr io.Writer) error {
 	modified := flags.Int64("mtime", -1, "the member's modification time, in Unix seconds")
 	output := flags.String("output", "", "the .tar.gz file to write")
 	if err := flags.Parse(arguments); err != nil {
-		return err
+		return fmt.Errorf("%w", err)
 	}
 	if *binary == "" || *output == "" || *modified < 0 || flags.NArg() != 0 {
-		return errors.New("usage: release-archive -binary <path> -mtime <unix-seconds> -output <path>")
+		return errUsage
 	}
 
 	return write(*binary, time.Unix(*modified, 0), *output)
@@ -106,7 +131,7 @@ func write(binary string, modified time.Time, output string) (err error) {
 	header := &tar.Header{
 		Typeflag: tar.TypeReg,
 		Name:     "rhino",
-		Mode:     0o755,
+		Mode:     executableMode,
 		Uname:    "root",
 		Gname:    "root",
 		Size:     info.Size(),
@@ -114,14 +139,17 @@ func write(binary string, modified time.Time, output string) (err error) {
 		Format:   tar.FormatUSTAR,
 	}
 	if err = archive.WriteHeader(header); err != nil {
-		return err
+		return fmt.Errorf("%w", err)
 	}
 	if _, err = io.Copy(archive, source); err != nil {
-		return err
+		return fmt.Errorf("%w", err)
 	}
 	if err = archive.Close(); err != nil {
-		return err
+		return fmt.Errorf("%w", err)
 	}
 
-	return compressed.Close()
+	if err = compressed.Close(); err != nil {
+		return fmt.Errorf("%w", err)
+	}
+	return nil
 }

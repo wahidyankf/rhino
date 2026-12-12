@@ -1,6 +1,7 @@
 package application_test
 
 import (
+	"maps"
 	"strings"
 	"testing"
 
@@ -10,9 +11,7 @@ import (
 func traceabilityTree(config string, files map[string]string) *memoryTree {
 	tree := newMemoryTree("/root")
 	tree.files["repo-config.yml"] = config
-	for path, content := range files {
-		tree.files[path] = content
-	}
+	maps.Copy(tree.files, files)
 	return tree
 }
 
@@ -29,14 +28,45 @@ const traceabilityLinked = traceabilityBase +
 	"          to: target\n"
 
 func TestExecuteTraceabilityCleanAndFindings(t *testing.T) {
-	cases := []struct {
-		name     string
-		config   string
-		files    map[string]string
-		exitCode int
-		contains []string
-		absent   []string
-	}{
+	t.Parallel()
+
+	cases := executeTraceabilityCleanAndFindingsCases()
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			tree := traceabilityTree(testCase.config, testCase.files)
+			outcome := application.Execute(tree, args("governance", "traceability", "validate"), nil)
+			if outcome.ExitCode != testCase.exitCode {
+				t.Fatalf("expected exit %d: %+v", testCase.exitCode, outcome)
+			}
+			for _, want := range testCase.contains {
+				if !strings.Contains(outcome.Stdout+outcome.Stderr, want) {
+					t.Fatalf("expected %q in %+v", want, outcome)
+				}
+			}
+			for _, want := range testCase.absent {
+				if strings.Contains(outcome.Stdout+outcome.Stderr, want) {
+					t.Fatalf("expected %q absent from %+v", want, outcome)
+				}
+			}
+		})
+	}
+}
+
+// executeTraceabilityCleanAndFindingsCase is one case TestExecuteTraceabilityCleanAndFindings runs.
+type executeTraceabilityCleanAndFindingsCase struct {
+	name     string
+	config   string
+	files    map[string]string
+	exitCode int
+	contains []string
+	absent   []string
+}
+
+// executeTraceabilityCleanAndFindingsCases returns the cases TestExecuteTraceabilityCleanAndFindings runs.
+func executeTraceabilityCleanAndFindingsCases() []executeTraceabilityCleanAndFindingsCase {
+	return []executeTraceabilityCleanAndFindingsCase{
 		{
 			name:   "linked artifacts report clean and list every artifact scanned",
 			config: traceabilityLinked,
@@ -144,28 +174,11 @@ func TestExecuteTraceabilityCleanAndFindings(t *testing.T) {
 			},
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			tree := traceabilityTree(tc.config, tc.files)
-			outcome := application.Execute(tree, args("governance", "traceability", "validate"), nil)
-			if outcome.ExitCode != tc.exitCode {
-				t.Fatalf("expected exit %d: %+v", tc.exitCode, outcome)
-			}
-			for _, want := range tc.contains {
-				if !strings.Contains(outcome.Stdout+outcome.Stderr, want) {
-					t.Fatalf("expected %q in %+v", want, outcome)
-				}
-			}
-			for _, want := range tc.absent {
-				if strings.Contains(outcome.Stdout+outcome.Stderr, want) {
-					t.Fatalf("expected %q absent from %+v", want, outcome)
-				}
-			}
-		})
-	}
 }
 
 func TestExecuteTraceabilityFindingsJSON(t *testing.T) {
+	t.Parallel()
+
 	tree := traceabilityTree(traceabilityLinked, map[string]string{
 		"docs/a.md": "# Source\n\nNo links here.\n",
 		"docs/b.md": "# Target\n",
@@ -194,6 +207,8 @@ func TestExecuteTraceabilityFindingsJSON(t *testing.T) {
 }
 
 func TestExecuteTraceabilityCleanJSON(t *testing.T) {
+	t.Parallel()
+
 	tree := traceabilityTree(traceabilityLinked, map[string]string{
 		"docs/a.md": "# Source\n\nSee [target](b.md).\n",
 		"docs/b.md": "# Target\n",
@@ -215,15 +230,51 @@ func TestExecuteTraceabilityCleanJSON(t *testing.T) {
 }
 
 func TestExecuteTraceabilityRefusals(t *testing.T) {
-	cases := []struct {
-		name     string
-		config   string
-		files    map[string]string
-		unread   []string
-		binary   []string
-		exitCode int
-		contains []string
-	}{
+	t.Parallel()
+
+	cases := executeTraceabilityRefusalsCases()
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			tree := traceabilityTree(testCase.config, testCase.files)
+			for _, path := range testCase.unread {
+				tree.unreadable[path] = true
+			}
+			for _, path := range testCase.binary {
+				tree.binary[path] = true
+			}
+			format := args("governance", "traceability", "validate")
+			if strings.Contains(testCase.name, "as JSON") {
+				format = args("governance", "traceability", "validate", "--output", "json")
+			}
+			outcome := application.Execute(tree, format, nil)
+			if outcome.ExitCode != testCase.exitCode {
+				t.Fatalf("expected exit %d: %+v", testCase.exitCode, outcome)
+			}
+			for _, want := range testCase.contains {
+				if !strings.Contains(outcome.Stdout+outcome.Stderr, want) {
+					t.Fatalf("expected %q in %+v", want, outcome)
+				}
+			}
+		})
+	}
+}
+
+// executeTraceabilityRefusalsCase is one case TestExecuteTraceabilityRefusals runs.
+type executeTraceabilityRefusalsCase struct {
+	name     string
+	config   string
+	files    map[string]string
+	unread   []string
+	binary   []string
+	exitCode int
+	contains []string
+}
+
+// executeTraceabilityRefusalsCases returns the cases TestExecuteTraceabilityRefusals runs.
+func executeTraceabilityRefusalsCases() []executeTraceabilityRefusalsCase {
+	return []executeTraceabilityRefusalsCase{
 		{
 			name:     "an undeclared traceability section refuses rather than defaulting",
 			config:   "schema: rhino/repo-config/v2\npolicies:\n  governance: {}\n",
@@ -334,29 +385,5 @@ func TestExecuteTraceabilityRefusals(t *testing.T) {
 			exitCode: 2,
 			contains: []string{`"code":"rhino.config.undeclared"`},
 		},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			tree := traceabilityTree(tc.config, tc.files)
-			for _, path := range tc.unread {
-				tree.unreadable[path] = true
-			}
-			for _, path := range tc.binary {
-				tree.binary[path] = true
-			}
-			format := args("governance", "traceability", "validate")
-			if strings.Contains(tc.name, "as JSON") {
-				format = args("governance", "traceability", "validate", "--output", "json")
-			}
-			outcome := application.Execute(tree, format, nil)
-			if outcome.ExitCode != tc.exitCode {
-				t.Fatalf("expected exit %d: %+v", tc.exitCode, outcome)
-			}
-			for _, want := range tc.contains {
-				if !strings.Contains(outcome.Stdout+outcome.Stderr, want) {
-					t.Fatalf("expected %q in %+v", want, outcome)
-				}
-			}
-		})
 	}
 }

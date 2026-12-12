@@ -14,6 +14,8 @@ import (
 // doubles, so the adapter bodies run without touching the host.
 
 // fileSystem is the file-system boundary every adapter reaches.
+//
+//nolint:interfacebloat // One seam mirrors every os call the adapters make, so a test replaces them together.
 type fileSystem interface {
 	Getwd() (string, error)
 	Lstat(name string) (fs.FileInfo, error)
@@ -65,10 +67,21 @@ type environment interface {
 	Getpid() int
 }
 
+// The modes the adapters create directories and files with. The process umask
+// still applies to each.
+const (
+	directoryMode        fs.FileMode = 0o755
+	createdFileMode      fs.FileMode = 0o666
+	privateFileMode      fs.FileMode = 0o600
+	privateDirectoryMode fs.FileMode = 0o700
+)
+
 // The operating-system calls the wrappers below forward to. Each is a variable,
 // so a unit test can forward a wrapper to a recorder and check that the wrapper
 // passes its arguments and results through unchanged. Production keeps the real
 // calls, and no wrapper adds behaviour of its own.
+//
+//nolint:gochecknoglobals // A test forwards each call to a recorder; production never reassigns them.
 var (
 	sysGetwd          = os.Getwd
 	sysLstat          = os.Lstat
@@ -119,13 +132,20 @@ func (osFileSystem) MkdirAll(name string, perm fs.FileMode) error { return sysMk
 func (osFileSystem) MkdirTemp(dir, pattern string) (string, error) {
 	return sysMkdirTemp(dir, pattern)
 }
+
+//nolint:ireturn // The file-system seam returns the staged-file interface so a test double can stand in.
 func (osFileSystem) CreateTemp(dir, pattern string) (stagedFile, error) {
 	return sysCreateTemp(dir, pattern)
 }
+
+//nolint:ireturn // The file-system seam returns the staged-file interface so a test double can stand in.
 func (osFileSystem) OpenFile(name string, flag int, perm fs.FileMode) (stagedFile, error) {
 	return sysOpenFile(name, flag, perm)
 }
+
+//nolint:ireturn // The file-system seam returns the staged-file interface so a test double can stand in.
 func (osFileSystem) Open(name string) (stagedFile, error) { return sysOpen(name) }
+
 func (osFileSystem) WriteFile(name string, data []byte, perm fs.FileMode) error {
 	return sysWriteFile(name, data, perm)
 }
@@ -140,6 +160,7 @@ type osCommands struct{}
 func (osCommands) Command(name string, arguments ...string) *exec.Cmd {
 	return sysCommand(name, arguments...)
 }
+
 func (osCommands) CommandContext(ctx context.Context, name string, arguments ...string) *exec.Cmd {
 	return sysCommandContext(ctx, name, arguments...)
 }
@@ -157,6 +178,8 @@ func (osEnvironment) Environ() []string                   { return sysEnviron() 
 func (osEnvironment) Getpid() int                         { return sysGetpid() }
 
 // The seams production code reaches. Tests replace them with doubles.
+//
+//nolint:gochecknoglobals // Tests replace these seams with doubles; production never reassigns them.
 var (
 	hostFiles    fileSystem    = osFileSystem{}
 	hostCommands commandRunner = osCommands{}
@@ -171,5 +194,5 @@ type (
 	hostExitError = exec.ExitError
 )
 
-// hostErrNotFound is the failure a runner reports for an absent executable.
-var hostErrNotFound = exec.ErrNotFound
+// errHostNotFound is the failure a runner reports for an absent executable.
+var errHostNotFound = exec.ErrNotFound

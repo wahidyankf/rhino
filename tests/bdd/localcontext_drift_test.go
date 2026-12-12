@@ -7,13 +7,15 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/rhino/internal/adapters/config"
+	"github.com/wahidyankf/rhino/internal/application/config"
 )
 
 // TestTrackedSchemaExampleStaysValid decodes the example shipped in the schema folder with the decoder that
 // context list uses. It runs in the default suite, so the full gate catches a drift between the example and the
 // reader.
 func TestTrackedSchemaExampleStaysValid(t *testing.T) {
+	t.Parallel()
+
 	text, err := os.ReadFile(filepath.FromSlash("../../schemas/repo-config/agent-context.local.example.yml"))
 	if err != nil {
 		t.Fatal(err)
@@ -30,17 +32,13 @@ func TestTrackedSchemaExampleStaysValid(t *testing.T) {
 // TestSchemaContextAcceptsNullAsTheReaderDoes pins the schema's context property to the reader: the reader
 // treats an absent or null context group as undeclared, so the schema must accept null too.
 func TestSchemaContextAcceptsNullAsTheReaderDoes(t *testing.T) {
+	t.Parallel()
+
 	text, err := os.ReadFile(filepath.FromSlash("../../schemas/repo-config/v2.schema.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	var schema map[string]any
-	if err := json.Unmarshal(text, &schema); err != nil {
-		t.Fatal(err)
-	}
-	properties, _ := schema["properties"].(map[string]any)
-	context, _ := properties["context"].(map[string]any)
-	branches, _ := context["anyOf"].([]any)
+	branches := schemaContextBranches(t, text)
 	for _, branch := range branches {
 		if object, ok := branch.(map[string]any); ok && object["type"] == "null" {
 			return
@@ -50,4 +48,27 @@ func TestSchemaContextAcceptsNullAsTheReaderDoes(t *testing.T) {
 		t.Fatal("schema has no context property with an anyOf that allows null")
 	}
 	t.Fatalf("schema context anyOf = %v, want a null branch", branches)
+}
+
+// schemaContextBranches reads the anyOf branches of the schema's context
+// property.
+func schemaContextBranches(t *testing.T, text []byte) []any {
+	t.Helper()
+	var schema map[string]any
+	if err := json.Unmarshal(text, &schema); err != nil {
+		t.Fatal(err)
+	}
+	properties, isMapping := schema["properties"].(map[string]any)
+	if !isMapping {
+		t.Fatal("schema has no properties mapping")
+	}
+	context, isMapping := properties["context"].(map[string]any)
+	if !isMapping {
+		t.Fatal("schema has no context property")
+	}
+	branches, isList := context["anyOf"].([]any)
+	if !isList {
+		t.Fatal("schema context property has no anyOf")
+	}
+	return branches
 }

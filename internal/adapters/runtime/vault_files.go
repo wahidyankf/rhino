@@ -36,34 +36,17 @@ const (
 // Write installs file under root. It refuses an existing target unless
 // file.Replace is set, and a target that is a directory always.
 func (s DiskVaultFileStore) Write(root string, file application.VaultFile) (err error) {
-	if _, err := environmentRoot(root); err != nil {
+	target, err := prepareVaultTarget(root, file)
+	if err != nil {
 		return err
 	}
-	if !isNormalPath(file.Path) {
-		return fmt.Errorf("invalid target `%s`", file.Path)
-	}
-	if err := ensureEnvironmentPathIsSafe(root, file.Path); err != nil {
-		return err
-	}
-	target := filepath.Join(root, filepath.FromSlash(file.Path))
 	parent := filepath.Dir(target)
-	if err := hostFiles.MkdirAll(parent, 0o700); err != nil {
-		return fmt.Errorf("cannot create the parent of `%s`: %s", file.Path, err.Error())
-	}
-	if info, err := hostFiles.Lstat(target); err == nil {
-		if info.IsDir() {
-			return fmt.Errorf("`%s` is a directory", file.Path)
-		}
-		if !file.Replace {
-			return fmt.Errorf("`%s` already exists", file.Path)
-		}
-	}
-	if err := s.step(stepStage); err != nil {
-		return fmt.Errorf("cannot stage `%s`: %s", file.Path, err.Error())
+	if stepErr := s.step(stepStage); stepErr != nil {
+		return fmt.Errorf("%w `%s`: %s", errCannotStage, file.Path, stepErr.Error())
 	}
 	staged, err := hostFiles.CreateTemp(parent, ".rhino-vault-*")
 	if err != nil {
-		return fmt.Errorf("cannot stage `%s`: %s", file.Path, err.Error())
+		return fmt.Errorf("%w `%s`: %s", errCannotStage, file.Path, err.Error())
 	}
 	stagedName := staged.Name()
 	installed := false
@@ -72,47 +55,83 @@ func (s DiskVaultFileStore) Write(root string, file application.VaultFile) (err 
 			err = finishStagedFile(err, stagedName)
 		}
 	}()
+	if err := s.closeStaged(staged, file); err != nil {
+		return err
+	}
+	if err := s.step(stepRename); err != nil {
+		return fmt.Errorf("%w `%s`: %s", errCannotInstall, file.Path, err.Error())
+	}
+	if err := hostFiles.Rename(stagedName, target); err != nil {
+		return fmt.Errorf("%w `%s`: %s", errCannotInstall, file.Path, err.Error())
+	}
+	installed = true
+	if err := s.step(stepSyncDirectory); err != nil {
+		return fmt.Errorf("%w %s: %s", errCannotSync, filepath.Base(parent), err.Error())
+	}
+	return syncDirectory(parent)
+}
+
+// prepareVaultTarget checks the target path and creates its parent. A
+// directory there refuses, and so does an existing file the write may not
+// replace.
+func prepareVaultTarget(root string, file application.VaultFile) (string, error) {
+	if environmentErr := environmentRoot(root); environmentErr != nil {
+		return "", environmentErr
+	}
+	if !isNormalPath(file.Path) {
+		return "", fmt.Errorf("%w `%s`", errInvalidTarget, file.Path)
+	}
+	if ensureErr := ensureEnvironmentPathIsSafe(root, file.Path); ensureErr != nil {
+		return "", ensureErr
+	}
+	target := filepath.Join(root, filepath.FromSlash(file.Path))
+	if mkdirErr := hostFiles.MkdirAll(filepath.Dir(target), privateDirectoryMode); mkdirErr != nil {
+		return "", fmt.Errorf("%w `%s`: %s", errCannotCreateTheParentOf, file.Path, mkdirErr.Error())
+	}
+	if info, lstatErr := hostFiles.Lstat(target); lstatErr == nil {
+		if info.IsDir() {
+			return "", fmt.Errorf("`%s` %w", file.Path, errIsADirectory)
+		}
+		if !file.Replace {
+			return "", fmt.Errorf("`%s` %w", file.Path, errAlreadyExists)
+		}
+	}
+	return target, nil
+}
+
+// closeStaged writes the staged file's contents and closes it.
+func (s DiskVaultFileStore) closeStaged(staged stagedFile, file application.VaultFile) error {
 	if err := s.stageContents(staged, file); err != nil {
 		return errors.Join(err, staged.Close())
 	}
 	if err := s.step(stepClose); err != nil {
-		return errors.Join(fmt.Errorf("cannot close `%s`: %s", file.Path, err.Error()), staged.Close())
+		return errors.Join(fmt.Errorf("%w `%s`: %s", errCannotClose, file.Path, err.Error()), staged.Close())
 	}
 	if err := staged.Close(); err != nil {
-		return fmt.Errorf("cannot close `%s`: %s", file.Path, err.Error())
+		return fmt.Errorf("%w `%s`: %s", errCannotClose, file.Path, err.Error())
 	}
-	if err := s.step(stepRename); err != nil {
-		return fmt.Errorf("cannot install `%s`: %s", file.Path, err.Error())
-	}
-	if err := hostFiles.Rename(stagedName, target); err != nil {
-		return fmt.Errorf("cannot install `%s`: %s", file.Path, err.Error())
-	}
-	installed = true
-	if err := s.step(stepSyncDirectory); err != nil {
-		return fmt.Errorf("cannot sync %s: %s", filepath.Base(parent), err.Error())
-	}
-	return syncDirectory(parent)
+	return nil
 }
 
 // stageContents writes the bytes, sets the mode, and syncs the temporary file.
 func (s DiskVaultFileStore) stageContents(staged stagedFile, file application.VaultFile) error {
 	if err := s.step(stepWrite); err != nil {
-		return fmt.Errorf("cannot write `%s`: %s", file.Path, err.Error())
+		return fmt.Errorf("%w `%s`: %s", errCannotWrite, file.Path, err.Error())
 	}
 	if _, err := staged.Write(file.Contents); err != nil {
-		return fmt.Errorf("cannot write `%s`: %s", file.Path, err.Error())
+		return fmt.Errorf("%w `%s`: %s", errCannotWrite, file.Path, err.Error())
 	}
 	if err := s.step(stepChmod); err != nil {
-		return fmt.Errorf("cannot set the mode of `%s`: %s", file.Path, err.Error())
+		return fmt.Errorf("%w `%s`: %s", errCannotSetTheModeOf, file.Path, err.Error())
 	}
 	if err := staged.Chmod(fs.FileMode(file.Mode)); err != nil {
-		return fmt.Errorf("cannot set the mode of `%s`: %s", file.Path, err.Error())
+		return fmt.Errorf("%w `%s`: %s", errCannotSetTheModeOf, file.Path, err.Error())
 	}
 	if err := s.step(stepSync); err != nil {
-		return fmt.Errorf("cannot sync `%s`: %s", file.Path, err.Error())
+		return fmt.Errorf("%w `%s`: %s", errCannotSync, file.Path, err.Error())
 	}
 	if err := staged.Sync(); err != nil {
-		return fmt.Errorf("cannot sync `%s`: %s", file.Path, err.Error())
+		return fmt.Errorf("%w `%s`: %s", errCannotSync, file.Path, err.Error())
 	}
 	return nil
 }
@@ -129,10 +148,10 @@ func (s DiskVaultFileStore) step(name string) error {
 func syncDirectory(directory string) error {
 	handle, err := hostFiles.Open(directory)
 	if err != nil {
-		return fmt.Errorf("cannot open %s to sync it: %s", filepath.Base(directory), err.Error())
+		return fmt.Errorf("%w %s to sync it: %s", errCannotOpen, filepath.Base(directory), err.Error())
 	}
 	if err := handle.Sync(); err != nil {
-		return errors.Join(fmt.Errorf("cannot sync %s: %s", filepath.Base(directory), err.Error()), handle.Close())
+		return errors.Join(fmt.Errorf("%w %s: %s", errCannotSync, filepath.Base(directory), err.Error()), handle.Close())
 	}
 	return handle.Close()
 }

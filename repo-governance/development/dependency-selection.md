@@ -30,6 +30,22 @@ rather than the ecosystem. It is a consequence to own explicitly, and the record
 import no `unsafe`, and `TestProductSourcesImportNoNetworkUnsafeOrCgo` in
 `internal/bootstrap/boundary_integration_test.go` checks that.
 
+## Dependency Records
+
+Each record states the four requirements above for a dependency this repository has taken on.
+
+### `go.uber.org/nilaway`
+
+- **Need.** The quick gate must find nil dereferences that cross function boundaries. `go vet` and the `golangci-lint`
+  nil linters judge one function at a time, and NilAway found 74 cross-function flows that they did not.
+- **Alternatives rejected.** Review alone missed those flows. `staticcheck` SA5011 and `go vet`'s `nilness` pass are
+  single-function. The standard library has no cross-function nil analysis.
+- **Maintenance.** Uber publishes it under the Apache 2.0 licence. There are no tagged releases, so `go.mod` pins the
+  pseudo-version `v0.0.0-20261207123437-be94db5d41cc`, a commit from December 2026.
+- **Owned consequence.** It is a `tool` directive only: it never links into the binary or a release archive. Its module
+  brings `github.com/klauspost/compress` as an indirect, tool-only requirement. If NilAway is abandoned, changes
+  licence, or ships an advisory, remove its quick-gate step and its `tool` line.
+
 ## Removal
 
 Removing a dependency needs no justification beyond the change passing. Prefer it.

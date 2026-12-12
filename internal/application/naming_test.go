@@ -1,6 +1,7 @@
 package application_test
 
 import (
+	"maps"
 	"strings"
 	"testing"
 
@@ -10,22 +11,51 @@ import (
 func namingTree(config string, files map[string]string) *memoryTree {
 	tree := newMemoryTree("/root")
 	tree.files["repo-config.yml"] = config
-	for path, content := range files {
-		tree.files[path] = content
-	}
+	maps.Copy(tree.files, files)
 	return tree
 }
 
 const namingConfig = "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    naming:\n      surfaces:\n        - glob: \"docs/**/*.md\"\n          style: kebab-case\n      exempt: []\n"
 
 func TestExecuteNamingFindingsAndClean(t *testing.T) {
-	cases := []struct {
-		name     string
-		files    map[string]string
-		exitCode int
-		contains []string
-		absent   []string
-	}{
+	t.Parallel()
+
+	cases := executeNamingFindingsAndCleanCases()
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			outcome := application.Execute(namingTree(namingConfig, testCase.files),
+				args("md", "naming", "validate"), nil)
+			if outcome.ExitCode != testCase.exitCode {
+				t.Fatalf("exit %d want %d: %+v", outcome.ExitCode, testCase.exitCode, outcome)
+			}
+			for _, want := range testCase.contains {
+				if !strings.Contains(outcome.Stderr, want) {
+					t.Fatalf("stderr misses %q: %+v", want, outcome)
+				}
+			}
+			for _, miss := range testCase.absent {
+				if strings.Contains(outcome.Stderr, miss) {
+					t.Fatalf("stderr holds %q: %+v", miss, outcome)
+				}
+			}
+		})
+	}
+}
+
+// executeNamingFindingsAndCleanCase is one case TestExecuteNamingFindingsAndClean runs.
+type executeNamingFindingsAndCleanCase struct {
+	name     string
+	files    map[string]string
+	exitCode int
+	contains []string
+	absent   []string
+}
+
+// executeNamingFindingsAndCleanCases returns the cases TestExecuteNamingFindingsAndClean runs.
+func executeNamingFindingsAndCleanCases() []executeNamingFindingsAndCleanCase {
+	return []executeNamingFindingsAndCleanCase{
 		{
 			name:     "kebab-case tree passes",
 			files:    map[string]string{"docs/guide.md": "# Guide\n", "docs/topics/page.md": "# Page\n"},
@@ -94,28 +124,11 @@ func TestExecuteNamingFindingsAndClean(t *testing.T) {
 			contains: []string{"kebab-case style"},
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			outcome := application.Execute(namingTree(namingConfig, tc.files),
-				args("md", "naming", "validate"), nil)
-			if outcome.ExitCode != tc.exitCode {
-				t.Fatalf("exit %d want %d: %+v", outcome.ExitCode, tc.exitCode, outcome)
-			}
-			for _, want := range tc.contains {
-				if !strings.Contains(outcome.Stderr, want) {
-					t.Fatalf("stderr misses %q: %+v", want, outcome)
-				}
-			}
-			for _, miss := range tc.absent {
-				if strings.Contains(outcome.Stderr, miss) {
-					t.Fatalf("stderr holds %q: %+v", miss, outcome)
-				}
-			}
-		})
-	}
 }
 
 func TestExecuteNamingExemptionAndLastSurfaceWins(t *testing.T) {
+	t.Parallel()
+
 	config := "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    naming:\n      surfaces:\n        - glob: \"docs/**/*.md\"\n          style: kebab-case\n        - glob: \"docs/loose/**\"\n          style: kebab-case\n      exempt:\n        - docs/exempt-name.md\n"
 	tree := namingTree(config, map[string]string{
 		"docs/Bad_Name.md":       "# file\n",
@@ -143,6 +156,8 @@ func TestExecuteNamingExemptionAndLastSurfaceWins(t *testing.T) {
 }
 
 func TestExecuteNamingKindsInJSON(t *testing.T) {
+	t.Parallel()
+
 	tree := namingTree(namingConfig, map[string]string{
 		"docs/Bad_Name.md":     "# file\n",
 		"docs/guide-part-2.md": "# fragment\n",
@@ -160,6 +175,8 @@ func TestExecuteNamingKindsInJSON(t *testing.T) {
 }
 
 func TestExecuteNamingPathPrefixed(t *testing.T) {
+	t.Parallel()
+
 	config := "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    naming:\n      surfaces:\n        - glob: \"areas/**/*.md\"\n          style: path-prefixed\n          separator: \"--\"\n      exempt: []\n"
 	valid := application.Execute(namingTree(config, map[string]string{
 		"areas/f-sharp/guides/f_sh-gu--topic.md": "# valid\n",
@@ -189,11 +206,17 @@ func TestExecuteNamingPathPrefixed(t *testing.T) {
 }
 
 func TestExecuteNamingRefusals(t *testing.T) {
-	cases := []struct {
-		name   string
-		config string
-		stderr []string
-	}{
+	t.Parallel()
+
+	cases := executeNamingRefusalsCases()
+	runRefusalCases(t, cases, namingTree, "md", "naming", "validate")
+}
+
+// executeNamingRefusalsCases lists the cases TestExecuteNamingRefusals checks.
+//
+//nolint:dupl // Two validators share a refusal-table shape; their cases differ.
+func executeNamingRefusalsCases() []refusalCase {
+	return []refusalCase{
 		{
 			name:   "undeclared policy is refused at its owner",
 			config: "schema: rhino/repo-config/v2\npolicies:\n  markdown: {}\n",
@@ -259,19 +282,5 @@ func TestExecuteNamingRefusals(t *testing.T) {
 			config: "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    naming:\n      surfaces:\n        - glob: \"docs/**/*.md\"\n          style: scream-case\n      exempt: []\n",
 			stderr: []string{"style"},
 		},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			outcome := application.Execute(namingTree(tc.config, nil),
-				args("md", "naming", "validate"), nil)
-			if outcome.ExitCode != 2 {
-				t.Fatalf("expected refusal: %+v", outcome)
-			}
-			for _, want := range tc.stderr {
-				if !strings.Contains(outcome.Stderr, want) {
-					t.Fatalf("stderr misses %q: %+v", want, outcome)
-				}
-			}
-		})
 	}
 }

@@ -7,6 +7,7 @@ import (
 
 	"github.com/wahidyankf/rhino/internal/adapters/cli"
 	"github.com/wahidyankf/rhino/internal/adapters/runtime"
+	"github.com/wahidyankf/rhino/internal/application"
 )
 
 // Execute runs the composed production command boundary, carrying the
@@ -24,5 +25,13 @@ func Execute(ctx context.Context, args []string) int {
 		Mutations:   runtime.DiskMutationRunner{},
 		Vault:       runtime.BitwardenVault{Ctx: ctx},
 		VaultFiles:  runtime.DiskVaultFileStore{},
+		Repository:  workingDirectory,
 	}.RunArgs(ctx, args)
+}
+
+// workingDirectory opens the repository at the process working directory.
+//
+//nolint:ireturn // It fills the Repository slot, whose type returns the Tree port.
+func workingDirectory() (application.Tree, error) {
+	return runtime.AtCurrentDirectory()
 }

@@ -12,6 +12,7 @@
 // Pull-request `verify-clean` replays the candidate revision in a detached,
 // disposable worktree and reports what the replay changed. The ordinary
 // checkout is never written.
+
 package runtime
 
 import (
@@ -19,9 +20,11 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -31,15 +34,16 @@ import (
 // DiskMutationRunner is the process and write boundary for mutation gates.
 type DiskMutationRunner struct{}
 
-// The two reasons a snapshot path is a refusal before anything runs. They are
-// the oracle's wordings, which a caller reads to learn which boundary it lacks.
-const (
-	errNoIndexBoundary   = "this entry point has no index mutation boundary"
-	errNoReplayBoundary  = "a disposable pull-request replay requires an explicit candidate revision"
-	errSelectedSymlink   = "selected index path is a symbolic link `%s`"
-	errSelectedEscape    = "selected index path escapes its root `%s`"
-	errOutsideSelection  = "mutator changed `%s` outside its selected index paths"
-	errNoDeclaredCommand = "the gate declares no command"
+// The reasons a mutation is refused. They are the oracle's wordings, which a
+// caller reads to learn which boundary it lacks; the path-bearing ones are
+// completed with the path where they are returned.
+var (
+	errNoIndexBoundary   = errors.New("this entry point has no index mutation boundary")
+	errNoReplayBoundary  = errors.New("a disposable pull-request replay requires an explicit candidate revision")
+	errSelectedSymlink   = errors.New("selected index path is a symbolic link")
+	errSelectedEscape    = errors.New("selected index path escapes its root")
+	errOutsideSelection  = errors.New("outside its selected index paths")
+	errNoDeclaredCommand = errors.New("the gate declares no command")
 )
 
 // fileDigest is the content fingerprint a before-and-after comparison uses.
@@ -49,81 +53,103 @@ type fileDigest [sha256.Size]byte
 // and writes back only the selected paths it changed.
 func (DiskMutationRunner) ApplyIndex(launch application.MutationLaunch) (_ application.MutationOutcome, err error) {
 	root := launch.Directory
-	if _, err := gitRun(root, "rev-parse", "--is-inside-work-tree"); err != nil {
-		return application.MutationOutcome{}, errors.New(errNoIndexBoundary)
+	if _, gitErr := gitRun(root, "rev-parse", "--is-inside-work-tree"); gitErr != nil {
+		return application.MutationOutcome{}, errNoIndexBoundary
 	}
 	if len(launch.SelectedPaths) == 0 {
 		return application.MutationOutcome{}, nil
 	}
-	for _, path := range launch.SelectedPaths {
-		if !gitRepositoryPath(path) {
-			return application.MutationOutcome{}, fmt.Errorf(errSelectedEscape, path)
-		}
+	if escaping := slices.IndexFunc(launch.SelectedPaths, func(path string) bool { return !gitRepositoryPath(path) }); escaping >= 0 {
+		return application.MutationOutcome{}, fmt.Errorf("%w `%s`", errSelectedEscape, launch.SelectedPaths[escaping])
 	}
 
 	snapshot, err := hostFiles.MkdirTemp("", "rhino-index-")
 	if err != nil {
-		return application.MutationOutcome{}, fmt.Errorf("could not create index snapshot: %s", err.Error())
+		return application.MutationOutcome{}, fmt.Errorf("%w: %s", errCouldNotCreateIndexSnapshot, err.Error())
 	}
 	defer func() { err = finishStage(err, snapshot) }()
-	if _, err := gitRun(root, "checkout-index", "--prefix="+snapshot+string(filepath.Separator), "-a"); err != nil {
-		return application.MutationOutcome{}, err
-	}
-	if err := ensureSelectedNotLinked(snapshot, launch.SelectedPaths); err != nil {
-		return application.MutationOutcome{}, err
-	}
-	before, err := snapshotDigests(snapshot)
-	if err != nil {
-		return application.MutationOutcome{}, err
-	}
-	code, err := runMutator(snapshot, launch)
-	if err != nil {
-		return application.MutationOutcome{}, err
-	}
-	if code != 0 {
-		return application.MutationOutcome{Code: code}, nil
-	}
-	after, err := snapshotDigests(snapshot)
-	if err != nil {
-		return application.MutationOutcome{}, err
+	before, after, code, err := mutateSnapshot(root, snapshot, launch)
+	if err != nil || code != 0 {
+		return application.MutationOutcome{Code: code}, err
 	}
 	changed := changedDigests(before, after)
-	for _, path := range changed {
-		if !containsPath(launch.SelectedPaths, path) {
-			return application.MutationOutcome{}, fmt.Errorf(errOutsideSelection, path)
-		}
+	if outside, found := firstOutside(changed, launch.SelectedPaths); found {
+		return application.MutationOutcome{}, fmt.Errorf("mutator changed `%s` %w", outside, errOutsideSelection)
 	}
+	divergences, err := syncChangedPaths(root, snapshot, changed, before, after)
+	if err != nil {
+		return application.MutationOutcome{}, err
+	}
+	return application.MutationOutcome{Code: 0, Changes: changed, Divergences: divergences}, nil
+}
 
+// syncChangedPaths syncs each changed path, and names those whose working
+// file diverged.
+func syncChangedPaths(root, snapshot string, changed []string, before, after map[string]fileDigest) ([]string, error) {
 	var divergences []string
 	for _, path := range changed {
-		if _, present := after[path]; present {
-			if err := updateIndexBlob(root, filepath.Join(snapshot, filepath.FromSlash(path)), path); err != nil {
-				return application.MutationOutcome{}, err
-			}
-			if digestMatches(before, path, root) {
-				if err := replaceWorkingFile(root, snapshot, path); err != nil {
-					return application.MutationOutcome{}, err
-				}
-			} else {
-				divergences = append(divergences, path)
-			}
-			continue
+		diverged, err := syncChangedPath(root, snapshot, path, before, after)
+		if err != nil {
+			return nil, err
 		}
-		// --force-remove, not --remove: the working-tree file still exists
-		// until the copy-back below, and --remove leaves a present file in the
-		// index. The index must drop the path whatever the working tree holds.
-		if _, err := gitRun(root, "update-index", "--force-remove", "--", path); err != nil {
-			return application.MutationOutcome{}, err
-		}
-		if digestMatches(before, path, root) {
-			if err := hostFiles.Remove(filepath.Join(root, filepath.FromSlash(path))); err != nil {
-				return application.MutationOutcome{}, fmt.Errorf("could not synchronize deleted `%s`: %s", path, err.Error())
-			}
-		} else {
+		if diverged {
 			divergences = append(divergences, path)
 		}
 	}
-	return application.MutationOutcome{Code: 0, Changes: changed, Divergences: divergences}, nil
+	return divergences, nil
+}
+
+// mutateSnapshot checks the index out into the snapshot, and runs the
+// mutator there between two digest passes. A mutator that fails returns
+// its code with no after digests.
+func mutateSnapshot(root, snapshot string, launch application.MutationLaunch) (map[string]fileDigest, map[string]fileDigest, int, error) {
+	if _, gitErr := gitRun(root, "checkout-index", "--prefix="+snapshot+string(filepath.Separator), "-a"); gitErr != nil {
+		return nil, nil, 0, gitErr
+	}
+	if ensureErr := ensureSelectedNotLinked(snapshot, launch.SelectedPaths); ensureErr != nil {
+		return nil, nil, 0, ensureErr
+	}
+	before, err := snapshotDigests(snapshot)
+	if err != nil {
+		return nil, nil, 0, err
+	}
+	code, err := runMutator(snapshot, launch)
+	if err != nil || code != 0 {
+		return nil, nil, code, err
+	}
+	after, err := snapshotDigests(snapshot)
+	if err != nil {
+		return nil, nil, 0, err
+	}
+	return before, after, 0, nil
+}
+
+// syncChangedPath stages one changed path into the index, and copies it to
+// the working tree when the working file still matches the snapshot before
+// the mutation; otherwise the working file diverged and is kept.
+func syncChangedPath(root, snapshot, path string, before, after map[string]fileDigest) (bool, error) {
+	if _, present := after[path]; present {
+		if err := updateIndexBlob(root, filepath.Join(snapshot, filepath.FromSlash(path)), path); err != nil {
+			return false, err
+		}
+		if !digestMatches(before, path, root) {
+			return true, nil
+		}
+		return false, replaceWorkingFile(root, snapshot, path)
+	}
+	// --force-remove, not --remove: the working-tree file still exists
+	// until the copy-back below, and --remove leaves a present file in the
+	// index. The index must drop the path whatever the working tree holds.
+	if _, err := gitRun(root, "update-index", "--force-remove", "--", path); err != nil {
+		return false, err
+	}
+	if !digestMatches(before, path, root) {
+		return true, nil
+	}
+	if err := hostFiles.Remove(filepath.Join(root, filepath.FromSlash(path))); err != nil {
+		return false, fmt.Errorf("%w `%s`: %s", errCouldNotSynchronizeDeleted, path, err.Error())
+	}
+	return false, nil
 }
 
 // VerifyClean replays the candidate revision in a disposable worktree, runs the
@@ -131,12 +157,12 @@ func (DiskMutationRunner) ApplyIndex(launch application.MutationLaunch) (_ appli
 // exits 0; any change makes it a finding.
 func (DiskMutationRunner) VerifyClean(launch application.MutationLaunch) (_ application.MutationOutcome, err error) {
 	if launch.Revision == "" {
-		return application.MutationOutcome{}, errors.New(errNoReplayBoundary)
+		return application.MutationOutcome{}, errNoReplayBoundary
 	}
 	root := launch.Directory
 	parent, err := hostFiles.MkdirTemp("", "rhino-pull-request-")
 	if err != nil {
-		return application.MutationOutcome{}, fmt.Errorf("could not create pull-request snapshot: %s", err.Error())
+		return application.MutationOutcome{}, fmt.Errorf("%w: %s", errCouldNotCreatePullRequest, err.Error())
 	}
 	defer func() { err = finishStage(err, parent) }()
 	checkout := filepath.Join(parent, "checkout")
@@ -185,7 +211,7 @@ func replayInCheckout(checkout string, launch application.MutationLaunch) (appli
 // relative PATH segment keeps the meaning it had for the original repository.
 func runMutator(dir string, launch application.MutationLaunch) (int, error) {
 	if len(launch.Argv) == 0 {
-		return 0, errors.New(errNoDeclaredCommand)
+		return 0, errNoDeclaredCommand
 	}
 	program, arguments := launch.Argv[0], launch.Argv[1:]
 	pathValue, normalized, err := mutatorPath(launch.Directory, launch.Environment)
@@ -203,14 +229,13 @@ func runMutator(dir string, launch application.MutationLaunch) (int, error) {
 		Env:  mutatorEnvironment(launch.Surface, launch.Environment, pathValue, normalized),
 	}
 	if err := hostCommands.Run(command); err != nil {
-		var exit *exec.ExitError
-		if errors.As(err, &exit) {
+		if exit, ok := errors.AsType[*exec.ExitError](err); ok {
 			if exit.ExitCode() == -1 {
-				return 0, fmt.Errorf("`%s` was ended by a signal", program)
+				return 0, fmt.Errorf("`%s` %w", program, errWasEndedByASignal)
 			}
 			return exit.ExitCode(), nil
 		}
-		return 0, fmt.Errorf("`%s` could not be started: %s", program, err.Error())
+		return 0, fmt.Errorf("`%s` %w: %s", program, errCouldNotBeStarted, err.Error())
 	}
 	return 0, nil
 }
@@ -225,9 +250,7 @@ func mutatorEnvironment(surface string, projected map[string]string, pathValue s
 		merged[name] = value
 	}
 	merged[gateSurfaceVariable] = surface
-	for name, value := range projected {
-		merged[name] = value
-	}
+	maps.Copy(merged, projected)
 	if normalized {
 		merged["PATH"] = pathValue
 	}
@@ -254,7 +277,7 @@ func resolveProgram(program, dir, pathValue string, normalized bool) (string, er
 	if !normalized {
 		search = hostEnv.Getenv("PATH")
 	}
-	for _, entry := range strings.Split(search, ":") {
+	for entry := range strings.SplitSeq(search, ":") {
 		if entry == "" {
 			entry = dir
 		}
@@ -264,7 +287,7 @@ func resolveProgram(program, dir, pathValue string, normalized bool) (string, er
 			return candidate, nil
 		}
 	}
-	return "", fmt.Errorf("`%s` could not be started: No such file or directory", program)
+	return "", fmt.Errorf("`%s` %w", program, errCouldNotBeStartedNo)
 }
 
 // mutatorPath builds the PATH a mutator child sees. A snapshot holds no
@@ -283,7 +306,7 @@ func mutatorPath(root string, environment map[string]string) (string, bool, erro
 		entries = append(entries, tools)
 	}
 	if present {
-		for _, entry := range strings.Split(path, ":") {
+		for entry := range strings.SplitSeq(path, ":") {
 			if !filepath.IsAbs(entry) {
 				entry = filepath.Join(root, entry)
 			}
@@ -295,7 +318,7 @@ func mutatorPath(root string, environment map[string]string) (string, bool, erro
 	}
 	for _, entry := range entries {
 		if strings.Contains(entry, ":") {
-			return "", false, errors.New("the mutator PATH cannot be represented safely")
+			return "", false, errTheMutatorPathCannotBe
 		}
 	}
 	return strings.Join(entries, ":"), true, nil
@@ -314,13 +337,13 @@ func ensureSelectedNotLinked(snapshot string, selected []string) error {
 				if os.IsNotExist(err) {
 					break
 				}
-				return fmt.Errorf("could not inspect selected index path `%s`: %s", path, err.Error())
+				return fmt.Errorf("%w `%s`: %s", errCouldNotInspectSelectedIndex, path, err.Error())
 			}
 			if info.Mode()&fs.ModeSymlink != 0 {
 				if index == len(parts)-1 {
-					return fmt.Errorf(errSelectedSymlink, path)
+					return fmt.Errorf("%w `%s`", errSelectedSymlink, path)
 				}
-				return fmt.Errorf("selected index path `%s` crosses a symbolic link", path)
+				return fmt.Errorf("selected index path `%s` %w", path, errCrossesASymbolicLink)
 			}
 		}
 	}
@@ -334,25 +357,25 @@ func snapshotDigests(root string) (map[string]fileDigest, error) {
 	digests := make(map[string]fileDigest)
 	err := hostFiles.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
-			return fmt.Errorf("could not read snapshot: %s", err.Error())
+			return fmt.Errorf("%w: %s", errCouldNotReadSnapshot, err.Error())
 		}
 		if entry.IsDir() || entry.Type()&fs.ModeSymlink != 0 {
 			return nil
 		}
 		relative, err := filepath.Rel(root, path)
 		if err != nil {
-			return fmt.Errorf("snapshot path leaves its root")
+			return errSnapshotPathLeavesItsRoot
 		}
 		relative = filepath.ToSlash(relative)
 		if !gitRepositoryPath(relative) {
-			return fmt.Errorf("snapshot contains an escaping path `%s`", relative)
+			return fmt.Errorf("%w `%s`", errSnapshotContainsAnEscapingPath, relative)
 		}
 		digest, present, err := digestOf(path)
 		if err != nil {
 			return err
 		}
 		if !present {
-			return fmt.Errorf("snapshot file `%s` disappeared while it was inspected", relative)
+			return fmt.Errorf("snapshot file `%s` %w", relative, errDisappearedWhileItWasInspected)
 		}
 		digests[relative] = digest
 		return nil
@@ -367,7 +390,7 @@ func digestOf(path string) (fileDigest, bool, error) {
 		if os.IsNotExist(err) {
 			return fileDigest{}, false, nil
 		}
-		return fileDigest{}, false, fmt.Errorf("could not read `%s`: %s", path, err.Error())
+		return fileDigest{}, false, fmt.Errorf("%w `%s`: %s", errCouldNotRead, path, err.Error())
 	}
 	return sha256.Sum256(data), true, nil
 }
@@ -381,6 +404,16 @@ func digestMatches(before map[string]fileDigest, path, root string) bool {
 		return false
 	}
 	return wantPresent == gotPresent && want == got
+}
+
+// firstOutside names the first changed path the selection does not hold.
+func firstOutside(changed, selected []string) (string, bool) {
+	for _, path := range changed {
+		if !containsPath(selected, path) {
+			return path, true
+		}
+	}
+	return "", false
 }
 
 // changedDigests lists every path present in only one snapshot, or present in
@@ -406,12 +439,7 @@ func changedDigests(before, after map[string]fileDigest) []string {
 }
 
 func containsPath(paths []string, path string) bool {
-	for _, held := range paths {
-		if held == path {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(paths, path)
 }
 
 // updateIndexBlob records the snapshot's bytes as the staged blob for path,
@@ -423,7 +451,7 @@ func updateIndexBlob(root, source, path string) error {
 	}
 	fields := strings.Fields(string(listing))
 	if len(fields) == 0 {
-		return fmt.Errorf("selected path `%s` is absent from the Git index", path)
+		return fmt.Errorf("selected path `%s` %w", path, errIsAbsentFromTheGit)
 	}
 	mode := fields[0]
 	hash, err := gitRun(root, "hash-object", "-w", "--", source)
@@ -440,21 +468,21 @@ func updateIndexBlob(root, source, path string) error {
 // partial file. The snapshot's mode is kept.
 func replaceWorkingFile(root, snapshot, path string) (err error) {
 	target := filepath.Join(root, filepath.FromSlash(path))
-	if err := ensureNoLinkedParents(root, path); err != nil {
-		return err
+	if ensureErr := ensureNoLinkedParents(root, path); ensureErr != nil {
+		return ensureErr
 	}
 	source := filepath.Join(snapshot, filepath.FromSlash(path))
 	data, err := hostFiles.ReadFile(source)
 	if err != nil {
-		return fmt.Errorf("could not read snapshot replacement: %s", err.Error())
+		return fmt.Errorf("%w: %s", errCouldNotReadSnapshotReplacement, err.Error())
 	}
 	info, err := hostFiles.Stat(source)
 	if err != nil {
-		return fmt.Errorf("could not read snapshot replacement: %s", err.Error())
+		return fmt.Errorf("%w: %s", errCouldNotReadSnapshotReplacement, err.Error())
 	}
 	temporary, err := hostFiles.CreateTemp(filepath.Dir(target), ".rhino-index-*")
 	if err != nil {
-		return fmt.Errorf("could not create atomic replacement: %s", err.Error())
+		return fmt.Errorf("%w: %s", errCouldNotCreateAtomicReplacement, err.Error())
 	}
 	name := temporary.Name()
 	installed := false
@@ -463,22 +491,31 @@ func replaceWorkingFile(root, snapshot, path string) (err error) {
 			err = finishStagedFile(err, name)
 		}
 	}()
-	if _, err := temporary.Write(data); err != nil {
-		return errors.Join(fmt.Errorf("could not write atomic replacement: %s", err.Error()), temporary.Close())
-	}
-	if err := temporary.Sync(); err != nil {
-		return errors.Join(fmt.Errorf("could not flush atomic replacement: %s", err.Error()), temporary.Close())
-	}
-	if err := temporary.Close(); err != nil {
-		return fmt.Errorf("could not flush atomic replacement: %s", err.Error())
+	if err := writeReplacement(temporary, data); err != nil {
+		return err
 	}
 	if err := hostFiles.Chmod(name, info.Mode().Perm()); err != nil {
-		return fmt.Errorf("could not set atomic replacement mode: %s", err.Error())
+		return fmt.Errorf("%w: %s", errCouldNotSetAtomicReplacement, err.Error())
 	}
 	if err := hostFiles.Rename(name, target); err != nil {
-		return fmt.Errorf("could not replace working-tree file: %s", err.Error())
+		return fmt.Errorf("%w: %s", errCouldNotReplaceWorkingTree, err.Error())
 	}
 	installed = true
+	return nil
+}
+
+// writeReplacement writes, flushes and closes a replacement's temporary
+// file.
+func writeReplacement(temporary stagedFile, data []byte) error {
+	if _, err := temporary.Write(data); err != nil {
+		return errors.Join(fmt.Errorf("%w: %s", errCouldNotWriteAtomicReplacement, err.Error()), temporary.Close())
+	}
+	if err := temporary.Sync(); err != nil {
+		return errors.Join(fmt.Errorf("%w: %s", errCouldNotFlushAtomicReplacement, err.Error()), temporary.Close())
+	}
+	if err := temporary.Close(); err != nil {
+		return fmt.Errorf("%w: %s", errCouldNotFlushAtomicReplacement, err.Error())
+	}
 	return nil
 }
 
@@ -494,10 +531,10 @@ func ensureNoLinkedParents(root, path string) error {
 			if os.IsNotExist(err) {
 				return nil
 			}
-			return fmt.Errorf("could not inspect `%s`: %s", path, err.Error())
+			return fmt.Errorf("%w `%s`: %s", errCouldNotInspect, path, err.Error())
 		}
 		if info.Mode()&fs.ModeSymlink != 0 {
-			return fmt.Errorf("working-tree path `%s` crosses a symbolic link", path)
+			return fmt.Errorf("working-tree path `%s` %w", path, errCrossesASymbolicLink)
 		}
 	}
 	return nil
@@ -509,11 +546,10 @@ func gitRun(root string, arguments ...string) ([]byte, error) {
 	command := hostCommands.Command("git", append([]string{"-C", root}, arguments...)...)
 	output, err := hostCommands.Output(command)
 	if err != nil {
-		var exit *exec.ExitError
-		if errors.As(err, &exit) {
-			return nil, fmt.Errorf("git command failed with status %d", exit.ExitCode())
+		if exit, ok := errors.AsType[*exec.ExitError](err); ok {
+			return nil, fmt.Errorf("%w %d", errGitCommandFailedWithStatus, exit.ExitCode())
 		}
-		return nil, fmt.Errorf("git could not start: %s", err.Error())
+		return nil, fmt.Errorf("%w: %s", errGitCouldNotStart, err.Error())
 	}
 	return output, nil
 }
@@ -525,12 +561,12 @@ func gitPaths(root string, arguments ...string) ([]string, error) {
 		return nil, err
 	}
 	var paths []string
-	for _, record := range strings.Split(string(output), "\x00") {
+	for record := range strings.SplitSeq(string(output), "\x00") {
 		if record == "" {
 			continue
 		}
 		if !gitRepositoryPath(record) {
-			return nil, fmt.Errorf("git returned an escaping changed path `%s`", record)
+			return nil, fmt.Errorf("%w `%s`", errGitReturnedAnEscapingChanged, record)
 		}
 		paths = append(paths, record)
 	}

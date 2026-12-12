@@ -13,9 +13,12 @@ import (
 // and it may fail the start. A child that never starts reports no status, so
 // each case reaches the refusal that names the missing status or the limit.
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestModelResolverRefusesAnUnusableCommandOrOutput(t *testing.T) {
 	oversized := func(c *hostCommand) ([]byte, error) {
-		_, _ = c.Stdout.Write(make([]byte, maxModelOutput+1))
+		if _, err := c.Stdout.Write(make([]byte, maxModelOutput+1)); err != nil {
+			return nil, err
+		}
 		return nil, nil
 	}
 	cases := []struct {
@@ -32,23 +35,27 @@ func TestModelResolverRefusesAnUnusableCommandOrOutput(t *testing.T) {
 		{name: "a child with no status", launch: application.ModelLaunch{Arguments: []string{"models"}, TimeoutSeconds: 5}, want: "ended by signal"},
 		{name: "oversized output", launch: application.ModelLaunch{Arguments: []string{"models"}, TimeoutSeconds: 5}, respond: oversized, want: "too much output"},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			log := &callLog{}
-			if tc.fail {
+			if testCase.fail {
 				log.failOps = map[string]bool{"Start": true}
 			}
-			useDoubles(t, repository(&callLog{}, nil), &fakeCommands{log: log, respond: tc.respond}, fakeEnv{"PATH": "/usr/bin"})
-			if _, err := (DiskModelResolver{}).Resolve(tc.launch); err == nil || !strings.Contains(err.Error(), tc.want) {
-				t.Fatalf("Resolve = %v, want a refusal containing %q", err, tc.want)
+			useDoubles(t, repository(&callLog{}, nil), &fakeCommands{log: log, respond: testCase.respond}, fakeEnv{"PATH": "/usr/bin"})
+			if _, err := (DiskModelResolver{}).Resolve(testCase.launch); err == nil || !strings.Contains(err.Error(), testCase.want) {
+				t.Fatalf("Resolve = %v, want a refusal containing %q", err, testCase.want)
 			}
 		})
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestToolchainRunRefusesAnUnusableCommandOrOutput(t *testing.T) {
 	oversized := func(c *hostCommand) ([]byte, error) {
-		_, _ = c.Stdout.Write(make([]byte, maxToolchainOutput+1))
+		if _, err := c.Stdout.Write(make([]byte, maxToolchainOutput+1)); err != nil {
+			return nil, err
+		}
 		return nil, nil
 	}
 	cases := []struct {
@@ -58,20 +65,21 @@ func TestToolchainRunRefusesAnUnusableCommandOrOutput(t *testing.T) {
 		fail    bool
 		want    string
 	}{
-		{name: "blank executable", launch: application.ToolchainLaunch{Executable: " "}, want: "executable is invalid"},
-		{name: "refused start", launch: application.ToolchainLaunch{Executable: "tool"}, fail: true, want: "could not start declared toolchain"},
-		{name: "a child with no status", launch: application.ToolchainLaunch{Executable: "tool"}, want: "ended by signal"},
-		{name: "oversized output", launch: application.ToolchainLaunch{Executable: "tool"}, respond: oversized, want: "too much output"},
+		{name: "blank executable", launch: application.ToolchainLaunch{Executable: " ", Arguments: nil, TimeoutSeconds: nil}, want: "executable is invalid"},
+		{name: "refused start", launch: application.ToolchainLaunch{Executable: "tool", Arguments: nil, TimeoutSeconds: nil}, fail: true, want: "could not start declared toolchain"},
+		{name: "a child with no status", launch: application.ToolchainLaunch{Executable: "tool", Arguments: nil, TimeoutSeconds: nil}, want: "ended by signal"},
+		{name: "oversized output", launch: application.ToolchainLaunch{Executable: "tool", Arguments: nil, TimeoutSeconds: nil}, respond: oversized, want: "too much output"},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			log := &callLog{}
-			if tc.fail {
+			if testCase.fail {
 				log.failOps = map[string]bool{"Start": true}
 			}
-			useDoubles(t, repository(&callLog{}, nil), &fakeCommands{log: log, respond: tc.respond}, fakeEnv{"PATH": "/usr/bin"})
-			if _, err := (DiskToolchainRunner{}).Run(tc.launch); err == nil || !strings.Contains(err.Error(), tc.want) {
-				t.Fatalf("Run = %v, want a refusal containing %q", err, tc.want)
+			useDoubles(t, repository(&callLog{}, nil), &fakeCommands{log: log, respond: testCase.respond}, fakeEnv{"PATH": "/usr/bin"})
+			if _, err := (DiskToolchainRunner{}).Run(testCase.launch); err == nil || !strings.Contains(err.Error(), testCase.want) {
+				t.Fatalf("Run = %v, want a refusal containing %q", err, testCase.want)
 			}
 		})
 	}
@@ -80,20 +88,22 @@ func TestToolchainRunRefusesAnUnusableCommandOrOutput(t *testing.T) {
 // The mutation helpers refuse what they cannot verify: a child that ends by a
 // signal or cannot start, a program that is not on the path, a link among the
 // parents, a parent that cannot be inspected, and a path that leaves the root.
+//
+//nolint:paralleltest,cyclop // The test replaces package-level state that a parallel test would observe; each branch is an independent assertion that fails the test, so the test has no control flow of its own.
 func TestMutationHelpersRefuseWhatTheyCannotVerify(t *testing.T) {
-	signalled := gitResponder(mutationRepository(&callLog{}), defaultScript, func(*memFS, string) error { return execFailure() })
+	signalled := gitResponder(mutationRepository(&callLog{}), defaultScript(), func(*memFS, string) error { return execFailure() })
 	m := mutationRepository(&callLog{})
 	useDoubles(t, m, &fakeCommands{log: &callLog{}, respond: signalled}, fakeEnv{"PATH": "/usr/bin"})
-	if _, err := runMutator("/repo", application.MutationLaunch{Argv: []string{"mutator"}, Directory: "/repo"}); err == nil || !strings.Contains(err.Error(), "ended by a signal") {
+	if _, err := runMutator("/repo", application.MutationLaunch{Argv: []string{"mutator"}, Directory: "/repo", Environment: nil, SelectedPaths: nil, Surface: "", Revision: ""}); err == nil || !strings.Contains(err.Error(), "ended by a signal") {
 		t.Fatalf("runMutator with a signalled child = %v, want an ended-by-signal refusal", err)
 	}
-	refused := gitResponder(mutationRepository(&callLog{}), defaultScript, func(*memFS, string) error { return errInjected })
+	refused := gitResponder(mutationRepository(&callLog{}), defaultScript(), func(*memFS, string) error { return errInjected })
 	useDoubles(t, mutationRepository(&callLog{}), &fakeCommands{log: &callLog{}, respond: refused}, fakeEnv{"PATH": "/usr/bin"})
-	if _, err := runMutator("/repo", application.MutationLaunch{Argv: []string{"mutator"}, Directory: "/repo"}); err == nil || !strings.Contains(err.Error(), "could not be started") {
+	if _, err := runMutator("/repo", application.MutationLaunch{Argv: []string{"mutator"}, Directory: "/repo", Environment: nil, SelectedPaths: nil, Surface: "", Revision: ""}); err == nil || !strings.Contains(err.Error(), "could not be started") {
 		t.Fatalf("runMutator with a refused child = %v, want a could-not-start refusal", err)
 	}
 	useDoubles(t, mutationRepository(&callLog{}), &fakeCommands{log: &callLog{}, respond: refused}, fakeEnv{"PATH": "/usr/bin"})
-	if _, err := runMutator("/repo", application.MutationLaunch{Argv: []string{"missing"}, Directory: "/repo"}); err == nil {
+	if _, err := runMutator("/repo", application.MutationLaunch{Argv: []string{"missing"}, Directory: "/repo", Environment: nil, SelectedPaths: nil, Surface: "", Revision: ""}); err == nil {
 		t.Fatal("runMutator found a program that is not on the path")
 	}
 

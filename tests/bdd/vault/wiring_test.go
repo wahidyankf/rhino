@@ -14,23 +14,32 @@ import (
 // every corpus in suiteCorpora, and no Test function may skip before that call.
 // The compliance check proves the shared registry binds each corpus; this check
 // proves each runner uses the registry on every corpus and cannot skip it.
-var suiteRunners = []string{
-	"../../../internal/application/environment_vault_behaviour_test.go",
-	"../../../internal/adapters/runtime/environment_vault_behaviour_integration_test.go",
+func suiteRunners() []string {
+	return []string{
+		"../../../internal/application/environment_vault_behaviour_test.go",
+		"../../../internal/adapters/runtime/environment_vault_behaviour_integration_test.go",
+	}
 }
 
 // suiteCorpora are the constants each runner passes to vault.RunSuite as the
 // corpus path: the validation corpus and the command corpus.
-var suiteCorpora = []string{"environmentVaultCorpus", "environmentVaultCommandsCorpus"}
+func suiteCorpora() []string {
+	return []string{"environmentVaultCorpus", "environmentVaultCommandsCorpus"}
+}
+
+// wiringText is one runner file and the text it must hold.
+type wiringText struct {
+	file     string
+	required []string
+}
 
 // textWiring names, for each runner that does not call RunSuite, the text that
 // proves it drives this corpus through the shared registry.
-var textWiring = []struct {
-	file     string
-	required []string
-}{
-	{file: "../corpus.go", required: []string{"vault.WithDriver("}},
-	{file: "../steps.go", required: []string{"vault.Bindings()"}},
+func textWiring() []wiringText {
+	return []wiringText{
+		{file: "../corpus.go", required: []string{"vault.WithDriver("}},
+		{file: "../steps.go", required: []string{"vault.Bindings()"}},
+	}
 }
 
 // missingText returns every required text the source lacks.
@@ -56,43 +65,11 @@ func suiteProblems(source string, corpora []string) []string {
 	var problems []string
 	ran := map[string]bool{}
 	for _, decl := range file.Decls {
-		fn, ok := decl.(*ast.FuncDecl)
-		if !ok || fn.Body == nil || !strings.HasPrefix(fn.Name.Name, "Test") {
+		funcDecl, ok := decl.(*ast.FuncDecl)
+		if !ok || funcDecl.Body == nil || !strings.HasPrefix(funcDecl.Name.Name, "Test") {
 			continue
 		}
-		skipAt := token.NoPos
-		var runs []*ast.CallExpr
-		ast.Inspect(fn.Body, func(node ast.Node) bool {
-			call, ok := node.(*ast.CallExpr)
-			if !ok {
-				return true
-			}
-			selector, ok := call.Fun.(*ast.SelectorExpr)
-			if !ok {
-				return true
-			}
-			receiver, ok := selector.X.(*ast.Ident)
-			if !ok {
-				return true
-			}
-			switch {
-			case receiver.Name == "vault" && selector.Sel.Name == "RunSuite":
-				runs = append(runs, call)
-			case receiver.Name == "t" && isSkip(selector.Sel.Name) && !skipAt.IsValid():
-				skipAt = call.Pos()
-			}
-			return true
-		})
-		for _, run := range runs {
-			if skipAt.IsValid() && skipAt < run.Pos() {
-				problems = append(problems, fn.Name.Name+" skips before vault.RunSuite")
-			}
-			if len(run.Args) >= 2 {
-				if corpus, ok := run.Args[1].(*ast.Ident); ok {
-					ran[corpus.Name] = true
-				}
-			}
-		}
+		problems = append(problems, testSuiteRuns(funcDecl, ran)...)
 	}
 	if len(ran) == 0 {
 		problems = append(problems, "no Test function calls vault.RunSuite")
@@ -105,6 +82,56 @@ func suiteProblems(source string, corpora []string) []string {
 	return problems
 }
 
+// suiteCalls holds a test's vault.RunSuite calls and where it first skips.
+type suiteCalls struct {
+	runs   []*ast.CallExpr
+	skipAt token.Pos
+}
+
+// testSuiteRuns notes each corpus a test runs through vault.RunSuite, and
+// reports a run that a skip comes before.
+func testSuiteRuns(funcDecl *ast.FuncDecl, ran map[string]bool) []string {
+	calls := &suiteCalls{runs: nil, skipAt: token.NoPos}
+	ast.Inspect(funcDecl.Body, func(node ast.Node) bool {
+		calls.record(node)
+		return true
+	})
+	var problems []string
+	for _, run := range calls.runs {
+		if calls.skipAt.IsValid() && calls.skipAt < run.Pos() {
+			problems = append(problems, funcDecl.Name.Name+" skips before vault.RunSuite")
+		}
+		if len(run.Args) >= 2 {
+			if corpus, ok := run.Args[1].(*ast.Ident); ok {
+				ran[corpus.Name] = true
+			}
+		}
+	}
+	return problems
+}
+
+// record notes a vault.RunSuite call, or the first skip.
+func (calls *suiteCalls) record(node ast.Node) {
+	call, found := node.(*ast.CallExpr)
+	if !found {
+		return
+	}
+	selector, found := call.Fun.(*ast.SelectorExpr)
+	if !found {
+		return
+	}
+	receiver, found := selector.X.(*ast.Ident)
+	if !found {
+		return
+	}
+	switch {
+	case receiver.Name == "vault" && selector.Sel.Name == "RunSuite":
+		calls.runs = append(calls.runs, call)
+	case receiver.Name == "t" && isSkip(selector.Sel.Name) && !calls.skipAt.IsValid():
+		calls.skipAt = call.Pos()
+	}
+}
+
 // isSkip reports whether a testing.T method skips the running test.
 func isSkip(method string) bool {
 	return method == "Skip" || method == "Skipf" || method == "SkipNow"
@@ -113,16 +140,18 @@ func isSkip(method string) bool {
 // TestEveryRunnerDrivesTheCorpus fails when any adapter's runner stops calling
 // the shared registry on any corpus, naming the runner and the problem.
 func TestEveryRunnerDrivesTheCorpus(t *testing.T) {
-	for _, file := range suiteRunners {
+	t.Parallel()
+
+	for _, file := range suiteRunners() {
 		source, err := os.ReadFile(file)
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, problem := range suiteProblems(string(source), suiteCorpora) {
+		for _, problem := range suiteProblems(string(source), suiteCorpora()) {
 			t.Errorf("%s: %s", file, problem)
 		}
 	}
-	for _, runner := range textWiring {
+	for _, runner := range textWiring() {
 		source, err := os.ReadFile(runner.file)
 		if err != nil {
 			t.Fatal(err)
@@ -136,6 +165,8 @@ func TestEveryRunnerDrivesTheCorpus(t *testing.T) {
 // TestSuiteProblemsRejectARunnerThatSkipsOrNeverRuns proves the syntax check
 // fires on each way a runner can avoid a corpus.
 func TestSuiteProblemsRejectARunnerThatSkipsOrNeverRuns(t *testing.T) {
+	t.Parallel()
+
 	both := []string{"corpusA", "corpusB"}
 	cases := []struct {
 		name   string
@@ -152,6 +183,8 @@ func TestSuiteProblemsRejectARunnerThatSkipsOrNeverRuns(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			if problems := suiteProblems(tc.source, both); len(problems) == 0 {
 				t.Fatal("a runner that cannot run the corpora was accepted")
 			}
@@ -163,6 +196,8 @@ func TestSuiteProblemsRejectARunnerThatSkipsOrNeverRuns(t *testing.T) {
 // runner that calls RunSuite on every corpus, and ignores skips in a helper that
 // no Test function calls.
 func TestSuiteProblemsAcceptsARunnerThatRunsTheCorpora(t *testing.T) {
+	t.Parallel()
+
 	both := []string{"corpusA", "corpusB"}
 	cases := []struct {
 		name   string
@@ -177,6 +212,8 @@ func TestSuiteProblemsAcceptsARunnerThatRunsTheCorpora(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			if problems := suiteProblems(tc.source, both); len(problems) != 0 {
 				t.Fatalf("a runner that runs the corpora was rejected: %v", problems)
 			}

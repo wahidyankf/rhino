@@ -2,6 +2,7 @@
 // unit test, bound or exempt at the integration and e2e levels, and no reference
 // or exemption is stale or malformed. Tree validator: it reads the corpus and the
 // test files as text, runs no test, starts no process, and reaches no network.
+
 package application
 
 import (
@@ -9,15 +10,19 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/wahidyankf/rhino/internal/adapters/config"
+	"github.com/wahidyankf/rhino/internal/application/config"
 	"github.com/wahidyankf/rhino/internal/domain"
 )
 
 // behaviourRules lists the rule identifiers in order.
-var behaviourRules = []string{"B01", "B02", "B03", "B04", "B05", "B06", "B07", "B08", "B09"}
+func behaviourRules() []string {
+	return []string{"B01", "B02", "B03", "B04", "B05", "B06", "B07", "B08", "B09"}
+}
 
 // exemptionLevels maps each exemption tag the spec names to the level it exempts.
-var exemptionLevels = map[string]string{"@integration-exempt": "integration", "@e2e-exempt": "e2e"}
+func exemptionLevels() map[string]string {
+	return map[string]string{"@integration-exempt": "integration", "@e2e-exempt": levelE2E}
+}
 
 // exemptionComment matches the comment that must sit directly above an exemption tag.
 var exemptionComment = regexp.MustCompile(`^#\s*Exemption\(([^)]*)\):\s*(.*?);\s*alternative-proof:\s*(.*)$`)
@@ -57,11 +62,8 @@ func behaviourCoverageValidate(document *config.Document, tree Tree, rules *stri
 	if err != nil {
 		return reportRefused("behaviour-coverage", format, err.Error())
 	}
-	if !declared {
-		report := NewReport("behaviour-coverage", "scenario")
-		report.Refusal = strptr("policies.behaviour is not declared, and RHINO holds no default for it")
-		report.RefusalCode = domain.ConfigUndeclared
-		return report.Render(format)
+	if !declared || behaviour == nil {
+		return undeclaredPolicy("behaviour-coverage", "scenario", "policies.behaviour", format)
 	}
 	enabled, refusal := selectedRules(rules)
 	if refusal != "" {
@@ -93,14 +95,14 @@ func behaviourCoverageValidate(document *config.Document, tree Tree, rules *stri
 func selectedRules(rules *string) (map[string]bool, string) {
 	enabled := map[string]bool{}
 	if rules == nil {
-		for _, rule := range behaviourRules {
+		for _, rule := range behaviourRules() {
 			enabled[rule] = true
 		}
 		return enabled, ""
 	}
-	for _, name := range strings.Split(*rules, ",") {
+	for name := range strings.SplitSeq(*rules, ",") {
 		rule := strings.TrimSpace(name)
-		if !contains(behaviourRules, rule) {
+		if !contains(behaviourRules(), rule) {
 			return nil, fmt.Sprintf("`--rules` names no rule `%s`; expected B01 to B09, separated by commas", rule)
 		}
 		enabled[rule] = true
@@ -110,18 +112,30 @@ func selectedRules(rules *string) (map[string]bool, string) {
 
 // readBehaviour reads the corpus features, the loose feature files, and the test
 // files each level matches. A glob that cannot be matched refuses the run before
-// any file is read.
+// any file is read. On a fault it returns what it read so far, never nil.
 func readBehaviour(behaviour *config.Behaviour, tree Tree, files []string) (*behaviourCorpus, *ruleFault) {
+	corpus := &behaviourCorpus{levelFiles: map[string]int{}}
 	globs := append([]string{}, behaviour.WholeFile...)
-	for _, level := range config.BehaviourLevels {
+	for _, level := range config.BehaviourLevels() {
 		globs = append(globs, behaviour.Levels[level]...)
 	}
 	for _, glob := range globs {
 		if _, err := Match(glob, ""); err != nil {
-			return nil, &ruleFault{code: domain.ConfigUnusable, reason: config.Path + ": policies.behaviour: " + err.Error()}
+			return corpus, &ruleFault{code: domain.ConfigUnusable, reason: config.Path + ": policies.behaviour: " + err.Error()}
 		}
 	}
-	corpus := &behaviourCorpus{levelFiles: map[string]int{}}
+	if fault := corpus.readFeatures(behaviour, tree, files); fault != nil {
+		return corpus, fault
+	}
+	if fault := corpus.readTests(behaviour, tree, files); fault != nil {
+		return corpus, fault
+	}
+	return corpus, nil
+}
+
+// readFeatures reads every feature file under a corpus root, and notes the
+// loose ones outside every root. Fixtures are neither.
+func (corpus *behaviourCorpus) readFeatures(behaviour *config.Behaviour, tree Tree, files []string) *ruleFault {
 	corpusRoots := prefixesOf(behaviour.Corpus)
 	fixtureRoots := prefixesOf(behaviour.Fixtures)
 	var corpusPaths []string
@@ -138,18 +152,24 @@ func readBehaviour(behaviour *config.Behaviour, tree Tree, files []string) (*beh
 	for _, path := range corpusPaths {
 		text, fault := readRuleFile(tree, path)
 		if fault != nil {
-			return nil, fault
+			return fault
 		}
 		feature := parseFeature(path, text)
 		if !feature.HasFeature {
-			return nil, &ruleFault{code: domain.FileUnreadable, reason: path + ": holds no Feature line"}
+			return &ruleFault{code: domain.FileUnreadable, reason: path + ": holds no Feature line"}
 		}
 		corpus.corpora = append(corpus.corpora, feature)
 		corpus.scanned = append(corpus.scanned, path)
 	}
+	return nil
+}
+
+// readTests reads each test file a level's globs select, once, with every
+// level that selects it.
+func (corpus *behaviourCorpus) readTests(behaviour *config.Behaviour, tree Tree, files []string) *ruleFault {
 	tests := map[string]*behaviourTest{}
-	var order []string
-	for _, level := range config.BehaviourLevels {
+	var order []*behaviourTest
+	for _, level := range config.BehaviourLevels() {
 		for _, file := range files {
 			if isFeatureFile(file) || !matchesAnyGlob(behaviour.Levels[level], file) {
 				continue
@@ -159,22 +179,21 @@ func readBehaviour(behaviour *config.Behaviour, tree Tree, files []string) (*beh
 			if !seen {
 				test = &behaviourTest{Path: file, WholeFile: matchesAnyGlob(behaviour.WholeFile, file)}
 				tests[file] = test
-				order = append(order, file)
+				order = append(order, test)
 			}
 			test.Levels = append(test.Levels, level)
 		}
 	}
-	for _, path := range order {
-		text, fault := readRuleFile(tree, path)
+	for _, test := range order {
+		text, fault := readRuleFile(tree, test.Path)
 		if fault != nil {
-			return nil, fault
+			return fault
 		}
-		test := tests[path]
 		test.References = parseReferences(text)
 		corpus.tests = append(corpus.tests, *test)
-		corpus.scanned = append(corpus.scanned, path)
+		corpus.scanned = append(corpus.scanned, test.Path)
 	}
-	return corpus, nil
+	return nil
 }
 
 // matchesAnyGlob reports whether a file matches one of the globs. Every glob was
@@ -182,7 +201,7 @@ func readBehaviour(behaviour *config.Behaviour, tree Tree, files []string) (*beh
 func matchesAnyGlob(globs []string, file string) bool {
 	matched := false
 	for _, glob := range globs {
-		if ok, _ := Match(glob, file); ok {
+		if matchesValidated(glob, file) {
 			matched = true
 		}
 	}
@@ -289,20 +308,28 @@ func bindingFindings(feature featureFile, scenario featureScenario, valid map[st
 		findings = append(findings, behaviourFinding("B01", feature.Path, scenario.Line,
 			fmt.Sprintf("scenario `%s` has no `@scenario` reference from a unit test file", scenario.Name)))
 	}
-	for _, level := range []string{"integration", "e2e"} {
-		rule := "B02"
-		if level == "e2e" {
-			rule = "B03"
-		}
-		if enabled[rule] && !bound(level) && valid[level] == 0 {
-			findings = append(findings, behaviourFinding(rule, feature.Path, scenario.Line,
-				fmt.Sprintf("scenario `%s` has no %s reference and no valid exemption at that level", scenario.Name, level)))
-		}
-		if enabled["B06"] && valid[level] > 0 && bound(level) {
-			findings = append(findings, behaviourFinding("B06", feature.Path, valid[level],
-				fmt.Sprintf("stale exemption — remove the tag: scenario `%s` is exempt at the %s level and also referenced there",
-					scenario.Name, level)))
-		}
+	for _, level := range []string{"integration", levelE2E} {
+		findings = append(findings, levelFindings(feature.Path, &scenario, level, valid[level], bound(level), enabled)...)
+	}
+	return findings
+}
+
+// levelFindings reports a scenario with neither a reference nor a valid
+// exemption at a level, and an exemption that a reference made stale.
+func levelFindings(path string, scenario *featureScenario, level string, exemptAt int, bound bool, enabled map[string]bool) []Finding {
+	var findings []Finding
+	rule := "B02"
+	if level == levelE2E {
+		rule = "B03"
+	}
+	if enabled[rule] && !bound && exemptAt == 0 {
+		findings = append(findings, behaviourFinding(rule, path, scenario.Line,
+			fmt.Sprintf("scenario `%s` has no %s reference and no valid exemption at that level", scenario.Name, level)))
+	}
+	if enabled["B06"] && exemptAt > 0 && bound {
+		findings = append(findings, behaviourFinding("B06", path, exemptAt,
+			fmt.Sprintf("stale exemption — remove the tag: scenario `%s` is exempt at the %s level and also referenced there",
+				scenario.Name, level)))
 	}
 	return findings
 }
@@ -311,7 +338,7 @@ func bindingFindings(feature featureFile, scenario featureScenario, valid map[st
 // when the tag is valid, or a problem when it is not; a tag that is not an
 // exemption returns neither.
 func exemptionProblem(feature featureFile, tag featureTag) (string, string) {
-	level, known := exemptionLevels[tag.Name]
+	level, known := exemptionLevels()[tag.Name]
 	if !known {
 		if !strings.HasSuffix(tag.Name, "-exempt") {
 			return "", ""
@@ -395,7 +422,7 @@ func emptyFindings(document *config.Document, behaviour *config.Behaviour, corpu
 			findings = append(findings, finding)
 		}
 	}
-	for _, level := range config.BehaviourLevels {
+	for _, level := range config.BehaviourLevels() {
 		if corpus.levelFiles[level] > 0 {
 			continue
 		}
@@ -414,7 +441,7 @@ func emptyFindings(document *config.Document, behaviour *config.Behaviour, corpu
 func behaviourFinding(rule, path string, line int, message string) Finding {
 	finding := Finding{Kind: rule, Path: path, Message: message}
 	if line > 0 {
-		finding.Line = intPtr(line)
+		finding.Line = new(line)
 	}
 	return finding
 }

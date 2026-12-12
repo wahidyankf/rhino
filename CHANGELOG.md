@@ -11,6 +11,10 @@ the commits behind any release, see its
 
 ## [Unreleased]
 
+### Changed
+
+- Release binaries are built with Go 1.27.5 instead of Go 1.26.1. No command, flag, output, or exit code changes.
+
 ## [v0.20.0] — 2026-12-03
 
 A minor release: `context list` prints this machine's agent context from a machine-local file that a repository declares

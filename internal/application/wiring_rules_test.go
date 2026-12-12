@@ -1,6 +1,7 @@
 package application_test
 
 import (
+	"maps"
 	"strings"
 	"testing"
 
@@ -16,37 +17,45 @@ func wiringWorkflowWith(steps string) string {
 // wiringFilesWith returns the accepted tree with the given files replaced or added.
 func wiringFilesWith(replace map[string]string) map[string]string {
 	files := wiringFiles()
-	for path, content := range replace {
-		files[path] = content
-	}
+	maps.Copy(files, replace)
 	return files
 }
 
 // TestGateWiringSuppressedCallsAreReported proves W05: each way of hiding a failed
 // gate call is a finding at the line that hides it.
 func TestGateWiringSuppressedCallsAreReported(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name  string
 		files map[string]string
 	}{
 		{name: "or-true on a hook call", files: wiringFilesWith(map[string]string{
-			".husky/pre-commit": "exec go run ./cmd/rhino gate run --surface pre-commit || true\n"})},
+			".husky/pre-commit": "exec go run ./cmd/rhino gate run --surface pre-commit || true\n",
+		})},
 		{name: "or-colon on a hook call", files: wiringFilesWith(map[string]string{
-			".husky/pre-push": "exec go run ./cmd/rhino gate run --surface pre-push --push-updates-stdin || :\n"})},
+			".husky/pre-push": "exec go run ./cmd/rhino gate run --surface pre-push --push-updates-stdin || :\n",
+		})},
 		{name: "errexit off around a hook call", files: wiringFilesWith(map[string]string{
-			".husky/pre-commit": "set +e\nexec go run ./cmd/rhino gate run --surface pre-commit\n"})},
+			".husky/pre-commit": "set +e\nexec go run ./cmd/rhino gate run --surface pre-commit\n",
+		})},
 		{name: "continue-on-error on a workflow step that calls gate run", files: wiringFilesWith(map[string]string{
 			".github/workflows/pr-quality-gate.yml": wiringWorkflowWith(
-				"      - run: go run ./cmd/rhino gate run --surface pull-request\n        continue-on-error: true\n")})},
+				"      - run: go run ./cmd/rhino gate run --surface pull-request\n        continue-on-error: true\n"),
+		})},
 		{name: "errexit off in a literal workflow step", files: wiringFilesWith(map[string]string{
 			".github/workflows/pr-quality-gate.yml": wiringWorkflowWith(
-				"      - run: |\n          set +e\n          go run ./cmd/rhino gate run --surface pull-request\n")})},
+				"      - run: |\n          set +e\n          go run ./cmd/rhino gate run --surface pull-request\n"),
+		})},
 		{name: "or-true on a workflow call", files: wiringFilesWith(map[string]string{
 			".github/workflows/pr-quality-gate.yml": wiringWorkflowWith(
-				"      - run: go run ./cmd/rhino gate run --surface pull-request || true\n")})},
+				"      - run: go run ./cmd/rhino gate run --surface pull-request || true\n"),
+		})},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			result := runGateWiring(t, wiringConfig, tc.files, "--output", "json")
 			if result.exit != 1 || !wiringHasKind(result.kinds, "W05") {
 				t.Fatalf("exit %d kinds %v; want exit 1 with W05\nstdout: %s", result.exit, result.kinds, result.stdout)
@@ -59,6 +68,8 @@ func TestGateWiringSuppressedCallsAreReported(t *testing.T) {
 // the lock file's version, and a line that only reads the lock file is not a
 // release statement.
 func TestGateWiringReleaseLockRule(t *testing.T) {
+	t.Parallel()
+
 	lock := map[string]string{"hippo.lock": "version=v0.13.4\n"}
 	mismatch := runGateWiring(t, wiringConfig, wiringFilesWith(mergeFiles(lock, map[string]string{
 		".github/workflows/pr-quality-gate.yml": wiringWorkflowWith(
@@ -87,12 +98,8 @@ func TestGateWiringReleaseLockRule(t *testing.T) {
 // mergeFiles returns one map holding both sets of files; the second wins.
 func mergeFiles(first, second map[string]string) map[string]string {
 	merged := map[string]string{}
-	for path, content := range first {
-		merged[path] = content
-	}
-	for path, content := range second {
-		merged[path] = content
-	}
+	maps.Copy(merged, first)
+	maps.Copy(merged, second)
 	return merged
 }
 
@@ -131,33 +138,47 @@ const wiringTriggerSteps = "      - run: go run ./cmd/rhino gate run --surface m
 // push branches, a schedule, and a manual dispatch passes, while a trigger that is
 // missing or names another branch leaves its surface uncalled.
 func TestGateWiringTriggerShapes(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name string
 		on   string
 		exit int
 		kind string
 	}{
-		{name: "a mapping with push branches main, schedule, and dispatch", exit: 0,
-			on: "on:\n  push:\n    branches: [main]\n  schedule:\n    - cron: \"0 0 * * *\"\n  workflow_dispatch:\n"},
-		{name: "a scalar trigger leaves main uncalled", exit: 1, kind: "W01",
-			on: "on: workflow_dispatch\n"},
-		{name: "a sequence of triggers without push branches leaves main uncalled", exit: 1, kind: "W01",
-			on: "on: [push, schedule]\n"},
-		{name: "a push on another branch leaves main uncalled", exit: 1, kind: "W01",
-			on: "on:\n  push:\n    branches: [dev]\n  schedule:\n  workflow_dispatch:\n"},
-		{name: "a push with no branch list leaves main uncalled", exit: 1, kind: "W01",
-			on: "on:\n  push:\n  workflow_dispatch:\n"},
+		{
+			name: "a mapping with push branches main, schedule, and dispatch", exit: 0,
+			on: "on:\n  push:\n    branches: [main]\n  schedule:\n    - cron: \"0 0 * * *\"\n  workflow_dispatch:\n",
+		},
+		{
+			name: "a scalar trigger leaves main uncalled", exit: 1, kind: "W01",
+			on: "on: workflow_dispatch\n",
+		},
+		{
+			name: "a sequence of triggers without push branches leaves main uncalled", exit: 1, kind: "W01",
+			on: "on: [push, schedule]\n",
+		},
+		{
+			name: "a push on another branch leaves main uncalled", exit: 1, kind: "W01",
+			on: "on:\n  push:\n    branches: [dev]\n  schedule:\n  workflow_dispatch:\n",
+		},
+		{
+			name: "a push with no branch list leaves main uncalled", exit: 1, kind: "W01",
+			on: "on:\n  push:\n  workflow_dispatch:\n",
+		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			workflow := tc.on + "jobs:\n  run:\n    steps:\n" + wiringTriggerSteps
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			workflow := testCase.on + "jobs:\n  run:\n    steps:\n" + wiringTriggerSteps
 			files := map[string]string{".github/workflows/triggers.yml": workflow}
 			result := runGateWiring(t, wiringTriggerConfig, files, "--output", "json")
-			if result.exit != tc.exit {
-				t.Fatalf("exit %d; want %d\nstdout: %s\nstderr: %s", result.exit, tc.exit, result.stdout, result.stderr)
+			if result.exit != testCase.exit {
+				t.Fatalf("exit %d; want %d\nstdout: %s\nstderr: %s", result.exit, testCase.exit, result.stdout, result.stderr)
 			}
-			if tc.kind != "" && !wiringHasKind(result.kinds, tc.kind) {
-				t.Fatalf("kinds %v do not include %s", result.kinds, tc.kind)
+			if testCase.kind != "" && !wiringHasKind(result.kinds, testCase.kind) {
+				t.Fatalf("kinds %v do not include %s", result.kinds, testCase.kind)
 			}
 		})
 	}
@@ -166,6 +187,8 @@ func TestGateWiringTriggerShapes(t *testing.T) {
 // TestGateWiringRefusesUnreadableFiles proves a hook, a workflow, or a lock file
 // the rules cannot read refuses the run with its closed code.
 func TestGateWiringRefusesUnreadableFiles(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name    string
 		mutate  func(*memoryTree)
@@ -184,22 +207,24 @@ func TestGateWiringRefusesUnreadableFiles(t *testing.T) {
 		{name: "an unreadable workflow", message: ".github/workflows/pr-quality-gate.yml", mutate: func(tree *memoryTree) {
 			tree.unreadable[".github/workflows/pr-quality-gate.yml"] = true
 		}},
-		{name: "a workflow that is not YAML", message: ".github/workflows/pr-quality-gate.yml: holds no readable YAML",
+		{
+			name: "a workflow that is not YAML", message: ".github/workflows/pr-quality-gate.yml: holds no readable YAML",
 			mutate: func(tree *memoryTree) {
 				tree.files[".github/workflows/pr-quality-gate.yml"] = "on: [push\n"
-			}},
+			},
+		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
 			tree := newMemoryTree("/root")
 			tree.files["repo-config.yml"] = wiringConfig
-			for path, content := range wiringFiles() {
-				tree.files[path] = content
-			}
-			tc.mutate(tree)
+			maps.Copy(tree.files, wiringFiles())
+			testCase.mutate(tree)
 			result := runOnTree(t, tree, []string{"gate", "wiring", "validate"}, "--output", "json")
-			if result.exit != 2 || !strings.Contains(result.message, tc.message) {
-				t.Fatalf("exit %d message %q; want exit 2 naming %q", result.exit, result.message, tc.message)
+			if result.exit != 2 || !strings.Contains(result.message, testCase.message) {
+				t.Fatalf("exit %d message %q; want exit 2 naming %q", result.exit, result.message, testCase.message)
 			}
 			if result.code != domain.FileUnreadable.String() {
 				t.Fatalf("code %q; want %q", result.code, domain.FileUnreadable.String())
@@ -213,30 +238,44 @@ func TestGateWiringRefusesUnreadableFiles(t *testing.T) {
 // of the wrong kind, a step with no run text, and a hook whose gate call is only
 // in a comment, which makes no call at all.
 func TestGateWiringReadsEveryWorkflowShape(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name  string
 		files map[string]string
 		exit  int
 		kind  string
 	}{
-		{name: "an empty workflow makes no call", exit: 1, kind: "W03",
-			files: wiringFilesWith(map[string]string{".github/workflows/pr-quality-gate.yml": ""})},
-		{name: "jobs that are not a mapping make no call", exit: 1, kind: "W03",
-			files: wiringFilesWith(map[string]string{".github/workflows/pr-quality-gate.yml": "on:\n  pull_request:\njobs: [1]\n"})},
-		{name: "steps that are not a sequence make no call", exit: 1, kind: "W03",
-			files: wiringFilesWith(map[string]string{".github/workflows/pr-quality-gate.yml": "on:\n  pull_request:\njobs:\n  q:\n    steps: x\n"})},
-		{name: "a step whose run is a mapping is skipped", exit: 1, kind: "W03",
+		{
+			name: "an empty workflow makes no call", exit: 1, kind: "W03",
+			files: wiringFilesWith(map[string]string{".github/workflows/pr-quality-gate.yml": ""}),
+		},
+		{
+			name: "jobs that are not a mapping make no call", exit: 1, kind: "W03",
+			files: wiringFilesWith(map[string]string{".github/workflows/pr-quality-gate.yml": "on:\n  pull_request:\njobs: [1]\n"}),
+		},
+		{
+			name: "steps that are not a sequence make no call", exit: 1, kind: "W03",
+			files: wiringFilesWith(map[string]string{".github/workflows/pr-quality-gate.yml": "on:\n  pull_request:\njobs:\n  q:\n    steps: x\n"}),
+		},
+		{
+			name: "a step whose run is a mapping is skipped", exit: 1, kind: "W03",
 			files: wiringFilesWith(map[string]string{".github/workflows/pr-quality-gate.yml": wiringWorkflowWith(
-				"      - run: {name: not-a-command}\n")})},
-		{name: "a commented gate call is no call", exit: 1, kind: "W01",
-			files: wiringFilesWith(map[string]string{".husky/pre-commit": "# exec go run ./cmd/rhino gate run --surface pre-commit\n"})},
+				"      - run: {name: not-a-command}\n")}),
+		},
+		{
+			name: "a commented gate call is no call", exit: 1, kind: "W01",
+			files: wiringFilesWith(map[string]string{".husky/pre-commit": "# exec go run ./cmd/rhino gate run --surface pre-commit\n"}),
+		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			result := runGateWiring(t, wiringConfig, tc.files, "--output", "json")
-			if result.exit != tc.exit || !wiringHasKind(result.kinds, tc.kind) {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			result := runGateWiring(t, wiringConfig, testCase.files, "--output", "json")
+			if result.exit != testCase.exit || !wiringHasKind(result.kinds, testCase.kind) {
 				t.Fatalf("exit %d kinds %v; want exit %d with %s\nstdout: %s\nstderr: %s",
-					result.exit, result.kinds, tc.exit, tc.kind, result.stdout, result.stderr)
+					result.exit, result.kinds, testCase.exit, testCase.kind, result.stdout, result.stderr)
 			}
 		})
 	}
@@ -245,6 +284,8 @@ func TestGateWiringReadsEveryWorkflowShape(t *testing.T) {
 // TestGateWiringHookCallIsNotAWorkflowCall proves W03 counts only a workflow step as
 // the pull-request caller: a hook that calls the surface does not satisfy it.
 func TestGateWiringHookCallIsNotAWorkflowCall(t *testing.T) {
+	t.Parallel()
+
 	files := wiringFilesWith(map[string]string{
 		".husky/pre-commit":                     "exec go run ./cmd/rhino gate run --surface pull-request\n",
 		".github/workflows/pr-quality-gate.yml": wiringWorkflowWith("      - run: echo no gate here\n"),
@@ -258,14 +299,14 @@ func TestGateWiringHookCallIsNotAWorkflowCall(t *testing.T) {
 // TestGateWiringTextSortsFindings proves the text rendering names every finding on
 // its own line, in the contract's order, when a run holds more than one.
 func TestGateWiringTextSortsFindings(t *testing.T) {
+	t.Parallel()
+
 	tree := newMemoryTree("/root")
 	tree.files["repo-config.yml"] = wiringConfig
-	for path, content := range wiringFilesWith(map[string]string{
+	maps.Copy(tree.files, wiringFilesWith(map[string]string{
 		".husky/pre-push":   "exec echo nothing\n",
 		".husky/pre-rebase": "exec go run ./cmd/rhino gate run --surface main\n",
-	}) {
-		tree.files[path] = content
-	}
+	}))
 	outcome := application.Execute(tree, []string{"gate", "wiring", "validate"}, nil)
 	if outcome.ExitCode != 1 {
 		t.Fatalf("exit %d; want 1\nstderr: %s", outcome.ExitCode, outcome.Stderr)

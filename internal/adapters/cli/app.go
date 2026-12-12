@@ -7,9 +7,10 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"runtime"
+	"slices"
 	"syscall"
 
-	"github.com/wahidyankf/rhino/internal/adapters/runtime"
 	"github.com/wahidyankf/rhino/internal/application"
 	"github.com/wahidyankf/rhino/internal/domain"
 )
@@ -47,7 +48,7 @@ func signalContext(parent context.Context, source signalSource) (context.Context
 		select {
 		case received := <-signals:
 			if sig, ok := received.(syscall.Signal); ok {
-				cancel(signalCause(sig))
+				cancel(signalCauseError(sig))
 			} else {
 				cancel(context.Canceled)
 			}
@@ -69,10 +70,10 @@ func orDefault[T comparable](value, fallback T) T {
 	return value
 }
 
-// signalCause is the cancellation cause of a run ended by a signal.
-type signalCause syscall.Signal
+// signalCauseError is the cancellation cause of a run ended by a signal.
+type signalCauseError syscall.Signal
 
-func (c signalCause) Error() string { return syscall.Signal(c).String() + " signal received" }
+func (c signalCauseError) Error() string { return syscall.Signal(c).String() + " signal received" }
 
 // Application wires one invocation to its streams.
 type Application struct {
@@ -106,10 +107,11 @@ type Application struct {
 	// VaultFiles holds the local write boundary only env pull reaches; nil
 	// refuses a pull before any write.
 	VaultFiles application.VaultFileStore
-
-	// currentDirectory names the repository an invocation runs in; nil resolves
-	// the process working directory. Tests substitute it.
-	currentDirectory func() (application.Tree, error)
+	// Repository opens the repository an invocation runs in: the process
+	// working directory in production, which the composition root wires. nil
+	// refuses every command with rhino.repository.unusable rather than reach
+	// past this port to the file system.
+	Repository func() (application.Tree, error)
 }
 
 // Run executes args and returns the process exit code.
@@ -117,15 +119,23 @@ func (app Application) Run(ctx context.Context) int {
 	return app.RunArgs(ctx, os.Args[1:])
 }
 
-// interruptedExit is 128+SIGINT. It is the status for a run cancelled by a
-// context that names no signal.
-const interruptedExit = 130
+// The exit statuses the process boundary itself reports.
+const (
+	// interruptedExit is 128+SIGINT. It is the status for a run cancelled by a
+	// context that names no signal.
+	interruptedExit = 130
+	// signalExitBase is added to a signal number to give the status of a run
+	// that signal ended.
+	signalExitBase = 128
+	// closedPipeExit is the status a shell reports for SIGPIPE.
+	closedPipeExit = 141
+)
 
 // cancelledExit is the status for a run a signal ended: 128 plus the signal
 // number, so an interrupt is 130 and a termination is 143.
 func cancelledExit(ctx context.Context) int {
-	if cause, ok := context.Cause(ctx).(signalCause); ok {
-		return 128 + int(cause)
+	if cause, ok := errors.AsType[signalCauseError](context.Cause(ctx)); ok {
+		return signalExitBase + int(cause)
 	}
 	return interruptedExit
 }
@@ -144,68 +154,77 @@ func (app Application) RunArgs(ctx context.Context, args []string) int {
 	}
 
 	parsed, refusal := application.Parse(args)
-	var stdinText *string
+	format := application.Text
 	if refusal == nil && parsed.Run != nil {
-		invocation := parsed.Run
-		if invocation.PushUpdatesStdin || hasStdinFile(invocation.Files) {
-			text, err := io.ReadAll(stdin)
-			if err != nil {
-				outcome := application.RefuseWith(invocation.Format,
-					domain.InputUnreadable, "standard input could not be read: "+err.Error())
-				return emit(stdout, stderr, outcome)
-			}
-			value := string(text)
-			stdinText = &value
-		}
+		format = parsed.Run.Format
+	}
+	stdinText, unreadable := readInvocationStdin(parsed, refusal, stdin)
+	if unreadable != "" {
+		return emit(stdout, stderr, application.RefuseWith(format,
+			domain.InputUnreadable, "standard input could not be read: "+unreadable))
 	}
 
-	open := app.currentDirectory
+	open := app.Repository
 	if open == nil {
-		open = currentTree
+		open = unwiredRepository
 	}
 	tree, err := open()
 	if err != nil {
-		format := application.Text
-		if refusal == nil && parsed.Run != nil {
-			format = parsed.Run.Format
-		}
 		return emit(stdout, stderr, application.RefuseWith(format,
 			domain.RepositoryUnusable, err.Error()))
 	}
 	ports := application.VaultPorts{Vault: app.Vault, Files: app.VaultFiles}
-	outcome := application.ExecuteWithVault(tree, args, stdinText, app.Launcher, app.Environment, app.Toolchains, app.Adapters, app.Models, app.Mutations, ports)
+	outcome := application.ExecuteWithVault(tree, args, stdinText, app.Launcher, app.Environment, app.Toolchains, app.Adapters, app.Models, app.Mutations, ports, runtime.GOOS)
 	if ctx.Err() != nil {
 		return cancelledExit(ctx)
 	}
 	return emit(stdout, stderr, outcome)
 }
 
-// currentTree is the repository at the process working directory.
-func currentTree() (application.Tree, error) {
-	return runtime.AtCurrentDirectory()
+// readInvocationStdin reads standard input once, before the repository
+// opens, when the parsed command reads push updates or a `-` file from it.
+// A read that fails returns its reason.
+func readInvocationStdin(parsed application.Parsed, refusal *application.RefusalError, stdin io.Reader) (*string, string) {
+	if refusal != nil || parsed.Run == nil {
+		return nil, ""
+	}
+	if !parsed.Run.PushUpdatesStdin && !hasStdinFile(parsed.Run.Files) {
+		return nil, ""
+	}
+	text, err := io.ReadAll(stdin)
+	if err != nil {
+		return nil, err.Error()
+	}
+	value := string(text)
+	return &value, ""
+}
+
+// errRepositoryUnwired is why an Application without a Repository refuses.
+var errRepositoryUnwired = errors.New("no repository is wired in this invocation")
+
+// unwiredRepository stands in for a nil Repository: it opens nothing.
+//
+//nolint:ireturn // It fills the Repository slot, whose type returns the Tree port.
+func unwiredRepository() (application.Tree, error) {
+	return nil, errRepositoryUnwired
 }
 
 func hasStdinFile(files []string) bool {
-	for _, file := range files {
-		if file == "-" {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(files, "-")
 }
 
 // emit writes both streams and maps a closed reader to 141, the status a
 // shell reports for SIGPIPE, rather than to a finding or a crash.
 func emit(stdout, stderr io.Writer, outcome application.Outcome) int {
 	if _, err := io.WriteString(stdout, outcome.Stdout); err != nil && isClosedPipe(err) {
-		return 141
+		return closedPipeExit
 	} else if err != nil {
-		return 2
+		return application.ExitRefused
 	}
 	if _, err := io.WriteString(stderr, outcome.Stderr); err != nil && isClosedPipe(err) {
-		return 141
+		return closedPipeExit
 	} else if err != nil {
-		return 2
+		return application.ExitRefused
 	}
 	return outcome.ExitCode
 }

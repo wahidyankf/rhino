@@ -27,7 +27,7 @@ func newEnvTree() *envTree {
 func (m *envTree) Root() string { return m.root }
 
 func (m *envTree) Files() []string {
-	var out []string
+	out := make([]string, 0, len(m.files))
 	for path := range m.files {
 		out = append(out, path)
 	}
@@ -96,7 +96,7 @@ func (m *envTree) PassesThroughLink(path string) bool {
 		return false
 	}
 	current := ""
-	for _, segment := range strings.Split(trimmed, "/") {
+	for segment := range strings.SplitSeq(trimmed, "/") {
 		if segment == "" || segment == "." {
 			continue
 		}
@@ -112,7 +112,8 @@ func (m *envTree) PassesThroughLink(path string) bool {
 	return false
 }
 
-func (m *envTree) RootedAt(path string) (application.Tree, error) {
+//nolint:ireturn // RootedAt implements the Tree port, whose method returns a Tree.
+func (m *envTree) RootedAt(_ string) (application.Tree, error) {
 	return m, nil
 }
 
@@ -195,7 +196,10 @@ func runEnv(tree *envTree, store *memoryEnvStore, words ...string) application.O
 	return application.ExecuteWithStores(tree, args(words...), nil, nil, s)
 }
 
+//nolint:cyclop // Each branch is an independent assertion that fails the test, so the test has no control flow of its own.
 func TestEnvironmentInitPlansThenAppliesDeclaredTargets(t *testing.T) {
+	t.Parallel()
+
 	tree := envConfig("environment:\n  examples:\n    - source: .env.example\n      target: .env.generated\n")
 	tree.files[".env.example"] = "EXAMPLE_KEY=placeholder\n"
 	store := &memoryEnvStore{tree: tree}
@@ -231,7 +235,9 @@ func TestEnvironmentInitPlansThenAppliesDeclaredTargets(t *testing.T) {
 }
 
 func TestEnvironmentInitRefusesUnusablePolicy(t *testing.T) {
-	for _, tc := range []struct {
+	t.Parallel()
+
+	for _, testCase := range []struct {
 		name   string
 		config string
 		setup  func(*envTree)
@@ -247,44 +253,41 @@ func TestEnvironmentInitRefusesUnusablePolicy(t *testing.T) {
 		{"unreadable source", "environment:\n  examples:\n    - source: .env.example\n      target: .env.generated\n", func(tr *envTree) { tr.files[".env.example"] = "x\n"; tr.unread[".env.example"] = true }, domain.FileUnreadable, "is unreadable"},
 		{"link source", "environment:\n  examples:\n    - source: .env.example\n      target: .env.generated\n", func(tr *envTree) { tr.files[".env.example"] = "x\n"; tr.links[".env.example"] = true }, domain.FileUnreadable, "is unreadable"},
 	} {
-		tree := envConfig(tc.config)
-		if tc.setup != nil {
-			tc.setup(tree)
+		tree := envConfig(testCase.config)
+		if testCase.setup != nil {
+			testCase.setup(tree)
 		}
 		outcome := runEnv(tree, &memoryEnvStore{tree: tree}, "env", "init", "--apply", "--output", "json")
-		if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, tc.want) || !strings.Contains(outcome.Stderr, tc.code.String()) {
-			t.Fatalf("%s: %+v", tc.name, outcome)
+		if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, testCase.want) || !strings.Contains(outcome.Stderr, testCase.code.String()) {
+			t.Fatalf("%s: %+v", testCase.name, outcome)
 		}
 		if _, ok := tree.files[".env.generated"]; ok {
-			t.Fatalf("%s wrote its target", tc.name)
+			t.Fatalf("%s wrote its target", testCase.name)
 		}
 	}
 }
 
+//nolint:cyclop // Each branch is an independent assertion that fails the test, so the test has no control flow of its own.
 func TestEnvironmentBackupRequiresExplicitDirAndCopiesTargets(t *testing.T) {
-	configured := func() (*envTree, *memoryEnvStore) {
-		tree := envConfig("environment:\n  examples:\n    - source: .env.example\n      target: .env.saved\n")
-		tree.files[".env.saved"] = "SAVED_KEY=placeholder\n"
-		return tree, &memoryEnvStore{tree: tree}
-	}
+	t.Parallel()
 
-	tree, store := configured()
+	tree, store := backupConfigured()
 	if outcome := runEnv(tree, store, "env", "backup"); outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "requires --dir") {
 		t.Fatalf("missing --dir not refused: %+v", outcome)
 	}
 
 	for _, dir := range []string{"", "/outside", "../outside", "safe/../../outside"} {
-		tree, store := configured()
-		outcome := runEnv(tree, store, "env", "backup", "--dir", dir)
+		caseTree, caseStore := backupConfigured()
+		outcome := runEnv(caseTree, caseStore, "env", "backup", "--dir", dir)
 		if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "backup destination leaves the repository root") {
 			t.Fatalf("dir %q not refused: %+v", dir, outcome)
 		}
-		if store.creates != 0 {
+		if caseStore.creates != 0 {
 			t.Fatalf("dir %q reached the write boundary", dir)
 		}
 	}
 
-	tree, store = configured()
+	tree, store = backupConfigured()
 	done := runEnv(tree, store, "env", "backup", "--dir", "saved")
 	if done.ExitCode != 0 || done.Stdout != "[environment-backup] completed 1 declared files into saved\n" {
 		t.Fatalf("backup text differs: %+v", done)
@@ -309,7 +312,18 @@ func TestEnvironmentBackupRequiresExplicitDirAndCopiesTargets(t *testing.T) {
 	}
 }
 
+// backupConfigured declares one example whose saved target holds a value,
+// with a store that records each write.
+func backupConfigured() (*envTree, *memoryEnvStore) {
+	tree := envConfig("environment:\n  examples:\n    - source: .env.example\n      target: .env.saved\n")
+	tree.files[".env.saved"] = "SAVED_KEY=placeholder\n"
+	return tree, &memoryEnvStore{tree: tree}
+}
+
+//nolint:cyclop // Each branch is an independent assertion that fails the test, so the test has no control flow of its own.
 func TestEnvironmentRestoreReplacesOnlyWithForce(t *testing.T) {
+	t.Parallel()
+
 	configured := func() (*envTree, *memoryEnvStore) {
 		tree := envConfig("environment:\n  examples:\n    - source: .env.example\n      target: .env.fixture\n")
 		tree.files["saved/.env.fixture"] = "SYNTHETIC=restored\n"
@@ -357,6 +371,8 @@ func TestEnvironmentRestoreReplacesOnlyWithForce(t *testing.T) {
 }
 
 func TestEnvironmentStagingGuardReadsOnlyTheIndex(t *testing.T) {
+	t.Parallel()
+
 	tree := envConfig("environment:\n  staged:\n    forbidden: [\".env*\"]\n    allowed: [\".env.example\"]\n")
 	tree.indexed = []string{".env.example", ".env.fixture", "notes/ordinary.md"}
 	tree.hasIndex = true
@@ -386,6 +402,8 @@ func TestEnvironmentStagingGuardReadsOnlyTheIndex(t *testing.T) {
 }
 
 func TestEnvironmentRefusesWithoutAWriteBoundary(t *testing.T) {
+	t.Parallel()
+
 	tree := envConfig("environment:\n  examples:\n    - source: .env.example\n      target: .env.generated\n")
 	tree.files[".env.example"] = "EXAMPLE_KEY=placeholder\n"
 
@@ -414,7 +432,9 @@ func TestEnvironmentRefusesWithoutAWriteBoundary(t *testing.T) {
 }
 
 func TestEnvironmentPolicyValidationCoversDeclaredShapes(t *testing.T) {
-	for _, tc := range []struct {
+	t.Parallel()
+
+	for _, testCase := range []struct {
 		name   string
 		config string
 		want   string
@@ -426,10 +446,10 @@ func TestEnvironmentPolicyValidationCoversDeclaredShapes(t *testing.T) {
 		{"allowlist without expiry", "environment:\n  allowlists:\n    - rule: read-but-undeclared\n      path: src/app.rs\n      key: KEY\n      reason: reason\n      owner: owner\n      expiry: not-a-date\n", "unique exact rule, path, key, reason, owner, and ISO expiry"},
 		{"unknown language", "environment:\n  detectors:\n    - language: cobol\n      paths: [src/app.cbl]\n", "unknown language"},
 	} {
-		tree := envConfig(tc.config)
+		tree := envConfig(testCase.config)
 		outcome := runEnv(tree, &memoryEnvStore{tree: tree}, "env", "validate")
-		if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, tc.want) {
-			t.Fatalf("%s: %+v", tc.name, outcome)
+		if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, testCase.want) {
+			t.Fatalf("%s: %+v", testCase.name, outcome)
 		}
 	}
 
@@ -451,6 +471,8 @@ func TestEnvironmentPolicyValidationCoversDeclaredShapes(t *testing.T) {
 }
 
 func TestEnvironmentFindingsOrderBreaksKeyTies(t *testing.T) {
+	t.Parallel()
+
 	tree := envConfig("environment:\n  detectors:\n    - language: rust\n      paths: [src/app.rs]\n")
 	tree.files["src/app.rs"] = "std::env::var(\"BETA\"); std::env::var(\"ALPHA\");\n"
 	outcome := runEnv(tree, &memoryEnvStore{tree: tree}, "env", "validate")
@@ -471,7 +493,9 @@ func TestEnvironmentFindingsOrderBreaksKeyTies(t *testing.T) {
 }
 
 func TestEnvironmentDecodeRefusesEveryMalformedShape(t *testing.T) {
-	for _, tc := range []struct {
+	t.Parallel()
+
+	for _, testCase := range []struct {
 		name   string
 		config string
 		want   string
@@ -500,15 +524,18 @@ func TestEnvironmentDecodeRefusesEveryMalformedShape(t *testing.T) {
 		{"allowlist unknown key", "environment:\n  allowlists:\n    - rule: r\n      path: p\n      key: K\n      reason: why\n      owner: who\n      expiry: 2099-01-01\n      extra: 1\n", "unknown key `extra`"},
 		{"allowlist missing owner", "environment:\n  allowlists:\n    - rule: r\n      path: p\n      key: K\n      reason: why\n      expiry: 2099-01-01\n", "names no rule, path, key, reason, owner, and expiry"},
 	} {
-		tree := envConfig(tc.config)
+		tree := envConfig(testCase.config)
 		outcome := runEnv(tree, &memoryEnvStore{tree: tree}, "env", "validate", "--output", "json")
-		if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, tc.want) || !strings.Contains(outcome.Stderr, "rhino.config.unusable") {
-			t.Fatalf("%s: %+v", tc.name, outcome)
+		if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, testCase.want) || !strings.Contains(outcome.Stderr, "rhino.config.unusable") {
+			t.Fatalf("%s: %+v", testCase.name, outcome)
 		}
 	}
 }
 
+//nolint:cyclop // Each branch is an independent assertion that fails the test, so the test has no control flow of its own.
 func TestEnvironmentValidateRefusesUnreadableDetectorSources(t *testing.T) {
+	t.Parallel()
+
 	config := "environment:\n  detectors:\n    - language: rust\n      paths: [src/app.rs]\n"
 	unreadable := envConfig(config)
 	unreadable.files["src/app.rs"] = "std::env::var(\"K\")\n"
@@ -537,7 +564,10 @@ func TestEnvironmentValidateRefusesUnreadableDetectorSources(t *testing.T) {
 	}
 }
 
+//nolint:cyclop // Each branch is an independent assertion that fails the test, so the test has no control flow of its own.
 func TestEnvironmentWriteBoundariesRefuseHonestly(t *testing.T) {
+	t.Parallel()
+
 	tree := envConfig("environment:\n  examples:\n    - source: ex\n      target: gen\n")
 	tree.files["ex"] = "x\n"
 	if outcome := runEnv(tree, &memoryEnvStore{tree: tree, refuse: "boom"}, "env", "init", "--apply"); outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "environment initialization refused: boom") {

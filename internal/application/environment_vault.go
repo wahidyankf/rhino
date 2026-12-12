@@ -5,14 +5,16 @@
 // read-only Git queries, the tracked paths and the ignored paths. The one
 // file body a rule reads is a tracked workflow, and only for its secret and
 // variable references. No ignored file is ever opened.
+
 package application
 
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 
-	"github.com/wahidyankf/rhino/internal/adapters/config"
+	"github.com/wahidyankf/rhino/internal/application/config"
 	"github.com/wahidyankf/rhino/internal/domain"
 )
 
@@ -107,29 +109,32 @@ func vaultManifest(document *config.Document) (*config.VaultManifest, *vaultFail
 }
 
 // newVaultRules reads the tracked and ignored names once. A tree without a Git
-// name boundary, or a name query that fails, refuses the check.
+// name boundary, or a name query that fails, refuses the check; the rules
+// it returns then hold no names, and are never nil.
 func newVaultRules(manifest *config.VaultManifest, tree Tree) (*vaultRules, *vaultFailure) {
-	names, ok := tree.(gitNameTree)
-	if !ok {
-		return nil, nameRefusal("this tree has no Git name boundary")
-	}
-	tracked, err := names.TrackedFiles()
-	if err != nil {
-		return nil, nameRefusal(err.Error())
-	}
-	ignored, err := names.IgnoredFiles()
-	if err != nil {
-		return nil, nameRefusal(err.Error())
-	}
-	return &vaultRules{
+	rules := &vaultRules{
 		manifest:  manifest,
 		tree:      tree,
-		tracked:   tracked,
-		ignored:   ignored,
+		tracked:   nil,
+		ignored:   nil,
 		found:     map[environmentFinding]bool{},
 		names:     map[string]bool{},
 		inspected: len(manifest.Entries) + len(manifest.Templates),
-	}, nil
+	}
+	names, ok := tree.(gitNameTree)
+	if !ok {
+		return rules, nameRefusal("this tree has no Git name boundary")
+	}
+	tracked, err := names.TrackedFiles()
+	if err != nil {
+		return rules, nameRefusal(err.Error())
+	}
+	ignored, err := names.IgnoredFiles()
+	if err != nil {
+		return rules, nameRefusal(err.Error())
+	}
+	rules.tracked, rules.ignored = tracked, ignored
+	return rules, nil
 }
 
 // nameRefusal is the refusal for a check that cannot read the Git names it needs.
@@ -171,28 +176,38 @@ func (r *vaultRules) invalid(path string) {
 // provider, the server, the prefix, the environment set, every entry, and every
 // template and GitHub declaration.
 func (r *vaultRules) checkManifest() {
-	m := r.manifest
-	if m.Provider != vaultProvider {
+	vaultManifest := r.manifest
+	if vaultManifest.Provider != vaultProvider {
 		r.invalid("environment.vault.provider")
 	}
-	if !strings.HasPrefix(m.Server, "https://") {
+	if !strings.HasPrefix(vaultManifest.Server, "https://") {
 		r.invalid("environment.vault.server")
 	}
-	if !isPrefix(m.Prefix) {
+	if !isPrefix(vaultManifest.Prefix) {
 		r.invalid("environment.vault.prefix")
 	}
-	if !isDistinctKebab(m.Environments) {
+	if !isDistinctKebab(vaultManifest.Environments) {
 		r.invalid("environment.vault.environments")
 	}
-	for _, pattern := range m.Patterns {
+	for _, pattern := range vaultManifest.Patterns {
 		if !validGlob(pattern) {
 			r.flag(ruleVaultManifestInvalid, "environment.vault.patterns", pattern)
 		}
 	}
+	r.checkEntries()
+	r.checkGlobOverlaps()
+	r.checkTemplateRows()
+	if vaultManifest.GitHub != nil {
+		r.checkGitHubDeclarations()
+	}
+}
+
+// checkEntries checks each entry, then each path more than one entry
+// claims.
+func (r *vaultRules) checkEntries() {
 	claims := map[string]int{}
-	for index, entry := range m.Entries {
-		label := entryLabel(index, entry)
-		r.checkEntry(label, entry)
+	for index, entry := range r.manifest.Entries {
+		r.checkEntry(entryLabel(index, entry), entry)
 		if entry.Path != "" {
 			claims[entry.Path]++
 		}
@@ -201,11 +216,6 @@ func (r *vaultRules) checkManifest() {
 		if count > 1 {
 			r.invalid(path)
 		}
-	}
-	r.checkGlobOverlaps()
-	r.checkTemplateRows()
-	if m.GitHub != nil {
-		r.checkGitHubDeclarations()
 	}
 }
 
@@ -227,29 +237,33 @@ func (r *vaultRules) checkEntry(label string, entry config.VaultEntry) {
 	if entry.Mode != "" && !vaultFileMode.MatchString(entry.Mode) {
 		r.invalid(label)
 	}
+	valid := false
 	switch entry.Class {
-	case "vault":
+	case classVault:
 		r.checkVaultEntry(label, entry)
+		return
 	case "derived", "generated":
-		if entry.Path == "" || !validGlob(entry.Path) || entry.Reason == "" || entry.By == "" || !onlyFields(entry, "path", "reason", "by") {
-			r.invalid(label)
-		}
+		valid = isReasonedGlob(entry) && entry.By != "" && onlyFields(entry, keyPath, "reason", "by")
 	case "machine-local":
-		if entry.Path == "" || !validGlob(entry.Path) || entry.Reason == "" || !onlyFields(entry, "path", "reason") {
-			r.invalid(label)
-		}
-	default:
+		valid = isReasonedGlob(entry) && onlyFields(entry, keyPath, "reason")
+	}
+	if !valid {
 		r.invalid(label)
 	}
+}
+
+// isReasonedGlob reports whether an entry names a valid glob and says why.
+func isReasonedGlob(entry config.VaultEntry) bool {
+	return entry.Path != "" && validGlob(entry.Path) && entry.Reason != ""
 }
 
 // entryFields maps each manifest field of an entry to whether the entry sets it.
 func entryFields(entry config.VaultEntry) map[string]bool {
 	return map[string]bool{
-		"path":     entry.Path != "",
+		keyPath:    entry.Path != "",
 		"form":     entry.Form != "",
 		"app":      entry.App != "",
-		"env":      entry.Env != "",
+		formEnv:    entry.Env != "",
 		"secret":   entry.Secret != "",
 		"keys":     len(entry.Keys) > 0,
 		"mode":     entry.Mode != "",
@@ -279,28 +293,39 @@ func onlyFields(entry config.VaultEntry, allowed ...string) bool {
 // or an env file, no path for a resident item, unique keys in an env entry, and
 // only the fields its form reads.
 func (r *vaultRules) checkVaultEntry(label string, entry config.VaultEntry) {
+	valid := false
 	switch entry.Form {
-	case "env":
-		// An env entry reads its items from keys, so an entry-level secret would be ignored.
-		if !isExactPath(entry.Path) || entry.App == "" || entry.Env == "" || len(entry.Keys) == 0 ||
-			hasInvalidKey(entry.Keys) || hasUnreadField(entry.Keys) ||
-			!onlyFields(entry, "path", "form", "app", "env", "keys", "mode") {
-			r.invalid(label)
-		}
-	case "file":
-		// A file entry names one secret, so keys would be ignored.
-		if !isExactPath(entry.Path) || entry.App == "" || entry.Env == "" || entry.Secret == "" ||
-			!onlyFields(entry, "path", "form", "app", "env", "secret", "mode") {
-			r.invalid(label)
-		}
-	case "resident":
-		if entry.App == "" || entry.Env == "" || entry.Secret == "" ||
-			!onlyFields(entry, "form", "app", "env", "secret", "consumer") {
-			r.invalid(label)
-		}
-	default:
+	case formEnv:
+		valid = validEnvEntry(entry)
+	case formFile:
+		valid = validFileEntry(entry)
+	case formResident:
+		valid = validResidentEntry(entry)
+	}
+	if !valid {
 		r.invalid(label)
 	}
+}
+
+// validEnvEntry checks an env entry. It reads its items from keys, so an
+// entry-level secret would be ignored.
+func validEnvEntry(entry config.VaultEntry) bool {
+	return isExactPath(entry.Path) && entry.App != "" && entry.Env != "" && len(entry.Keys) != 0 &&
+		!hasInvalidKey(entry.Keys) && !hasUnreadField(entry.Keys) &&
+		onlyFields(entry, keyPath, "form", "app", formEnv, "keys", "mode")
+}
+
+// validFileEntry checks a file entry. It names one secret, so keys would be
+// ignored.
+func validFileEntry(entry config.VaultEntry) bool {
+	return isExactPath(entry.Path) && entry.App != "" && entry.Env != "" && entry.Secret != "" &&
+		onlyFields(entry, keyPath, "form", "app", formEnv, "secret", "mode")
+}
+
+// validResidentEntry checks a resident entry.
+func validResidentEntry(entry config.VaultEntry) bool {
+	return entry.App != "" && entry.Env != "" && entry.Secret != "" &&
+		onlyFields(entry, "form", "app", formEnv, "secret", "consumer")
 }
 
 // checkGitHubDeclarations applies the shape rules of the GitHub block: every
@@ -331,12 +356,12 @@ func (r *vaultRules) checkGitHubDeclarations() {
 func (r *vaultRules) checkItems() {
 	r.owners = r.itemOwners()
 	for index, entry := range r.manifest.Entries {
-		if entry.Class != "vault" {
+		if entry.Class != classVault {
 			continue
 		}
 		label := entryLabel(index, entry)
 		switch entry.Form {
-		case "env":
+		case formEnv:
 			for _, key := range entry.Keys {
 				if key.Key == "" {
 					continue
@@ -347,7 +372,7 @@ func (r *vaultRules) checkItems() {
 				}
 				r.item(label, keyApp(entry, key), entry.Env, keySegment(key))
 			}
-		case "file", "resident":
+		case formFile, formResident:
 			r.item(label, entry.App, entry.Env, entry.Secret)
 		}
 	}
@@ -359,11 +384,11 @@ func (r *vaultRules) checkItems() {
 func (r *vaultRules) itemOwners() map[string][]int {
 	owners := map[string][]int{}
 	for index, entry := range r.manifest.Entries {
-		if entry.Class != "vault" {
+		if entry.Class != classVault {
 			continue
 		}
 		switch entry.Form {
-		case "env":
+		case formEnv:
 			for _, key := range entry.Keys {
 				if key.Key == "" || key.Reference {
 					continue
@@ -371,7 +396,7 @@ func (r *vaultRules) itemOwners() map[string][]int {
 				name := keyItem(r.manifest.Prefix, entry, key)
 				owners[name] = append(owners[name], index)
 			}
-		case "resident":
+		case formResident:
 			name := itemName(r.manifest.Prefix, entry.App, entry.Env, entry.Secret)
 			owners[name] = append(owners[name], index)
 		}
@@ -405,10 +430,8 @@ func (r *vaultRules) reference(label string, index int, entry config.VaultEntry,
 // entry at index: an own item resolves to the entry that references it, which
 // the rules refuse, and an item nobody owns resolves to nothing.
 func ownedByOtherEntry(ownerIndexes []int, index int) bool {
-	for _, owner := range ownerIndexes {
-		if owner == index {
-			return false
-		}
+	if slices.Contains(ownerIndexes, index) {
+		return false
 	}
 	return len(ownerIndexes) > 0
 }
@@ -466,8 +489,10 @@ func (r *vaultRules) checkGitHub() *vaultFailure {
 		}
 		text, readErr := r.tree.Read(path)
 		if readErr != nil {
-			return &vaultFailure{code: domain.FileUnreadable,
-				message: "environment vault workflow `" + path + "` could not be read: " + readErr.Reason}
+			return &vaultFailure{
+				code:    domain.FileUnreadable,
+				message: "environment vault workflow `" + path + "` could not be read: " + readErr.Reason,
+			}
 		}
 		r.inspected++
 		r.checkWorkflow(path, text, listedSecrets, listedVariables)
@@ -524,7 +549,7 @@ func validGlob(pattern string) bool {
 // `org/example-repo` or `example-repo`. How many segments a prefix carries is
 // the manifest's choice, so the rule does not fix a count.
 func isPrefix(prefix string) bool {
-	for _, segment := range strings.Split(prefix, "/") {
+	for segment := range strings.SplitSeq(prefix, "/") {
 		if !kebabSegment.MatchString(segment) {
 			return false
 		}
@@ -738,11 +763,13 @@ func (read workflowRead) label() string {
 // workflowBodies returns the expression bodies a workflow text holds: each
 // ${{ }} expression and each bare if: value.
 func workflowBodies(text string) []string {
-	var bodies []string
-	for _, match := range workflowExpression.FindAllStringSubmatch(text, -1) {
+	expressions := workflowExpression.FindAllStringSubmatch(text, -1)
+	conditions := workflowIf.FindAllStringSubmatch(text, -1)
+	bodies := make([]string, 0, len(expressions)+len(conditions))
+	for _, match := range expressions {
 		bodies = append(bodies, match[1])
 	}
-	for _, match := range workflowIf.FindAllStringSubmatch(text, -1) {
+	for _, match := range conditions {
 		bodies = append(bodies, match[1])
 	}
 	return bodies
@@ -754,24 +781,24 @@ func workflowBodies(text string) []string {
 // after a dot is a property of another value, not a context.
 func workflowReads(body string) []workflowRead {
 	var reads []workflowRead
-	for i := 0; i < len(body); {
-		if body[i] == '\'' {
-			i = skipQuoted(body, i)
+	for index := 0; index < len(body); {
+		if body[index] == '\'' {
+			index = skipQuoted(body, index)
 			continue
 		}
-		if !isWordByte(body[i]) {
-			i++
+		if !isWordByte(body[index]) {
+			index++
 			continue
 		}
-		start := i
-		for i < len(body) && isWordByte(body[i]) {
-			i++
+		start := index
+		for index < len(body) && isWordByte(body[index]) {
+			index++
 		}
-		kind := strings.ToLower(body[start:i])
+		kind := strings.ToLower(body[start:index])
 		if (kind != "secrets" && kind != "vars") || (start > 0 && body[start-1] == '.') {
 			continue
 		}
-		reads = append(reads, contextRead(kind, body[i:]))
+		reads = append(reads, contextRead(kind, body[index:]))
 	}
 	return reads
 }
@@ -797,15 +824,15 @@ func contextRead(kind, rest string) workflowRead {
 // i. A doubled quote inside the string is an escaped quote. An unterminated
 // string runs to the end of the body.
 func skipQuoted(body string, i int) int {
-	for j := i + 1; j < len(body); j++ {
-		if body[j] != '\'' {
+	for inner := i + 1; inner < len(body); inner++ {
+		if body[inner] != '\'' {
 			continue
 		}
-		if j+1 < len(body) && body[j+1] == '\'' {
-			j++
+		if inner+1 < len(body) && body[inner+1] == '\'' {
+			inner++
 			continue
 		}
-		return j + 1
+		return inner + 1
 	}
 	return len(body)
 }

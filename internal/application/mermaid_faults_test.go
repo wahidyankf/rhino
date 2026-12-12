@@ -15,6 +15,8 @@ func mermaidDiagram(line string) string {
 // TestMermaidRefusesAMalformedPalette proves a palette that is not a list of
 // colour names refuses the run, naming the declaration it cannot read.
 func TestMermaidRefusesAMalformedPalette(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name   string
 		config string
@@ -31,12 +33,14 @@ func TestMermaidRefusesAMalformedPalette(t *testing.T) {
 			reason: "md-mermaid.text-colors names no color",
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			tree := mermaidTree(tc.config, map[string]string{"docs/a.md": mermaidDiagram("A --> B")})
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			tree := mermaidTree(testCase.config, map[string]string{"docs/a.md": mermaidDiagram("A --> B")})
 			outcome := application.Execute(tree, args("md", "mermaid", "validate"), nil)
-			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, tc.reason) {
-				t.Fatalf("expected refusal naming %q: %+v", tc.reason, outcome)
+			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, testCase.reason) {
+				t.Fatalf("expected refusal naming %q: %+v", testCase.reason, outcome)
 			}
 		})
 	}
@@ -46,6 +50,8 @@ func TestMermaidRefusesAMalformedPalette(t *testing.T) {
 // sets must be a declared one, and a class that sets only a text colour is
 // flagged as having no shape to make legible.
 func TestMermaidFlagsAClassDefThatLeavesThePalette(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name     string
 		line     string
@@ -56,12 +62,14 @@ func TestMermaidFlagsAClassDefThatLeavesThePalette(t *testing.T) {
 		{"a class that sets only a text color is flagged", "classDef label color:#000000", "a class that sets only text color has neither a fill nor a stroke to make it legible"},
 		{"a color function outside a classDef is flagged", "style A fill:rgb(1,2,3)", "color is declared outside a classDef"},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			tree := mermaidTree(mermaidRendered, map[string]string{"docs/a.md": mermaidDiagram(tc.line)})
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			tree := mermaidTree(mermaidRendered, map[string]string{"docs/a.md": mermaidDiagram(testCase.line)})
 			outcome := application.Execute(tree, args("md", "mermaid", "validate"), nil)
-			if outcome.ExitCode != 1 || !strings.Contains(outcome.Stdout+outcome.Stderr, tc.contains) {
-				t.Fatalf("expected finding %q: %+v", tc.contains, outcome)
+			if outcome.ExitCode != 1 || !strings.Contains(outcome.Stdout+outcome.Stderr, testCase.contains) {
+				t.Fatalf("expected finding %q: %+v", testCase.contains, outcome)
 			}
 		})
 	}
@@ -71,6 +79,8 @@ func TestMermaidFlagsAClassDefThatLeavesThePalette(t *testing.T) {
 // colour that is not a six-digit hex value, or one whose digits do not parse, is
 // flagged as not comparable and never measured for contrast.
 func TestMermaidDoesNotMeasureContrastForAColorItCannotRead(t *testing.T) {
+	t.Parallel()
+
 	config := strings.Replace(mermaidRendered,
 		"fill-colors: [\"#FFFFFF\", \"#000000\"]",
 		"fill-colors: [\"red\", \"#FFF\", \"#GGGGGG\", \"#00GG00\", \"#0000GG\"]", 1)
@@ -99,6 +109,8 @@ func TestMermaidDoesNotMeasureContrastForAColorItCannotRead(t *testing.T) {
 // TestMermaidRefusesAnUnreadableDiagramFile proves a Markdown file the scan
 // cannot read refuses the run, rather than being skipped as clean.
 func TestMermaidRefusesAnUnreadableDiagramFile(t *testing.T) {
+	t.Parallel()
+
 	tree := mermaidTree(mermaidRendered, map[string]string{"docs/a.md": mermaidDiagram("A --> B")})
 	tree.unreadable["docs/a.md"] = true
 	outcome := application.Execute(tree, args("md", "mermaid", "validate"), nil)

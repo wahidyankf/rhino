@@ -11,6 +11,8 @@ import (
 // double to run.
 
 func TestDetectorAccessesReadsEachLanguagesLiteralNames(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name     string
 		language string
@@ -29,6 +31,8 @@ func TestDetectorAccessesReadsEachLanguagesLiteralNames(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			keys, dynamic := detectorAccesses(tc.language, tc.source)
 			assertAccessNames(t, keys, dynamic, tc.keys, tc.dynamic)
 		})
@@ -36,11 +40,15 @@ func TestDetectorAccessesReadsEachLanguagesLiteralNames(t *testing.T) {
 }
 
 func TestQuotedCallsMarksAnUnterminatedLiteralDynamic(t *testing.T) {
+	t.Parallel()
+
 	keys, dynamic := quotedCalls(`os.Getenv("abc`, []string{"os.Getenv("})
 	assertAccessNames(t, keys, dynamic, nil, true)
 }
 
 func TestQuotedValueSplitsOnlyAClosedQuotedLiteral(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name, value, literal, rest string
 		ok                         bool
@@ -50,18 +58,22 @@ func TestQuotedValueSplitsOnlyAClosedQuotedLiteral(t *testing.T) {
 		{"a closed single-quoted literal splits", "'a' rest", "a", " rest", true},
 		{"an unterminated double quote has no literal", `"b`, "", `"b`, false},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			literal, rest, ok := quotedValue(tc.value)
-			if literal != tc.literal || rest != tc.rest || ok != tc.ok {
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			literal, rest, ok := quotedValue(testCase.value)
+			if literal != testCase.literal || rest != testCase.rest || ok != testCase.ok {
 				t.Fatalf("quotedValue(%q) = (%q, %q, %v), want (%q, %q, %v)",
-					tc.value, literal, rest, ok, tc.literal, tc.rest, tc.ok)
+					testCase.value, literal, rest, ok, testCase.literal, testCase.rest, testCase.ok)
 			}
 		})
 	}
 }
 
 func TestKeyBytesAndUpperKeysFollowTheirAlphabets(t *testing.T) {
+	t.Parallel()
+
 	for _, c := range []byte("_AZaz09") {
 		if !isKeyByte(c) {
 			t.Fatalf("isKeyByte(%q) = false, want true", c)
@@ -78,6 +90,8 @@ func TestKeyBytesAndUpperKeysFollowTheirAlphabets(t *testing.T) {
 }
 
 func TestTypescriptAndAnsibleReadersMarkAnEmptyOrOpenReferenceDynamic(t *testing.T) {
+	t.Parallel()
+
 	keys, dynamic := typescriptAccesses("process.env.")
 	assertAccessNames(t, keys, dynamic, nil, true)
 

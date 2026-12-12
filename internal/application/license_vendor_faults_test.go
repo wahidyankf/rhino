@@ -14,12 +14,38 @@ const licenseFaultBase = "schema: rhino/repo-config/v2\npolicies:\n  conventions
 // refuses the run with the reason its decoder names, or with the exact-path or
 // digest rule it breaks, before any license file is read.
 func TestLicenseRefusesAMalformedPolicy(t *testing.T) {
-	cases := []struct {
-		name   string
-		fields string
-		links  []string
-		reason string
-	}{
+	t.Parallel()
+
+	cases := licenseRefusesAMalformedPolicyCases()
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			tree := newMemoryTree("/root")
+			tree.files["repo-config.yml"] = licenseFaultBase + testCase.fields
+			tree.files["linked/LICENSE"] = "text\n"
+			for _, link := range testCase.links {
+				tree.links[link] = true
+			}
+			outcome := application.Execute(tree, args("convention", "license", "validate"), nil)
+			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, testCase.reason) {
+				t.Fatalf("expected refusal naming %q: %+v", testCase.reason, outcome)
+			}
+		})
+	}
+}
+
+// licenseRefusesAMalformedPolicyCase is one case TestLicenseRefusesAMalformedPolicy runs.
+type licenseRefusesAMalformedPolicyCase struct {
+	name   string
+	fields string
+	links  []string
+	reason string
+}
+
+// licenseRefusesAMalformedPolicyCases returns the cases TestLicenseRefusesAMalformedPolicy runs.
+func licenseRefusesAMalformedPolicyCases() []licenseRefusesAMalformedPolicyCase {
+	return []licenseRefusesAMalformedPolicyCase{
 		{
 			name:   "an unknown license key refuses rather than being ignored",
 			fields: "      bogus: x\n",
@@ -102,20 +128,6 @@ func TestLicenseRefusesAMalformedPolicy(t *testing.T) {
 			reason: "passes through a symbolic link, which RHINO never follows",
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			tree := newMemoryTree("/root")
-			tree.files["repo-config.yml"] = licenseFaultBase + tc.fields
-			tree.files["linked/LICENSE"] = "text\n"
-			for _, link := range tc.links {
-				tree.links[link] = true
-			}
-			outcome := application.Execute(tree, args("convention", "license", "validate"), nil)
-			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, tc.reason) {
-				t.Fatalf("expected refusal naming %q: %+v", tc.reason, outcome)
-			}
-		})
-	}
 }
 
 // vendorFaultBase opens a vendor policy; each row appends the one field it tests.
@@ -125,11 +137,33 @@ const vendorFaultBase = "schema: rhino/repo-config/v2\npolicies:\n  governance:\
 // refuses the run with the reason its decoder names, so the vocabulary is never
 // checked against a partial reading of the policy.
 func TestVendorRefusesAMalformedVocabulary(t *testing.T) {
-	cases := []struct {
-		name   string
-		fields string
-		reason string
-	}{
+	t.Parallel()
+
+	cases := vendorRefusesAMalformedVocabularyCases()
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			tree := newMemoryTree("/root")
+			tree.files["repo-config.yml"] = vendorFaultBase + testCase.fields
+			outcome := application.Execute(tree, args("governance", "vendor", "validate"), nil)
+			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, testCase.reason) {
+				t.Fatalf("expected refusal naming %q: %+v", testCase.reason, outcome)
+			}
+		})
+	}
+}
+
+// vendorRefusesAMalformedVocabularyCase is one case TestVendorRefusesAMalformedVocabulary runs.
+type vendorRefusesAMalformedVocabularyCase struct {
+	name   string
+	fields string
+	reason string
+}
+
+// vendorRefusesAMalformedVocabularyCases returns the cases TestVendorRefusesAMalformedVocabulary runs.
+func vendorRefusesAMalformedVocabularyCases() []vendorRefusesAMalformedVocabularyCase {
+	return []vendorRefusesAMalformedVocabularyCase{
 		{
 			name:   "roots that are not a list name no roots",
 			fields: "      roots: x\n",
@@ -181,21 +215,13 @@ func TestVendorRefusesAMalformedVocabulary(t *testing.T) {
 			reason: "vendor.vocabulary-exceptions names no paths",
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			tree := newMemoryTree("/root")
-			tree.files["repo-config.yml"] = vendorFaultBase + tc.fields
-			outcome := application.Execute(tree, args("governance", "vendor", "validate"), nil)
-			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, tc.reason) {
-				t.Fatalf("expected refusal naming %q: %+v", tc.reason, outcome)
-			}
-		})
-	}
 }
 
 // TestLicenseRefusesAFileThatEscapesThroughALink proves a license file the read
 // reports as escaping the tree through a link refuses the run, and is not read.
 func TestLicenseRefusesAFileThatEscapesThroughALink(t *testing.T) {
+	t.Parallel()
+
 	tree := newMemoryTree("/root")
 	tree.files["repo-config.yml"] = licenseFaultBase + "      paths:\n        - path: LICENSE\n"
 	tree.files["LICENSE"] = "text\n"
@@ -209,6 +235,8 @@ func TestLicenseRefusesAFileThatEscapesThroughALink(t *testing.T) {
 // TestVendorSkipsAFileThatVanishedAfterListing proves a vendor-walked file
 // listed but gone by the read is skipped, not accused and not refused.
 func TestVendorSkipsAFileThatVanishedAfterListing(t *testing.T) {
+	t.Parallel()
+
 	tree := newMemoryTree("/root")
 	tree.files["repo-config.yml"] = vendorFaultBase + "      roots:\n        - docs\n      forbidden-terms:\n        - Vendorname\n"
 	tree.files["docs/gone.md"] = "Vendorname appears here\n"

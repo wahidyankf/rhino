@@ -32,6 +32,7 @@ func TestLaunchSetsGateSurfaceAndProjectedEnvironment(t *testing.T) {
 		Directory:   t.TempDir(),
 		Surface:     "pre-commit",
 		Environment: map[string]string{"RHINO_CHECK_MESSAGE": "hello"},
+		Stdin:       nil,
 	})
 	if launched != (application.Launched{Code: 0}) {
 		t.Fatalf("gate child did not observe the gate environment: %+v", launched)
@@ -51,9 +52,11 @@ func TestLaunchGateSurfaceOverridesInheritedValue(t *testing.T) {
 	}
 	t.Setenv("RHINO_GATE_SURFACE", "forged")
 	launched := runtime.OSLauncher{}.Launch(application.GateLaunch{
-		Argv:      []string{path},
-		Directory: t.TempDir(),
-		Surface:   "pre-push",
+		Argv:        []string{path},
+		Directory:   t.TempDir(),
+		Surface:     "pre-push",
+		Stdin:       nil,
+		Environment: nil,
 	})
 	if launched != (application.Launched{Code: 0}) {
 		t.Fatalf("forged surface reached the gate child: %+v", launched)

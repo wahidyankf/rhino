@@ -19,6 +19,8 @@ import (
 // TestGateRunCommitMsgEndToEnd runs a real commit-msg gate through dispatch
 // with the operating-system launcher and proves the script child observes the
 // projected hook message in argv and the environment.
+//
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestGateRunCommitMsgEndToEnd(t *testing.T) {
 	dir := initGateRepo(t)
 	message := "feat: hooked message\n"
@@ -50,6 +52,8 @@ func TestGateRunCommitMsgEndToEnd(t *testing.T) {
 // TestGateRunPrePushEndToEnd runs a real pre-push gate through dispatch and
 // proves the script child observes the projected base and head plus the
 // unmodified update records on standard input.
+//
+//nolint:paralleltest // The test writes and then runs a fixture executable; a parallel fork could hold it open (ETXTBSY).
 func TestGateRunPrePushEndToEnd(t *testing.T) {
 	dir := initGateRepo(t)
 	base := commitGateFile(t, dir, "a.txt", "a\n", "base commit")
@@ -93,7 +97,7 @@ func writeGateFile(t *testing.T, dir, name, contents string) {
 
 func gitSh(t *testing.T, dir string, args ...string) string {
 	t.Helper()
-	command := exec.Command("git", append([]string{"-C", dir}, args...)...)
+	command := exec.CommandContext(t.Context(), "git", append([]string{"-C", dir}, args...)...)
 	output, err := command.CombinedOutput()
 	if err != nil {
 		t.Fatalf("git unavailable: %s", string(output))

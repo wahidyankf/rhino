@@ -1,6 +1,7 @@
 package fakebw
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
@@ -20,7 +21,7 @@ func Build(dir string) (string, error) {
 		return "", fmt.Errorf("locate go toolchain: %w", err)
 	}
 	output := filepath.Join(dir, "fakebw")
-	command := exec.Command(goTool, "build", "-o", output, Package)
+	command := exec.CommandContext(context.Background(), goTool, "build", "-o", output, Package)
 	if out, err := command.CombinedOutput(); err != nil {
 		return "", fmt.Errorf("go build %s: %w\n%s", Package, err, out)
 	}

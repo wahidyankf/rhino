@@ -27,6 +27,7 @@ func bwOverride(m *memFS, status, key string, out []byte, err error) func(*hostC
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestBitwardenRefusesAnswersItCannotDecode(t *testing.T) {
 	cases := []struct {
 		name string
@@ -54,21 +55,23 @@ func TestBitwardenRefusesAnswersItCannotDecode(t *testing.T) {
 			return fault
 		}},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
 			m := repository(&callLog{}, nil)
-			commands := &fakeCommands{log: &callLog{}, respond: bwOverride(m, "unlocked", tc.key, tc.out, tc.err)}
+			commands := &fakeCommands{log: &callLog{}, respond: bwOverride(m, "unlocked", testCase.key, testCase.out, testCase.err)}
 			useDoubles(t, m, commands, fakeEnv{"BW_SESSION": "s", "PATH": "/usr/bin"})
-			if fault := tc.run(BitwardenVault{}); fault == nil {
-				t.Fatalf("%s was accepted, want a refusal", tc.name)
+			if fault := testCase.run(BitwardenVault{}); fault == nil {
+				t.Fatalf("%s was accepted, want a refusal", testCase.name)
 			}
 		})
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestBitwardenNamesANoteAndFindsAnExecutableBehindAnEmptyPathEntry(t *testing.T) {
-	m := repository(&callLog{}, nil)
-	useDoubles(t, m, &fakeCommands{log: &callLog{}, respond: bwAnswers(m, "unlocked")}, fakeEnv{"BW_SESSION": "s", "PATH": "/usr/bin"})
+	memFS := repository(&callLog{}, nil)
+	useDoubles(t, memFS, &fakeCommands{log: &callLog{}, respond: bwAnswers(memFS, "unlocked")}, fakeEnv{"BW_SESSION": "s", "PATH": "/usr/bin"})
 	items, fault := (BitwardenVault{}).Find("app-other")
 	if fault != nil || len(items) != 1 || items[0].Kind != "note" {
 		t.Fatalf("Find(app-other) = %+v, %+v; want one note", items, fault)
@@ -81,10 +84,10 @@ func TestBitwardenNamesANoteAndFindsAnExecutableBehindAnEmptyPathEntry(t *testin
 		case "./" + bitwardenExecutable:
 			return "", fs.ErrPermission
 		default:
-			return "", hostErrNotFound
+			return "", errHostNotFound
 		}
 	}
-	useDoubles(t, m, &fakeCommands{log: &callLog{}, lookPath: lookup}, fakeEnv{"BW_SESSION": "s", "PATH": ":/usr/bin"})
+	useDoubles(t, memFS, &fakeCommands{log: &callLog{}, lookPath: lookup}, fakeEnv{"BW_SESSION": "s", "PATH": ":/usr/bin"})
 	fault = (BitwardenVault{}).Status("https://vault.example")
 	if fault == nil || fault.Reason != reasonNotExecutable || fault.Exit != statusChildNotExecutable {
 		t.Fatalf("Status with an empty PATH entry = %+v, want a not-executable refusal", fault)
@@ -94,6 +97,7 @@ func TestBitwardenNamesANoteAndFindsAnExecutableBehindAnEmptyPathEntry(t *testin
 // walkingFS is a file system double whose walk the test scripts.
 type walkingFS struct {
 	*memFS
+
 	walk func(visit fs.WalkDirFunc) error
 }
 
@@ -103,6 +107,7 @@ func listedEntry(name string, dir bool) fs.DirEntry {
 	return memDirEntry{info: memInfo{name: name, node: &memNode{dir: dir, perm: 0o644}}}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestTreeListingsKeepWhatTheWalkCanRead(t *testing.T) {
 	double := walkingFS{memFS: repository(&callLog{}, nil), walk: func(visit fs.WalkDirFunc) error {
 		if err := visit("/repo/locked", listedEntry("locked", true), errInjected); err != nil {
@@ -119,6 +124,7 @@ func TestTreeListingsKeepWhatTheWalkCanRead(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestTreeListingsFailLoudlyWhenTheWalkBreaksItsInvariant(t *testing.T) {
 	broken := walkingFS{memFS: repository(&callLog{}, nil), walk: func(fs.WalkDirFunc) error { return errInjected }}
 	useDoubles(t, broken, nil, nil)
@@ -146,6 +152,7 @@ func expectPanic(t *testing.T, want string, run func()) {
 	run()
 }
 
+//nolint:paralleltest,errorlint // The test swaps package-level seams a parallel test would observe, and pins that the failure comes back as the same value.
 func TestStagedFileRemovalJoinsOnlyAFailureThatLeavesTheFileBehind(t *testing.T) {
 	failure := errors.New("the write failed")
 	useDoubles(t, repository(&callLog{}, map[string]string{"stage": "x"}), nil, nil)
@@ -164,6 +171,8 @@ func TestStagedFileRemovalJoinsOnlyAFailureThatLeavesTheFileBehind(t *testing.T)
 }
 
 func TestChildOutputLimitsAndMissingStatusAreRefusals(t *testing.T) {
+	t.Parallel()
+
 	over := &boundedCapture{total: maxModelOutput + 1}
 	if _, err := finishModel(&hostCommand{}, over); err == nil || !strings.Contains(err.Error(), "too much output") {
 		t.Fatalf("finishModel over the limit = %v, want a too-much-output refusal", err)
@@ -181,6 +190,8 @@ func TestChildOutputLimitsAndMissingStatusAreRefusals(t *testing.T) {
 }
 
 func TestBoundedCaptureKeepsOneByteBeyondItsLimitAndCountsAll(t *testing.T) {
+	t.Parallel()
+
 	capture := &boundedCapture{limit: 4}
 	if n, err := capture.Write([]byte("abcdefgh")); n != 8 || err != nil {
 		t.Fatalf("Write = %d, %v; want 8 and no error", n, err)
@@ -189,20 +200,24 @@ func TestBoundedCaptureKeepsOneByteBeyondItsLimitAndCountsAll(t *testing.T) {
 		t.Fatalf("kept %q of %d; want the limit plus one byte, counting all 8", capture.kept, capture.total)
 	}
 	short := &boundedCapture{limit: 4}
-	_, _ = short.Write([]byte("ab"))
+	if _, err := short.Write([]byte("ab")); err != nil {
+		t.Fatalf("a short write failed: %v", err)
+	}
 	if string(short.kept) != "ab" || short.total != 2 {
 		t.Fatalf("a short write kept %q of %d; want all of it", short.kept, short.total)
 	}
 }
 
 func TestKillFailureIgnoresOnlyAChildThatAlreadyExited(t *testing.T) {
+	t.Parallel()
+
 	if killFailure(nil) != nil || killFailure(os.ErrProcessDone) != nil {
 		t.Fatal("a kill of nothing, or of an exited child, reported a failure")
 	}
 	if err := killFailure(fmt.Errorf("signal: %w", os.ErrProcessDone)); err != nil {
 		t.Fatalf("a wrapped exited child reported %v", err)
 	}
-	if err := killFailure(errInjected); err != errInjected {
+	if err := killFailure(errInjected); !errors.Is(err, errInjected) {
 		t.Fatalf("a refused kill = %v, want the failure", err)
 	}
 }
@@ -210,6 +225,8 @@ func TestKillFailureIgnoresOnlyAChildThatAlreadyExited(t *testing.T) {
 // A header of five fields with one of them empty is refused by the field check,
 // which the count check before it does not reach.
 func TestParseRawHeaderRefusesAnEmptyFieldWhenTheCountIsRight(t *testing.T) {
+	t.Parallel()
+
 	zeros := "0000000000000000000000000000000000000000"
 	if _, _, err := parseRawHeader(": 100644 " + zeros + " abc A"); err == nil {
 		t.Fatal("parseRawHeader accepted a header with an empty source mode")

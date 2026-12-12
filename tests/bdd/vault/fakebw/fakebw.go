@@ -258,7 +258,7 @@ func containsFold(text, term string) bool {
 // content by file name. Scenarios read the vault through this view, never
 // through a command's output.
 func (v *Vault) Views(name string) []vault.ItemView {
-	var views []vault.ItemView
+	views := []vault.ItemView{}
 	for _, item := range v.Items {
 		if item.Name != name {
 			continue

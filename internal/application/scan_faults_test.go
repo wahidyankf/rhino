@@ -10,6 +10,8 @@ import (
 // pattern matches the empty rest of a name, so a glob reaches a name it
 // spells out in full, and still refuses a literal it does not cover.
 func TestMatchTrailingStarMatchesTheRemainingName(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		pattern string
 		path    string

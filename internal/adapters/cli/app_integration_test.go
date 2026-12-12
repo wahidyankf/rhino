@@ -17,7 +17,14 @@ import (
 	"github.com/wahidyankf/rhino/internal/application"
 )
 
+//nolint:ireturn // It fills the Environment slot, which holds the EnvironmentStore port.
 func wiredCliEnvironment() application.EnvironmentStore { return runtime.DiskEnvironmentStore{} }
+
+// workingDirectory opens the repository at the process working directory, as
+// the composition root wires it.
+//
+//nolint:ireturn // It fills the Repository slot, whose type returns the Tree port.
+func workingDirectory() (application.Tree, error) { return runtime.AtCurrentDirectory() }
 
 func writeFile(t *testing.T, name, text string) {
 	t.Helper()
@@ -32,11 +39,13 @@ func writeFile(t *testing.T, name, text string) {
 func runArgs(t *testing.T, dir string, args []string) (int, string, string) {
 	t.Helper()
 	t.Chdir(dir)
-	app := cli.Application{Stdin: strings.NewReader(""), Stdout: &bytes.Buffer{}, Stderr: &bytes.Buffer{}}
+	stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
+	app := cli.Application{Stdin: strings.NewReader(""), Stdout: stdout, Stderr: stderr, Repository: workingDirectory}
 	code := app.RunArgs(context.Background(), args)
-	return code, app.Stdout.(*bytes.Buffer).String(), app.Stderr.(*bytes.Buffer).String()
+	return code, stdout.String(), stderr.String()
 }
 
+//nolint:paralleltest // The test changes the process working directory, which every test shares.
 func TestRunArgsCoversHelpVersionAndFindings(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "repo-config.yml"), "schema: rhino/repo-config/v2\npolicies:\n  conventions:\n    emoji:\n      prohibited:\n        - glob: \"**/*.json\"\n")
@@ -60,28 +69,30 @@ type failingReader struct{}
 
 func (failingReader) Read([]byte) (int, error) { return 0, errBoom }
 
-var errBoom = errorString("boom")
+var errBoom = stringError("boom")
 
-type errorString string
+type stringError string
 
-func (e errorString) Error() string { return string(e) }
+func (e stringError) Error() string { return string(e) }
 
 func TestRunArgsReadsStdinOnlyWhenSelected(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, dir+"/repo-config.yml", "schema: rhino/repo-config/v2\n")
 	t.Chdir(dir)
-	app := cli.Application{Stdin: strings.NewReader("hello"), Stdout: &bytes.Buffer{}, Stderr: &bytes.Buffer{}}
+	app := cli.Application{Stdin: strings.NewReader("hello"), Stdout: &bytes.Buffer{}, Stderr: &bytes.Buffer{}, Repository: workingDirectory}
 	if code := app.RunArgs(context.Background(), []string{"md", "mermaid", "validate", "--file", "-"}); code != 2 {
 		t.Fatalf("mermaid with stdin failed: %d", code)
 	}
-	bad := cli.Application{Stdin: failingReader{}, Stdout: &bytes.Buffer{}, Stderr: &bytes.Buffer{}}
+	badStderr := &bytes.Buffer{}
+	bad := cli.Application{Stdin: failingReader{}, Stdout: &bytes.Buffer{}, Stderr: badStderr, Repository: workingDirectory}
 	if code := bad.RunArgs(context.Background(), []string{"md", "mermaid", "validate", "--file", "-"}); code != 2 {
 		t.Fatalf("unreadable stdin failed: %d", code)
-	} else if !strings.Contains(bad.Stderr.(*bytes.Buffer).String(), "standard input could not be read") {
-		t.Fatalf("stdin reason missing: %q", bad.Stderr.(*bytes.Buffer).String())
+	} else if !strings.Contains(badStderr.String(), "standard input could not be read") {
+		t.Fatalf("stdin reason missing: %q", badStderr.String())
 	}
 }
 
+//nolint:paralleltest // The test changes the process working directory, which every test shares.
 func TestRunArgsRefusesMissingConfig(t *testing.T) {
 	dir := t.TempDir()
 	if code, _, stderr := runArgs(t, dir, []string{"repo-config", "validate"}); code != 2 || stderr == "" {
@@ -89,43 +100,49 @@ func TestRunArgsRefusesMissingConfig(t *testing.T) {
 	}
 }
 
+//nolint:cyclop // Each branch is an independent assertion that fails the test, so the test has no control flow of its own.
 func TestRunArgsWritesDeclaredEnvironmentTargets(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "repo-config.yml"), "schema: rhino/repo-config/v2\nenvironment:\n  examples:\n    - source: shared.example\n      target: local.generated\n")
 	writeFile(t, filepath.Join(dir, "shared.example"), "EXAMPLE_KEY=placeholder\n")
 	t.Chdir(dir)
-	run := func(args []string, wired bool) (int, string, string) {
-		out, errOut := &bytes.Buffer{}, &bytes.Buffer{}
-		app := cli.Application{Stdin: strings.NewReader(""), Stdout: out, Stderr: errOut}
-		if wired {
-			app.Environment = wiredCliEnvironment()
-		}
-		return app.RunArgs(context.Background(), args), out.String(), errOut.String()
-	}
-	if code, stdout, _ := run([]string{"env", "init"}, false); code != 0 || !strings.Contains(stdout, "pass --apply to write") {
+	if code, stdout, _ := runEnvironmentArgs([]string{"env", "init"}, false); code != 0 || !strings.Contains(stdout, "pass --apply to write") {
 		t.Fatalf("init plan failed: %d %q", code, stdout)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "local.generated")); err == nil {
 		t.Fatal("plan wrote its target")
 	}
-	if code, _, stderr := run([]string{"env", "init", "--apply"}, false); code != 2 || !strings.Contains(stderr, "no environment write boundary") {
+	if code, _, stderr := runEnvironmentArgs([]string{"env", "init", "--apply"}, false); code != 2 || !strings.Contains(stderr, "no environment write boundary") {
 		t.Fatalf("unwired init failed: %d %q", code, stderr)
 	}
-	if code, stdout, _ := run([]string{"env", "init", "--apply"}, true); code != 0 || !strings.Contains(stdout, "created declared targets") {
+	if code, stdout, _ := runEnvironmentArgs([]string{"env", "init", "--apply"}, true); code != 0 || !strings.Contains(stdout, "created declared targets") {
 		t.Fatalf("init apply failed: %d %q", code, stdout)
 	}
 	created, err := os.ReadFile(filepath.Join(dir, "local.generated"))
 	if err != nil || string(created) != "EXAMPLE_KEY=placeholder\n" {
 		t.Fatalf("init wrote wrong bytes: %q %v", created, err)
 	}
-	if code, stdout, _ := run([]string{"env", "validate"}, false); code != 0 || !strings.Contains(stdout, "no findings") {
+	if code, stdout, _ := runEnvironmentArgs([]string{"env", "validate"}, false); code != 0 || !strings.Contains(stdout, "no findings") {
 		t.Fatalf("validate failed: %d %q", code, stdout)
 	}
+}
+
+// runEnvironmentArgs runs the application in the working directory, with
+// the environment write boundary wired only when asked.
+func runEnvironmentArgs(args []string, wired bool) (int, string, string) {
+	out, errOut := &bytes.Buffer{}, &bytes.Buffer{}
+	app := cli.Application{Stdin: strings.NewReader(""), Stdout: out, Stderr: errOut, Repository: workingDirectory}
+	if wired {
+		app.Environment = wiredCliEnvironment()
+	}
+	return app.RunArgs(context.Background(), args), out.String(), errOut.String()
 }
 
 // `--root` names the repository, so a sibling directory outside the working
 // directory is accepted and read as that repository. A selection inside the
 // chosen root still refuses a path whose `..` climbs out of it.
+//
+//nolint:paralleltest // The test changes the process working directory, which every test shares.
 func TestRunArgsRootNamesAnyExistingDirectory(t *testing.T) {
 	parent := t.TempDir()
 	working := filepath.Join(parent, "repo")
@@ -151,7 +168,7 @@ func TestRunArgsReportsCancelledRunAsInterrupted(t *testing.T) {
 	t.Chdir(dir)
 	cancelled, cancel := context.WithCancel(context.Background())
 	cancel()
-	app := cli.Application{Stdin: strings.NewReader(""), Stdout: &bytes.Buffer{}, Stderr: &bytes.Buffer{}}
+	app := cli.Application{Stdin: strings.NewReader(""), Stdout: &bytes.Buffer{}, Stderr: &bytes.Buffer{}, Repository: workingDirectory}
 	if code := app.RunArgs(cancelled, []string{"version"}); code != 130 {
 		t.Fatalf("cancelled run exited %d, want 130", code)
 	}

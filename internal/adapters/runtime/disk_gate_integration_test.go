@@ -18,6 +18,8 @@ import (
 // record parser keeps regular modes while a staged symlink stays outside
 // the selection.
 func TestDiskTreeRegularFilesSelectsOnlyRegularDestinations(t *testing.T) {
+	t.Parallel()
+
 	dir, run := gitRepo(t)
 	write(t, dir, "regular.txt", "r\n")
 	write(t, dir, "target.txt", "t\n")
@@ -50,6 +52,8 @@ func TestDiskTreeRegularFilesSelectsOnlyRegularDestinations(t *testing.T) {
 // TestDiskTreeHookMessageFileReadsOnlyTheCanonicalPath proves the hook file
 // boundary reads Git's COMMIT_EDITMSG and refuses any other path.
 func TestDiskTreeHookMessageFileReadsOnlyTheCanonicalPath(t *testing.T) {
+	t.Parallel()
+
 	dir, run := gitRepo(t)
 	canonical := run("rev-parse", "--path-format=absolute", "--git-path", "COMMIT_EDITMSG")
 	if err := os.WriteFile(canonical, []byte("feat: disk hook\n"), 0o644); err != nil {
@@ -60,9 +64,9 @@ func TestDiskTreeHookMessageFileReadsOnlyTheCanonicalPath(t *testing.T) {
 	if readErr != nil || message != "feat: disk hook\n" {
 		t.Fatalf("hook file not read: %q %v", message, readErr)
 	}
-	if _, readErr := tree.HookMessageFile("elsewhere.txt"); readErr == nil ||
-		!strings.Contains(readErr.Reason, "not Git's canonical COMMIT_EDITMSG") {
-		t.Fatalf("foreign path not refused: %v", readErr)
+	if _, hookErr := tree.HookMessageFile("elsewhere.txt"); hookErr == nil ||
+		!strings.Contains(hookErr.Reason, "not Git's canonical COMMIT_EDITMSG") {
+		t.Fatalf("foreign path not refused: %v", hookErr)
 	}
 	missing, readErr := tree.HookMessageFile(filepath.Join(dir, "COMMIT_EDITMSG"))
 	if readErr == nil {
@@ -73,6 +77,8 @@ func TestDiskTreeHookMessageFileReadsOnlyTheCanonicalPath(t *testing.T) {
 // TestDiskTreeHookMessageFileRefusesOutsideGit proves a missing message file
 // and a repository without Git map to their own refusals.
 func TestDiskTreeHookMessageFileRefusesOutsideGit(t *testing.T) {
+	t.Parallel()
+
 	dir, run := gitRepo(t)
 	canonical := run("rev-parse", "--path-format=absolute", "--git-path", "COMMIT_EDITMSG")
 	tree := &runtime.DiskTree{Dir: dir}
@@ -94,6 +100,8 @@ func TestDiskTreeHookMessageFileRefusesOutsideGit(t *testing.T) {
 // TestDiskTreeChangedFilesReadsOnlyTheRange proves an explicit range
 // resolves to exactly the paths changed between its two commits.
 func TestDiskTreeChangedFilesReadsOnlyTheRange(t *testing.T) {
+	t.Parallel()
+
 	dir, run := gitRepo(t)
 	write(t, dir, "a.txt", "a\n")
 	run("add", "a.txt")
@@ -117,6 +125,8 @@ func TestDiskTreeChangedFilesReadsOnlyTheRange(t *testing.T) {
 // TestDiskTreeCommitMessagesReadsTheRange proves the message input reads the
 // non-merge text between two commits.
 func TestDiskTreeCommitMessagesReadsTheRange(t *testing.T) {
+	t.Parallel()
+
 	dir, run := gitRepo(t)
 	write(t, dir, "a.txt", "a\n")
 	run("add", "a.txt")
@@ -136,6 +146,8 @@ func TestDiskTreeCommitMessagesReadsTheRange(t *testing.T) {
 // TestDiskTreeResolveGitRefResolvesTheFallback proves a declared fallback
 // ref resolves to its commit while an invalid ref is refused.
 func TestDiskTreeResolveGitRefResolvesTheFallback(t *testing.T) {
+	t.Parallel()
+
 	dir, run := gitRepo(t)
 	write(t, dir, "a.txt", "a\n")
 	run("add", "a.txt")
@@ -161,7 +173,7 @@ func gitRepo(t *testing.T) (string, func(...string) string) {
 	dir := t.TempDir()
 	run := func(args ...string) string {
 		t.Helper()
-		command := exec.Command("git", append([]string{"-C", dir}, args...)...)
+		command := exec.CommandContext(t.Context(), "git", append([]string{"-C", dir}, args...)...)
 		output, err := command.CombinedOutput()
 		if err != nil {
 			t.Fatalf("git unavailable: %s", string(output))

@@ -86,7 +86,7 @@ func newWorld(parent, binary, fakeBW string) (*world, error) {
 	if err != nil {
 		return nil, fmt.Errorf("create scenario directory: %w", err)
 	}
-	w := &world{
+	writer := &world{
 		dir:     dir,
 		repo:    filepath.Join(dir, "repo"),
 		outside: filepath.Join(dir, "outside"),
@@ -95,17 +95,15 @@ func newWorld(parent, binary, fakeBW string) (*world, error) {
 		binary:  binary,
 		fakeBW:  fakeBW,
 	}
-	for _, path := range []string{w.repo, w.outside, w.bin, w.logs} {
+	for _, path := range []string{writer.repo, writer.outside, writer.bin, writer.logs} {
 		if err := os.MkdirAll(path, 0o755); err != nil {
-			_ = os.RemoveAll(dir)
-			return nil, fmt.Errorf("create %s: %w", path, err)
+			return nil, errors.Join(fmt.Errorf("create %s: %w", path, err), os.RemoveAll(dir))
 		}
 	}
 	if err := os.WriteFile(filepath.Join(dir, "gitconfig"), nil, 0o644); err != nil {
-		_ = os.RemoveAll(dir)
-		return nil, fmt.Errorf("write git configuration: %w", err)
+		return nil, errors.Join(fmt.Errorf("write git configuration: %w", err), os.RemoveAll(dir))
 	}
-	return w, nil
+	return writer, nil
 }
 
 // close removes the scenario directory. Permissions a scenario removed from a
@@ -208,16 +206,9 @@ func (w *world) gitEnvironment() []string {
 // repository snapshot before and after, which the state assertions read.
 // Placeholders {base} and {head} resolve to the scenario's Git range.
 func (w *world) invoke(ctx context.Context, joined string) error {
-	var args []string
-	if joined != "" {
-		args = strings.Split(joined, "|")
-	}
-	for i, arg := range args {
-		resolved, err := w.resolveRange(ctx, arg)
-		if err != nil {
-			return err
-		}
-		args[i] = resolved
+	args, err := w.resolveArgs(ctx, joined)
+	if err != nil {
+		return err
 	}
 	before, err := takeSnapshot(w.repo)
 	if err != nil {
@@ -226,41 +217,13 @@ func (w *world) invoke(ctx context.Context, joined string) error {
 
 	runCtx, cancel := context.WithTimeout(ctx, invocationTimeout)
 	defer cancel()
-	command := exec.CommandContext(runCtx, w.binary, args...)
-	command.Dir = w.repo
-	command.Env = w.environment()
-	if w.stdin != nil {
-		command.Stdin = strings.NewReader(*w.stdin)
+	stdout, stderr, runErr, err := w.run(runCtx, args)
+	if err != nil {
+		return err
 	}
-	var stdout, stderr bytes.Buffer
-	command.Stdout = &stdout
-	command.Stderr = &stderr
-	var closedWriter *os.File
-	if w.stdoutClosed {
-		reader, writer, err := os.Pipe()
-		if err != nil {
-			return fmt.Errorf("open the pipe for closed standard output: %w", err)
-		}
-		if err := reader.Close(); err != nil {
-			return fmt.Errorf("close the reader of closed standard output: %w", err)
-		}
-		command.Stdout = writer
-		closedWriter = writer
-	}
-	runErr := command.Run()
-	if closedWriter != nil {
-		_ = closedWriter.Close()
-	}
-	w.stdin = nil
-	w.stdoutClosed = false
-	exitCode := 0
-	var exit *exec.ExitError
-	switch {
-	case runErr == nil:
-	case errors.As(runErr, &exit):
-		exitCode = exitStatus(exit)
-	default:
-		return fmt.Errorf("start rhino %q: %w", joined, runErr)
+	exitCode, err := invocationExit(runErr, joined)
+	if err != nil {
+		return err
 	}
 	if runCtx.Err() != nil {
 		return fmt.Errorf("rhino %q exceeded %s", joined, invocationTimeout)
@@ -272,13 +235,88 @@ func (w *world) invoke(ctx context.Context, joined string) error {
 	}
 	w.runs = append(w.runs, invocation{
 		args:     args,
-		stdout:   stdout.String(),
-		stderr:   stderr.String(),
+		stdout:   stdout,
+		stderr:   stderr,
 		exitCode: exitCode,
 		before:   before,
 		after:    after,
 	})
 	return nil
+}
+
+// resolveArgs splits the joined arguments and resolves each named range.
+func (w *world) resolveArgs(ctx context.Context, joined string) ([]string, error) {
+	var args []string
+	if joined != "" {
+		args = strings.Split(joined, "|")
+	}
+	for i, arg := range args {
+		resolved, err := w.resolveRange(ctx, arg)
+		if err != nil {
+			return nil, err
+		}
+		args[i] = resolved
+	}
+	return args, nil
+}
+
+// run runs the binary once with the scenario's standard input and output,
+// then clears both for the next run. The last error is a failure to set up
+// or tear down closed standard output; the third is the run's own result.
+func (w *world) run(runCtx context.Context, args []string) (string, string, error, error) {
+	command := exec.CommandContext(runCtx, w.binary, args...)
+	command.Dir = w.repo
+	command.Env = w.environment()
+	if w.stdin != nil {
+		command.Stdin = strings.NewReader(*w.stdin)
+	}
+	var stdout, stderr bytes.Buffer
+	command.Stdout = &stdout
+	command.Stderr = &stderr
+	var closedWriter *os.File
+	if w.stdoutClosed {
+		writer, err := closedStdout()
+		if err != nil {
+			return "", "", nil, err
+		}
+		command.Stdout = writer
+		closedWriter = writer
+	}
+	runErr := command.Run()
+	if closedWriter != nil {
+		if closeErr := closedWriter.Close(); closeErr != nil {
+			return "", "", nil, fmt.Errorf("close the writer of closed standard output: %w", closeErr)
+		}
+	}
+	w.stdin = nil
+	w.stdoutClosed = false
+	return stdout.String(), stderr.String(), runErr, nil
+}
+
+// closedStdout opens a pipe whose reader is already closed, so a write to
+// its writer meets a closed standard output.
+func closedStdout() (*os.File, error) {
+	reader, writer, pipeErr := os.Pipe()
+	if pipeErr != nil {
+		return nil, fmt.Errorf("open the pipe for closed standard output: %w", pipeErr)
+	}
+	if closeErr := reader.Close(); closeErr != nil {
+		return nil, fmt.Errorf("close the reader of closed standard output: %w", closeErr)
+	}
+	return writer, nil
+}
+
+// invocationExit reads the exit status a run ended with; a run that did not
+// start fails the step.
+func invocationExit(runErr error, joined string) (int, error) {
+	var exit *exec.ExitError
+	switch {
+	case runErr == nil:
+		return 0, nil
+	case errors.As(runErr, &exit):
+		return exitStatus(exit), nil
+	}
+	return 0, fmt.Errorf("start rhino %q: %w", joined, runErr)
 }
 
 // exitStatus reads a child's status as a shell does. A child that a signal ended
@@ -322,29 +360,37 @@ func takeSnapshot(root string) (snapshot, error) {
 		if err != nil {
 			return err
 		}
-		mode := info.Mode()
-		switch {
-		case mode&fs.ModeSymlink != 0:
-			target, err := os.Readlink(path)
-			if err != nil {
-				return err
-			}
-			result[rel] = "link " + target
-		case mode.IsDir():
-			result[rel] = "dir " + mode.Perm().String()
-		case mode.IsRegular():
-			data, err := os.ReadFile(path)
-			if err != nil {
-				result[rel] = "unreadable " + mode.Perm().String()
-				return nil
-			}
-			result[rel] = fmt.Sprintf("file %s %x", mode.Perm(), sha256.Sum256(data))
-		default:
-			result[rel] = "other " + mode.String()
+		described, err := describeEntry(path, info.Mode())
+		if err != nil {
+			return err
 		}
+		result[rel] = described
 		return nil
 	})
 	return result, err
+}
+
+// describeEntry records what one entry is: a link's target, a directory's
+// mode, a file's mode and digest. The snapshot records an unreadable file
+// rather than failing.
+func describeEntry(path string, mode fs.FileMode) (string, error) {
+	switch {
+	case mode&fs.ModeSymlink != 0:
+		target, err := os.Readlink(path)
+		if err != nil {
+			return "", err
+		}
+		return "link " + target, nil
+	case mode.IsDir():
+		return "dir " + mode.Perm().String(), nil
+	case mode.IsRegular():
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return "unreadable " + mode.Perm().String(), nil //nolint:nilerr // The snapshot records an unreadable file rather than failing.
+		}
+		return fmt.Sprintf("file %s %x", mode.Perm(), sha256.Sum256(data)), nil
+	}
+	return "other " + mode.String(), nil
 }
 
 // sameSnapshot reports whether two snapshots describe identical trees.
@@ -375,17 +421,17 @@ func (w *world) declaredGates() ([]declaredGate, error) {
 }
 
 // gateByID returns the declared gate with the given identifier.
-func (w *world) gateByID(id string) (declaredGate, error) {
+func (w *world) gateByID(ident string) (declaredGate, error) {
 	gates, err := w.declaredGates()
 	if err != nil {
 		return declaredGate{}, err
 	}
 	for _, gate := range gates {
-		if gate.ID == id {
+		if gate.ID == ident {
 			return gate, nil
 		}
 	}
-	return declaredGate{}, fmt.Errorf("the configuration declares no gate %q", id)
+	return declaredGate{}, fmt.Errorf("the configuration declares no gate %q", ident)
 }
 
 // mutationGate returns the first declared mutation gate.

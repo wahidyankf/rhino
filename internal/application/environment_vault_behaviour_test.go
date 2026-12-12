@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"runtime"
 	"sort"
 	"testing"
 
@@ -32,6 +33,7 @@ const environmentVaultCommandsCorpus = "../../specs/behaviours/environment-vault
 // declares, so no process starts and no file is read from disk.
 type vaultMemoryTree struct {
 	*memoryTree
+
 	tracked []string
 	ignored []string
 	asked   []vault.Process
@@ -48,7 +50,8 @@ func (m *vaultMemoryTree) TrackedFiles() ([]string, error) {
 // records the git invocation the disk tree would have started for it.
 func (m *vaultMemoryTree) IgnoredFiles() ([]string, error) {
 	m.asked = append(m.asked, vault.Process{Program: "git", Args: []string{
-		"-C", "/repository", "ls-files", "--others", "--ignored", "--exclude-standard", "-z", "--"}})
+		"-C", "/repository", "ls-files", "--others", "--ignored", "--exclude-standard", "-z", "--",
+	}})
 	return m.ignored, nil
 }
 
@@ -96,8 +99,10 @@ func (d *unitVaultDriver) Validate(_ context.Context, asJSON bool) (vault.Result
 	}
 	d.tree.asked = nil
 	outcome := application.Execute(d.tree, args, nil)
-	return vault.Result{ExitCode: outcome.ExitCode, Stdout: outcome.Stdout, Stderr: outcome.Stderr,
-		Processes: d.tree.asked}, nil
+	return vault.Result{
+		ExitCode: outcome.ExitCode, Stdout: outcome.Stdout, Stderr: outcome.Stderr,
+		Processes: d.tree.asked,
+	}, nil
 }
 
 // Session sets the state the in-memory vault reports. No key is a session the
@@ -160,7 +165,7 @@ func (d *unitVaultDriver) Command(_ context.Context, arguments []string) (vault.
 		Vault: &memorySecretVault{vault: d.vault, noKey: d.noKey, executable: d.executable, calls: &d.calls},
 		Files: memoryFileStore{tree: d.tree},
 	}
-	outcome := application.ExecuteWithVault(d.tree, arguments, nil, nil, nil, nil, nil, nil, nil, ports)
+	outcome := application.ExecuteWithVault(d.tree, arguments, nil, nil, nil, nil, nil, nil, nil, ports, runtime.GOOS)
 	return vault.Result{
 		ExitCode: outcome.ExitCode, Stdout: outcome.Stdout, Stderr: outcome.Stderr,
 		LocalBefore: localBefore, LocalAfter: d.localDigest(),
@@ -170,7 +175,7 @@ func (d *unitVaultDriver) Command(_ context.Context, arguments []string) (vault.
 
 // localDigest fingerprints every in-memory file and its mode, sorted by path.
 func (d *unitVaultDriver) localDigest() string {
-	var paths []string
+	paths := make([]string, 0, len(d.tree.files))
 	for path := range d.tree.files {
 		paths = append(paths, path)
 	}
@@ -238,8 +243,9 @@ func (m *memorySecretVault) Status(server string) *application.VaultFault {
 
 func (m *memorySecretVault) Find(name string) ([]application.VaultItem, *application.VaultFault) {
 	m.record("find")
-	var found []application.VaultItem
-	for _, item := range m.vault.Search(name) {
+	items := m.vault.Search(name)
+	found := make([]application.VaultItem, 0, len(items))
+	for _, item := range items {
 		found = append(found, memoryItemView(item))
 	}
 	return found, nil
@@ -338,6 +344,8 @@ func (s memoryFileStore) Write(_ string, file application.VaultFile) error {
 // TestEnvironmentVaultValidationAtUnitAdapter runs every scenario of the vault
 // validation corpus in process, against the in-memory tree.
 func TestEnvironmentVaultValidationAtUnitAdapter(t *testing.T) {
+	t.Parallel()
+
 	vault.RunSuite(t, environmentVaultCorpus, func() (vault.Driver, error) {
 		return newUnitVaultDriver(), nil
 	})
@@ -346,6 +354,8 @@ func TestEnvironmentVaultValidationAtUnitAdapter(t *testing.T) {
 // TestEnvironmentVaultCommandsAtUnitAdapter runs every scenario of the vault
 // command corpus in process, against the in-memory tree and vault.
 func TestEnvironmentVaultCommandsAtUnitAdapter(t *testing.T) {
+	t.Parallel()
+
 	vault.RunSuite(t, environmentVaultCommandsCorpus, func() (vault.Driver, error) {
 		return newUnitVaultDriver(), nil
 	})

@@ -1,6 +1,7 @@
 package application_test
 
 import (
+	"maps"
 	"strings"
 	"testing"
 
@@ -10,23 +11,52 @@ import (
 func vendorTree(config string, files map[string]string) *memoryTree {
 	tree := newMemoryTree("/root")
 	tree.files["repo-config.yml"] = config
-	for path, content := range files {
-		tree.files[path] = content
-	}
+	maps.Copy(tree.files, files)
 	return tree
 }
 
 const vendorBase = "schema: rhino/repo-config/v2\npolicies:\n  governance:\n    vendor:\n"
 
 func TestExecuteVendorCleanAndFindings(t *testing.T) {
-	cases := []struct {
-		name     string
-		config   string
-		files    map[string]string
-		exitCode int
-		contains []string
-		absent   []string
-	}{
+	t.Parallel()
+
+	cases := executeVendorCleanAndFindingsCases()
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			tree := vendorTree(testCase.config, testCase.files)
+			outcome := application.Execute(tree, args("governance", "vendor", "validate"), nil)
+			if outcome.ExitCode != testCase.exitCode {
+				t.Fatalf("expected exit %d: %+v", testCase.exitCode, outcome)
+			}
+			for _, want := range testCase.contains {
+				if !strings.Contains(outcome.Stdout+outcome.Stderr, want) {
+					t.Fatalf("expected %q in %+v", want, outcome)
+				}
+			}
+			for _, want := range testCase.absent {
+				if strings.Contains(outcome.Stdout+outcome.Stderr, want) {
+					t.Fatalf("expected %q absent from %+v", want, outcome)
+				}
+			}
+		})
+	}
+}
+
+// executeVendorCleanAndFindingsCase is one case TestExecuteVendorCleanAndFindings runs.
+type executeVendorCleanAndFindingsCase struct {
+	name     string
+	config   string
+	files    map[string]string
+	exitCode int
+	contains []string
+	absent   []string
+}
+
+// executeVendorCleanAndFindingsCases returns the cases TestExecuteVendorCleanAndFindings runs.
+func executeVendorCleanAndFindingsCases() []executeVendorCleanAndFindingsCase {
+	return []executeVendorCleanAndFindingsCase{
 		{
 			name:     "a vendor policy with no roots checks no files and reports clean",
 			config:   vendorBase + "      forbidden-terms: [vendor-name]\n",
@@ -129,28 +159,11 @@ func TestExecuteVendorCleanAndFindings(t *testing.T) {
 			},
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			tree := vendorTree(tc.config, tc.files)
-			outcome := application.Execute(tree, args("governance", "vendor", "validate"), nil)
-			if outcome.ExitCode != tc.exitCode {
-				t.Fatalf("expected exit %d: %+v", tc.exitCode, outcome)
-			}
-			for _, want := range tc.contains {
-				if !strings.Contains(outcome.Stdout+outcome.Stderr, want) {
-					t.Fatalf("expected %q in %+v", want, outcome)
-				}
-			}
-			for _, want := range tc.absent {
-				if strings.Contains(outcome.Stdout+outcome.Stderr, want) {
-					t.Fatalf("expected %q absent from %+v", want, outcome)
-				}
-			}
-		})
-	}
 }
 
 func TestExecuteVendorJSONCarriesKinds(t *testing.T) {
+	t.Parallel()
+
 	tree := vendorTree(
 		vendorBase+"      roots: [portable]\n      forbidden-terms: [vendor-name]\n",
 		map[string]string{"portable/code.md": "vendor-name\n"},
@@ -180,6 +193,8 @@ func TestExecuteVendorJSONCarriesKinds(t *testing.T) {
 }
 
 func TestExecuteVendorCleanJSON(t *testing.T) {
+	t.Parallel()
+
 	tree := vendorTree(
 		vendorBase+"      roots: [portable]\n      forbidden-terms: [zzz-nope]\n",
 		map[string]string{"portable/code.md": "clean\n"},
@@ -200,16 +215,15 @@ func TestExecuteVendorCleanJSON(t *testing.T) {
 }
 
 func TestExecuteVendorRefusals(t *testing.T) {
-	cases := []struct {
-		name     string
-		config   string
-		files    map[string]string
-		unread   []string
-		binary   []string
-		links    []string
-		exitCode int
-		contains []string
-	}{
+	t.Parallel()
+
+	cases := executeVendorRefusalsCases()
+	runTreeRefusalCases(t, cases, vendorTree, "governance", "vendor", "validate")
+}
+
+// executeVendorRefusalsCases lists the cases TestExecuteVendorRefusals checks.
+func executeVendorRefusalsCases() []treeRefusalCase {
+	return []treeRefusalCase{
 		{
 			name:     "an undeclared vendor section refuses rather than defaulting",
 			config:   "schema: rhino/repo-config/v2\npolicies:\n  governance: {}\n",
@@ -302,32 +316,5 @@ func TestExecuteVendorRefusals(t *testing.T) {
 			exitCode: 2,
 			contains: []string{"rhino.config.unusable"},
 		},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			tree := vendorTree(tc.config, tc.files)
-			for _, path := range tc.unread {
-				tree.unreadable[path] = true
-			}
-			for _, path := range tc.binary {
-				tree.binary[path] = true
-			}
-			for _, path := range tc.links {
-				tree.links[path] = true
-			}
-			format := args("governance", "vendor", "validate")
-			if strings.Contains(tc.name, "as JSON") {
-				format = args("governance", "vendor", "validate", "--output", "json")
-			}
-			outcome := application.Execute(tree, format, nil)
-			if outcome.ExitCode != tc.exitCode {
-				t.Fatalf("expected exit %d: %+v", tc.exitCode, outcome)
-			}
-			for _, want := range tc.contains {
-				if !strings.Contains(outcome.Stdout+outcome.Stderr, want) {
-					t.Fatalf("expected %q in %+v", want, outcome)
-				}
-			}
-		})
 	}
 }

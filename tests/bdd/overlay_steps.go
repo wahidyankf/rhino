@@ -23,11 +23,11 @@ func repositoryFileDeleted(ctx context.Context, rel string) error {
 
 // noteFileIdentity remembers which file sits at a path, so a later step can tell whether it was replaced.
 func noteFileIdentity(ctx context.Context, rel string) error {
-	w, err := stepWorld(ctx)
+	world, err := stepWorld(ctx)
 	if err != nil {
 		return err
 	}
-	location, err := w.repoPath(rel)
+	location, err := world.repoPath(rel)
 	if err != nil {
 		return err
 	}
@@ -35,24 +35,24 @@ func noteFileIdentity(ctx context.Context, rel string) error {
 	if err != nil {
 		return err
 	}
-	if w.identities == nil {
-		w.identities = map[string]os.FileInfo{}
+	if world.identities == nil {
+		world.identities = map[string]os.FileInfo{}
 	}
-	w.identities[rel] = info
+	world.identities[rel] = info
 	return nil
 }
 
 // fileWasNotRewritten fails when the path now holds a different file or a later modification.
 func fileWasNotRewritten(ctx context.Context, rel string) error {
-	w, err := stepWorld(ctx)
+	world, err := stepWorld(ctx)
 	if err != nil {
 		return err
 	}
-	before, noted := w.identities[rel]
+	before, noted := world.identities[rel]
 	if !noted {
 		return errors.New("no identity was noted for " + rel)
 	}
-	location, err := w.repoPath(rel)
+	location, err := world.repoPath(rel)
 	if err != nil {
 		return err
 	}
@@ -69,23 +69,23 @@ func fileWasNotRewritten(ctx context.Context, rel string) error {
 // committedAndFreshlyCloned commits everything Git does not ignore, then continues the scenario in a fresh clone, so
 // the clone holds no ignored file.
 func committedAndFreshlyCloned(ctx context.Context) error {
-	w, err := stepWorld(ctx)
+	world, err := stepWorld(ctx)
 	if err != nil {
 		return err
 	}
-	if err := w.ensureGit(ctx); err != nil {
+	if err := world.ensureGit(ctx); err != nil {
 		return err
 	}
-	if _, err := w.gitRun(ctx, "", nil, "add", "--all"); err != nil {
+	if _, err := world.gitRun(ctx, "", nil, "add", "--all"); err != nil {
 		return err
 	}
-	if _, err := w.gitRun(ctx, "", nil, "commit", "-q", "--allow-empty", "-m", "rhino bdd fixture"); err != nil {
+	if _, err := world.gitRun(ctx, "", nil, "commit", "-q", "--allow-empty", "-m", "rhino bdd fixture"); err != nil {
 		return err
 	}
-	clone := filepath.Join(w.dir, "clone")
-	if _, err := w.gitRun(ctx, "", nil, "clone", "-q", w.repo, clone); err != nil {
+	clone := filepath.Join(world.dir, "clone")
+	if _, err := world.gitRun(ctx, "", nil, "clone", "-q", world.repo, clone); err != nil {
 		return err
 	}
-	w.repo = clone
+	world.repo = clone
 	return nil
 }

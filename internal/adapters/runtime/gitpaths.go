@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"unicode/utf8"
@@ -15,90 +16,101 @@ func regularFilePaths(raw []byte) ([]string, error) {
 	if len(raw) == 0 {
 		return nil, nil
 	}
-	if len(raw) < 1 || raw[len(raw)-1] != 0 || len(raw) >= 2 && raw[len(raw)-1] == 0 && raw[len(raw)-2] == 0 {
-		return nil, fmt.Errorf("git returned a truncated raw path record")
+	if raw[len(raw)-1] != 0 || len(raw) >= 2 && raw[len(raw)-2] == 0 {
+		return nil, errGitReturnedATruncatedRaw
 	}
 	fields := strings.Split(string(raw[:len(raw)-1]), "\x00")
 	var paths []string
-	for i := 0; i < len(fields); i += 2 {
-		header := fields[i]
-		if header == "" {
-			return nil, fmt.Errorf("git returned an empty raw path header")
-		}
-		if i+1 >= len(fields) || fields[i+1] == "" {
-			return nil, fmt.Errorf("git returned a raw record without a pathname")
-		}
-		path := fields[i+1]
-		destinationMode, status, err := parseRawHeader(header)
+	for index := 0; index < len(fields); index += 2 {
+		regular, err := regularRecord(fields[index:])
 		if err != nil {
 			return nil, err
 		}
-		if !utf8.ValidString(path) {
-			return nil, fmt.Errorf("git returned a non-UTF-8 raw pathname")
-		}
-		if !gitRepositoryPath(path) {
-			return nil, fmt.Errorf("git returned an unsafe repository path `%s`", path)
-		}
-		if (destinationMode == "100644" || destinationMode == "100755") && status != 'D' {
-			paths = append(paths, path)
+		if regular {
+			paths = append(paths, fields[index+1])
 		}
 	}
 	sort.Strings(paths)
-	out := paths[:0]
-	for _, path := range paths {
-		if len(out) == 0 || out[len(out)-1] != path {
-			out = append(out, path)
-		}
-	}
-	return out, nil
+	return slices.Compact(paths), nil
 }
+
+// regularRecord reads one raw record, and reports whether it leaves a
+// regular file at a safe path.
+func regularRecord(record []string) (bool, error) {
+	if record[0] == "" {
+		return false, errGitReturnedAnEmptyRaw
+	}
+	if len(record) < 2 || record[1] == "" {
+		return false, errGitReturnedARawRecord
+	}
+	header, path := record[0], record[1]
+	destinationMode, status, err := parseRawHeader(header)
+	if err != nil {
+		return false, err
+	}
+	if !utf8.ValidString(path) {
+		return false, errGitUtf8RawPathname
+	}
+	if !gitRepositoryPath(path) {
+		return false, fmt.Errorf("%w `%s`", errGitReturnedAnUnsafeRepository, path)
+	}
+	return (destinationMode == "100644" || destinationMode == "100755") && status != 'D', nil
+}
+
+// rawHeaderFields is how many fields one `git diff --raw` header holds.
+const rawHeaderFields = 5
 
 // parseRawHeader reads one `:src dst soid doid status` header and reports
 // the destination mode with the change status.
 func parseRawHeader(header string) (string, byte, error) {
 	if !strings.HasPrefix(header, ":") {
-		return "", 0, fmt.Errorf("git returned a malformed raw path header")
+		return "", 0, errGitReturnedAMalformedRaw
 	}
 	parts := strings.Split(header[1:], " ")
-	if len(parts) != 5 {
-		return "", 0, fmt.Errorf("git returned a malformed raw path header")
-	}
-	for _, part := range parts {
-		if part == "" {
-			return "", 0, fmt.Errorf("git returned a malformed raw path header")
-		}
+	if len(parts) != rawHeaderFields || slices.Contains(parts, "") {
+		return "", 0, errGitReturnedAMalformedRaw
 	}
 	sourceMode, destinationMode, sourceID, destinationID, status := parts[0], parts[1], parts[2], parts[3], parts[4]
 	if !validRawMode(sourceMode) || !validRawMode(destinationMode) {
-		return "", 0, fmt.Errorf("git returned an unsupported raw file mode")
+		return "", 0, errGitRawFileMode
 	}
-	if !validRawID(sourceID) || !validRawID(destinationID) ||
-		(sourceMode == "000000") != allZero(sourceID) ||
-		(destinationMode == "000000") != allZero(destinationID) {
-		return "", 0, fmt.Errorf("git returned malformed raw object IDs")
+	if !validRawObject(sourceMode, sourceID) || !validRawObject(destinationMode, destinationID) {
+		return "", 0, errGitReturnedMalformedRawObject
 	}
-	if len(status) != 1 {
-		return "", 0, fmt.Errorf("git returned an unsupported raw change status")
-	}
-	code := status[0]
-	if code >= '0' && code <= '9' || code != 'A' && code != 'D' && code != 'M' && code != 'T' {
-		return "", 0, fmt.Errorf("git returned an unsupported raw change status")
-	}
-	sourceMissing := sourceMode == "000000"
-	destinationMissing := destinationMode == "000000"
-	inconsistent := false
-	switch code {
-	case 'A':
-		inconsistent = !sourceMissing || destinationMissing
-	case 'D':
-		inconsistent = sourceMissing || !destinationMissing
-	case 'M', 'T':
-		inconsistent = sourceMissing || destinationMissing
-	}
-	if inconsistent {
-		return "", 0, fmt.Errorf("git returned inconsistent raw status and file modes")
+	code, err := rawStatus(status, sourceMode == "000000", destinationMode == "000000")
+	if err != nil {
+		return "", 0, err
 	}
 	return destinationMode, code, nil
+}
+
+// validRawObject reports whether an object ID is well formed, and all zero
+// exactly when its mode says the side is missing.
+func validRawObject(mode, id string) bool {
+	return validRawID(id) && (mode == "000000") == allZero(id)
+}
+
+// rawStatus reads a one-letter change status, which has to agree with the
+// sides that are missing: an add has no source, a delete no destination.
+func rawStatus(status string, sourceMissing, destinationMissing bool) (byte, error) {
+	if len(status) != 1 {
+		return 0, errGitRawChangeStatus
+	}
+	consistent := map[byte]bool{
+		'A': sourceMissing && !destinationMissing,
+		'D': !sourceMissing && destinationMissing,
+		'M': !sourceMissing && !destinationMissing,
+		'T': !sourceMissing && !destinationMissing,
+	}
+	code := status[0]
+	agrees, known := consistent[code]
+	if !known {
+		return 0, errGitRawChangeStatus
+	}
+	if !agrees {
+		return 0, errGitReturnedInconsistentRawStatus
+	}
+	return code, nil
 }
 
 // validRawMode reports whether mode is a file mode Git records.
@@ -116,7 +128,7 @@ func validRawID(id string) bool {
 	if id == "" || len(id) > 64 {
 		return false
 	}
-	for i := 0; i < len(id); i++ {
+	for i := range len(id) {
 		character := id[i]
 		if character >= '0' && character <= '9' || character >= 'a' && character <= 'f' || character >= 'A' && character <= 'F' {
 			continue
@@ -131,7 +143,7 @@ func allZero(value string) bool {
 	if value == "" {
 		return false
 	}
-	for i := 0; i < len(value); i++ {
+	for i := range len(value) {
 		if value[i] != '0' {
 			return false
 		}

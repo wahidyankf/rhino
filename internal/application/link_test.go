@@ -1,6 +1,7 @@
 package application_test
 
 import (
+	"maps"
 	"strings"
 	"testing"
 
@@ -10,23 +11,55 @@ import (
 func linkTree(config string, files map[string]string) *memoryTree {
 	tree := newMemoryTree("/root")
 	tree.files["repo-config.yml"] = config
-	for path, content := range files {
-		tree.files[path] = content
-	}
+	maps.Copy(tree.files, files)
 	return tree
 }
 
 const linkConfig = "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    internal-link:\n      exclude-sources: []\n"
 
 func TestExecuteInternalLinkFindings(t *testing.T) {
-	cases := []struct {
-		name     string
-		files    map[string]string
-		links    []string
-		exitCode int
-		contains []string
-		absent   []string
-	}{
+	t.Parallel()
+
+	cases := executeInternalLinkFindingsCases()
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			tree := linkTree(linkConfig, testCase.files)
+			for _, link := range testCase.links {
+				tree.links[link] = true
+			}
+			outcome := application.Execute(tree, args("md", "internal-link", "validate"), nil)
+			if outcome.ExitCode != testCase.exitCode {
+				t.Fatalf("exit %d want %d: %+v", outcome.ExitCode, testCase.exitCode, outcome)
+			}
+			for _, want := range testCase.contains {
+				if !strings.Contains(outcome.Stderr, want) {
+					t.Fatalf("stderr misses %q: %+v", want, outcome)
+				}
+			}
+			for _, miss := range testCase.absent {
+				if strings.Contains(outcome.Stderr, miss) {
+					t.Fatalf("stderr holds %q: %+v", miss, outcome)
+				}
+			}
+		})
+	}
+}
+
+// executeInternalLinkFindingsCase is one case TestExecuteInternalLinkFindings runs.
+type executeInternalLinkFindingsCase struct {
+	name     string
+	files    map[string]string
+	links    []string
+	exitCode int
+	contains []string
+	absent   []string
+}
+
+// executeInternalLinkFindingsCases returns the cases TestExecuteInternalLinkFindings runs.
+func executeInternalLinkFindingsCases() []executeInternalLinkFindingsCase {
+	return []executeInternalLinkFindingsCase{
 		{
 			name:     "resolving links pass",
 			files:    map[string]string{"docs/a.md": "[guide](guide.md)\n", "docs/guide.md": "# guide\n"},
@@ -100,31 +133,11 @@ func TestExecuteInternalLinkFindings(t *testing.T) {
 			contains: []string{"not a usable path", "does not exist"},
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			tree := linkTree(linkConfig, tc.files)
-			for _, link := range tc.links {
-				tree.links[link] = true
-			}
-			outcome := application.Execute(tree, args("md", "internal-link", "validate"), nil)
-			if outcome.ExitCode != tc.exitCode {
-				t.Fatalf("exit %d want %d: %+v", outcome.ExitCode, tc.exitCode, outcome)
-			}
-			for _, want := range tc.contains {
-				if !strings.Contains(outcome.Stderr, want) {
-					t.Fatalf("stderr misses %q: %+v", want, outcome)
-				}
-			}
-			for _, miss := range tc.absent {
-				if strings.Contains(outcome.Stderr, miss) {
-					t.Fatalf("stderr holds %q: %+v", miss, outcome)
-				}
-			}
-		})
-	}
 }
 
 func TestExecuteInternalLinkCountsInspectedLinks(t *testing.T) {
+	t.Parallel()
+
 	tree := linkTree(linkConfig, map[string]string{
 		"docs/a.md":     "[good](guide.md) [missing](missing.md)\n",
 		"docs/guide.md": "# guide\n",
@@ -143,6 +156,8 @@ func TestExecuteInternalLinkCountsInspectedLinks(t *testing.T) {
 }
 
 func TestExecuteInternalLinkExcludesSourcesButKeepsTargets(t *testing.T) {
+	t.Parallel()
+
 	config := "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    internal-link:\n      exclude-sources:\n        - generated/**\n"
 	tree := linkTree(config, map[string]string{
 		"generated/a.md": "[ignored](missing.md)\n",
@@ -164,6 +179,8 @@ func TestExecuteInternalLinkExcludesSourcesButKeepsTargets(t *testing.T) {
 }
 
 func TestExecuteInternalLinkKindsInJSON(t *testing.T) {
+	t.Parallel()
+
 	tree := linkTree(linkConfig, map[string]string{
 		"docs/a.md": "[missing](missing.md) [outside](../../outside) [bad](\x00)\n",
 	})
@@ -182,6 +199,8 @@ func TestExecuteInternalLinkKindsInJSON(t *testing.T) {
 }
 
 func TestExecuteInternalLinkUnreadableFiles(t *testing.T) {
+	t.Parallel()
+
 	tree := linkTree(linkConfig, map[string]string{"docs/a.md": "[x](y.md)\n"})
 	tree.unreadable["docs/a.md"] = true
 	if outcome := application.Execute(tree, args("md", "internal-link", "validate"), nil); outcome.ExitCode != 2 {
@@ -195,6 +214,8 @@ func TestExecuteInternalLinkUnreadableFiles(t *testing.T) {
 }
 
 func TestExecuteInternalLinkRefusals(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name   string
 		config string
@@ -226,14 +247,16 @@ func TestExecuteInternalLinkRefusals(t *testing.T) {
 			stderr: []string{"no glob"},
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			outcome := application.Execute(linkTree(tc.config, nil),
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			outcome := application.Execute(linkTree(testCase.config, nil),
 				args("md", "internal-link", "validate"), nil)
 			if outcome.ExitCode != 2 {
 				t.Fatalf("expected refusal: %+v", outcome)
 			}
-			for _, want := range tc.stderr {
+			for _, want := range testCase.stderr {
 				if !strings.Contains(outcome.Stderr, want) {
 					t.Fatalf("stderr misses %q: %+v", want, outcome)
 				}

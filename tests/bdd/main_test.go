@@ -1,10 +1,9 @@
-// Package bdd executes the Gherkin corpus under specs/behaviours against
-// the real rhino binary. Every scenario is a command-line scenario, so one
-// adapter drives the compiled executable in an isolated temporary repository.
 package bdd
 
 import (
+	"context"
 	"fmt"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -16,10 +15,14 @@ import (
 
 // rhinoBinary is the compiled executable under test. TestMain assigns it once,
 // before any test runs, and no test writes it afterwards.
+//
+//nolint:gochecknoglobals // TestMain builds the binary once, and every test reads its path.
 var rhinoBinary string
 
 // fakeBWBinary is the compiled fake of the Bitwarden CLI that vault scenarios
 // install as bw. TestMain assigns it once, as it does rhinoBinary.
+//
+//nolint:gochecknoglobals // TestMain builds the fake once, and every test reads its path.
 var fakeBWBinary string
 
 // TestMain builds the rhino command and the fake bw once into a temporary
@@ -33,12 +36,12 @@ func TestMain(m *testing.M) {
 func runWithBinary(m *testing.M) int {
 	dir, err := os.MkdirTemp("", "rhino-bdd-binary-")
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "create binary directory: %v\n", err)
+		log.Printf("create binary directory: %v", err)
 		return 2
 	}
 	defer func() {
-		if err := os.RemoveAll(dir); err != nil {
-			fmt.Fprintf(os.Stderr, "remove binary directory: %v\n", err)
+		if removeErr := os.RemoveAll(dir); removeErr != nil {
+			log.Printf("remove binary directory: %v", removeErr)
 		}
 	}()
 
@@ -47,13 +50,13 @@ func runWithBinary(m *testing.M) int {
 		name += ".exe"
 	}
 	rhinoBinary = filepath.Join(dir, name)
-	if err := buildRhino(rhinoBinary); err != nil {
-		fmt.Fprintf(os.Stderr, "build rhino for the behaviour suite: %v\n", err)
+	if buildErr := buildRhino(rhinoBinary); buildErr != nil {
+		log.Printf("build rhino for the behaviour suite: %v", buildErr)
 		return 2
 	}
 	fake, err := fakebw.Build(dir)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "build the fake bw for the behaviour suite: %v\n", err)
+		log.Printf("build the fake bw for the behaviour suite: %v", err)
 		return 2
 	}
 	fakeBWBinary = fake
@@ -67,7 +70,7 @@ func buildRhino(output string) error {
 	if err != nil {
 		return fmt.Errorf("locate go toolchain: %w", err)
 	}
-	command := exec.Command(goTool, "build", "-o", output, "./cmd/rhino")
+	command := exec.CommandContext(context.Background(), goTool, "build", "-o", output, "./cmd/rhino")
 	command.Dir = filepath.Join("..", "..")
 	if out, err := command.CombinedOutput(); err != nil {
 		return fmt.Errorf("go build ./cmd/rhino: %w\n%s", err, out)

@@ -7,6 +7,8 @@ import "testing"
 // that makes it refuse, and each assertion names the reason it returns.
 
 func TestCutHarnessAffixNeedsBothAffixes(t *testing.T) {
+	t.Parallel()
+
 	if version, ok := cutHarnessAffix("model-a-1.0", "model-a-", ""); !ok || version != "1.0" {
 		t.Fatalf("prefix-only affix = %q, %v", version, ok)
 	}
@@ -19,6 +21,8 @@ func TestCutHarnessAffixNeedsBothAffixes(t *testing.T) {
 }
 
 func TestHarnessVersionOrderingComparesDigitsThenLength(t *testing.T) {
+	t.Parallel()
+
 	if !harnessVersionGreater(harnessVersionKey("1.3"), harnessVersionKey("1.2")) {
 		t.Fatal("1.3 did not order above 1.2")
 	}
@@ -31,24 +35,32 @@ func TestHarnessVersionOrderingComparesDigitsThenLength(t *testing.T) {
 }
 
 func TestHarnessExactPathsRefusesAnInvalidPath(t *testing.T) {
+	t.Parallel()
+
 	if _, err := harnessExactPaths([]string{"adapters"}, []string{"../x"}); err == nil {
 		t.Fatal("a climbing exact path was accepted")
 	}
 }
 
 func TestHarnessAdapterRootsRefusesAnInvalidRoot(t *testing.T) {
+	t.Parallel()
+
 	if _, err := harnessAdapterRoots([]string{"adapters/../alpha"}); err == nil {
 		t.Fatal("a climbing adapter root was accepted")
 	}
 }
 
 func TestHarnessSourceIDWithoutAnExtensionIsThePath(t *testing.T) {
+	t.Parallel()
+
 	if got := harnessSourceID("README"); got != "README" {
 		t.Fatalf("harnessSourceID(README) = %q", got)
 	}
 }
 
 func TestNormalHarnessPathRefusesEmptyClimbingAndBackslashPaths(t *testing.T) {
+	t.Parallel()
+
 	for _, path := range []string{"/", "a/../b", "a\\b", "a//b"} {
 		if _, ok := normalHarnessPath(path); ok {
 			t.Fatalf("normalHarnessPath(%q) accepted an unusable path", path)
@@ -57,6 +69,8 @@ func TestNormalHarnessPathRefusesEmptyClimbingAndBackslashPaths(t *testing.T) {
 }
 
 func TestHarnessAdapterRootRefusesAPatternThatClimbs(t *testing.T) {
+	t.Parallel()
+
 	if _, ok := harnessAdapterRoot("adapters/../{name}.md"); ok {
 		t.Fatal("a climbing adapter pattern named a root")
 	}
@@ -66,6 +80,8 @@ func TestHarnessAdapterRootRefusesAPatternThatClimbs(t *testing.T) {
 // pattern names no root, whose source carries no metadata, or whose catalog
 // would overwrite an output already planned refuses with its own reason.
 func TestRenderHarnessFamilyRefusesWhatTheFamilyCannotWrite(t *testing.T) {
+	t.Parallel()
+
 	profile := &harnessProfile{id: "alpha"}
 	models := harnessResolvedModels{rendered: map[string]string{}, recorded: map[string]string{}}
 	goodAdapter := &harnessAdapter{path: "adapters/alpha/agents/{name}.md", format: "front-matter", routeField: "body", route: "Read {path}."}
@@ -95,6 +111,8 @@ func TestRenderHarnessFamilyRefusesWhatTheFamilyCannotWrite(t *testing.T) {
 // adapter refuses when discovery lost the root instruction, when its route names
 // the path twice, or when its output is already planned.
 func TestRenderHarnessProfileRefusesAnInstructionItCannotWrite(t *testing.T) {
+	t.Parallel()
+
 	models := harnessResolvedModels{rendered: map[string]string{}, recorded: map[string]string{}}
 	instruction := harnessSource{id: "instruction", path: "AGENTS.md", kind: "instruction"}
 

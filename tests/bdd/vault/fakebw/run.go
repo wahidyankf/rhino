@@ -3,10 +3,12 @@ package fakebw
 import (
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -32,8 +34,8 @@ func Run(argv []string, stdin io.Reader, stdout, stderr io.Writer, environ []str
 		return 2
 	}
 	env := environmentNames(environ)
-	if err := appendRecord(logPath, words, env); err != nil {
-		diagnose(stderr, err)
+	if appendErr := appendRecord(logPath, words, env); appendErr != nil {
+		diagnose(stderr, appendErr)
 		return 2
 	}
 	vault, err := Load(statePath)
@@ -59,7 +61,9 @@ func Run(argv []string, stdin io.Reader, stdout, stderr io.Writer, environ []str
 	if _, wrapped := env["BW_RESPONSE"]; wrapped {
 		answer = `{"success":true,"data":` + answer + `}`
 	}
-	_, _ = io.WriteString(stdout, answer)
+	if _, err := io.WriteString(stdout, answer); err != nil {
+		return 1
+	}
 	return 0
 }
 
@@ -78,51 +82,92 @@ func fail(message string) outcome { return outcome{code: 1, message: message} }
 // Run returns carries the failure, so a stream that refuses the line leaves
 // the caller nothing it could act on.
 func diagnose(stderr io.Writer, message any) {
-	_, _ = fmt.Fprintln(stderr, message)
+	_, _ = fmt.Fprintln(stderr, message) //nolint:errcheck // The exit code carries the failure; a refused line leaves the caller nothing to act on.
 }
+
+// The command words the fake dispatches on.
+const (
+	nounItem       = "item"
+	nounAttachment = "attachment"
+	flagItemID     = "--itemid"
+)
 
 // dispatch answers one bw call against the vault. Every call carries
 // --nointeraction. Only status answers without a session key, as the real bw does.
 func dispatch(vault *Vault, words []string, env map[string]bool, stdin io.Reader) outcome {
-	if len(words) == 0 {
-		return fail("missing command")
-	}
-	if !hasFlag(words, "--nointeraction") {
-		return fail("--nointeraction is required")
+	if refused, done := admit(vault, words, env); done {
+		return refused
 	}
 	args := withoutFlags(words, "--nointeraction")
-	if args[0] == "status" {
-		return statusOutcome(vault, args)
-	}
-	if _, session := env["BW_SESSION"]; !session {
-		return fail("Vault is locked.")
-	}
 	switch {
-	case len(args) == 4 && args[0] == "list" && args[1] == "items" && args[2] == "--search":
+	case argsMatch(args, "list", "items", "--search", ""):
 		return jsonOutcome(vault.Search(args[3]))
-	case len(args) == 3 && args[0] == "get" && args[1] == "item":
-		item, ok := vault.Get(args[2])
-		if !ok {
-			return fail("Not found.")
-		}
-		return jsonOutcome(item)
-	case len(args) == 7 && args[0] == "get" && args[1] == "attachment" && args[3] == "--itemid" && args[5] == "--output":
+	case argsMatch(args, "get", nounItem, ""):
+		return getOutcome(vault, args[2])
+	case argsMatch(args, "get", nounAttachment, "", flagItemID, "", "--output", ""):
 		return downloadOutcome(vault, args[2], args[4], args[6])
-	case len(args) == 1 && args[0] == "encode":
+	case argsMatch(args, "encode"):
 		return encodeOutcome(stdin)
-	case len(args) == 2 && args[0] == "create" && args[1] == "item":
+	case argsMatch(args, "create", nounItem):
 		return createOutcome(vault, stdin)
-	case len(args) == 3 && args[0] == "edit" && args[1] == "item":
+	case argsMatch(args, "edit", nounItem, ""):
 		return editOutcome(vault, args[2], stdin)
-	case len(args) == 6 && args[0] == "create" && args[1] == "attachment" && args[2] == "--file" && args[4] == "--itemid":
+	case argsMatch(args, "create", nounAttachment, "--file", "", flagItemID, ""):
 		return addAttachmentOutcome(vault, args[3], args[5])
-	case len(args) == 5 && args[0] == "delete" && args[1] == "attachment" && args[3] == "--itemid":
-		if !vault.DeleteAttachment(args[4], args[2]) {
-			return fail("Not found.")
-		}
-		return outcome{changed: true}
+	case argsMatch(args, "delete", nounAttachment, "", flagItemID, ""):
+		return deleteOutcome(vault, args[4], args[2])
 	}
 	return fail("unsupported command: " + strings.Join(args, " "))
+}
+
+// admit checks what every call needs: a command, --nointeraction, and an
+// unlocked session for anything but status. It returns the outcome that
+// ends the call, if any.
+func admit(vault *Vault, words []string, env map[string]bool) (outcome, bool) {
+	if len(words) == 0 {
+		return fail("missing command"), true
+	}
+	if !hasFlag(words, "--nointeraction") {
+		return fail("--nointeraction is required"), true
+	}
+	if args := withoutFlags(words, "--nointeraction"); args[0] == "status" {
+		return statusOutcome(vault, args), true
+	}
+	if _, session := env["BW_SESSION"]; !session {
+		return fail("Vault is locked."), true
+	}
+	return outcome{}, false
+}
+
+// argsMatch reports whether the arguments have the pattern's length and
+// its words; an empty pattern word matches any argument.
+func argsMatch(args []string, pattern ...string) bool {
+	if len(args) != len(pattern) {
+		return false
+	}
+	for i, want := range pattern {
+		if want != "" && args[i] != want {
+			return false
+		}
+	}
+	return true
+}
+
+// getOutcome answers one item by ID.
+func getOutcome(vault *Vault, id string) outcome {
+	item, ok := vault.Get(id)
+	if !ok {
+		return fail("Not found.")
+	}
+	return jsonOutcome(item)
+}
+
+// deleteOutcome deletes one attachment from an item.
+func deleteOutcome(vault *Vault, itemID, attachmentID string) outcome {
+	if !vault.DeleteAttachment(itemID, attachmentID) {
+		return fail("Not found.")
+	}
+	return outcome{changed: true}
 }
 
 func statusOutcome(vault *Vault, args []string) outcome {
@@ -147,8 +192,8 @@ func jsonOutcome(value any) outcome {
 // downloadOutcome writes one attachment into the directory named by --output,
 // under the file name the attachment carries, as the real bw does.
 func downloadOutcome(vault *Vault, attachmentID, itemID, directory string) outcome {
-	item, ok := vault.Get(itemID)
-	if !ok {
+	item, found := vault.Get(itemID)
+	if !found {
 		return fail("Not found.")
 	}
 	var fileName string
@@ -157,8 +202,8 @@ func downloadOutcome(vault *Vault, attachmentID, itemID, directory string) outco
 			fileName = attachment.FileName
 		}
 	}
-	data, ok := vault.ReadAttachment(itemID, attachmentID)
-	if !ok || fileName == "" {
+	data, found := vault.ReadAttachment(itemID, attachmentID)
+	if !found || fileName == "" {
 		return fail("Not found.")
 	}
 	if err := os.WriteFile(filepath.Join(directory, fileName), data, 0o600); err != nil {
@@ -204,16 +249,16 @@ func createOutcome(vault *Vault, stdin io.Reader) outcome {
 	return out
 }
 
-func editOutcome(vault *Vault, id string, stdin io.Reader) outcome {
+func editOutcome(vault *Vault, ident string, stdin io.Reader) outcome {
 	item, problem := decodeItem(stdin)
 	if problem != "" {
 		return fail(problem)
 	}
-	item.ID = id
+	item.ID = ident
 	if !vault.Edit(item) {
 		return fail("Not found.")
 	}
-	updated, _ := vault.Get(id)
+	updated, _ := vault.Get(ident)
 	out := jsonOutcome(updated)
 	out.changed = true
 	return out
@@ -243,26 +288,26 @@ func splitWrapperArgs(argv []string) (string, string, []string, error) {
 		switch argv[index] {
 		case "--state":
 			if index+1 >= len(argv) {
-				return "", "", nil, fmt.Errorf("--state needs a path")
+				return "", "", nil, errors.New("--state needs a path")
 			}
 			statePath = argv[index+1]
 			index++
 		case "--log":
 			if index+1 >= len(argv) {
-				return "", "", nil, fmt.Errorf("--log needs a path")
+				return "", "", nil, errors.New("--log needs a path")
 			}
 			logPath = argv[index+1]
 			index++
 		case "--":
 			if statePath == "" || logPath == "" {
-				return "", "", nil, fmt.Errorf("the wrapper must name --state and --log")
+				return "", "", nil, errors.New("the wrapper must name --state and --log")
 			}
 			return statePath, logPath, argv[index+1:], nil
 		default:
-			return "", "", nil, fmt.Errorf("unexpected wrapper argument")
+			return "", "", nil, errors.New("unexpected wrapper argument")
 		}
 	}
-	return "", "", nil, fmt.Errorf("the wrapper must end its flags with --")
+	return "", "", nil, errors.New("the wrapper must end its flags with --")
 }
 
 // environmentNames returns the set of variable names in environ, never their
@@ -276,20 +321,20 @@ func environmentNames(environ []string) map[string]bool {
 	return names
 }
 
-// record is one line of the call log: the bw arguments and the sorted names of
+// Record is one line of the call log: the bw arguments and the sorted names of
 // the environment variables the process received.
-type record struct {
+type Record struct {
 	Argv        []string `json:"argv"`
 	Environment []string `json:"environment"`
 }
 
 func appendRecord(logPath string, words []string, env map[string]bool) error {
-	var names []string
+	names := make([]string, 0, len(env))
 	for name := range env {
 		names = append(names, name)
 	}
 	sort.Strings(names)
-	line, err := json.Marshal(record{Argv: words, Environment: names})
+	line, err := json.Marshal(Record{Argv: words, Environment: names})
 	if err != nil {
 		return err
 	}
@@ -298,27 +343,26 @@ func appendRecord(logPath string, words []string, env map[string]bool) error {
 		return err
 	}
 	if _, err := file.Write(append(line, '\n')); err != nil {
-		_ = file.Close()
-		return err
+		return errors.Join(err, file.Close())
 	}
 	return file.Close()
 }
 
 // ReadLog returns the calls the fake received, in order, from a log file.
-func ReadLog(logPath string) ([]record, error) {
+func ReadLog(logPath string) ([]Record, error) {
 	data, err := os.ReadFile(logPath)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return nil, nil
+			return []Record{}, nil
 		}
 		return nil, err
 	}
-	var calls []record
-	for _, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
+	calls := []Record{}
+	for line := range strings.SplitSeq(strings.TrimSpace(string(data)), "\n") {
 		if line == "" {
 			continue
 		}
-		var call record
+		var call Record
 		if err := json.Unmarshal([]byte(line), &call); err != nil {
 			return nil, err
 		}
@@ -328,16 +372,11 @@ func ReadLog(logPath string) ([]record, error) {
 }
 
 func hasFlag(words []string, flag string) bool {
-	for _, word := range words {
-		if word == flag {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(words, flag)
 }
 
 func withoutFlags(words []string, flag string) []string {
-	var kept []string
+	kept := make([]string, 0, len(words))
 	for _, word := range words {
 		if word != flag {
 			kept = append(kept, word)

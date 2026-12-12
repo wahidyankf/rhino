@@ -1,11 +1,12 @@
 // Validator cores: read-only, network-free, process-free, path-contained.
+
 package application
 
 import (
 	"fmt"
 	"strings"
 
-	"github.com/wahidyankf/rhino/internal/adapters/config"
+	"github.com/wahidyankf/rhino/internal/application/config"
 	"github.com/wahidyankf/rhino/internal/domain"
 )
 
@@ -17,16 +18,18 @@ type emojiBlock struct {
 	last  rune
 }
 
-var emojiBlocks = []emojiBlock{
-	{0x1F000, 0x1FAFF},
-	{0x2600, 0x27BF},
-	{0x2B00, 0x2BFF},
-	{0xFE00, 0xFE0F},
-	{0x3297, 0x3299},
+func emojiBlocks() []emojiBlock {
+	return []emojiBlock{
+		{0x1F000, 0x1FAFF},
+		{0x2600, 0x27BF},
+		{0x2B00, 0x2BFF},
+		{0xFE00, 0xFE0F},
+		{0x3297, 0x3299},
+	}
 }
 
 func isEmoji(character rune) bool {
-	for _, block := range emojiBlocks {
+	for _, block := range emojiBlocks() {
 		if character >= block.first && character <= block.last {
 			return true
 		}
@@ -35,31 +38,14 @@ func isEmoji(character rune) bool {
 }
 
 func emojiValidate(document *config.Document, tree Tree, format Format) Outcome {
-	mapping, ok := document.PolicyGroup("conventions", "emoji")
-	if !ok {
-		report := NewReport("emoji", "file")
-		report.Refusal = strptr("policies.conventions.emoji is not declared, and RHINO holds no default for it")
-		report.RefusalCode = domain.ConfigUndeclared
-		return report.Render(format)
+	mapping, found := document.PolicyGroup("conventions", validatorEmoji)
+	if !found {
+		return undeclaredPolicy(validatorEmoji, subjectFile, "policies.conventions.emoji", format)
 	}
-	raw, ok := mapping["prohibited"].([]any)
-	if !ok {
+	globs, found := emojiGlobs(mapping)
+	if !found {
 		return emojiRefused(format, domain.ConfigUnusable,
 			"convention-emoji.prohibited names no glob")
-	}
-	var globs []string
-	for _, item := range raw {
-		member, ok := item.(map[string]any)
-		if !ok {
-			return emojiRefused(format, domain.ConfigUnusable,
-				"convention-emoji.prohibited names no glob")
-		}
-		glob, _ := member["glob"].(string)
-		if strings.TrimSpace(glob) == "" {
-			return emojiRefused(format, domain.ConfigUnusable,
-				"convention-emoji.prohibited names no glob")
-		}
-		globs = append(globs, glob)
 	}
 	// The prohibited surfaces select from the shared corpus, the way the
 	// oracle's surface walk drops shared-excluded directories first.
@@ -71,40 +57,65 @@ func emojiValidate(document *config.Document, tree Tree, format Format) Outcome 
 	if err != nil {
 		return emojiRefused(format, domain.ConfigUnusable, err.Error())
 	}
-	report := NewReport("emoji", "file")
+	report := NewReport(validatorEmoji, subjectFile)
 	for _, path := range selected {
-		text, readErr := tree.Read(path)
-		if readErr != nil {
-			switch readErr.Kind {
-			case "missing":
-				continue
-			case "not-text":
-				return emojiRefused(format, domain.FileUnreadable, path+": holds no text")
-			default:
-				return emojiRefused(format, domain.FileUnreadable, path+": "+readErr.Reason)
-			}
+		text, missing, refusal := readSelected(tree, path, path)
+		if refusal != "" {
+			return emojiRefused(format, domain.FileUnreadable, refusal)
+		}
+		if missing {
+			continue
 		}
 		report.Scanned = append(report.Scanned, path)
 		report.Inspected++
-		for number, line := range strings.Split(strings.TrimSuffix(text, "\n"), "\n") {
-			// One finding per line: three emoji on one line are one edit.
-			for _, character := range line {
-				if isEmoji(character) {
-					finding := NewFinding("emoji-in-prohibited-file", path, "holds an emoji code point")
-					at := number + 1
-					finding.Line = &at
-					finding.Details = append(finding.Details, TextDetail("codePoint", fmt.Sprintf("U+%04X", character)))
-					report.Findings = append(report.Findings, finding)
-					break
-				}
-			}
-		}
+		report.Findings = append(report.Findings, emojiFindings(path, text)...)
 	}
 	return report.Render(format)
 }
 
+// emojiGlobs reads the prohibited globs, or reports false when one is not a
+// mapping with a glob.
+func emojiGlobs(mapping map[string]any) ([]string, bool) {
+	raw, found := mapping["prohibited"].([]any)
+	if !found {
+		return nil, false
+	}
+	globs := make([]string, 0, len(raw))
+	for _, item := range raw {
+		member, ok := item.(map[string]any)
+		if !ok {
+			return nil, false
+		}
+		glob := valueAs[string](member[keyGlob])
+		if strings.TrimSpace(glob) == "" {
+			return nil, false
+		}
+		globs = append(globs, glob)
+	}
+	return globs, true
+}
+
+// emojiFindings reports one finding per line that holds an emoji: three emoji
+// on one line are one edit.
+func emojiFindings(path, text string) []Finding {
+	var findings []Finding
+	for number, line := range strings.Split(strings.TrimSuffix(text, "\n"), "\n") {
+		for _, character := range line {
+			if isEmoji(character) {
+				finding := NewFinding("emoji-in-prohibited-file", path, "holds an emoji code point")
+				at := number + 1
+				finding.Line = &at
+				finding.Details = append(finding.Details, TextDetail("codePoint", fmt.Sprintf("U+%04X", character)))
+				findings = append(findings, finding)
+				break
+			}
+		}
+	}
+	return findings
+}
+
 func emojiRefused(format Format, code domain.ErrorCode, reason string) Outcome {
-	report := NewReport("emoji", "file")
+	report := NewReport(validatorEmoji, subjectFile)
 	report.Refusal = &reason
 	report.RefusalCode = code
 	return report.Render(format)

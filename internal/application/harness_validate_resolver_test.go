@@ -10,6 +10,8 @@ import (
 // resolver generation uses. Generation must start it, which is the positive
 // control; validation, given the same tree and resolver, must start nothing.
 func TestHarnessValidateNeverStartsTheModelResolver(t *testing.T) {
+	t.Parallel()
+
 	canonical := "harness:\n  canonical:\n    agents: {name: name, description: description, grants: grants, denials: denials, constraints: constraints, tier: tier}\n  profiles:\n    - id: alpha\n      agent-adapter: {path: 'adapters/alpha/{name}.md', format: front-matter, route-field: body, route: 'See {path}.', tier-fields: {model: model, effort: effort}}\n      tiers: {fast: {model-resolve: {command: [list-models], pattern: 'model-*', fallback: model-0.9}, effort: low}}\n"
 	tree := harnessTree(canonical)
 	tree.files["AGENTS.md"] = harnessRootInstruction

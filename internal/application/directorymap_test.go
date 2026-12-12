@@ -1,6 +1,7 @@
 package application_test
 
 import (
+	"maps"
 	"strings"
 	"testing"
 
@@ -10,9 +11,7 @@ import (
 func directoryMapTree(config string, files map[string]string) *memoryTree {
 	tree := newMemoryTree("/root")
 	tree.files["repo-config.yml"] = config
-	for path, content := range files {
-		tree.files[path] = content
-	}
+	maps.Copy(tree.files, files)
 	return tree
 }
 
@@ -26,15 +25,46 @@ func directoryMapArgs(directory string) []string {
 }
 
 func TestExecuteDirectoryMapCleanAndFindings(t *testing.T) {
-	cases := []struct {
-		name      string
-		config    string
-		files     map[string]string
-		directory string
-		exitCode  int
-		contains  []string
-		absent    []string
-	}{
+	t.Parallel()
+
+	cases := executeDirectoryMapCleanAndFindingsCases()
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			tree := directoryMapTree(testCase.config, testCase.files)
+			outcome := application.Execute(tree, directoryMapArgs(testCase.directory), nil)
+			if outcome.ExitCode != testCase.exitCode {
+				t.Fatalf("expected exit %d: %+v", testCase.exitCode, outcome)
+			}
+			for _, want := range testCase.contains {
+				if !strings.Contains(outcome.Stdout+outcome.Stderr, want) {
+					t.Fatalf("expected %q in %+v", want, outcome)
+				}
+			}
+			for _, want := range testCase.absent {
+				if strings.Contains(outcome.Stdout+outcome.Stderr, want) {
+					t.Fatalf("expected %q absent from %+v", want, outcome)
+				}
+			}
+		})
+	}
+}
+
+// executeDirectoryMapCleanAndFindingsCase is one case TestExecuteDirectoryMapCleanAndFindings runs.
+type executeDirectoryMapCleanAndFindingsCase struct {
+	name      string
+	config    string
+	files     map[string]string
+	directory string
+	exitCode  int
+	contains  []string
+	absent    []string
+}
+
+// executeDirectoryMapCleanAndFindingsCases returns the cases TestExecuteDirectoryMapCleanAndFindings runs.
+func executeDirectoryMapCleanAndFindingsCases() []executeDirectoryMapCleanAndFindingsCase {
+	return []executeDirectoryMapCleanAndFindingsCase{
 		{
 			name:   "a tree whose READMEs list every sibling reports clean",
 			config: directoryMapBase + "      trees:\n        - path: docs\n",
@@ -174,28 +204,11 @@ func TestExecuteDirectoryMapCleanAndFindings(t *testing.T) {
 			},
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			tree := directoryMapTree(tc.config, tc.files)
-			outcome := application.Execute(tree, directoryMapArgs(tc.directory), nil)
-			if outcome.ExitCode != tc.exitCode {
-				t.Fatalf("expected exit %d: %+v", tc.exitCode, outcome)
-			}
-			for _, want := range tc.contains {
-				if !strings.Contains(outcome.Stdout+outcome.Stderr, want) {
-					t.Fatalf("expected %q in %+v", want, outcome)
-				}
-			}
-			for _, want := range tc.absent {
-				if strings.Contains(outcome.Stdout+outcome.Stderr, want) {
-					t.Fatalf("expected %q absent from %+v", want, outcome)
-				}
-			}
-		})
-	}
 }
 
 func TestExecuteDirectoryMapJSON(t *testing.T) {
+	t.Parallel()
+
 	tree := directoryMapTree(
 		directoryMapBase+"      trees:\n        - path: docs\n        - path: other\n",
 		map[string]string{
@@ -232,6 +245,8 @@ func TestExecuteDirectoryMapJSON(t *testing.T) {
 }
 
 func TestExecuteDirectoryMapCleanJSON(t *testing.T) {
+	t.Parallel()
+
 	tree := directoryMapTree(
 		directoryMapBase+"      trees:\n        - path: docs\n",
 		map[string]string{
@@ -256,17 +271,52 @@ func TestExecuteDirectoryMapCleanJSON(t *testing.T) {
 }
 
 func TestExecuteDirectoryMapRefusals(t *testing.T) {
-	cases := []struct {
-		name      string
-		config    string
-		files     map[string]string
-		unread    []string
-		binary    []string
-		links     []string
-		directory string
-		exitCode  int
-		contains  []string
-	}{
+	t.Parallel()
+
+	cases := executeDirectoryMapRefusalsCases()
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			tree := directoryMapTree(testCase.config, testCase.files)
+			for _, path := range testCase.unread {
+				tree.unreadable[path] = true
+			}
+			for _, path := range testCase.binary {
+				tree.binary[path] = true
+			}
+			for _, path := range testCase.links {
+				tree.links[path] = true
+			}
+			outcome := application.Execute(tree, directoryMapArgs(testCase.directory), nil)
+			if outcome.ExitCode != testCase.exitCode {
+				t.Fatalf("expected exit %d: %+v", testCase.exitCode, outcome)
+			}
+			for _, want := range testCase.contains {
+				if !strings.Contains(outcome.Stdout+outcome.Stderr, want) {
+					t.Fatalf("expected %q in %+v", want, outcome)
+				}
+			}
+		})
+	}
+}
+
+// executeDirectoryMapRefusalsCase is one case TestExecuteDirectoryMapRefusals runs.
+type executeDirectoryMapRefusalsCase struct {
+	name      string
+	config    string
+	files     map[string]string
+	unread    []string
+	binary    []string
+	links     []string
+	directory string
+	exitCode  int
+	contains  []string
+}
+
+// executeDirectoryMapRefusalsCases returns the cases TestExecuteDirectoryMapRefusals runs.
+func executeDirectoryMapRefusalsCases() []executeDirectoryMapRefusalsCase {
+	return []executeDirectoryMapRefusalsCase{
 		{
 			name:     "an undeclared directory-map section refuses rather than defaulting",
 			config:   "schema: rhino/repo-config/v2\npolicies:\n  governance: {}\n",
@@ -365,32 +415,11 @@ func TestExecuteDirectoryMapRefusals(t *testing.T) {
 			contains: []string{"directory-map.trees names no trees"},
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			tree := directoryMapTree(tc.config, tc.files)
-			for _, path := range tc.unread {
-				tree.unreadable[path] = true
-			}
-			for _, path := range tc.binary {
-				tree.binary[path] = true
-			}
-			for _, path := range tc.links {
-				tree.links[path] = true
-			}
-			outcome := application.Execute(tree, directoryMapArgs(tc.directory), nil)
-			if outcome.ExitCode != tc.exitCode {
-				t.Fatalf("expected exit %d: %+v", tc.exitCode, outcome)
-			}
-			for _, want := range tc.contains {
-				if !strings.Contains(outcome.Stdout+outcome.Stderr, want) {
-					t.Fatalf("expected %q in %+v", want, outcome)
-				}
-			}
-		})
-	}
 }
 
 func TestExecuteDirectoryMapRefusalCodes(t *testing.T) {
+	t.Parallel()
+
 	missing := directoryMapTree(
 		directoryMapBase+"      trees:\n        - path: docs\n",
 		map[string]string{"docs/README.md": "# Docs\n\n## Directory Map\n"},

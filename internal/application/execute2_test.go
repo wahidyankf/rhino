@@ -32,6 +32,8 @@ func gateTree(text string) *memoryTree {
 const gateConfig = "schema: rhino/repo-config/v2\ngates:\n  entries:\n    - id: check\n      command:\n        executable: ./check\n      run-on:\n        pre-commit: {}\n        pull-request:\n          reason: replay check\n  composition:\n    pull-request:\n      relation: exact\n"
 
 func TestGateRunPassesAndMapsFailures(t *testing.T) {
+	t.Parallel()
+
 	tree := gateTree(gateConfig)
 	launcher := &stubLauncher{}
 	passed := application.ExecuteWithLauncher(tree, args("gate", "run", "--surface", "pre-commit"), nil, launcher)
@@ -41,7 +43,7 @@ func TestGateRunPassesAndMapsFailures(t *testing.T) {
 	if len(launcher.seen) != 1 || launcher.seen[0][0] != "./check" {
 		t.Fatalf("child not launched: %v", launcher.seen)
 	}
-	for _, tc := range []struct {
+	for _, testCase := range []struct {
 		name     string
 		launcher *stubLauncher
 		code     int
@@ -52,17 +54,19 @@ func TestGateRunPassesAndMapsFailures(t *testing.T) {
 		{"not executable", &stubLauncher{notExecutable: true}, 126, "executable could not be executed"},
 		{"refused", &stubLauncher{refused: "boom"}, 2, "gate `check`: boom"},
 	} {
-		outcome := application.ExecuteWithLauncher(tree, args("gate", "run", "--surface", "pre-commit"), nil, tc.launcher)
-		if outcome.ExitCode != tc.code || !strings.Contains(outcome.Stdout+outcome.Stderr, "check") {
-			t.Fatalf("%s: %+v", tc.name, outcome)
+		outcome := application.ExecuteWithLauncher(tree, args("gate", "run", "--surface", "pre-commit"), nil, testCase.launcher)
+		if outcome.ExitCode != testCase.code || !strings.Contains(outcome.Stdout+outcome.Stderr, "check") {
+			t.Fatalf("%s: %+v", testCase.name, outcome)
 		}
-		if tc.code != 1 && !strings.Contains(outcome.Stderr, tc.want) {
-			t.Fatalf("%s stderr missing %q: %+v", tc.name, tc.want, outcome)
+		if testCase.code != 1 && !strings.Contains(outcome.Stderr, testCase.want) {
+			t.Fatalf("%s stderr missing %q: %+v", testCase.name, testCase.want, outcome)
 		}
 	}
 }
 
 func TestGateRunJSONShapes(t *testing.T) {
+	t.Parallel()
+
 	tree := gateTree(gateConfig)
 	launcher := &stubLauncher{}
 	outcome := application.ExecuteWithLauncher(tree, args("gate", "run", "--surface", "pre-commit", "--output", "json"), nil, launcher)
@@ -84,6 +88,8 @@ func TestGateRunJSONShapes(t *testing.T) {
 }
 
 func TestGateRunRefusesBeforeDispatch(t *testing.T) {
+	t.Parallel()
+
 	tree := gateTree(gateConfig)
 	if outcome := application.Execute(tree, args("gate", "run"), nil); outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "--surface") {
 		t.Fatalf("missing surface: %+v", outcome)
@@ -101,6 +107,8 @@ func TestGateRunRefusesBeforeDispatch(t *testing.T) {
 }
 
 func TestJSONReports(t *testing.T) {
+	t.Parallel()
+
 	tree := newMemoryTree("/root")
 	tree.files["repo-config.yml"] = "schema: rhino/repo-config/v2\npolicies:\n  conventions:\n    emoji:\n      prohibited:\n        - glob: \"**/*.json\"\n"
 	tree.files["c/a.json"] = "hi \u2713\n"
@@ -123,6 +131,8 @@ func TestJSONReports(t *testing.T) {
 }
 
 func TestMatchCharacterClasses(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		pattern string
 		path    string
@@ -153,6 +163,8 @@ func TestMatchCharacterClasses(t *testing.T) {
 }
 
 func TestStructuralFindingsSortByPosition(t *testing.T) {
+	t.Parallel()
+
 	report := application.NewReport("metadata", "file")
 	line2, line10 := 2, 10
 	column := 3
@@ -179,7 +191,10 @@ func TestStructuralFindingsSortByPosition(t *testing.T) {
 	}
 }
 
+//nolint:cyclop // Each branch is an independent assertion that fails the test, so the test has no control flow of its own.
 func TestStructuralFindingsBreakColumnAndFieldTies(t *testing.T) {
+	t.Parallel()
+
 	report := application.NewReport("metadata", "file")
 	line := 2
 	column2, column10 := 2, 10
@@ -215,6 +230,8 @@ func TestStructuralFindingsBreakColumnAndFieldTies(t *testing.T) {
 }
 
 func TestErrorCodesCovered(t *testing.T) {
+	t.Parallel()
+
 	codes := []domain.ErrorCode{
 		domain.ArgsUnrecognized, domain.ArgsIncomplete, domain.InputUnreadable,
 		domain.RepositoryUnusable, domain.ConfigUnusable, domain.ConfigUndeclared,

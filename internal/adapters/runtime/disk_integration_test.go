@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -26,7 +27,10 @@ func write(t *testing.T, dir, name, text string) {
 	}
 }
 
+//nolint:cyclop // Each branch is an independent assertion that fails the test, so the test has no control flow of its own.
 func TestDiskTreeReadsAndRefuses(t *testing.T) {
+	t.Parallel()
+
 	dir := t.TempDir()
 	write(t, dir, "docs/a.md", "hello\n")
 	write(t, dir, "bin/x", "\xff\xfe-not-utf8")
@@ -51,18 +55,14 @@ func TestDiskTreeReadsAndRefuses(t *testing.T) {
 	if _, err := tree.RootedAt("../missing-outside"); err == nil {
 		t.Fatal("missing root outside the working directory was accepted")
 	}
-	found := false
-	for _, file := range tree.Files() {
-		if file == "docs/a.md" {
-			found = true
-		}
-	}
-	if !found {
+	if !slices.Contains(tree.Files(), "docs/a.md") {
 		t.Fatalf("walk missed file: %v", tree.Files())
 	}
 }
 
 func TestDiskTreeExistsCoversFilesAndDirectories(t *testing.T) {
+	t.Parallel()
+
 	dir := t.TempDir()
 	write(t, dir, "docs/a.md", "hello\n")
 	write(t, dir, "docs/sub/page.md", "page\n")
@@ -81,6 +81,8 @@ func TestDiskTreeExistsCoversFilesAndDirectories(t *testing.T) {
 }
 
 func TestDiskTreePassesThroughLink(t *testing.T) {
+	t.Parallel()
+
 	dir := t.TempDir()
 	write(t, dir, "real/a.md", "x\n")
 	write(t, dir, "docs/a.md", "doc\n")
@@ -102,6 +104,8 @@ func TestDiskTreePassesThroughLink(t *testing.T) {
 }
 
 func TestDiskEnvironmentStoreCreatesOnlyAbsentTargets(t *testing.T) {
+	t.Parallel()
+
 	dir := t.TempDir()
 	write(t, dir, ".env.example", "EXAMPLE_KEY=placeholder\n")
 	store := runtime.DiskEnvironmentStore{}
@@ -116,8 +120,8 @@ func TestDiskEnvironmentStoreCreatesOnlyAbsentTargets(t *testing.T) {
 	if err != nil || string(created) != "EXAMPLE_KEY=placeholder\n" {
 		t.Fatalf("create wrote wrong bytes: %q %v", created, err)
 	}
-	if err := store.Create(dir, []application.EnvironmentFile{{Path: ".env.generated", Contents: "other\n"}}); err == nil || !strings.Contains(err.Error(), "already exists") {
-		t.Fatalf("repeat create did not refuse: %v", err)
+	if createErr := store.Create(dir, []application.EnvironmentFile{{Path: ".env.generated", Contents: "other\n"}}); createErr == nil || !strings.Contains(createErr.Error(), "already exists") {
+		t.Fatalf("repeat create did not refuse: %v", createErr)
 	}
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -131,6 +135,8 @@ func TestDiskEnvironmentStoreCreatesOnlyAbsentTargets(t *testing.T) {
 }
 
 func TestDiskEnvironmentStoreRestoresOnlyWithForceOnConflict(t *testing.T) {
+	t.Parallel()
+
 	dir := t.TempDir()
 	write(t, dir, "saved/.env.fixture", "SYNTHETIC=restored\n")
 	write(t, dir, ".env.fixture", "SYNTHETIC=current\n")
@@ -140,16 +146,16 @@ func TestDiskEnvironmentStoreRestoresOnlyWithForceOnConflict(t *testing.T) {
 	if err := store.Restore(dir, conflict); err == nil || !strings.Contains(err.Error(), "already exists") {
 		t.Fatalf("conflict without replace did not refuse: %v", err)
 	}
-	current, _ := os.ReadFile(filepath.Join(dir, ".env.fixture"))
-	if string(current) != "SYNTHETIC=current\n" {
+	current := readFile(t, dir, ".env.fixture")
+	if current != "SYNTHETIC=current\n" {
 		t.Fatalf("refused restore overwrote its target: %q", current)
 	}
 	replacement := []application.EnvironmentRestoreFile{{Path: ".env.fixture", Contents: "SYNTHETIC=restored\n", Replace: true}}
 	if err := store.Restore(dir, replacement); err != nil {
 		t.Fatalf("forced restore refused: %v", err)
 	}
-	restored, _ := os.ReadFile(filepath.Join(dir, ".env.fixture"))
-	if string(restored) != "SYNTHETIC=restored\n" {
+	restored := readFile(t, dir, ".env.fixture")
+	if restored != "SYNTHETIC=restored\n" {
 		t.Fatalf("restore wrote wrong bytes: %q", restored)
 	}
 	write(t, dir, "blocked", "a file, not a directory\n")
@@ -157,79 +163,95 @@ func TestDiskEnvironmentStoreRestoresOnlyWithForceOnConflict(t *testing.T) {
 	if err := store.Restore(dir, blocked); err == nil {
 		t.Fatal("restore through a file parent was accepted")
 	}
-	if content, _ := os.ReadFile(filepath.Join(dir, "blocked")); string(content) != "a file, not a directory\n" {
+	if content := readFile(t, dir, "blocked"); content != "a file, not a directory\n" {
 		t.Fatalf("refused restore touched its blocker: %q", content)
 	}
 }
 
 func TestDiskEnvironmentStoreRefusesUnsafeTransactions(t *testing.T) {
-	store := runtime.DiskEnvironmentStore{}
+	t.Parallel()
 
+	store := runtime.DiskEnvironmentStore{}
 	regular := t.TempDir()
+	checkCreateRefusals(t, store, regular)
+	checkRestoreRefusals(t, store, regular)
+	checkLinkedCreateRefusal(t, store)
+}
+
+// expectStoreRefusal fails unless a store call refused with a reason that
+// holds the fragment.
+func expectStoreRefusal(t *testing.T, what string, err error, fragment string) {
+	t.Helper()
+	if err == nil || !strings.Contains(err.Error(), fragment) {
+		t.Fatalf("%s not refused: %v", what, err)
+	}
+}
+
+// expectAbsent fails when a rolled-back install left a file behind.
+func expectAbsent(t *testing.T, what, name string) {
+	t.Helper()
+	if _, statErr := os.Lstat(name); statErr == nil {
+		t.Fatalf("%s left its first install behind", what)
+	}
+}
+
+// checkCreateRefusals checks the create transaction's refusals. It leaves a
+// blocking file the restore checks reuse.
+func checkCreateRefusals(t *testing.T, store runtime.DiskEnvironmentStore, regular string) {
+	t.Helper()
 	write(t, regular, "root-file", "x\n")
-	if err := store.Create(filepath.Join(regular, "root-file"), nil); err == nil || !strings.Contains(err.Error(), "not a non-link directory") {
-		t.Fatalf("file root not refused: %v", err)
-	}
-	if err := store.Create(regular, []application.EnvironmentFile{{Path: "a/../outside", Contents: "x"}}); err == nil || !strings.Contains(err.Error(), "invalid environment target") {
-		t.Fatalf("climbing target not refused: %v", err)
-	}
+	expectStoreRefusal(t, "file root", store.Create(filepath.Join(regular, "root-file"), nil), "not a non-link directory")
+	expectStoreRefusal(t, "climbing target",
+		store.Create(regular, []application.EnvironmentFile{{Path: "a/../outside", Contents: "x"}}), "invalid environment target")
 	dup := []application.EnvironmentFile{{Path: "a", Contents: "x"}, {Path: "a", Contents: "y"}}
-	if err := store.Create(regular, dup); err == nil || !strings.Contains(err.Error(), "duplicate environment target") {
-		t.Fatalf("duplicate create not refused: %v", err)
-	}
+	expectStoreRefusal(t, "duplicate create", store.Create(regular, dup), "duplicate environment target")
 	write(t, regular, "blocked", "a file, not a directory\n")
 	blocked := []application.EnvironmentFile{{Path: "blocked/x", Contents: "x"}}
-	if err := store.Create(regular, blocked); err == nil || !strings.Contains(err.Error(), "cannot create environment parent") {
-		t.Fatalf("blocked parent not refused: %v", err)
-	}
+	expectStoreRefusal(t, "blocked parent", store.Create(regular, blocked), "cannot create environment parent")
 	partial := []application.EnvironmentFile{{Path: "good", Contents: "x"}, {Path: "blocked/x", Contents: "x"}}
-	if err := store.Create(regular, partial); err == nil {
-		t.Fatal("partial transaction was accepted")
-	}
-	if _, statErr := os.Lstat(filepath.Join(regular, "good")); statErr == nil {
-		t.Fatal("partial transaction left its first install behind")
-	}
+	expectStoreRefusal(t, "partial transaction", store.Create(regular, partial), "")
+	expectAbsent(t, "partial transaction", filepath.Join(regular, "good"))
+}
 
+// checkRestoreRefusals checks the restore transaction's refusals.
+func checkRestoreRefusals(t *testing.T, store runtime.DiskEnvironmentStore, regular string) {
+	t.Helper()
 	if err := os.Mkdir(filepath.Join(regular, "adir"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	dirTarget := []application.EnvironmentRestoreFile{{Path: "adir", Contents: "x", Replace: true}}
-	if err := store.Restore(regular, dirTarget); err == nil || !strings.Contains(err.Error(), "not a regular non-link file") {
-		t.Fatalf("directory target not refused: %v", err)
-	}
-	if err := store.Restore(regular, []application.EnvironmentRestoreFile{{Path: "", Contents: "x", Replace: true}}); err == nil || !strings.Contains(err.Error(), "invalid environment target") {
-		t.Fatalf("empty restore not refused: %v", err)
-	}
+	expectStoreRefusal(t, "directory target", store.Restore(regular, dirTarget), "not a regular non-link file")
+	expectStoreRefusal(t, "empty restore",
+		store.Restore(regular, []application.EnvironmentRestoreFile{{Path: "", Contents: "x", Replace: true}}), "invalid environment target")
 	dupRestore := []application.EnvironmentRestoreFile{{Path: "a", Contents: "x", Replace: true}, {Path: "a", Contents: "y", Replace: true}}
-	if err := store.Restore(regular, dupRestore); err == nil || !strings.Contains(err.Error(), "duplicate environment target") {
-		t.Fatalf("duplicate restore not refused: %v", err)
-	}
+	expectStoreRefusal(t, "duplicate restore", store.Restore(regular, dupRestore), "duplicate environment target")
 	rollback := []application.EnvironmentRestoreFile{{Path: "rolled", Contents: "x", Replace: true}, {Path: "blocked/x", Contents: "x", Replace: true}}
-	if err := store.Restore(regular, rollback); err == nil {
-		t.Fatal("blocked restore was accepted")
-	}
-	if _, statErr := os.Lstat(filepath.Join(regular, "rolled")); statErr == nil {
-		t.Fatal("rolled-back restore left its first install behind")
-	}
+	expectStoreRefusal(t, "blocked restore", store.Restore(regular, rollback), "")
+	expectAbsent(t, "rolled-back restore", filepath.Join(regular, "rolled"))
+}
 
+// checkLinkedCreateRefusal checks that a create never writes through a link.
+func checkLinkedCreateRefusal(t *testing.T, store runtime.DiskEnvironmentStore) {
+	t.Helper()
 	linked := t.TempDir()
 	write(t, linked, "real/x", "x\n")
 	if err := os.Symlink(filepath.Join(linked, "real"), filepath.Join(linked, "linked")); err != nil {
 		t.Fatal("symlinks unavailable")
 	}
-	if err := store.Create(linked, []application.EnvironmentFile{{Path: "linked/x", Contents: "x"}}); err == nil || !strings.Contains(err.Error(), "crosses a symbolic link") {
-		t.Fatalf("linked target not refused: %v", err)
-	}
+	expectStoreRefusal(t, "linked target",
+		store.Create(linked, []application.EnvironmentFile{{Path: "linked/x", Contents: "x"}}), "crosses a symbolic link")
 }
 
 func TestDiskTreeIndexedFilesReadsOnlyTheGitIndex(t *testing.T) {
+	t.Parallel()
+
 	dir := t.TempDir()
-	if err := exec.Command("git", "-C", dir, "init", "-q").Run(); err != nil {
+	if err := exec.CommandContext(t.Context(), "git", "-C", dir, "init", "-q").Run(); err != nil {
 		t.Fatal("git unavailable")
 	}
 	write(t, dir, "staged.md", "staged\n")
 	write(t, dir, "unstaged.md", "unstaged\n")
-	if err := exec.Command("git", "-C", dir, "add", "staged.md").Run(); err != nil {
+	if err := exec.CommandContext(t.Context(), "git", "-C", dir, "add", "staged.md").Run(); err != nil {
 		t.Fatal("git staging unavailable")
 	}
 	tree := &runtime.DiskTree{Dir: dir}
@@ -250,7 +272,7 @@ func TestDiskTreeIndexedFilesReadsOnlyTheGitIndex(t *testing.T) {
 func runFixtureGit(t *testing.T, dir string, args ...string) {
 	t.Helper()
 	full := append([]string{"-C", dir, "-c", "user.name=rhino-test", "-c", "user.email=rhino-test@example.invalid"}, args...)
-	if out, err := exec.Command("git", full...).CombinedOutput(); err != nil {
+	if out, err := exec.CommandContext(t.Context(), "git", full...).CombinedOutput(); err != nil {
 		t.Fatalf("git %v: %v: %s", args, err, out)
 	}
 }
@@ -258,6 +280,8 @@ func runFixtureGit(t *testing.T, dir string, args ...string) {
 // A staged deletion stays in the index listing that gate inputs read, but the
 // present-files listing that the staging guard reads never names it.
 func TestDiskTreeIndexedPresentFilesOmitsStagedDeletions(t *testing.T) {
+	t.Parallel()
+
 	dir := t.TempDir()
 	runFixtureGit(t, dir, "init", "-q")
 	write(t, dir, ".claude/agents/reviewer.md", "name: reviewer\n")
@@ -282,6 +306,8 @@ func TestDiskTreeIndexedPresentFilesOmitsStagedDeletions(t *testing.T) {
 // A path the ignore rules exclude still reaches the index when it is forced in,
 // so the staging guard sees and reports it.
 func TestDiskTreeIndexedPresentFilesNamesAForcedStagedPath(t *testing.T) {
+	t.Parallel()
+
 	dir := t.TempDir()
 	runFixtureGit(t, dir, "init", "-q")
 	write(t, dir, ".gitignore", "*.local.yml\n")
@@ -296,6 +322,8 @@ func TestDiskTreeIndexedPresentFilesNamesAForcedStagedPath(t *testing.T) {
 }
 
 func TestDiskTreeSkipsSymlinks(t *testing.T) {
+	t.Parallel()
+
 	dir := t.TempDir()
 	write(t, dir, "real/a.md", "x\n")
 	if err := os.Symlink(filepath.Join(dir, "real"), filepath.Join(dir, "linked")); err != nil {

@@ -71,7 +71,7 @@ func (g *GitTrace) Processes() ([]Process, error) {
 		return nil, fmt.Errorf("read git trace: %w", err)
 	}
 	var processes []Process
-	for _, line := range strings.Split(string(content), "\n") {
+	for line := range strings.SplitSeq(string(content), "\n") {
 		if line == "" {
 			continue
 		}
