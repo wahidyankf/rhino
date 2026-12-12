@@ -34,6 +34,9 @@ type BitwardenVault struct {
 	Ctx context.Context //nolint:containedctx // The vault port takes no context, so the adapter built per invocation holds it.
 }
 
+// bitwardenTypeField is the JSON field that holds an item's type.
+const bitwardenTypeField = "type"
+
 // The item types the Bitwarden CLI numbers: a login and a secure note.
 const (
 	bitwardenLoginType = 1
@@ -150,14 +153,14 @@ func (v BitwardenVault) Find(name string) ([]application.VaultItem, *application
 // CreateLogin stores a login item whose password is password.
 func (v BitwardenVault) CreateLogin(name, password string) (application.VaultItem, *application.VaultFault) {
 	return v.create(map[string]any{
-		"type": 1, "name": name, "login": map[string]any{"password": password},
+		bitwardenTypeField: 1, "name": name, "login": map[string]any{"password": password},
 	})
 }
 
 // CreateNote stores a secure note with no attachment.
 func (v BitwardenVault) CreateNote(name string) (application.VaultItem, *application.VaultFault) {
 	return v.create(map[string]any{
-		"type": bitwardenNoteType, "name": name, "secureNote": map[string]any{"type": 0},
+		bitwardenTypeField: bitwardenNoteType, "name": name, "secureNote": map[string]any{bitwardenTypeField: 0},
 	})
 }
 

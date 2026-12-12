@@ -361,7 +361,7 @@ func decodeToolchains(document *config.Document) ([]toolchain, *RefusalError) {
 func decodeToolchainEntry(entry map[string]any) (toolchain, error) {
 	for key := range entry {
 		switch key {
-		case "id", "executable", "probe", "parser", "version", "timeout-seconds", "provision", "required":
+		case "id", "executable", "probe", "parser", keyVersion, "timeout-seconds", "provision", "required":
 		default:
 			return toolchain{}, fmt.Errorf("%w `%s`", errToolchainsEntriesNamesUnknownKey, key)
 		}
@@ -392,7 +392,7 @@ func decodeToolchainEntry(entry map[string]any) (toolchain, error) {
 			return toolchain{}, fmt.Errorf("%w `%s`", errToolchainsEntriesNamesUnknownParser, text)
 		}
 	}
-	if raw, present := entry["version"]; present && raw != nil {
+	if raw, present := entry[keyVersion]; present && raw != nil {
 		text, ok := environmentScalar(raw)
 		if !ok {
 			return toolchain{}, errToolchainsEntriesNamesNoVersion

@@ -9,7 +9,7 @@ import (
 // LocalSurfaces returns the surfaces a repository runs in its own hooks, before a
 // change reaches a remote. Wiring rule W07 reads each one's allowed list.
 func LocalSurfaces() []string {
-	return []string{"pre-commit", "commit-msg", "pre-push"}
+	return []string{SurfacePreCommit, SurfaceCommitMsg, SurfacePrePush}
 }
 
 // Wiring is the declared gates.wiring section: where the hook files and the

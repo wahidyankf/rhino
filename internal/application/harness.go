@@ -380,11 +380,11 @@ func decodeHarnessCanonical(mapping map[string]any) (*harnessCanonical, error) {
 	}
 	decoded := &harnessCanonical{}
 	for key := range entry {
-		if key != "agents" && key != "skills" {
+		if key != keyAgents && key != keySkills {
 			return nil, fmt.Errorf("%w `%s`", errHarnessCanonicalNamesUnknownKey, key)
 		}
 	}
-	if rawAgents, present := entry["agents"]; present && rawAgents != nil {
+	if rawAgents, present := entry[keyAgents]; present && rawAgents != nil {
 		agents, ok := rawAgents.(map[string]any)
 		if !ok {
 			return nil, errHarnessCanonicalAgentsNamesNo
@@ -392,53 +392,53 @@ func decodeHarnessCanonical(mapping map[string]any) (*harnessCanonical, error) {
 		decoded.agents = &harnessCanonicalAgent{}
 		for key := range agents {
 			switch key {
-			case "name", "description", "tier", "grants", "denials", "constraints", "dispatches":
+			case keyName, keyDescription, keyTier, keyGrants, keyDenials, keyConstraints, keyDispatches:
 			default:
 				return nil, fmt.Errorf("%w `%s`", errHarnessCanonicalAgentsNamesUnknown, key)
 			}
 		}
 		var err error
-		if decoded.agents.name, err = harnessRequiredString(agents, "name", "harness canonical agents names no name"); err != nil {
+		if decoded.agents.name, err = harnessRequiredString(agents, keyName, "harness canonical agents names no name"); err != nil {
 			return nil, err
 		}
-		if decoded.agents.description, err = harnessRequiredString(agents, "description", "harness canonical agents names no description"); err != nil {
+		if decoded.agents.description, err = harnessRequiredString(agents, keyDescription, "harness canonical agents names no description"); err != nil {
 			return nil, err
 		}
-		if decoded.agents.tier, err = harnessOptionalString(agents, "tier", "harness canonical agents tier names no tier"); err != nil {
+		if decoded.agents.tier, err = harnessOptionalString(agents, keyTier, "harness canonical agents tier names no tier"); err != nil {
 			return nil, err
 		}
-		if decoded.agents.grants, err = harnessRequiredString(agents, "grants", "harness canonical agents names no grants"); err != nil {
+		if decoded.agents.grants, err = harnessRequiredString(agents, keyGrants, "harness canonical agents names no grants"); err != nil {
 			return nil, err
 		}
 		decoded.agents.hasGrants = true
-		if decoded.agents.denials, err = harnessRequiredString(agents, "denials", "harness canonical agents names no denials"); err != nil {
+		if decoded.agents.denials, err = harnessRequiredString(agents, keyDenials, "harness canonical agents names no denials"); err != nil {
 			return nil, err
 		}
 		decoded.agents.hasDenials = true
-		if decoded.agents.constraints, err = harnessRequiredString(agents, "constraints", "harness canonical agents names no constraints"); err != nil {
+		if decoded.agents.constraints, err = harnessRequiredString(agents, keyConstraints, "harness canonical agents names no constraints"); err != nil {
 			return nil, err
 		}
 		decoded.agents.hasConstraints = true
-		if decoded.agents.dispatches, err = harnessOptionalString(agents, "dispatches", "harness canonical agents dispatches names no dispatches"); err != nil {
+		if decoded.agents.dispatches, err = harnessOptionalString(agents, keyDispatches, "harness canonical agents dispatches names no dispatches"); err != nil {
 			return nil, err
 		}
 	}
-	if rawSkills, present := entry["skills"]; present && rawSkills != nil {
+	if rawSkills, present := entry[keySkills]; present && rawSkills != nil {
 		skills, ok := rawSkills.(map[string]any)
 		if !ok {
 			return nil, errHarnessCanonicalSkillsNamesNo
 		}
 		decoded.skills = &harnessCanonicalDocument{}
 		for key := range skills {
-			if key != "name" && key != "description" {
+			if key != keyName && key != keyDescription {
 				return nil, fmt.Errorf("%w `%s`", errHarnessCanonicalSkillsNamesUnknown, key)
 			}
 		}
 		var err error
-		if decoded.skills.name, err = harnessRequiredString(skills, "name", "harness canonical skills names no name"); err != nil {
+		if decoded.skills.name, err = harnessRequiredString(skills, keyName, "harness canonical skills names no name"); err != nil {
 			return nil, err
 		}
-		if decoded.skills.description, err = harnessRequiredString(skills, "description", "harness canonical skills names no description"); err != nil {
+		if decoded.skills.description, err = harnessRequiredString(skills, keyDescription, "harness canonical skills names no description"); err != nil {
 			return nil, err
 		}
 	}
@@ -488,10 +488,10 @@ func decodeHarnessAxes(raw any, key string) (harnessRequirements, error) {
 		name   string
 		target *[]string
 	}{
-		{"capabilities", &decoded.capabilities},
-		{"grants", &decoded.grants},
-		{"denials", &decoded.denials},
-		{"constraints", &decoded.constraints},
+		{keyCapabilities, &decoded.capabilities},
+		{keyGrants, &decoded.grants},
+		{keyDenials, &decoded.denials},
+		{keyConstraints, &decoded.constraints},
 		{"routes", &decoded.routes},
 		{"identities", &decoded.identities},
 	} {
@@ -503,7 +503,7 @@ func decodeHarnessAxes(raw any, key string) (harnessRequirements, error) {
 	}
 	for name := range entry {
 		switch name {
-		case "capabilities", "grants", "denials", "constraints", "routes", "identities":
+		case keyCapabilities, keyGrants, keyDenials, keyConstraints, "routes", "identities":
 		default:
 			return decoded, fmt.Errorf("%s %w `%s`", key, errNamesUnknownKey, name)
 		}
@@ -674,15 +674,15 @@ func decodeHarnessInstructionAdapter(entry map[string]any) (*harnessInstructionA
 	}
 	decoded := &harnessInstructionAdapter{}
 	for key := range mapping {
-		if key != "path" && key != "route" {
+		if key != keyPath && key != keyRoute {
 			return nil, fmt.Errorf("%w `%s`", errInstructionAdapterUnknownKey, key)
 		}
 	}
 	var err error
-	if decoded.path, err = harnessRequiredString(mapping, "path", "harness profiles instruction-adapter names no path"); err != nil {
+	if decoded.path, err = harnessRequiredString(mapping, keyPath, "harness profiles instruction-adapter names no path"); err != nil {
 		return nil, err
 	}
-	if decoded.route, err = harnessRequiredString(mapping, "route", "harness profiles instruction-adapter names no route"); err != nil {
+	if decoded.route, err = harnessRequiredString(mapping, keyRoute, "harness profiles instruction-adapter names no route"); err != nil {
 		return nil, err
 	}
 	return decoded, nil
@@ -709,29 +709,29 @@ func decodeHarnessAdapter(entry map[string]any, key string, machineLocal bool) (
 	for name := range mapping {
 		switch {
 		case name == "effort-values" && machineLocal:
-		case name == "path", name == "format", name == "route-field", name == "route", name == "identity",
-			name == "fixed", name == "tier-fields", name == "empty-tier", name == "lists", name == "dispatches",
-			name == "agents", name == "absent", name == "translations":
+		case name == keyPath, name == "format", name == "route-field", name == keyRoute, name == "identity",
+			name == "fixed", name == "tier-fields", name == "empty-tier", name == "lists", name == keyDispatches,
+			name == keyAgents, name == "absent", name == "translations":
 		default:
 			return nil, fmt.Errorf("harness profiles %s %w `%s`", key, errNamesUnknownKey, name)
 		}
 	}
 	var err error
-	if decoded.path, err = harnessRequiredString(mapping, "path", fmt.Sprintf("harness profiles %s names no path", key)); err != nil {
+	if decoded.path, err = harnessRequiredString(mapping, keyPath, fmt.Sprintf("harness profiles %s names no path", key)); err != nil {
 		return nil, err
 	}
 	format, err := harnessRequiredString(mapping, "format", fmt.Sprintf("harness profiles %s names no format", key))
 	if err != nil {
 		return nil, err
 	}
-	if format != "front-matter" && format != "toml" {
+	if format != formatFrontMatter && format != "toml" {
 		return nil, fmt.Errorf("harness profiles %s names unknown format `%s`: %w`", key, format, errExpectedFrontMatterOrToml)
 	}
 	decoded.format = format
 	if decoded.routeField, err = harnessRequiredString(mapping, "route-field", fmt.Sprintf("harness profiles %s names no route field", key)); err != nil {
 		return nil, err
 	}
-	if decoded.route, err = harnessRequiredString(mapping, "route", fmt.Sprintf("harness profiles %s names no route", key)); err != nil {
+	if decoded.route, err = harnessRequiredString(mapping, keyRoute, fmt.Sprintf("harness profiles %s names no route", key)); err != nil {
 		return nil, err
 	}
 	if decoded.identity, err = decodeHarnessStringMap(mapping, "identity", key, decodeHarnessIdentity); err != nil {
@@ -769,7 +769,7 @@ func decodeHarnessAdapter(entry map[string]any, key string, machineLocal bool) (
 
 func decodeHarnessIdentity(raw any) (string, error) {
 	value, ok := raw.(string)
-	if !ok || (value != "name" && value != "description") {
+	if !ok || (value != keyName && value != keyDescription) {
 		return "", fmt.Errorf("%w `%v`: expected `name` or `description`", errHarnessProfilesIdentityNamesUnknown, raw)
 	}
 	return value, nil
@@ -785,7 +785,7 @@ func decodeHarnessFixedValue(raw any) (string, error) {
 
 func decodeHarnessListName(raw any) (string, error) {
 	value, ok := raw.(string)
-	if !ok || value != "skills" {
+	if !ok || value != keySkills {
 		return "", fmt.Errorf("%w `%v`, expected `skills`", errHarnessProfilesListsUnknownVariant, raw)
 	}
 	return value, nil
@@ -824,16 +824,16 @@ func decodeHarnessTierFields(mapping map[string]any, adapter string, machineLoca
 	}
 	decoded := &harnessTierFields{}
 	for name := range entry {
-		if name != "model" && name != "effort" && (name != "effort-suffix" || !machineLocal) {
+		if name != keyModel && name != keyEffort && (name != "effort-suffix" || !machineLocal) {
 			return nil, fmt.Errorf("harness profiles %s %w `%s`", adapter, errTierFieldsNamesUnknownKey, name)
 		}
 	}
 	var err error
-	if decoded.model, err = harnessRequiredString(entry, "model", fmt.Sprintf("harness profiles %s tier-fields names no model", adapter)); err != nil {
+	if decoded.model, err = harnessRequiredString(entry, keyModel, fmt.Sprintf("harness profiles %s tier-fields names no model", adapter)); err != nil {
 		return nil, err
 	}
 	noEffort := fmt.Sprintf("harness profiles %s tier-fields names no effort", adapter)
-	effort, err := harnessOptionalString(entry, "effort", noEffort)
+	effort, err := harnessOptionalString(entry, keyEffort, noEffort)
 	if err != nil {
 		return nil, err
 	}
@@ -884,22 +884,22 @@ func decodeHarnessEmptyTier(mapping map[string]any, adapter string) (*harnessEmp
 	}
 	decoded := &harnessEmptyTier{}
 	for name := range entry {
-		if name != "model" && name != "effort" {
+		if name != keyModel && name != keyEffort {
 			return nil, fmt.Errorf("harness profiles %s %w `%s`", adapter, errEmptyTierNamesUnknownKey, name)
 		}
 	}
 	var err error
-	if decoded.model, err = harnessOptionalString(entry, "model", fmt.Sprintf("harness profiles %s empty-tier model names no model", adapter)); err != nil {
+	if decoded.model, err = harnessOptionalString(entry, keyModel, fmt.Sprintf("harness profiles %s empty-tier model names no model", adapter)); err != nil {
 		return nil, err
 	}
-	if decoded.effort, err = harnessOptionalString(entry, "effort", fmt.Sprintf("harness profiles %s empty-tier effort names no effort", adapter)); err != nil {
+	if decoded.effort, err = harnessOptionalString(entry, keyEffort, fmt.Sprintf("harness profiles %s empty-tier effort names no effort", adapter)); err != nil {
 		return nil, err
 	}
 	return decoded, nil
 }
 
 func decodeHarnessDispatches(mapping map[string]any, adapter string) (*harnessDispatches, error) {
-	raw, present := mapping["dispatches"]
+	raw, present := mapping[keyDispatches]
 	if !present || raw == nil {
 		return nil, nil //nolint:nilnil // An absent optional declaration decodes to nil with no error.
 	}
@@ -924,7 +924,7 @@ func decodeHarnessDispatches(mapping map[string]any, adapter string) (*harnessDi
 }
 
 func decodeHarnessAgentSelection(mapping map[string]any, adapter string) (*[]string, error) {
-	raw, present := mapping["agents"]
+	raw, present := mapping[keyAgents]
 	if !present || raw == nil {
 		return nil, nil //nolint:nilnil // An absent optional declaration decodes to nil with no error.
 	}
@@ -981,7 +981,7 @@ func decodeHarnessTranslation(entry map[string]any, adapter string) (harnessTran
 		return translation, err
 	}
 	switch when {
-	case "always", "requires", "denies", "constrains", "no-dispatches":
+	case whenAlways, "requires", "denies", "constrains", whenNoDispatches:
 		translation.when = when
 	default:
 		return translation, fmt.Errorf("harness profiles %s translations names unknown occasion `%s`: %w`", adapter, when, errExpectedAlwaysRequiresDeniesConstrains)
@@ -1043,16 +1043,16 @@ func decodeHarnessTier(declared map[string]any) (harnessTier, error) {
 	tier := harnessTier{}
 	for name := range declared {
 		switch name {
-		case "model", "model-resolve", "effort":
+		case keyModel, "model-resolve", keyEffort:
 		default:
 			return tier, fmt.Errorf("%w `%s`", errHarnessProfilesTiersNamesUnknown, name)
 		}
 	}
 	var err error
-	if tier.model, err = harnessOptionalString(declared, "model", "harness profiles tiers model names no model"); err != nil {
+	if tier.model, err = harnessOptionalString(declared, keyModel, "harness profiles tiers model names no model"); err != nil {
 		return tier, err
 	}
-	if tier.effort, err = harnessOptionalString(declared, "effort", "harness profiles tiers effort names no effort"); err != nil {
+	if tier.effort, err = harnessOptionalString(declared, keyEffort, "harness profiles tiers effort names no effort"); err != nil {
 		return tier, err
 	}
 	raw, present := declared["model-resolve"]
@@ -1424,7 +1424,7 @@ func validateHarnessProfiles(decoded *harnessConfig) ([]string, []string, string
 			return fail(fmt.Sprintf("harness: duplicated adapter profile `%s`", profile.id))
 		}
 		seen[profile.id] = true
-		if profile.machineLocal && profile.id == "tier" {
+		if profile.machineLocal && profile.id == keyTier {
 			return fail("harness: a profile id of `tier` is reserved when the harness `machine-local` group is declared")
 		}
 		unsupported := harnessRequirements{}
@@ -1481,7 +1481,7 @@ func validateHarnessProfiles(decoded *harnessConfig) ([]string, []string, string
 			{"grant", decoded.requirements.grants, profile.supports.grants, unsupported.grants},
 			{"denial", decoded.requirements.denials, profile.supports.denials, unsupported.denials},
 			{"constraint", decoded.requirements.constraints, profile.supports.constraints, unsupported.constraints},
-			{"route", decoded.requirements.routes, profile.supports.routes, nil},
+			{keyRoute, decoded.requirements.routes, profile.supports.routes, nil},
 			{"identity", decoded.requirements.identities, profile.supports.identities, nil},
 		} {
 			for _, item := range axis.unsupported {
@@ -1587,7 +1587,7 @@ func validateHarnessAdapterFields(profile string, adapter *harnessAdapter, agent
 	if reason, failed := validateHarnessRoute(profile, adapter.route); failed {
 		return fail(reason)
 	}
-	if (adapter.format == "front-matter") != (adapter.routeField == "body") {
+	if (adapter.format == formatFrontMatter) != (adapter.routeField == "body") {
 		return fail(fmt.Sprintf("profile `%s` has a route field incompatible with its adapter format", profile))
 	}
 	if strings.TrimSpace(adapter.routeField) == "" {
@@ -1652,7 +1652,7 @@ func validateHarnessAdapterFields(profile string, adapter *harnessAdapter, agent
 		if entries {
 			occurrences++
 		}
-		capability := translation.when == "always" || translation.when == "no-dispatches"
+		capability := translation.when == whenAlways || translation.when == whenNoDispatches
 		if strings.TrimSpace(translation.field) == "" ||
 			occurrences != 1 ||
 			capability != (translation.capability == nil) ||
@@ -1864,7 +1864,7 @@ func harnessDiscover(tree Tree, decoded *harnessConfig, agentsRoot string) ([]ha
 				continue
 			}
 			name := harnessSourceID(relative)
-			source, reason, failed := harnessReadSource(tree, path, "agent/"+name, "agent", shape)
+			source, reason, failed := harnessReadSource(tree, path, "agent/"+name, sourceAgent, shape)
 			if failed {
 				return fail(reason)
 			}
@@ -1926,9 +1926,9 @@ func harnessReadSource(tree Tree, path, ident, kind string, shape *harnessCanoni
 	contents, readErr := tree.Read(path)
 	if readErr != nil {
 		switch readErr.Kind {
-		case "missing":
+		case ReadMissing:
 			return fail(fmt.Sprintf("canonical source `%s` is missing", path))
-		case "not-text":
+		case ReadNotText:
 			return fail(fmt.Sprintf("canonical source `%s` holds non-text bytes", path))
 		default:
 			return fail(fmt.Sprintf("canonical source `%s` cannot be read: %s", path, readErr.Reason))
@@ -1979,7 +1979,7 @@ func requireHarnessDeclaredTiers(decoded *harnessConfig, sources []harnessSource
 	}
 	if tierField != nil {
 		for _, source := range sources {
-			if source.kind == "agent" && harnessSourceAgentTier(&source) == "" {
+			if source.kind == sourceAgent && harnessSourceAgentTier(&source) == "" {
 				return fmt.Sprintf("harness-tier-missing: canonical agent `%s` declares no tier in its `%s` field", source.path, *tierField), true
 			}
 		}
@@ -2002,7 +2002,7 @@ func requireHarnessDeclaredTiers(decoded *harnessConfig, sources []harnessSource
 // harnessSourceAgentTier is a canonical agent's tier; every other source
 // kind has none.
 func harnessSourceAgentTier(source *harnessSource) string {
-	if source.kind != "agent" || source.metadata == nil || source.metadata.tier == nil {
+	if source.kind != sourceAgent || source.metadata == nil || source.metadata.tier == nil {
 		return ""
 	}
 	return *source.metadata.tier
@@ -2057,7 +2057,7 @@ func harnessAgentSelectionOf(profile *harnessProfile) []string {
 // harnessSourceAgentName is a canonical agent's name; every other source
 // kind has none.
 func harnessSourceAgentName(source *harnessSource) string {
-	if source.kind != "agent" || source.metadata == nil {
+	if source.kind != sourceAgent || source.metadata == nil {
 		return ""
 	}
 	return source.metadata.name
@@ -2357,7 +2357,7 @@ func renderHarnessProfile(profile *harnessProfile, sources []harnessSource, mode
 		}
 	}
 	if profile.agentAdapter != nil {
-		if reason, failed := renderHarnessFamily(profile, profile.agentAdapter, "agent", selected, models, desired); failed {
+		if reason, failed := renderHarnessFamily(profile, profile.agentAdapter, sourceAgent, selected, models, desired); failed {
 			return reason, true
 		}
 	}
@@ -2433,7 +2433,7 @@ func renderHarnessAdapter(profile *harnessProfile, adapter *harnessAdapter, sour
 	sort.Strings(identityNames)
 	for _, field := range identityNames {
 		value := metadata.description
-		if adapter.identity[field] == "name" {
+		if adapter.identity[field] == keyName {
 			value = metadata.name
 		}
 		// Identity keys are unique and fields starts empty, so this add cannot fail.
@@ -2467,7 +2467,7 @@ func renderHarnessAdapter(profile *harnessProfile, adapter *harnessAdapter, sour
 	if adapter.tierFields != nil {
 		var model, effort *string
 		local := false
-		if source.kind == "agent" {
+		if source.kind == sourceAgent {
 			if binding, found := harnessLocalBinding(profile, metadata); found {
 				local, model, effort = true, &binding.Model, binding.Effort
 			}
@@ -2499,7 +2499,7 @@ func renderHarnessAdapter(profile *harnessProfile, adapter *harnessAdapter, sour
 	for _, translation := range adapter.translations {
 		applies := false
 		switch translation.when {
-		case "always":
+		case whenAlways:
 			applies = true
 		case "requires":
 			applies = translation.capability != nil && metadata.grants[*translation.capability]
@@ -2507,7 +2507,7 @@ func renderHarnessAdapter(profile *harnessProfile, adapter *harnessAdapter, sour
 			applies = translation.capability != nil && metadata.denials[*translation.capability]
 		case "constrains":
 			applies = translation.capability != nil && metadata.constraints[*translation.capability]
-		case "no-dispatches":
+		case whenNoDispatches:
 			applies = len(dispatches) == 0
 		}
 		if !applies {
@@ -2561,7 +2561,7 @@ func renderHarnessAdapter(profile *harnessProfile, adapter *harnessAdapter, sour
 	if failed {
 		return fail(reason)
 	}
-	if adapter.format == "front-matter" {
+	if adapter.format == formatFrontMatter {
 		return renderHarnessFrontMatter(fields, route)
 	}
 	if reason, failed := harnessAddScalar(fields, adapter.routeField, route); failed {
@@ -2818,12 +2818,12 @@ func harnessParseFrontMatter(path, contents string) (map[string]harnessCanonical
 		return nil, reason, true
 	}
 	lines := harnessLines(contents)
-	if len(lines) == 0 || lines[0] != "---" {
+	if len(lines) == 0 || lines[0] != frontMatterFence {
 		return fail(fmt.Sprintf("canonical source `%s` has no leading front matter", path))
 	}
 	closeAt := -1
 	for i := 1; i < len(lines); i++ {
-		if strings.TrimRightFunc(lines[i], unicode.IsSpace) == "---" {
+		if strings.TrimRightFunc(lines[i], unicode.IsSpace) == frontMatterFence {
 			closeAt = i
 			break
 		}
@@ -3094,7 +3094,7 @@ func harnessYAMLScalarOf(value string) (string, bool) {
 // harnessReservedPlain are the words YAML parsers read as something other than text when written plain.
 func harnessReservedPlain() map[string]bool {
 	return map[string]bool{
-		"null": true, "true": true, "false": true, "yes": true, "no": true, "on": true, "off": true, "y": true, "n": true,
+		yamlNull: true, "true": true, "false": true, "yes": true, "no": true, "on": true, "off": true, "y": true, "n": true,
 	}
 }
 
@@ -3409,7 +3409,7 @@ func harnessStaleMarkers(decoded *harnessConfig, tree Tree, plan *harnessPlanRes
 		text, readErr := tree.Read(path)
 		if readErr != nil {
 			switch readErr.Kind {
-			case "missing", "not-text":
+			case ReadMissing, ReadNotText:
 				// Gone since the walk, or not text: neither can carry a marker.
 				continue
 			default:
@@ -3470,9 +3470,9 @@ func harnessDifferences(tree Tree, plan *harnessPlanResult) []string {
 		case readErr == nil && current == desired:
 		case readErr == nil:
 			differences = append(differences, path+": divergent-adapter")
-		case readErr.Kind == "missing":
+		case readErr.Kind == ReadMissing:
 			differences = append(differences, path+": missing-adapter")
-		case readErr.Kind == "not-text":
+		case readErr.Kind == ReadNotText:
 			differences = append(differences, path+": non-text-adapter")
 		default:
 			differences = append(differences, path+": unreadable-adapter: "+readErr.Reason)

@@ -14,14 +14,14 @@ import (
 )
 
 func wordBudgetValidate(document *config.Document, tree Tree, format Format) Outcome {
-	mapping, ok := document.PolicyGroup("governance", "word-budget")
+	mapping, ok := document.PolicyGroup(groupGovernance, validatorWordBudget)
 	if !ok {
-		report := NewReport("word-budget", "file")
+		report := NewReport(validatorWordBudget, subjectFile)
 		report.Refusal = new("policies.governance.word-budget is not declared, and RHINO holds no default for it")
 		report.RefusalCode = domain.ConfigUndeclared
 		return report.Render(format)
 	}
-	if raw, present := mapping["surfaces"]; !present || raw == nil {
+	if raw, present := mapping[keySurfaces]; !present || raw == nil {
 		return wordBudgetRefused(format, domain.ConfigUnusable,
 			"word-budget.surfaces names no budget surfaces")
 	}
@@ -41,7 +41,7 @@ func wordBudgetValidate(document *config.Document, tree Tree, format Format) Out
 	if refusal != nil {
 		return wordBudgetRefused(format, refusal.code, refusal.reason)
 	}
-	report := NewReport("word-budget", "file")
+	report := NewReport(validatorWordBudget, subjectFile)
 	for _, file := range files {
 		path := file.path
 		if !isMarkdown(path) {
@@ -54,9 +54,9 @@ func wordBudgetValidate(document *config.Document, tree Tree, format Format) Out
 		text, readErr := tree.Read(file.source)
 		if readErr != nil {
 			switch readErr.Kind {
-			case "missing":
+			case ReadMissing:
 				continue
-			case "not-text":
+			case ReadNotText:
 				return wordBudgetRefused(format, domain.FileUnreadable, path+": holds no text")
 			default:
 				return wordBudgetRefused(format, domain.FileUnreadable, path+": "+readErr.Reason)
@@ -76,7 +76,7 @@ func wordBudgetValidate(document *config.Document, tree Tree, format Format) Out
 }
 
 func wordBudgetRefused(format Format, code domain.ErrorCode, reason string) Outcome {
-	report := NewReport("word-budget", "file")
+	report := NewReport(validatorWordBudget, subjectFile)
 	report.Refusal = &reason
 	report.RefusalCode = code
 	return report.Render(format)

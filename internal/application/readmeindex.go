@@ -42,9 +42,9 @@ type readmeTree struct {
 }
 
 func readmeValidate(document *config.Document, tree Tree, format Format) Outcome {
-	mapping, ok := document.PolicyGroup("markdown", "readme-index")
+	mapping, ok := document.PolicyGroup("markdown", validatorReadmeIndex)
 	if !ok {
-		report := NewReport("readme-index", "directory")
+		report := NewReport(validatorReadmeIndex, "directory")
 		report.Refusal = new("policies.markdown.readme-index is not declared, and RHINO holds no default for it")
 		report.RefusalCode = domain.ConfigUndeclared
 		return report.Render(format)
@@ -57,7 +57,7 @@ func readmeValidate(document *config.Document, tree Tree, format Format) Outcome
 	if err != nil {
 		return readmeRefused(format, domain.ConfigUnusable, err.Error())
 	}
-	report := NewReport("readme-index", "directory")
+	report := NewReport(validatorReadmeIndex, "directory")
 	if len(trees) > 0 {
 		// One walk answers every shape query below; see shapedTree.
 		tree = newShapedTree(tree)
@@ -140,11 +140,11 @@ func decodeReadmeIndex(mapping map[string]any) ([]readmeTree, error) {
 			return nil, errReadmeIndexTreesNamesNo
 		}
 		for key := range entry {
-			if key != "path" && key != "require-direct-children" && key != "annotations" && key != "exclusions" {
+			if key != keyPath && key != "require-direct-children" && key != "annotations" && key != "exclusions" {
 				return nil, fmt.Errorf("%w `%s`", errReadmeIndexTreesNameUnknown, key)
 			}
 		}
-		declared := readmeTree{path: entryString(entry, "path")}
+		declared := readmeTree{path: entryString(entry, keyPath)}
 		switch value := entry["require-direct-children"]; value {
 		case nil:
 		case true:
@@ -191,12 +191,12 @@ func decodeReadmeAnnotations(entry map[string]any) ([]readmeAnnotation, error) {
 			return nil, errIndexAnnotationsNoAnnotation
 		}
 		for key := range member {
-			if key != "path" && key != "text" {
+			if key != keyPath && key != keyText {
 				return nil, fmt.Errorf("%w `%s`", errReadmeIndexAnnotationsNameUnknown, key)
 			}
 		}
-		annotation := readmeAnnotation{path: entryString(member, "path")}
-		text, found := member["text"].(string)
+		annotation := readmeAnnotation{path: entryString(member, keyPath)}
+		text, found := member[keyText].(string)
 		if !found {
 			return nil, errIndexAnnotationsNoText
 		}
@@ -332,9 +332,9 @@ func readmeRead(tree Tree, path string) (string, bool, error) {
 	text, readErr := tree.Read(path)
 	if readErr != nil {
 		switch readErr.Kind {
-		case "missing":
+		case ReadMissing:
 			return "", false, nil
-		case "not-text":
+		case ReadNotText:
 			return "", false, fmt.Errorf("%s: %w", path, errHoldsNoText)
 		default:
 			return "", false, reasonError(path + ": " + readErr.Reason)
@@ -349,7 +349,7 @@ func readmeRead(tree Tree, path string) (string, bool, error) {
 func readmePresent(tree Tree, path string) bool {
 	if _, readErr := tree.Read(path); readErr == nil {
 		return true
-	} else if readErr.Kind != "missing" {
+	} else if readErr.Kind != ReadMissing {
 		return true
 	}
 	return tree.IsDirectory(path)
@@ -605,7 +605,7 @@ func IsDirectoryOf(files []string, path string) bool {
 }
 
 func readmeRefused(format Format, code domain.ErrorCode, reason string) Outcome {
-	report := NewReport("readme-index", "directory")
+	report := NewReport(validatorReadmeIndex, "directory")
 	report.Refusal = &reason
 	report.RefusalCode = code
 	return report.Render(format)

@@ -230,14 +230,14 @@ func (r *vaultRules) checkEntry(label string, entry config.VaultEntry) {
 		r.invalid(label)
 	}
 	switch entry.Class {
-	case "vault":
+	case classVault:
 		r.checkVaultEntry(label, entry)
 	case "derived", "generated":
-		if entry.Path == "" || !validGlob(entry.Path) || entry.Reason == "" || entry.By == "" || !onlyFields(entry, "path", "reason", "by") {
+		if entry.Path == "" || !validGlob(entry.Path) || entry.Reason == "" || entry.By == "" || !onlyFields(entry, keyPath, "reason", "by") {
 			r.invalid(label)
 		}
 	case "machine-local":
-		if entry.Path == "" || !validGlob(entry.Path) || entry.Reason == "" || !onlyFields(entry, "path", "reason") {
+		if entry.Path == "" || !validGlob(entry.Path) || entry.Reason == "" || !onlyFields(entry, keyPath, "reason") {
 			r.invalid(label)
 		}
 	default:
@@ -248,10 +248,10 @@ func (r *vaultRules) checkEntry(label string, entry config.VaultEntry) {
 // entryFields maps each manifest field of an entry to whether the entry sets it.
 func entryFields(entry config.VaultEntry) map[string]bool {
 	return map[string]bool{
-		"path":     entry.Path != "",
+		keyPath:    entry.Path != "",
 		"form":     entry.Form != "",
 		"app":      entry.App != "",
-		"env":      entry.Env != "",
+		formEnv:    entry.Env != "",
 		"secret":   entry.Secret != "",
 		"keys":     len(entry.Keys) > 0,
 		"mode":     entry.Mode != "",
@@ -282,22 +282,22 @@ func onlyFields(entry config.VaultEntry, allowed ...string) bool {
 // only the fields its form reads.
 func (r *vaultRules) checkVaultEntry(label string, entry config.VaultEntry) {
 	switch entry.Form {
-	case "env":
+	case formEnv:
 		// An env entry reads its items from keys, so an entry-level secret would be ignored.
 		if !isExactPath(entry.Path) || entry.App == "" || entry.Env == "" || len(entry.Keys) == 0 ||
 			hasInvalidKey(entry.Keys) || hasUnreadField(entry.Keys) ||
-			!onlyFields(entry, "path", "form", "app", "env", "keys", "mode") {
+			!onlyFields(entry, keyPath, "form", "app", formEnv, "keys", "mode") {
 			r.invalid(label)
 		}
-	case "file":
+	case formFile:
 		// A file entry names one secret, so keys would be ignored.
 		if !isExactPath(entry.Path) || entry.App == "" || entry.Env == "" || entry.Secret == "" ||
-			!onlyFields(entry, "path", "form", "app", "env", "secret", "mode") {
+			!onlyFields(entry, keyPath, "form", "app", formEnv, "secret", "mode") {
 			r.invalid(label)
 		}
-	case "resident":
+	case formResident:
 		if entry.App == "" || entry.Env == "" || entry.Secret == "" ||
-			!onlyFields(entry, "form", "app", "env", "secret", "consumer") {
+			!onlyFields(entry, "form", "app", formEnv, "secret", "consumer") {
 			r.invalid(label)
 		}
 	default:
@@ -333,12 +333,12 @@ func (r *vaultRules) checkGitHubDeclarations() {
 func (r *vaultRules) checkItems() {
 	r.owners = r.itemOwners()
 	for index, entry := range r.manifest.Entries {
-		if entry.Class != "vault" {
+		if entry.Class != classVault {
 			continue
 		}
 		label := entryLabel(index, entry)
 		switch entry.Form {
-		case "env":
+		case formEnv:
 			for _, key := range entry.Keys {
 				if key.Key == "" {
 					continue
@@ -349,7 +349,7 @@ func (r *vaultRules) checkItems() {
 				}
 				r.item(label, keyApp(entry, key), entry.Env, keySegment(key))
 			}
-		case "file", "resident":
+		case formFile, formResident:
 			r.item(label, entry.App, entry.Env, entry.Secret)
 		}
 	}
@@ -361,11 +361,11 @@ func (r *vaultRules) checkItems() {
 func (r *vaultRules) itemOwners() map[string][]int {
 	owners := map[string][]int{}
 	for index, entry := range r.manifest.Entries {
-		if entry.Class != "vault" {
+		if entry.Class != classVault {
 			continue
 		}
 		switch entry.Form {
-		case "env":
+		case formEnv:
 			for _, key := range entry.Keys {
 				if key.Key == "" || key.Reference {
 					continue
@@ -373,7 +373,7 @@ func (r *vaultRules) itemOwners() map[string][]int {
 				name := keyItem(r.manifest.Prefix, entry, key)
 				owners[name] = append(owners[name], index)
 			}
-		case "resident":
+		case formResident:
 			name := itemName(r.manifest.Prefix, entry.App, entry.Env, entry.Secret)
 			owners[name] = append(owners[name], index)
 		}

@@ -17,11 +17,11 @@ var (
 // vocabularies the oracle deserializes into enums. A value outside them is an
 // unknown variant, reported before any binding rule is applied.
 func gateInputKinds() []string {
-	return []string{"files", "regular-files", "commit-message", "commit-range", "repository-state"}
+	return []string{InputFiles, InputRegularFiles, InputCommitMessage, InputCommitRange, InputRepositoryState}
 }
 
 func gateInputSources() []string {
-	return []string{"git-index", "hook-message-file", "push-updates", "explicit-range", "checkout"}
+	return []string{SourceGitIndex, SourceHookMessageFile, SourcePushUpdates, SourceExplicitRange, SourceCheckout}
 }
 
 func gateExpansions() []string {
@@ -32,16 +32,16 @@ func gateExpansions() []string {
 // may supply which input kind.
 func sourceAccepts(kind, source string) bool {
 	switch kind {
-	case "files":
-		return source == "git-index" || source == "explicit-range" || source == "checkout"
-	case "regular-files":
-		return source == "git-index" || source == "explicit-range"
-	case "commit-message":
-		return source == "hook-message-file" || source == "explicit-range"
-	case "commit-range":
-		return source == "push-updates" || source == "explicit-range"
-	case "repository-state":
-		return source == "checkout"
+	case InputFiles:
+		return source == SourceGitIndex || source == SourceExplicitRange || source == SourceCheckout
+	case InputRegularFiles:
+		return source == SourceGitIndex || source == SourceExplicitRange
+	case InputCommitMessage:
+		return source == SourceHookMessageFile || source == SourceExplicitRange
+	case InputCommitRange:
+		return source == SourcePushUpdates || source == SourceExplicitRange
+	case InputRepositoryState:
+		return source == SourceCheckout
 	}
 	return false
 }
@@ -50,13 +50,13 @@ func sourceAccepts(kind, source string) bool {
 // kind offers to argv and environment.
 func inputHasField(kind, field string) bool {
 	switch kind {
-	case "files", "regular-files":
+	case InputFiles, InputRegularFiles:
 		return field == "paths"
-	case "commit-message":
+	case InputCommitMessage:
 		return field == "text"
-	case "commit-range":
+	case InputCommitRange:
 		return field == "base" || field == "head"
-	case "repository-state":
+	case InputRepositoryState:
 		return field == "root"
 	}
 	return false
@@ -98,16 +98,16 @@ func validateGateInputs(gate Gate) error {
 			if !sourceAccepts(kind, binding.Source) {
 				return fail(name, fmt.Sprintf("declares `%s` but %s is not a compatible source", kind, binding.Source))
 			}
-			if binding.Range != "" && binding.Source != "explicit-range" {
+			if binding.Range != "" && binding.Source != SourceExplicitRange {
 				return fail(name, "uses `range` with a source other than `explicit-range`")
 			}
-			if binding.Source == "explicit-range" && binding.Range != "explicit" {
+			if binding.Source == SourceExplicitRange && binding.Range != "explicit" {
 				return fail(name, "uses `explicit-range` without `range: explicit`")
 			}
-			if binding.Fallback != nil && binding.Source != "push-updates" {
+			if binding.Fallback != nil && binding.Source != SourcePushUpdates {
 				return fail(name, "uses `fallback` with a source other than `push-updates`")
 			}
-			if binding.Source == "push-updates" {
+			if binding.Source == SourcePushUpdates {
 				if binding.Fallback == nil {
 					return fail(name, "uses `push-updates` without a declared fallback ref")
 				}
@@ -153,7 +153,7 @@ func validateGateCommand(gate Gate) error {
 			if err != nil {
 				return err
 			}
-			if arg.Expand == "repeat" && ((kind != "files" && kind != "regular-files") || field != "paths") {
+			if arg.Expand == "repeat" && ((kind != InputFiles && kind != InputRegularFiles) || field != "paths") {
 				return fail(arg.Input, "uses `expand: repeat` for a field that is not a file-path sequence")
 			}
 			projected[name] = true

@@ -140,10 +140,10 @@ func environmentValidate(document *config.Document, tree Tree, format Format) Ou
 			source, readErr := tree.Read(path)
 			if readErr != nil {
 				switch readErr.Kind {
-				case "missing":
+				case ReadMissing:
 					findings[environmentFinding{rule: "declared-source-unread", path: path}] = true
 					continue
-				case "not-text":
+				case ReadNotText:
 					return RefuseWith(format, domain.FileUnreadable,
 						"environment detector source `"+path+"` holds no text")
 				default:
@@ -233,7 +233,7 @@ func renderEnvironmentFindings(findings []environmentFinding, inspected int, for
 	if format == JSON {
 		rendered := make([]string, 0, len(findings))
 		for _, finding := range findings {
-			key := "null"
+			key := yamlNull
 			if finding.hasKey {
 				key = domain.Quote(finding.key)
 			}
@@ -311,7 +311,7 @@ func decodeEnvironment(document *config.Document) (*environmentPolicy, *RefusalE
 	policy := &environmentPolicy{}
 	for key := range mapping {
 		switch key {
-		case "examples", "staged", "contracts", "detectors", "allowlists", "vault":
+		case "examples", "staged", "contracts", "detectors", "allowlists", classVault:
 		default:
 			return nil, &RefusalError{
 				Code:    domain.ConfigUnusable,
@@ -446,11 +446,11 @@ func decodeEnvironmentContracts(mapping map[string]any) ([]environmentContract, 
 			return nil, errEnvironmentContractsNamesNoContracts
 		}
 		for key := range entry {
-			if key != "path" && key != "keys" {
+			if key != keyPath && key != "keys" {
 				return nil, fmt.Errorf("%w `%s`", errEnvironmentContractsNamesUnknownKey, key)
 			}
 		}
-		path, found := entry["path"].(string)
+		path, found := entry[keyPath].(string)
 		if !found {
 			return nil, errEnvironmentContractsNamesNoPath
 		}
@@ -479,7 +479,7 @@ func decodeEnvironmentDetectors(mapping map[string]any) ([]environmentDetector, 
 			return nil, errEnvironmentDetectorsNamesNoDetectors
 		}
 		for key := range entry {
-			if key != "language" && key != "paths" {
+			if key != "language" && key != keyPaths {
 				return nil, fmt.Errorf("%w `%s`", errEnvironmentDetectorsNamesUnknownKey, key)
 			}
 		}
@@ -492,7 +492,7 @@ func decodeEnvironmentDetectors(mapping map[string]any) ([]environmentDetector, 
 		default:
 			return nil, fmt.Errorf("%w `%s`", errEnvironmentDetectorsNamesUnknownLanguage, language)
 		}
-		paths, err := decodeEnvironmentStrings(entry, "paths")
+		paths, err := decodeEnvironmentStrings(entry, keyPaths)
 		if err != nil {
 			return nil, err
 		}
@@ -518,7 +518,7 @@ func decodeEnvironmentAllowlists(mapping map[string]any) ([]environmentAllowlist
 		}
 		for key := range entry {
 			switch key {
-			case "rule", "path", "key", "reason", "owner", "expiry":
+			case "rule", keyPath, "key", "reason", "owner", "expiry":
 			default:
 				return nil, fmt.Errorf("%w `%s`", errEnvironmentAllowlistsNamesUnknownKey, key)
 			}
@@ -526,7 +526,7 @@ func decodeEnvironmentAllowlists(mapping map[string]any) ([]environmentAllowlist
 		allow := environmentAllowlist{}
 		var okRule, okPath, okKey, okReason, okOwner, okExpiry bool
 		allow.rule, okRule = entry["rule"].(string)
-		allow.path, okPath = entry["path"].(string)
+		allow.path, okPath = entry[keyPath].(string)
 		allow.key, okKey = entry["key"].(string)
 		allow.reason, okReason = entry["reason"].(string)
 		allow.owner, okOwner = entry["owner"].(string)
@@ -765,7 +765,7 @@ func ansibleAccesses(source string) ([]string, bool) {
 			}
 			continue
 		}
-		if lookup != "env" {
+		if lookup != formEnv {
 			remainder = rest
 			continue
 		}
@@ -823,7 +823,7 @@ func environmentInit(document *config.Document, tree Tree, store EnvironmentStor
 		contents, readErr := tree.Read(example.source)
 		if readErr != nil {
 			switch readErr.Kind {
-			case "missing":
+			case ReadMissing:
 				return RefuseWith(format, domain.FileMissing,
 					"environment example `"+example.source+"` is missing")
 			default:
@@ -888,7 +888,7 @@ func environmentBackup(document *config.Document, tree Tree, store EnvironmentSt
 		contents, readErr := tree.Read(example.target)
 		if readErr != nil {
 			switch readErr.Kind {
-			case "missing":
+			case ReadMissing:
 				return RefuseWith(format, domain.FileMissing,
 					"environment target `"+example.target+"` is missing")
 			default:
@@ -952,7 +952,7 @@ func environmentRestore(document *config.Document, tree Tree, store EnvironmentS
 		contents, readErr := tree.Read(source)
 		if readErr != nil {
 			switch readErr.Kind {
-			case "missing":
+			case ReadMissing:
 				return RefuseWith(format, domain.FileMissing,
 					"environment backup `"+source+"` is missing")
 			default:

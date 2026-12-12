@@ -23,7 +23,7 @@ type harnessLocalFiles struct {
 
 // harnessGap names the first requirement of one canonical agent that a profile declares unsupported, or nothing.
 func harnessGap(profile *harnessProfile, source *harnessSource) string {
-	if profile.unsupported == nil || source.kind != "agent" || source.metadata == nil {
+	if profile.unsupported == nil || source.kind != sourceAgent || source.metadata == nil {
 		return ""
 	}
 	for _, axis := range []struct {
@@ -98,7 +98,7 @@ func harnessDroppedDispatchNotes(profile *harnessProfile, sources []harnessSourc
 	unrendered := harnessUnrenderedAgents(profile, sources)
 	var notes []string
 	for _, source := range harnessSelectedSources(profile, sources) {
-		if source.kind != "agent" || source.metadata == nil {
+		if source.kind != sourceAgent || source.metadata == nil {
 			continue
 		}
 		for _, name := range source.metadata.dispatches {
@@ -263,7 +263,7 @@ func harnessOverriddenTiers(profile *harnessProfile, sources []harnessSource) ma
 	}
 	used, needed := map[string]bool{}, map[string]bool{}
 	for _, source := range harnessSelectedSources(profile, sources) {
-		if source.kind != "agent" || source.metadata == nil {
+		if source.kind != sourceAgent || source.metadata == nil {
 			continue
 		}
 		tier := harnessEffectiveTier(profile.overlay, source.metadata)
@@ -565,7 +565,7 @@ func harnessStaleAdapters(tree Tree, plan *harnessPlanResult, recorded map[strin
 		}
 		// The disk must also find a file under the recorded spelling: on a case-sensitive disk, a folder spelled
 		// otherwise is another folder.
-		if _, readErr := tree.Read(path); readErr != nil && readErr.Kind == "missing" {
+		if _, readErr := tree.Read(path); readErr != nil && readErr.Kind == ReadMissing {
 			continue
 		}
 		stale[path] = true

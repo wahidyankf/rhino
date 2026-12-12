@@ -85,6 +85,13 @@ func diagnose(stderr io.Writer, message any) {
 	_, _ = fmt.Fprintln(stderr, message) //nolint:errcheck // The exit code carries the failure; a refused line leaves the caller nothing to act on.
 }
 
+// The command words the fake dispatches on.
+const (
+	nounItem       = "item"
+	nounAttachment = "attachment"
+	flagItemID     = "--itemid"
+)
+
 // dispatch answers one bw call against the vault. Every call carries
 // --nointeraction. Only status answers without a session key, as the real bw does.
 func dispatch(vault *Vault, words []string, env map[string]bool, stdin io.Reader) outcome {
@@ -104,23 +111,23 @@ func dispatch(vault *Vault, words []string, env map[string]bool, stdin io.Reader
 	switch {
 	case len(args) == 4 && args[0] == "list" && args[1] == "items" && args[2] == "--search":
 		return jsonOutcome(vault.Search(args[3]))
-	case len(args) == 3 && args[0] == "get" && args[1] == "item":
+	case len(args) == 3 && args[0] == "get" && args[1] == nounItem:
 		item, ok := vault.Get(args[2])
 		if !ok {
 			return fail("Not found.")
 		}
 		return jsonOutcome(item)
-	case len(args) == 7 && args[0] == "get" && args[1] == "attachment" && args[3] == "--itemid" && args[5] == "--output":
+	case len(args) == 7 && args[0] == "get" && args[1] == nounAttachment && args[3] == flagItemID && args[5] == "--output":
 		return downloadOutcome(vault, args[2], args[4], args[6])
 	case len(args) == 1 && args[0] == "encode":
 		return encodeOutcome(stdin)
-	case len(args) == 2 && args[0] == "create" && args[1] == "item":
+	case len(args) == 2 && args[0] == "create" && args[1] == nounItem:
 		return createOutcome(vault, stdin)
-	case len(args) == 3 && args[0] == "edit" && args[1] == "item":
+	case len(args) == 3 && args[0] == "edit" && args[1] == nounItem:
 		return editOutcome(vault, args[2], stdin)
-	case len(args) == 6 && args[0] == "create" && args[1] == "attachment" && args[2] == "--file" && args[4] == "--itemid":
+	case len(args) == 6 && args[0] == "create" && args[1] == nounAttachment && args[2] == "--file" && args[4] == flagItemID:
 		return addAttachmentOutcome(vault, args[3], args[5])
-	case len(args) == 5 && args[0] == "delete" && args[1] == "attachment" && args[3] == "--itemid":
+	case len(args) == 5 && args[0] == "delete" && args[1] == nounAttachment && args[3] == flagItemID:
 		if !vault.DeleteAttachment(args[4], args[2]) {
 			return fail("Not found.")
 		}

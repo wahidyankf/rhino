@@ -129,7 +129,7 @@ func ExecuteWithVault(tree Tree, args []string, stdin *string, launcher Launcher
 		current = rerooted
 	}
 
-	if invocation.Category == "version" {
+	if invocation.Category == commandVersion {
 		return version(invocation.Format)
 	}
 
@@ -137,9 +137,9 @@ func ExecuteWithVault(tree Tree, args []string, stdin *string, launcher Launcher
 	if readErr != nil {
 		var reason string
 		switch readErr.Kind {
-		case "missing":
+		case ReadMissing:
 			reason = config.Path + ": no configuration file at line 1: RHINO holds no defaults, so every value it enforces has to be declared here"
-		case "not-text":
+		case ReadNotText:
 			reason = config.Path + ": holds no text"
 		default:
 			reason = config.Path + ": cannot be read at line 1: " + readErr.Reason
@@ -152,7 +152,7 @@ func ExecuteWithVault(tree Tree, args []string, stdin *string, launcher Launcher
 	}
 
 	switch invocation.Category {
-	case "repo-config":
+	case validatorRepoConfig:
 		if err := checkQualityGatesDeclaration(document); err != nil {
 			return reportRefused(invocation.Category, invocation.Format, err.Error())
 		}
@@ -162,7 +162,7 @@ func ExecuteWithVault(tree Tree, args []string, stdin *string, launcher Launcher
 		if _, _, _, err := document.HarnessLocalFiles(); err != nil {
 			return reportRefused(invocation.Category, invocation.Format, err.Error())
 		}
-		report := NewReport("repo-config", "configuration file")
+		report := NewReport(validatorRepoConfig, "configuration file")
 		report.Inspected = 1
 		return report.Render(invocation.Format)
 	case "gate-list":
@@ -173,37 +173,37 @@ func ExecuteWithVault(tree Tree, args []string, stdin *string, launcher Launcher
 		return gateWiringValidate(document, current, invocation.Format)
 	case "behaviour-coverage":
 		return behaviourCoverageValidate(document, current, invocation.Rules, invocation.Format)
-	case "gate":
+	case commandGate:
 		return gateRun(document, invocation, current, stdin, launcher, mutations)
-	case "emoji":
+	case validatorEmoji:
 		return emojiValidate(document, current, invocation.Format)
-	case "license":
+	case validatorLicense:
 		return licenseValidate(document, current, invocation.Format)
-	case "naming":
+	case validatorNaming:
 		return namingValidate(document, current, invocation.Format)
-	case "frontmatter":
+	case validatorFrontmatter:
 		return frontmatterValidate(document, current, invocation.Format)
-	case "heading-hierarchy":
+	case validatorHeadingHierarchy:
 		return headingValidate(document, current, invocation.Format)
-	case "internal-link":
+	case validatorInternalLink:
 		return internalLinkValidate(document, current, invocation.Format)
-	case "metadata":
+	case validatorMetadata:
 		return metadataValidate(document, current, invocation.Format)
-	case "mermaid":
+	case validatorMermaid:
 		return mermaidValidate(document, current, invocation.Files, stdin, invocation.Format)
-	case "readme-index":
+	case validatorReadmeIndex:
 		return readmeValidate(document, current, invocation.Format)
-	case "vendor":
+	case validatorVendor:
 		return vendorValidate(document, current, invocation.Format)
-	case "layers":
+	case validatorLayers:
 		return layersValidate(document, current, invocation.Format)
-	case "traceability":
+	case validatorTraceability:
 		return traceabilityValidate(document, current, invocation.Format)
-	case "quality-gates":
+	case validatorQualityGates:
 		return qualityGatesValidate(document, current, invocation.Format)
-	case "word-budget":
+	case validatorWordBudget:
 		return wordBudgetValidate(document, current, invocation.Format)
-	case "directory-map":
+	case validatorDirectoryMap:
 		return directoryMapValidate(document, current, invocation.Format, invocation.Directory)
 	case "environment-backup":
 		return environmentBackup(document, current, store, invocation.BackupDirectory, invocation.Format)
@@ -223,7 +223,7 @@ func ExecuteWithVault(tree Tree, args []string, stdin *string, launcher Launcher
 		return harnessValidate(document, current, invocation.Format)
 	case "harness-adapters-generate":
 		return harnessGenerate(document, current, adapters, models, invocation.LocalOnly, invocation.Format)
-	case "context-list":
+	case commandContextList:
 		return contextList(document, current, invocation.Example, invocation.Format)
 	default:
 		// Parse takes every category from its leaf table, and each of those
@@ -234,7 +234,7 @@ func ExecuteWithVault(tree Tree, args []string, stdin *string, launcher Launcher
 
 // Surfaces returns the closed lifecycle surface set.
 func Surfaces() []string {
-	return []string{"pre-commit", "commit-msg", "pre-push", "pull-request", "main", "scheduled", "manual"}
+	return []string{config.SurfacePreCommit, config.SurfaceCommitMsg, config.SurfacePrePush, config.SurfacePullRequest, config.SurfaceMain, config.SurfaceScheduled, config.SurfaceManual}
 }
 
 func gateList(document *config.Document, format Format) Outcome {
@@ -285,7 +285,7 @@ func gateValidate(document *config.Document, format Format) Outcome {
 
 func gateRun(document *config.Document, invocation *Invocation, tree Tree, stdin *string, launcher Launcher, mutations MutationRunner) Outcome {
 	if !document.HasGates() {
-		report := NewReport("gate", "configuration file")
+		report := NewReport(commandGate, "configuration file")
 		report.Refusal = new("gates section is not declared, and RHINO holds no default for it")
 		report.RefusalCode = domain.ConfigUndeclared
 		return report.Render(invocation.Format)
@@ -363,9 +363,9 @@ func gateRun(document *config.Document, invocation *Invocation, tree Tree, stdin
 			var mutated MutationOutcome
 			var mutateErr error
 			switch surface {
-			case "pre-commit":
+			case config.SurfacePreCommit:
 				mutated, mutateErr = mutations.ApplyIndex(mutation)
-			case "pull-request":
+			case config.SurfacePullRequest:
 				mutated, mutateErr = mutations.VerifyClean(mutation)
 			default:
 				mutateErr = errAGroupedMutationMayRun
@@ -479,11 +479,11 @@ func gateRunDocument(result string, code int, surface string, completed, changes
 func selectedGatePaths(binds map[string]config.GateBinding, resolved map[string]gateResolvedInput) []string {
 	union := map[string]bool{}
 	for name, binding := range binds {
-		if binding.Source != "git-index" && binding.Source != "explicit-range" {
+		if binding.Source != config.SourceGitIndex && binding.Source != config.SourceExplicitRange {
 			continue
 		}
 		input, ok := resolved[name]
-		if !ok || input.kind != "files" {
+		if !ok || input.kind != config.InputFiles {
 			continue
 		}
 		for _, path := range input.files {
@@ -502,7 +502,7 @@ func selectedGatePaths(binds map[string]config.GateBinding, resolved map[string]
 // the one shape whose empty selection passes without starting its mutator.
 func hasRegularFilesInput(gate config.Gate) bool {
 	for _, input := range gate.Inputs {
-		if input.Kind == "regular-files" {
+		if input.Kind == config.InputRegularFiles {
 			return true
 		}
 	}

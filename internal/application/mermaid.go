@@ -111,9 +111,9 @@ type fencedBlock struct {
 }
 
 func mermaidValidate(document *config.Document, tree Tree, files []string, stdin *string, format Format) Outcome {
-	mapping, ok := document.PolicyGroup("markdown", "mermaid")
+	mapping, ok := document.PolicyGroup("markdown", validatorMermaid)
 	if !ok {
-		report := NewReport("mermaid", "diagram")
+		report := NewReport(validatorMermaid, "diagram")
 		report.Refusal = new("policies.markdown.mermaid is not declared, and RHINO holds no default for it")
 		report.RefusalCode = domain.ConfigUndeclared
 		return report.Render(format)
@@ -150,10 +150,10 @@ func mermaidValidate(document *config.Document, tree Tree, files []string, stdin
 		return mermaidRefused(format, refused.code, refused.reason)
 	}
 	judgeEveryType := rules.allowedTypes != nil
-	report := NewReport("mermaid", "diagram")
+	report := NewReport(validatorMermaid, "diagram")
 	for _, document := range selected {
 		for _, block := range fencedBlocks(document.text) {
-			if strings.TrimSpace(block.info) != "mermaid" {
+			if strings.TrimSpace(block.info) != validatorMermaid {
 				continue
 			}
 			// The form comes before anything about the diagram's content. A
@@ -226,7 +226,7 @@ func mermaidSelect(tree Tree, files []string, stdin *string, excluded, shared []
 			text, readErr := tree.Read(path)
 			if readErr != nil {
 				switch readErr.Kind {
-				case "missing":
+				case ReadMissing:
 					return nil, &mermaidRefusal{domain.FileMissing, path + ": does not exist"}
 				default:
 					return nil, &mermaidRefusal{domain.FileUnreadable, path + ": cannot be read"}
@@ -251,9 +251,9 @@ func mermaidSelect(tree Tree, files []string, stdin *string, excluded, shared []
 		text, readErr := tree.Read(path)
 		if readErr != nil {
 			switch readErr.Kind {
-			case "missing":
+			case ReadMissing:
 				continue
-			case "not-text":
+			case ReadNotText:
 				return nil, &mermaidRefusal{domain.FileUnreadable, path + ": holds no text"}
 			default:
 				return nil, &mermaidRefusal{domain.FileUnreadable, path + ": " + readErr.Reason}
@@ -444,7 +444,7 @@ func readDiagram(block fencedBlock, judgeEveryType bool) *diagram {
 		trimmed := strings.TrimSpace(line.text)
 		// Front matter is configuration for the renderer, not diagram
 		// source, and the declaration sits after it.
-		if trimmed == "---" {
+		if trimmed == frontMatterFence {
 			inFrontMatter = !inFrontMatter
 			lines = append(lines, line)
 			continue
@@ -532,7 +532,7 @@ func diagramAccessibility(diagram *diagram, rules mermaidRules) []Finding {
 	}
 	line := diagramFirstLine(diagram)
 	var findings []Finding
-	for _, wanted := range [][2]string{{"accTitle", "title"}, {"accDescr", "description"}} {
+	for _, wanted := range [][2]string{{"accTitle", "title"}, {"accDescr", keyDescription}} {
 		declared := false
 		for _, text := range diagram.lines {
 			trimmed := strings.TrimSpace(text.text)
@@ -590,7 +590,7 @@ func diagramColors(diagram *diagram, rules mermaidRules) []Finding {
 // defaultClassRoles are what a `classDef default` must set for every node to
 // be legible with no class of its own.
 func defaultClassRoles() []string {
-	return []string{"fill", "stroke", "color"}
+	return []string{roleFill, roleStroke, roleColor}
 }
 
 // appliesDefaultClass reports whether the renderer applies `classDef
@@ -652,7 +652,7 @@ func themeOverrides(diagram *diagram, rules mermaidRules) []Finding {
 	inFrontMatter := false
 	for _, line := range diagram.lines {
 		trimmed := strings.TrimSpace(line.text)
-		if trimmed == "---" {
+		if trimmed == frontMatterFence {
 			inFrontMatter = !inFrontMatter
 			continue
 		}
@@ -689,11 +689,11 @@ func classDefinition(line int, rest string, rules mermaidRules) []Finding {
 		}
 		trimmed := strings.TrimSpace(value)
 		switch strings.TrimSpace(role) {
-		case "fill":
+		case roleFill:
 			fill = &trimmed
-		case "stroke":
+		case roleStroke:
 			stroke = &trimmed
-		case "color":
+		case roleColor:
 			textColor = &trimmed
 		}
 	}
@@ -706,7 +706,7 @@ func classDefinition(line int, rest string, rules mermaidRules) []Finding {
 	for _, role := range []struct {
 		name  string
 		value *string
-	}{{"fill", fill}, {"stroke", stroke}, {"color", textColor}} {
+	}{{roleFill, fill}, {roleStroke, stroke}, {roleColor, textColor}} {
 		if role.value != nil && !isSixDigitHex(*role.value) {
 			refuse(fmt.Sprintf("`%s:%s` is not a six-digit hex color, so it cannot be compared with the declared palette",
 				role.name, *role.value))
@@ -895,7 +895,7 @@ func containsColor(line string, strict bool) bool {
 			continue
 		}
 		fields := strings.Split(strings.TrimSpace(role), " ")
-		if last := fields[len(fields)-1]; (last == "fill" || last == "stroke" || last == "color") &&
+		if last := fields[len(fields)-1]; (last == roleFill || last == roleStroke || last == roleColor) &&
 			strings.TrimSpace(value) != "" {
 			return true
 		}
@@ -922,9 +922,9 @@ func isAssignedColor(before string) bool {
 		index--
 	}
 	switch word := strings.ToLower(trimmed[index:]); {
-	case word == "fill" || word == "stroke" || word == "background" || word == "bkg":
+	case word == roleFill || word == roleStroke || word == "background" || word == "bkg":
 		return true
-	case strings.HasSuffix(word, "color") || strings.HasSuffix(word, "bkg") || strings.HasSuffix(word, "border"):
+	case strings.HasSuffix(word, roleColor) || strings.HasSuffix(word, "bkg") || strings.HasSuffix(word, "border"):
 		return true
 	}
 	return false
@@ -1124,7 +1124,7 @@ func opensAccessibilityBlock(line string) bool {
 // class diagram it names a node a reader sees, and in a flowchart it applies
 // a classDef to one.
 func isNotLabelSource(kind mermaidKind, line string) bool {
-	if line == "" || strings.HasPrefix(line, "%%") || line == "---" {
+	if line == "" || strings.HasPrefix(line, "%%") || line == frontMatterFence {
 		return true
 	}
 	first := line
@@ -1404,7 +1404,7 @@ func graphemeCount(text string) int {
 }
 
 func mermaidRefused(format Format, code domain.ErrorCode, reason string) Outcome {
-	report := NewReport("mermaid", "diagram")
+	report := NewReport(validatorMermaid, "diagram")
 	report.Refusal = &reason
 	report.RefusalCode = code
 	return report.Render(format)

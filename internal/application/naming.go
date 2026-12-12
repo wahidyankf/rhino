@@ -45,9 +45,9 @@ type namingSurface struct {
 }
 
 func namingValidate(document *config.Document, tree Tree, format Format) Outcome {
-	mapping, ok := document.PolicyGroup("markdown", "naming")
+	mapping, ok := document.PolicyGroup("markdown", validatorNaming)
 	if !ok {
-		report := NewReport("naming", "file")
+		report := NewReport(validatorNaming, subjectFile)
 		report.Refusal = new("policies.markdown.naming is not declared, and RHINO holds no default for it")
 		report.RefusalCode = domain.ConfigUndeclared
 		return report.Render(format)
@@ -80,7 +80,7 @@ func namingValidate(document *config.Document, tree Tree, format Format) Outcome
 	if surfaceErr != nil {
 		return namingRefused(format, surfaceErr.code, surfaceErr.reason)
 	}
-	report := NewReport("naming", "file")
+	report := NewReport(validatorNaming, subjectFile)
 	for _, file := range files {
 		path := file.path
 		if !isMarkdown(path) {
@@ -124,11 +124,11 @@ func namingValidate(document *config.Document, tree Tree, format Format) Outcome
 // were forgotten" stays visible in the file.
 func decodeNaming(mapping map[string]any) ([]namingSurface, []string, error) {
 	for key := range mapping {
-		if key != "surfaces" && key != "exempt" {
+		if key != keySurfaces && key != "exempt" {
 			return nil, nil, fmt.Errorf("%w `%s`", errPoliciesMarkdownNamingNamesUnknown, key)
 		}
 	}
-	rawSurfaces, ok := mapping["surfaces"].([]any)
+	rawSurfaces, ok := mapping[keySurfaces].([]any)
 	if !ok {
 		return nil, nil, errNamingSurfacesNoSurfaces
 	}
@@ -143,11 +143,11 @@ func decodeNaming(mapping map[string]any) ([]namingSurface, []string, error) {
 			return nil, nil, errNamingSurfacesNoSurface
 		}
 		for key := range entry {
-			if key != "glob" && key != "style" && key != "separator" {
+			if key != keyGlob && key != "style" && key != "separator" {
 				return nil, nil, fmt.Errorf("%w `%s`", errNamingUnknownKey, key)
 			}
 		}
-		glob := valueAs[string](entry["glob"])
+		glob := valueAs[string](entry[keyGlob])
 		if strings.TrimSpace(glob) == "" {
 			return nil, nil, errNamingSurfaceNoGlob
 		}
@@ -369,7 +369,7 @@ func literalRoot(glob string) string {
 }
 
 func namingRefused(format Format, code domain.ErrorCode, reason string) Outcome {
-	report := NewReport("naming", "file")
+	report := NewReport(validatorNaming, subjectFile)
 	report.Refusal = &reason
 	report.RefusalCode = code
 	return report.Render(format)

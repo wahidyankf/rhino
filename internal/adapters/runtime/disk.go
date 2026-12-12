@@ -108,32 +108,32 @@ func (t *DiskTree) Files() []string {
 // Read returns one file as text. Links are never followed.
 func (t *DiskTree) Read(path string) (string, *TreeError) {
 	if leavesRoot(path) {
-		return "", &TreeError{Kind: "escapes", Reason: "`" + path + "` escapes the repository root"}
+		return "", &TreeError{Kind: application.ReadEscapes, Reason: "`" + path + "` escapes the repository root"}
 	}
 	// Every component is checked, the last included, before the file is
 	// opened: the operating system would otherwise follow a directory link in
 	// the middle of the path and read outside the repository.
 	if t.PassesThroughLink(path) {
-		return "", &TreeError{Kind: "escapes", Reason: "`" + path + "` passes through a filesystem link"}
+		return "", &TreeError{Kind: application.ReadEscapes, Reason: "`" + path + "` passes through a filesystem link"}
 	}
 	full := filepath.Join(t.Dir, filepath.FromSlash(path))
 	if _, err := hostFiles.Lstat(full); err != nil {
 		if os.IsNotExist(err) {
-			return "", &TreeError{Kind: "missing", Reason: path + ": no such file"}
+			return "", &TreeError{Kind: application.ReadMissing, Reason: path + ": no such file"}
 		}
 		// The path names something the repository cannot open: a blocked
 		// parent, a denied component. Only an absent path is missing.
-		return "", &TreeError{Kind: "unreadable", Reason: path + ": " + err.Error()}
+		return "", &TreeError{Kind: application.ReadUnreadable, Reason: path + ": " + err.Error()}
 	}
 	data, err := hostFiles.ReadFile(full)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return "", &TreeError{Kind: "missing", Reason: path + ": no such file"}
+			return "", &TreeError{Kind: application.ReadMissing, Reason: path + ": no such file"}
 		}
-		return "", &TreeError{Kind: "unreadable", Reason: path + ": " + err.Error()}
+		return "", &TreeError{Kind: application.ReadUnreadable, Reason: path + ": " + err.Error()}
 	}
 	if !utf8.Valid(data) {
-		return "", &TreeError{Kind: "not-text", Reason: path + ": holds no text"}
+		return "", &TreeError{Kind: application.ReadNotText, Reason: path + ": holds no text"}
 	}
 	return string(data), nil
 }
@@ -142,14 +142,14 @@ func (t *DiskTree) Read(path string) (string, *TreeError) {
 // path that passes through a link refuses, as Read does, and nothing is followed.
 func (t *DiskTree) FileMode(path string) (uint32, *TreeError) {
 	if leavesRoot(path) || t.PassesThroughLink(path) {
-		return 0, &TreeError{Kind: "escapes", Reason: "`" + path + "` passes through a filesystem link"}
+		return 0, &TreeError{Kind: application.ReadEscapes, Reason: "`" + path + "` passes through a filesystem link"}
 	}
 	info, err := hostFiles.Lstat(filepath.Join(t.Dir, filepath.FromSlash(path)))
 	if err != nil {
 		if os.IsNotExist(err) {
-			return 0, &TreeError{Kind: "missing", Reason: path + ": no such file"}
+			return 0, &TreeError{Kind: application.ReadMissing, Reason: path + ": no such file"}
 		}
-		return 0, &TreeError{Kind: "unreadable", Reason: path + ": " + err.Error()}
+		return 0, &TreeError{Kind: application.ReadUnreadable, Reason: path + ": " + err.Error()}
 	}
 	return uint32(info.Mode().Perm()), nil
 }
@@ -499,33 +499,33 @@ func (t *DiskTree) HookMessageFile(path string) (string, *TreeError) {
 		"--path-format=absolute", "--git-path", "COMMIT_EDITMSG"))
 	if err != nil {
 		if _, ok := errors.AsType[*exec.ExitError](err); ok {
-			return "", &TreeError{Kind: "unreadable", Reason: "the Git hook message-file boundary is unavailable"}
+			return "", &TreeError{Kind: application.ReadUnreadable, Reason: "the Git hook message-file boundary is unavailable"}
 		}
-		return "", &TreeError{Kind: "unreadable", Reason: "the Git hook message-file boundary is unavailable: " + err.Error()}
+		return "", &TreeError{Kind: application.ReadUnreadable, Reason: "the Git hook message-file boundary is unavailable: " + err.Error()}
 	}
 	if !utf8.Valid(output) {
-		return "", &TreeError{Kind: "unreadable", Reason: "the Git hook message-file boundary returned a non-UTF-8 path"}
+		return "", &TreeError{Kind: application.ReadUnreadable, Reason: "the Git hook message-file boundary returned a non-UTF-8 path"}
 	}
 	canonical := strings.TrimSpace(string(output))
 	if !filepath.IsAbs(canonical) {
-		return "", &TreeError{Kind: "unreadable", Reason: "the Git hook message-file boundary returned a relative path"}
+		return "", &TreeError{Kind: application.ReadUnreadable, Reason: "the Git hook message-file boundary returned a relative path"}
 	}
 	supplied := path
 	if !filepath.IsAbs(supplied) {
 		supplied = filepath.Join(t.Dir, filepath.FromSlash(path))
 	}
 	if supplied != canonical {
-		return "", &TreeError{Kind: "unreadable", Reason: "the supplied path is not Git's canonical COMMIT_EDITMSG"}
+		return "", &TreeError{Kind: application.ReadUnreadable, Reason: "the supplied path is not Git's canonical COMMIT_EDITMSG"}
 	}
 	data, err := hostFiles.ReadFile(canonical)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return "", &TreeError{Kind: "missing", Reason: path + ": no such file"}
+			return "", &TreeError{Kind: application.ReadMissing, Reason: path + ": no such file"}
 		}
-		return "", &TreeError{Kind: "unreadable", Reason: path + ": " + err.Error()}
+		return "", &TreeError{Kind: application.ReadUnreadable, Reason: path + ": " + err.Error()}
 	}
 	if !utf8.Valid(data) {
-		return "", &TreeError{Kind: "not-text", Reason: path + ": holds no text"}
+		return "", &TreeError{Kind: application.ReadNotText, Reason: path + ": holds no text"}
 	}
 	return string(data), nil
 }

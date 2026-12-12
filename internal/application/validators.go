@@ -38,9 +38,9 @@ func isEmoji(character rune) bool {
 }
 
 func emojiValidate(document *config.Document, tree Tree, format Format) Outcome {
-	mapping, found := document.PolicyGroup("conventions", "emoji")
+	mapping, found := document.PolicyGroup("conventions", validatorEmoji)
 	if !found {
-		report := NewReport("emoji", "file")
+		report := NewReport(validatorEmoji, subjectFile)
 		report.Refusal = new("policies.conventions.emoji is not declared, and RHINO holds no default for it")
 		report.RefusalCode = domain.ConfigUndeclared
 		return report.Render(format)
@@ -57,7 +57,7 @@ func emojiValidate(document *config.Document, tree Tree, format Format) Outcome 
 			return emojiRefused(format, domain.ConfigUnusable,
 				"convention-emoji.prohibited names no glob")
 		}
-		glob := valueAs[string](member["glob"])
+		glob := valueAs[string](member[keyGlob])
 		if strings.TrimSpace(glob) == "" {
 			return emojiRefused(format, domain.ConfigUnusable,
 				"convention-emoji.prohibited names no glob")
@@ -74,14 +74,14 @@ func emojiValidate(document *config.Document, tree Tree, format Format) Outcome 
 	if err != nil {
 		return emojiRefused(format, domain.ConfigUnusable, err.Error())
 	}
-	report := NewReport("emoji", "file")
+	report := NewReport(validatorEmoji, subjectFile)
 	for _, path := range selected {
 		text, readErr := tree.Read(path)
 		if readErr != nil {
 			switch readErr.Kind {
-			case "missing":
+			case ReadMissing:
 				continue
-			case "not-text":
+			case ReadNotText:
 				return emojiRefused(format, domain.FileUnreadable, path+": holds no text")
 			default:
 				return emojiRefused(format, domain.FileUnreadable, path+": "+readErr.Reason)
@@ -107,7 +107,7 @@ func emojiValidate(document *config.Document, tree Tree, format Format) Outcome 
 }
 
 func emojiRefused(format Format, code domain.ErrorCode, reason string) Outcome {
-	report := NewReport("emoji", "file")
+	report := NewReport(validatorEmoji, subjectFile)
 	report.Refusal = &reason
 	report.RefusalCode = code
 	return report.Render(format)

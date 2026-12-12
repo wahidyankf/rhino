@@ -24,7 +24,7 @@ var releaseVersion = regexp.MustCompile(`v[0-9]+\.[0-9]+\.[0-9]+`)
 // workflow with the trigger counts as calling the surface; any other caller
 // does not.
 func triggeredBy() map[string]string {
-	return map[string]string{"main": "push", "scheduled": "schedule", "manual": "workflow_dispatch"}
+	return map[string]string{config.SurfaceMain: "push", config.SurfaceScheduled: "schedule", config.SurfaceManual: "workflow_dispatch"}
 }
 
 // defaultAllowed is the allowed list of each local surface a repository does
@@ -32,9 +32,9 @@ func triggeredBy() map[string]string {
 // scan.
 func defaultAllowed() map[string][]string {
 	return map[string][]string{
-		"pre-commit": {"format-staged"},
-		"commit-msg": {"commit-message-lint"},
-		"pre-push":   {"leak-scan"},
+		config.SurfacePreCommit: {"format-staged"},
+		config.SurfaceCommitMsg: {"commit-message-lint"},
+		config.SurfacePrePush:   {"leak-scan"},
 	}
 }
 
@@ -249,7 +249,7 @@ func wiringSurfaceFindings(document *config.Document, wiring *config.Wiring, sca
 			})
 		}
 	}
-	if ids := document.GateIDsOn("pull-request"); len(ids) > 0 && wiring.Workflows && !calledOn(scan.calls, "pull-request", true) {
+	if ids := document.GateIDsOn(config.SurfacePullRequest); len(ids) > 0 && wiring.Workflows && !calledOn(scan.calls, config.SurfacePullRequest, true) {
 		findings = append(findings, entryFinding(document, "W03", ids[0],
 			"gates.entries."+ids[0]+".run-on.pull-request",
 			"the pull-request surface holds entries, and no workflow step calls `gate run --surface pull-request`"))
@@ -295,8 +295,8 @@ func calledOn(calls []wiringCall, surface string, workflowOnly bool) bool {
 // triggerMatches reports whether a workflow starts on the trigger a triggered
 // surface needs. The main surface needs a push to the main branch.
 func triggerMatches(workflow *config.Workflow, surface string) bool {
-	if surface == "main" {
-		return workflow.Triggers["push"] && contains(workflow.PushBranches, "main")
+	if surface == config.SurfaceMain {
+		return workflow.Triggers["push"] && contains(workflow.PushBranches, config.SurfaceMain)
 	}
 	return workflow.Triggers[triggeredBy()[surface]]
 }
@@ -330,7 +330,7 @@ func releaseFindings(scan *wiringScan) []Finding {
 // local surface holds only the entries its allowed list names. An entry is
 // allowed by its identifier or by its kind.
 func wiringEntryFindings(document *config.Document, wiring *config.Wiring, _ *wiringScan) []Finding {
-	if len(document.GateIDsOn("pull-request")) == 0 {
+	if len(document.GateIDsOn(config.SurfacePullRequest)) == 0 {
 		return nil
 	}
 	var findings []Finding
@@ -404,7 +404,7 @@ func readRuleFile(tree Tree, path string) (string, *ruleFault) {
 	if readErr == nil {
 		return text, nil
 	}
-	if readErr.Kind == "not-text" {
+	if readErr.Kind == ReadNotText {
 		return "", &ruleFault{code: domain.FileUnreadable, reason: path + ": holds no text"}
 	}
 	return "", &ruleFault{code: domain.FileUnreadable, reason: path + ": " + readErr.Reason}

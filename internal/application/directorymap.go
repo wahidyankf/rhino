@@ -22,9 +22,9 @@ const directoryMapSection = "## Directory Map"
 const directoryMapReadme = "README.md"
 
 func directoryMapValidate(document *config.Document, tree Tree, format Format, directory *string) Outcome {
-	mapping, ok := document.PolicyGroup("governance", "directory-map")
+	mapping, ok := document.PolicyGroup(groupGovernance, validatorDirectoryMap)
 	if !ok {
-		report := NewReport("directory-map", "directory")
+		report := NewReport(validatorDirectoryMap, "directory")
 		report.Refusal = new("policies.governance.directory-map is not declared, and RHINO holds no default for it")
 		report.RefusalCode = domain.ConfigUndeclared
 		return report.Render(format)
@@ -67,7 +67,7 @@ func directoryMapValidate(document *config.Document, tree Tree, format Format, d
 	} else {
 		selected = trees
 	}
-	report := NewReport("directory-map", "directory")
+	report := NewReport(validatorDirectoryMap, "directory")
 	for _, path := range selected {
 		for _, subdirectory := range directoryMapDirectories(tree.Files(), skipped, path) {
 			report.Inspected++
@@ -103,11 +103,11 @@ func decodeDirectoryMap(mapping map[string]any) ([]string, error) {
 			return nil, errDirectoryMapTreesNamesNo
 		}
 		for key := range entry {
-			if key != "path" {
+			if key != keyPath {
 				return nil, fmt.Errorf("%w `%s`", errDirectoryMapTreesNameUnknown, key)
 			}
 		}
-		path := valueAs[string](entry["path"])
+		path := valueAs[string](entry[keyPath])
 		trees = append(trees, path)
 	}
 	return trees, nil
@@ -160,11 +160,11 @@ func directoryMapInspect(tree Tree, directory string, report *Report) error {
 	text, readErr := tree.Read(readme)
 	if readErr != nil {
 		switch readErr.Kind {
-		case "missing":
+		case ReadMissing:
 			report.Findings = append(report.Findings, NewFinding("missing-readme", directory,
 				"missing README: a mapped directory has to document its own contents"))
 			return nil
-		case "not-text":
+		case ReadNotText:
 			return fmt.Errorf("%s: %w", readme, errHoldsNoText)
 		default:
 			return reasonError(readme + ": " + readErr.Reason)
@@ -322,7 +322,7 @@ func directoryMapIsScheme(prefix string) bool {
 }
 
 func directoryMapRefused(format Format, code domain.ErrorCode, reason string) Outcome {
-	report := NewReport("directory-map", "directory")
+	report := NewReport(validatorDirectoryMap, "directory")
 	report.Refusal = &reason
 	report.RefusalCode = code
 	return report.Render(format)

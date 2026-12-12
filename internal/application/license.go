@@ -26,9 +26,9 @@ type licensePath struct {
 }
 
 func licenseValidate(document *config.Document, tree Tree, format Format) Outcome {
-	mapping, ok := document.PolicyGroup("conventions", "license")
+	mapping, ok := document.PolicyGroup("conventions", validatorLicense)
 	if !ok {
-		report := NewReport("license", "license file")
+		report := NewReport(validatorLicense, "license file")
 		report.Refusal = new("policies.conventions.license is not declared, and RHINO holds no default for it")
 		report.RefusalCode = domain.ConfigUndeclared
 		return report.Render(format)
@@ -43,7 +43,7 @@ func licenseValidate(document *config.Document, tree Tree, format Format) Outcom
 				"license exclusions must be exact repository-relative paths")
 		}
 	}
-	report := NewReport("license", "license file")
+	report := NewReport(validatorLicense, "license file")
 	seen := map[string]bool{}
 	for _, entry := range paths {
 		if !licenseExactPath(entry.path) {
@@ -74,13 +74,13 @@ func licenseValidate(document *config.Document, tree Tree, format Format) Outcom
 		text, readErr := tree.Read(entry.path)
 		if readErr != nil {
 			switch readErr.Kind {
-			case "missing":
+			case ReadMissing:
 				report.Findings = append(report.Findings,
 					NewFinding("missing-license", entry.path, "the configured license file is absent"))
 				continue
-			case "not-text":
+			case ReadNotText:
 				return licenseRefused(format, domain.FileUnreadable, entry.path+": holds no text")
-			case "escapes":
+			case ReadEscapes:
 				return licenseRefused(format, domain.FileUnreadable, entry.path+": "+entry.path+
 					" passes through a symbolic link, which RHINO never follows")
 			default:
@@ -109,14 +109,14 @@ func licenseValidate(document *config.Document, tree Tree, format Format) Outcom
 // a policy the tool silently ignored would be a check that never ran.
 func decodeLicense(mapping map[string]any) ([]licensePath, []string, error) {
 	for key := range mapping {
-		if key != "paths" && key != "exclusions" {
+		if key != keyPaths && key != "exclusions" {
 			return nil, nil, fmt.Errorf("%w `%s`", errPoliciesConventionsLicenseNamesUnknown, key)
 		}
 	}
 	var rawPaths []any
-	if mapping["paths"] != nil {
+	if mapping[keyPaths] != nil {
 		var ok bool
-		rawPaths, ok = mapping["paths"].([]any)
+		rawPaths, ok = mapping[keyPaths].([]any)
 		if !ok {
 			return nil, nil, errLicensePathsNoLicensePaths
 		}
@@ -143,11 +143,11 @@ func decodeLicense(mapping map[string]any) ([]licensePath, []string, error) {
 			return nil, nil, errLicensePathsNoLicensePath
 		}
 		for key := range entry {
-			if key != "path" && key != "identifiers" && key != "sha256" {
+			if key != keyPath && key != "identifiers" && key != "sha256" {
 				return nil, nil, fmt.Errorf("%w `%s`", errLicensePathsUnknownKey, key)
 			}
 		}
-		path := valueAs[string](entry["path"])
+		path := valueAs[string](entry[keyPath])
 		if strings.TrimSpace(path) == "" {
 			return nil, nil, errLicensePathsNoLicensePath
 		}
@@ -222,7 +222,7 @@ func isLicenseDigest(value string) bool {
 }
 
 func licenseRefused(format Format, code domain.ErrorCode, reason string) Outcome {
-	report := NewReport("license", "license file")
+	report := NewReport(validatorLicense, "license file")
 	report.Refusal = &reason
 	report.RefusalCode = code
 	return report.Render(format)

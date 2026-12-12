@@ -284,7 +284,7 @@ type machineItem struct {
 // contextJSON renders the listing as one JSON document. A view with no entries and no root is the none status.
 func contextJSON(view contextView) Outcome {
 	document := contextDocument{
-		Command:       "context-list",
+		Command:       commandContextList,
 		Contexts:      []contextItem{},
 		Machines:      []machineItem{},
 		ProjectsRoot:  view.root,

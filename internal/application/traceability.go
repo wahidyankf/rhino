@@ -29,9 +29,9 @@ type traceabilityRelationship struct {
 }
 
 func traceabilityValidate(document *config.Document, tree Tree, format Format) Outcome {
-	mapping, ok := document.PolicyGroup("governance", "traceability")
+	mapping, ok := document.PolicyGroup(groupGovernance, validatorTraceability)
 	if !ok {
-		report := NewReport("traceability", "artifact")
+		report := NewReport(validatorTraceability, "artifact")
 		report.Refusal = new("policies.governance.traceability is not declared, and RHINO holds no default for it")
 		report.RefusalCode = domain.ConfigUndeclared
 		return report.Render(format)
@@ -65,7 +65,7 @@ func traceabilityValidate(document *config.Document, tree Tree, format Format) O
 				"every traceability relationship must name declared artifacts")
 		}
 	}
-	report := NewReport("traceability", "artifact")
+	report := NewReport(validatorTraceability, "artifact")
 	contents := make(map[string]string, len(byID))
 	// Sorted, so two runs produce byte-identical output.
 	ids := make([]string, 0, len(byID))
@@ -78,11 +78,11 @@ func traceabilityValidate(document *config.Document, tree Tree, format Format) O
 		text, readErr := tree.Read(path)
 		if readErr != nil {
 			switch readErr.Kind {
-			case "missing":
+			case ReadMissing:
 				report.Findings = append(report.Findings, NewFinding("missing-traceability-artifact", path,
 					"the declared traceability artifact is absent"))
 				continue
-			case "not-text":
+			case ReadNotText:
 				return traceabilityRefused(format, domain.FileUnreadable, path+": holds no text")
 			default:
 				return traceabilityRefused(format, domain.FileUnreadable, path+": "+readErr.Reason)
@@ -152,12 +152,12 @@ func decodeTraceabilityArtifacts(mapping map[string]any) ([]traceabilityArtifact
 			continue
 		}
 		for key := range entry {
-			if key != "id" && key != "path" {
+			if key != "id" && key != keyPath {
 				return nil, fmt.Errorf("%w `%s`", errTraceabilityArtifactsNameUnknownKey, key)
 			}
 		}
 		id := valueAs[string](entry["id"])
-		path := valueAs[string](entry["path"])
+		path := valueAs[string](entry[keyPath])
 		artifacts = append(artifacts, traceabilityArtifact{id: id, path: path})
 	}
 	return artifacts, nil
@@ -195,7 +195,7 @@ func decodeTraceabilityRelationships(mapping map[string]any) ([]traceabilityRela
 }
 
 func traceabilityRefused(format Format, code domain.ErrorCode, reason string) Outcome {
-	report := NewReport("traceability", "artifact")
+	report := NewReport(validatorTraceability, "artifact")
 	report.Refusal = &reason
 	report.RefusalCode = code
 	return report.Render(format)

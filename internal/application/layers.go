@@ -26,9 +26,9 @@ type layerPolicy struct {
 }
 
 func layersValidate(document *config.Document, tree Tree, format Format) Outcome {
-	mapping, ok := document.PolicyGroup("governance", "layers")
+	mapping, ok := document.PolicyGroup(groupGovernance, validatorLayers)
 	if !ok {
-		report := NewReport("layers", "governance directory")
+		report := NewReport(validatorLayers, "governance directory")
 		report.Refusal = new("policies.governance.layers is not declared, and RHINO holds no default for it")
 		report.RefusalCode = domain.ConfigUndeclared
 		return report.Render(format)
@@ -73,7 +73,7 @@ func layersValidate(document *config.Document, tree Tree, format Format) Outcome
 		return layersRefused(format, domain.FileUnreadable,
 			policy.root+": passes through a symbolic link, which RHINO never follows")
 	}
-	report := NewReport("layers", "governance directory")
+	report := NewReport(validatorLayers, "governance directory")
 	actual := map[string]bool{}
 	for _, child := range tree.Children(policy.root) {
 		if name, ok := strings.CutPrefix(child, policy.root+"/"); ok {
@@ -135,12 +135,12 @@ func layersValidate(document *config.Document, tree Tree, format Format) Outcome
 func decodeLayers(mapping map[string]any) (layerPolicy, error) {
 	var policy layerPolicy
 	for key := range mapping {
-		if key != "root" && key != "order" && key != "categories" {
+		if key != keyRoot && key != "order" && key != "categories" {
 			return layerPolicy{}, fmt.Errorf("%w `%s`", errPoliciesGovernanceLayersNamesUnknown, key)
 		}
 	}
-	if mapping["root"] != nil {
-		root, ok := mapping["root"].(string)
+	if mapping[keyRoot] != nil {
+		root, ok := mapping[keyRoot].(string)
 		if !ok {
 			return layerPolicy{}, errLayersRootNamesNoLayer
 		}
@@ -206,7 +206,7 @@ func layerLists(categories []string, category string) bool {
 }
 
 func layersRefused(format Format, code domain.ErrorCode, reason string) Outcome {
-	report := NewReport("layers", "governance directory")
+	report := NewReport(validatorLayers, "governance directory")
 	report.Refusal = &reason
 	report.RefusalCode = code
 	return report.Render(format)

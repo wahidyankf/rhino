@@ -55,11 +55,11 @@ func localFileKeys() []string {
 }
 
 func localEntryKeys() []string {
-	return []string{"name", "when_to_use", "path", "access", "notes", "hosts"}
+	return []string{keyName, keyWhenToUse, keyPath, "access", "notes", "hosts"}
 }
 
 func localMachineKeys() []string {
-	return []string{"name", "when_to_use", "ssh", "path", "notes", "hosts", "hostname"}
+	return []string{keyName, keyWhenToUse, "ssh", keyPath, "notes", "hosts", "hostname"}
 }
 
 // DecodeLocalContext decodes and validates one machine-local agent-context file. The file argument names it in
@@ -174,9 +174,9 @@ func decodeLocalEntry(file string, number int, item any) (LocalContextEntry, err
 		check func(value string) string
 		into  *string
 	}{
-		{"name", nameReason, &entry.Name},
-		{"when_to_use", oneLineReason, &entry.WhenToUse},
-		{"path", oneLineReason, &entry.Path},
+		{keyName, nameReason, &entry.Name},
+		{keyWhenToUse, oneLineReason, &entry.WhenToUse},
+		{keyPath, oneLineReason, &entry.Path},
 		{"access", accessReason, &entry.Access},
 	}
 	for _, field := range fields {
@@ -214,10 +214,10 @@ func decodeLocalMachine(file string, number int, item any) (LocalMachine, error)
 		check func(value string) string
 		into  *string
 	}{
-		{"name", nameReason, &machine.Name},
-		{"when_to_use", oneLineReason, &machine.WhenToUse},
+		{keyName, nameReason, &machine.Name},
+		{keyWhenToUse, oneLineReason, &machine.WhenToUse},
 		{"ssh", sshReason, &machine.SSH},
-		{"path", tildePathReason, &machine.Path},
+		{keyPath, tildePathReason, &machine.Path},
 	}
 	for _, field := range fields {
 		value, reason := requiredText(mapping, field.key, field.check)

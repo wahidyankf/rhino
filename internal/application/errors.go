@@ -140,7 +140,7 @@ var (
 	errNamingSurfacesNoSurfaces                      = errors.New("policies.markdown.naming.surfaces names no surfaces")
 	errNamingSurfacesNoSurface                       = errors.New("policies.markdown.naming.surfaces names no surface")
 	errPoliciesMarkdownReadmeIndexNames              = errors.New("policies.markdown.readme-index names unknown key")
-	errQualityGates                                  = errors.New("quality-gates")
+	errQualityGates                                  = errors.New(validatorQualityGates)
 	errQualityGatesDefaultsModeNames                 = errors.New("quality-gates.defaults.mode names no gate mode")
 	errQualityGatesDefaultsNamesNo                   = errors.New("quality-gates.defaults names no run defaults")
 	errQualityGatesDefaultsNamesUnknown              = errors.New("quality-gates.defaults names unknown key")

@@ -135,13 +135,13 @@ func decodeVaultEntries(parent *vaultFields) ([]VaultEntry, error) {
 	entries := make([]VaultEntry, 0, len(items))
 	for index, item := range items {
 		path := fmt.Sprintf("environment.vault.entries[%d]", index)
-		fields, err := newVaultFields(item, path, "path", "class", "form", "app", "env", "secret",
+		fields, err := newVaultFields(item, path, keyPath, "class", "form", "app", "env", "secret",
 			"mode", "reason", "by", "consumer", "keys")
 		if err != nil {
 			return nil, err
 		}
 		entry := VaultEntry{
-			Path: fields.text("path"), Class: fields.text("class"), Form: fields.text("form"),
+			Path: fields.text(keyPath), Class: fields.text("class"), Form: fields.text("form"),
 			App: fields.text("app"), Env: fields.text("env"), Secret: fields.text("secret"),
 			Mode: fields.text("mode"), Reason: fields.text("reason"), By: fields.text("by"),
 			Consumer: fields.text("consumer"),
@@ -200,11 +200,11 @@ func decodeVaultTemplates(parent *vaultFields) ([]VaultTemplate, error) {
 	}
 	templates := make([]VaultTemplate, 0, len(items))
 	for index, item := range items {
-		fields, err := newVaultFields(item, fmt.Sprintf("environment.vault.templates[%d]", index), "path", "for")
+		fields, err := newVaultFields(item, fmt.Sprintf("environment.vault.templates[%d]", index), keyPath, "for")
 		if err != nil {
 			return nil, err
 		}
-		templates = append(templates, VaultTemplate{Path: fields.text("path"), For: fields.text("for")})
+		templates = append(templates, VaultTemplate{Path: fields.text(keyPath), For: fields.text("for")})
 		if err := fields.failure(); err != nil {
 			return nil, err
 		}
@@ -238,11 +238,11 @@ func decodeVaultGitHubSecrets(parent *vaultFields) ([]VaultGitHubSecret, error) 
 	secrets := make([]VaultGitHubSecret, 0, len(items))
 	for index, item := range items {
 		path := fmt.Sprintf("environment.vault.github.secrets[%d]", index)
-		fields, err := newVaultFields(item, path, "name", "source")
+		fields, err := newVaultFields(item, path, keyName, "source")
 		if err != nil {
 			return nil, err
 		}
-		secret := VaultGitHubSecret{Name: fields.text("name")}
+		secret := VaultGitHubSecret{Name: fields.text(keyName)}
 		if raw, present := fields.present("source"); present {
 			if secret.Source, err = decodeVaultSource(raw, path+".source"); err != nil {
 				return nil, err
@@ -272,11 +272,11 @@ func decodeVaultGitHubVariables(parent *vaultFields) ([]VaultGitHubVariable, err
 	}
 	variables := make([]VaultGitHubVariable, 0, len(items))
 	for index, item := range items {
-		fields, err := newVaultFields(item, fmt.Sprintf("environment.vault.github.variables[%d]", index), "name", "note")
+		fields, err := newVaultFields(item, fmt.Sprintf("environment.vault.github.variables[%d]", index), keyName, "note")
 		if err != nil {
 			return nil, err
 		}
-		variables = append(variables, VaultGitHubVariable{Name: fields.text("name"), Note: fields.text("note")})
+		variables = append(variables, VaultGitHubVariable{Name: fields.text(keyName), Note: fields.text("note")})
 		if err := fields.failure(); err != nil {
 			return nil, err
 		}

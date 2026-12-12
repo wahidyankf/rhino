@@ -33,9 +33,9 @@ type vendorPolicy struct {
 }
 
 func vendorValidate(document *config.Document, tree Tree, format Format) Outcome {
-	mapping, ok := document.PolicyGroup("governance", "vendor")
+	mapping, ok := document.PolicyGroup(groupGovernance, validatorVendor)
 	if !ok {
-		report := NewReport("vendor", "file")
+		report := NewReport(validatorVendor, subjectFile)
 		report.Refusal = new("policies.governance.vendor is not declared, and RHINO holds no default for it")
 		report.RefusalCode = domain.ConfigUndeclared
 		return report.Render(format)
@@ -80,7 +80,7 @@ func vendorValidate(document *config.Document, tree Tree, format Format) Outcome
 				root+": passes through a symbolic link, which RHINO never follows")
 		}
 	}
-	report := NewReport("vendor", "file")
+	report := NewReport(validatorVendor, subjectFile)
 	for _, path := range tree.Files() {
 		inside := false
 		for _, root := range policy.roots {
@@ -105,9 +105,9 @@ func vendorValidate(document *config.Document, tree Tree, format Format) Outcome
 		text, readErr := tree.Read(path)
 		if readErr != nil {
 			switch readErr.Kind {
-			case "missing":
+			case ReadMissing:
 				continue
-			case "not-text":
+			case ReadNotText:
 				return vendorRefused(format, domain.FileUnreadable, path+": holds no text")
 			default:
 				return vendorRefused(format, domain.FileUnreadable, path+": "+readErr.Reason)
@@ -199,7 +199,7 @@ func decodeVendorExceptions(mapping map[string]any) ([]vendorException, error) {
 			return nil, errVocabularyExceptionsNoExceptions
 		}
 		for key := range entry {
-			if key != "term" && key != "paths" {
+			if key != "term" && key != keyPaths {
 				return nil, fmt.Errorf("%w `%s`", errVendorVocabularyExceptionsNameUnknown, key)
 			}
 		}
@@ -208,8 +208,8 @@ func decodeVendorExceptions(mapping map[string]any) ([]vendorException, error) {
 			return nil, errVocabularyExceptionsNoTerm
 		}
 		var paths []string
-		if entry["paths"] != nil {
-			rawPaths, ok := entry["paths"].([]any)
+		if entry[keyPaths] != nil {
+			rawPaths, ok := entry[keyPaths].([]any)
 			if !ok {
 				return nil, errVocabularyExceptionsNoPaths
 			}
@@ -247,7 +247,7 @@ func vendorExcepted(policy vendorPolicy, path, term string) bool {
 }
 
 func vendorRefused(format Format, code domain.ErrorCode, reason string) Outcome {
-	report := NewReport("vendor", "file")
+	report := NewReport(validatorVendor, subjectFile)
 	report.Refusal = &reason
 	report.RefusalCode = code
 	return report.Render(format)

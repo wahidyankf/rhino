@@ -65,9 +65,9 @@ type linkDestination struct {
 }
 
 func internalLinkValidate(document *config.Document, tree Tree, format Format) Outcome {
-	mapping, ok := document.PolicyGroup("markdown", "internal-link")
+	mapping, ok := document.PolicyGroup("markdown", validatorInternalLink)
 	if !ok {
-		report := NewReport("internal-link", "link")
+		report := NewReport(validatorInternalLink, "link")
 		report.Refusal = new("policies.markdown.internal-link is not declared, and RHINO holds no default for it")
 		report.RefusalCode = domain.ConfigUndeclared
 		return report.Render(format)
@@ -89,14 +89,14 @@ func internalLinkValidate(document *config.Document, tree Tree, format Format) O
 	if err != nil {
 		return internalLinkRefused(format, domain.ConfigUnusable, err.Error())
 	}
-	report := NewReport("internal-link", "link")
+	report := NewReport(validatorInternalLink, "link")
 	for _, path := range scanMarkdown(tree.Files(), shared) {
 		text, readErr := tree.Read(path)
 		if readErr != nil {
 			switch readErr.Kind {
-			case "missing":
+			case ReadMissing:
 				continue
-			case "not-text":
+			case ReadNotText:
 				return internalLinkRefused(format, domain.FileUnreadable, path+": holds no text")
 			default:
 				return internalLinkRefused(format, domain.FileUnreadable, path+": "+readErr.Reason)
@@ -283,7 +283,7 @@ func withoutCodeSpans(line string) string {
 }
 
 func internalLinkRefused(format Format, code domain.ErrorCode, reason string) Outcome {
-	report := NewReport("internal-link", "link")
+	report := NewReport(validatorInternalLink, "link")
 	report.Refusal = &reason
 	report.RefusalCode = code
 	return report.Render(format)

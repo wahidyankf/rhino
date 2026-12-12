@@ -32,9 +32,9 @@ type frontmatterEntry struct {
 }
 
 func frontmatterValidate(document *config.Document, tree Tree, format Format) Outcome {
-	mapping, ok := document.PolicyGroup("markdown", "frontmatter")
+	mapping, ok := document.PolicyGroup("markdown", validatorFrontmatter)
 	if !ok {
-		report := NewReport("frontmatter", "file")
+		report := NewReport(validatorFrontmatter, subjectFile)
 		report.Refusal = new("policies.markdown.frontmatter is not declared, and RHINO holds no default for it")
 		report.RefusalCode = domain.ConfigUndeclared
 		return report.Render(format)
@@ -57,7 +57,7 @@ func frontmatterValidate(document *config.Document, tree Tree, format Format) Ou
 	if surfaceErr != nil {
 		return frontmatterRefused(format, surfaceErr.code, surfaceErr.reason)
 	}
-	report := NewReport("frontmatter", "file")
+	report := NewReport(validatorFrontmatter, subjectFile)
 	for _, file := range files {
 		path := file.path
 		if !isMarkdown(path) {
@@ -79,9 +79,9 @@ func frontmatterValidate(document *config.Document, tree Tree, format Format) Ou
 		text, readErr := tree.Read(file.source)
 		if readErr != nil {
 			switch readErr.Kind {
-			case "missing":
+			case ReadMissing:
 				continue
-			case "not-text":
+			case ReadNotText:
 				return frontmatterRefused(format, domain.FileUnreadable, path+": holds no text")
 			default:
 				return frontmatterRefused(format, domain.FileUnreadable, path+": "+readErr.Reason)
@@ -99,11 +99,11 @@ func frontmatterValidate(document *config.Document, tree Tree, format Format) Ou
 // requirements were forgotten have to look different in the file.
 func decodeFrontmatter(mapping map[string]any) ([]frontmatterSurface, error) {
 	for key := range mapping {
-		if key != "surfaces" {
+		if key != keySurfaces {
 			return nil, fmt.Errorf("%w `%s`", errPoliciesMarkdownFrontmatterNamesUnknown, key)
 		}
 	}
-	rawSurfaces, ok := mapping["surfaces"].([]any)
+	rawSurfaces, ok := mapping[keySurfaces].([]any)
 	if !ok {
 		return nil, errFrontmatterSurfacesNoSurfaces
 	}
@@ -114,11 +114,11 @@ func decodeFrontmatter(mapping map[string]any) ([]frontmatterSurface, error) {
 			return nil, errFrontmatterSurfacesNoSurface
 		}
 		for key := range entry {
-			if key != "glob" && key != "require" && key != "enum" && key != "iso-date" && key != "forbid" {
+			if key != keyGlob && key != "require" && key != "enum" && key != "iso-date" && key != "forbid" {
 				return nil, fmt.Errorf("%w `%s`", errMdFrontmatterSurfacesNamesUnknown, key)
 			}
 		}
-		glob := valueAs[string](entry["glob"])
+		glob := valueAs[string](entry[keyGlob])
 		if strings.TrimSpace(glob) == "" {
 			return nil, errFrontmatterSurfacesNoGlob
 		}
@@ -273,12 +273,12 @@ func inspectFrontmatter(path, text string, surface frontmatterSurface, report *R
 func readHead(text string) ([]frontmatterEntry, bool) {
 	var entries []frontmatterEntry
 	lines := strings.Split(text, "\n")
-	if len(lines) == 0 || strings.TrimRightFunc(lines[0], unicode.IsSpace) != "---" {
+	if len(lines) == 0 || strings.TrimRightFunc(lines[0], unicode.IsSpace) != frontMatterFence {
 		return nil, false
 	}
 	for index := 1; index < len(lines); index++ {
 		line := lines[index]
-		if strings.TrimRightFunc(line, unicode.IsSpace) == "---" {
+		if strings.TrimRightFunc(line, unicode.IsSpace) == frontMatterFence {
 			return entries, false
 		}
 		if entry, ok := declaration(index+1, line); ok {
@@ -373,7 +373,7 @@ func contains(values []string, want string) bool {
 }
 
 func frontmatterRefused(format Format, code domain.ErrorCode, reason string) Outcome {
-	report := NewReport("frontmatter", "file")
+	report := NewReport(validatorFrontmatter, subjectFile)
 	report.Refusal = &reason
 	report.RefusalCode = code
 	return report.Render(format)

@@ -176,7 +176,7 @@ func transferUsable(manifest *config.VaultManifest) *vaultFailure {
 func selectVaultEntries(manifest *config.VaultManifest, selected []string) ([]config.VaultEntry, *vaultFailure) {
 	var entries []config.VaultEntry
 	for _, entry := range manifest.Entries {
-		if entry.Class != "vault" {
+		if entry.Class != classVault {
 			continue
 		}
 		if len(selected) == 0 || contains(selected, entry.Path) {
@@ -200,7 +200,7 @@ func vaultEntryNamed(manifest *config.VaultManifest, path string) bool {
 		return false
 	}
 	for _, entry := range manifest.Entries {
-		if entry.Class == "vault" && entry.Path == path {
+		if entry.Class == classVault && entry.Path == path {
 			return true
 		}
 	}
@@ -215,9 +215,9 @@ func (t *transfer) plan(entries []config.VaultEntry) *vaultFailure {
 		var changed bool
 		var failure *vaultFailure
 		switch {
-		case entry.Form == "resident" && t.operation != vaultOperationDiff:
+		case entry.Form == formResident && t.operation != vaultOperationDiff:
 			continue
-		case entry.Form == "resident":
+		case entry.Form == formResident:
 			findings, failure = t.planResident(entry)
 		case t.operation == vaultOperationPull:
 			findings, changed, failure = t.planPull(entry)
@@ -293,7 +293,7 @@ func (t *transfer) planPull(entry config.VaultEntry) ([]transferFinding, bool, *
 // desired builds the bytes an entry's file must hold, from the vault alone.
 // An entry with any finding has no desired bytes, so nothing is written for it.
 func (t *transfer) desired(entry config.VaultEntry) (string, []transferFinding, *vaultFailure) {
-	if entry.Form == "file" {
+	if entry.Form == formFile {
 		return t.desiredFile(entry)
 	}
 	return t.desiredEnv(entry)
@@ -308,7 +308,7 @@ func (t *transfer) planPush(entry config.VaultEntry) ([]transferFinding, bool, *
 	if !local.exists {
 		return []transferFinding{{class: classLocalMissing, name: entry.Path}}, false, nil
 	}
-	if entry.Form == "file" {
+	if entry.Form == formFile {
 		return t.pushFile(entry, local.text)
 	}
 	return t.pushEnv(entry, local.text)
@@ -326,7 +326,7 @@ func (t *transfer) planDiff(entry config.VaultEntry) ([]transferFinding, *vaultF
 		return []transferFinding{{class: classLocalMissing, name: entry.Path}}, nil
 	}
 	var findings []transferFinding
-	if entry.Form == "file" {
+	if entry.Form == formFile {
 		findings, failure = t.diffFile(entry, local.text)
 	} else {
 		findings, failure = t.diffEnv(entry, local.text)
@@ -397,14 +397,14 @@ func (t *transfer) readLocal(path string) (localFile, *vaultFailure) {
 	text, readErr := t.tree.Read(path)
 	if readErr != nil {
 		switch readErr.Kind {
-		case "missing":
+		case ReadMissing:
 			return localFile{}, nil
-		case "escapes":
+		case ReadEscapes:
 			return localFile{}, &vaultFailure{
 				code:    domain.PathEscapesRoot,
 				message: "`" + path + "` crosses a symbolic link",
 			}
-		case "not-text":
+		case ReadNotText:
 			return localFile{}, &vaultFailure{
 				code:    domain.FileUnreadable,
 				message: "`" + path + "` holds no text",

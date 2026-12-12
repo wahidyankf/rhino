@@ -30,7 +30,7 @@ import (
 // propagation file carries, the workflow index name, and the cycle input with
 // its ceiling of three.
 const (
-	qualityGatesCategory   = "quality-gates"
+	qualityGatesCategory   = validatorQualityGates
 	qualityGateSuffix      = "-quality-gate.md"
 	qualityPropagationSfx  = "-propagation.md"
 	qualityIndexName       = "README.md"
@@ -101,9 +101,9 @@ type wordBudget struct {
 }
 
 func qualityGatesValidate(document *config.Document, tree Tree, format Format) Outcome {
-	mapping, ok := document.PolicyGroup("governance", "quality-gates")
+	mapping, ok := document.PolicyGroup(groupGovernance, validatorQualityGates)
 	if !ok {
-		report := NewReport(qualityGatesCategory, "file")
+		report := NewReport(qualityGatesCategory, subjectFile)
 		report.Refusal = new("policies.governance.quality-gates is not declared, and RHINO holds no default for it")
 		report.RefusalCode = domain.ConfigUndeclared
 		return report.Render(format)
@@ -113,7 +113,7 @@ func qualityGatesValidate(document *config.Document, tree Tree, format Format) O
 		return qualityGatesRefused(format, domain.ConfigUnusable, refusal.Error())
 	}
 	var budget *wordBudget
-	if raw, present := document.PolicyGroup("governance", "word-budget"); present {
+	if raw, present := document.PolicyGroup(groupGovernance, validatorWordBudget); present {
 		decoded, err := decodeWordBudget(raw)
 		if err != nil {
 			return qualityGatesRefused(format, domain.ConfigUnusable, err.Error())
@@ -139,7 +139,7 @@ func declarationRefusal(reason string) error {
 // checkQualityGatesDeclaration applies the declaration rules `repo-config
 // validate` owns. Commands that never read the key keep the result they had.
 func checkQualityGatesDeclaration(document *config.Document) error {
-	mapping, ok := document.PolicyGroup("governance", "quality-gates")
+	mapping, ok := document.PolicyGroup(groupGovernance, validatorQualityGates)
 	if !ok {
 		return nil
 	}
@@ -153,7 +153,7 @@ func decodeQualityGates(mapping map[string]any) (qualityGatesPolicy, error) {
 	var policy qualityGatesPolicy
 	for key := range mapping {
 		switch key {
-		case "root", "agents", "groups", "gate-group", "gate-headings",
+		case keyRoot, keyAgents, "groups", "gate-group", "gate-headings",
 			"verdict-heading", "verdicts", "retired-inputs",
 			"propagation-headings", "defaults", "gates":
 		default:
@@ -161,10 +161,10 @@ func decodeQualityGates(mapping map[string]any) (qualityGatesPolicy, error) {
 		}
 	}
 	var err error
-	if policy.root, err = qualityStringField(mapping, "root", "workflow root"); err != nil {
+	if policy.root, err = qualityStringField(mapping, keyRoot, "workflow root"); err != nil {
 		return qualityGatesPolicy{}, err
 	}
-	if policy.agents, err = qualityStringField(mapping, "agents", "agent directory"); err != nil {
+	if policy.agents, err = qualityStringField(mapping, keyAgents, "agent directory"); err != nil {
 		return qualityGatesPolicy{}, err
 	}
 	if policy.groups, err = qualityStringList(mapping, "groups", "workflow groups"); err != nil {
@@ -410,7 +410,7 @@ func hasBlank(values []string) bool {
 // check measures against. Unknown keys refuse, as they do everywhere else.
 func decodeWordBudget(mapping map[string]any) (*wordBudget, error) {
 	for key := range mapping {
-		if key != "count" && key != "surfaces" {
+		if key != "count" && key != keySurfaces {
 			return nil, fmt.Errorf("%w `%s`", errPoliciesGovernanceWordBudgetNames, key)
 		}
 	}
@@ -423,7 +423,7 @@ func decodeWordBudget(mapping map[string]any) (*wordBudget, error) {
 	default:
 		return nil, errWordBudgetCountNamesNo
 	}
-	raw, present := mapping["surfaces"]
+	raw, present := mapping[keySurfaces]
 	if !present || raw == nil {
 		return budget, nil
 	}
@@ -437,11 +437,11 @@ func decodeWordBudget(mapping map[string]any) (*wordBudget, error) {
 			return nil, errWordBudgetSurfacesNamesNo
 		}
 		for key := range entry {
-			if key != "glob" && key != "fail" && key != "warn" && key != "target" {
+			if key != keyGlob && key != "fail" && key != "warn" && key != "target" {
 				return nil, fmt.Errorf("%w `%s`", errWordBudgetSurfacesNameUnknown, key)
 			}
 		}
-		glob, found := entry["glob"].(string)
+		glob, found := entry[keyGlob].(string)
 		if !found {
 			return nil, errWordBudgetSurfacesNamesNo
 		}
@@ -493,7 +493,7 @@ func (b *wordBudget) countWords(text string) int {
 }
 
 func qualityGatesRefused(format Format, code domain.ErrorCode, reason string) Outcome {
-	report := NewReport(qualityGatesCategory, "file")
+	report := NewReport(qualityGatesCategory, subjectFile)
 	report.Refusal = &reason
 	report.RefusalCode = code
 	return report.Render(format)
@@ -524,7 +524,7 @@ func auditQualityGates(tree Tree, policy qualityGatesPolicy, budget *wordBudget)
 		tree:    tree,
 		policy:  policy,
 		budget:  budget,
-		report:  NewReport(qualityGatesCategory, "file"),
+		report:  NewReport(qualityGatesCategory, subjectFile),
 		scanned: map[string]bool{},
 	}
 	audit.workflowRoot()
@@ -556,7 +556,7 @@ func (a *qualityAudit) gateDirectory() string {
 // present but unread, never absent.
 func (a *qualityAudit) present(path string) bool {
 	_, readErr := a.tree.Read(path)
-	return readErr == nil || readErr.Kind != "missing"
+	return readErr == nil || readErr.Kind != ReadMissing
 }
 
 // read reads one file as text, listing it as scanned exactly once.
@@ -565,9 +565,9 @@ func (a *qualityAudit) read(path string) (string, *string, domain.ErrorCode) {
 	if readErr != nil {
 		var reason string
 		switch readErr.Kind {
-		case "missing":
+		case ReadMissing:
 			reason = path + ": vanished while it was read"
-		case "not-text":
+		case ReadNotText:
 			reason = path + ": holds no text"
 		default:
 			reason = path + ": " + readErr.Reason

@@ -21,7 +21,7 @@ func behaviourRules() []string {
 
 // exemptionLevels maps each exemption tag the spec names to the level it exempts.
 func exemptionLevels() map[string]string {
-	return map[string]string{"@integration-exempt": "integration", "@e2e-exempt": "e2e"}
+	return map[string]string{"@integration-exempt": "integration", "@e2e-exempt": levelE2E}
 }
 
 // exemptionComment matches the comment that must sit directly above an exemption tag.
@@ -294,9 +294,9 @@ func bindingFindings(feature featureFile, scenario featureScenario, valid map[st
 		findings = append(findings, behaviourFinding("B01", feature.Path, scenario.Line,
 			fmt.Sprintf("scenario `%s` has no `@scenario` reference from a unit test file", scenario.Name)))
 	}
-	for _, level := range []string{"integration", "e2e"} {
+	for _, level := range []string{"integration", levelE2E} {
 		rule := "B02"
-		if level == "e2e" {
+		if level == levelE2E {
 			rule = "B03"
 		}
 		if enabled[rule] && !bound(level) && valid[level] == 0 {

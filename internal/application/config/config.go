@@ -181,7 +181,7 @@ func (d *Document) decodeGates(gatesRaw map[string]any) error {
 		if err := checkGateKind(gate.Kind); err != nil {
 			return err
 		}
-		if raw, present := mapping["mutation"]; present && raw != nil {
+		if raw, present := mapping[GateKindMutation]; present && raw != nil {
 			contract, err := decodeMutationContract(index, raw)
 			if err != nil {
 				return err
@@ -236,7 +236,7 @@ func (d *Document) decodeGates(gatesRaw map[string]any) error {
 			if isLocalSurface(surface) {
 				local[gate.ID] = true
 			}
-			if surface == "pull-request" {
+			if surface == SurfacePullRequest {
 				onPR[gate.ID] = true
 				if reason := gate.RunOn[surface].Reason; reason != nil && strings.TrimSpace(*reason) != "" {
 					reasoned[gate.ID] = true
@@ -244,7 +244,7 @@ func (d *Document) decodeGates(gatesRaw map[string]any) error {
 			}
 		}
 	}
-	relation, declared := d.relation["pull-request"]
+	relation, declared := d.relation[SurfacePullRequest]
 	if (len(local) > 0 || len(onPR) > 0) && !declared {
 		return fmt.Errorf("%s: %w", Path, errMustDeclareThePullRequest)
 	}
@@ -288,7 +288,7 @@ func (d *Document) decodeGates(gatesRaw map[string]any) error {
 // type reads as a check, which is how the port has always read it.
 func checkGateKind(kind string) error {
 	switch kind {
-	case "", "check", "mutation":
+	case "", "check", GateKindMutation:
 		return nil
 	}
 	return fmt.Errorf("%s: unknown variant `%s`, %w`", Path, kind, errExpectedOneOfCheckMutation)
@@ -348,20 +348,20 @@ func mutationOperation(where string, mapping map[string]any, key, expected strin
 // pull-request, and a check declares none.
 func validateMutationContract(gate Gate) error {
 	switch {
-	case gate.Kind != "mutation" && gate.Mutation == nil:
+	case gate.Kind != GateKindMutation && gate.Mutation == nil:
 		return nil
-	case gate.Kind != "mutation":
+	case gate.Kind != GateKindMutation:
 		return fmt.Errorf("%s: line 1: %s: %w`", Path, gate.ID, errIsACheckButDeclares)
 	case gate.Mutation == nil:
 		return fmt.Errorf("%s: line 1: %s: %w", Path, gate.ID, errIsAMutationButDoes)
 	}
-	_, hasPreCommit := gate.RunOn["pre-commit"]
-	_, hasPullRequest := gate.RunOn["pull-request"]
+	_, hasPreCommit := gate.RunOn[SurfacePreCommit]
+	_, hasPullRequest := gate.RunOn[SurfacePullRequest]
 	if !hasPreCommit || !hasPullRequest {
 		return fmt.Errorf("%s: line 1: %s: %w", Path, gate.ID, errIsAMutationAndMust)
 	}
 	for surface := range gate.RunOn {
-		if surface != "pre-commit" && surface != "pull-request" {
+		if surface != SurfacePreCommit && surface != SurfacePullRequest {
 			return fmt.Errorf("%s: line 1: %s: %w", Path, gate.ID, errIsAMutationOutsideIts)
 		}
 	}
@@ -464,7 +464,7 @@ func decodeGateRunOn(raw map[string]any) map[string]GateRunOn {
 // manual, main, and scheduled gates run outside the hook sequence.
 func isLocalSurface(surface string) bool {
 	switch surface {
-	case "pre-commit", "commit-msg", "pre-push":
+	case SurfacePreCommit, SurfaceCommitMsg, SurfacePrePush:
 		return true
 	default:
 		return false
@@ -475,7 +475,7 @@ func isLocalSurface(surface string) bool {
 // validation.
 // validation. An unknown surface sorts after every known one.
 func surfaceOrder(surface string) int {
-	order := []string{"pre-commit", "commit-msg", "pre-push", "pull-request", "main", "scheduled", "manual"}
+	order := []string{SurfacePreCommit, SurfaceCommitMsg, SurfacePrePush, SurfacePullRequest, SurfaceMain, SurfaceScheduled, SurfaceManual}
 	if index := slices.Index(order, surface); index >= 0 {
 		return index
 	}

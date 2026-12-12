@@ -66,7 +66,7 @@ func (noGitTree) CommitMessages(_, _ string) (string, error) {
 }
 
 func (noGitTree) HookMessageFile(_ string) (string, *ReadError) {
-	return "", &ReadError{Kind: "unreadable", Reason: "the Git hook message-file boundary is unavailable"}
+	return "", &ReadError{Kind: ReadUnreadable, Reason: "the Git hook message-file boundary is unavailable"}
 }
 
 // gateResolvedInput is one resolved typed input: a file list, a message, a
@@ -134,9 +134,9 @@ func resolveGateInput(kind string, binding config.GateBinding, invocation *Invoc
 		return gateRefuse(domain.RepositoryUnusable, reason)
 	}
 	switch {
-	case kind == "files" && binding.Source == "checkout":
-		return gateResolvedInput{files: tree.Files(), kind: "files"}, nil, false
-	case kind == "files" && binding.Source == "explicit-range":
+	case kind == config.InputFiles && binding.Source == "checkout":
+		return gateResolvedInput{files: tree.Files(), kind: config.InputFiles}, nil, false
+	case kind == config.InputFiles && binding.Source == config.SourceExplicitRange:
 		if invocation.Base == nil || invocation.Head == nil {
 			return gateResolvedInput{}, incomplete("requires both `--base` and `--head` for an explicit file range"), false
 		}
@@ -148,14 +148,14 @@ func resolveGateInput(kind string, binding config.GateBinding, invocation *Invoc
 		if err != nil {
 			return gateResolvedInput{}, git("cannot read changed files for the explicit range: " + err.Error()), false
 		}
-		return gateResolvedInput{files: paths, kind: "files"}, nil, false
-	case kind == "regular-files" && binding.Source == "git-index":
+		return gateResolvedInput{files: paths, kind: config.InputFiles}, nil, false
+	case kind == config.InputRegularFiles && binding.Source == config.SourceGitIndex:
 		paths, err := inputs.IndexedRegularFiles()
 		if err != nil {
 			return gateResolvedInput{}, git("cannot resolve regular files from the Git index: " + err.Error()), false
 		}
-		return gateResolvedInput{files: paths, kind: "files"}, nil, false
-	case kind == "regular-files" && binding.Source == "explicit-range":
+		return gateResolvedInput{files: paths, kind: config.InputFiles}, nil, false
+	case kind == config.InputRegularFiles && binding.Source == config.SourceExplicitRange:
 		if invocation.Base == nil || invocation.Head == nil {
 			return gateResolvedInput{}, incomplete("requires both `--base` and `--head` for an explicit regular-file range"), false
 		}
@@ -167,7 +167,7 @@ func resolveGateInput(kind string, binding config.GateBinding, invocation *Invoc
 		if err != nil {
 			return gateResolvedInput{}, git("cannot read regular files for the explicit range: " + err.Error()), false
 		}
-		return gateResolvedInput{files: paths, kind: "files"}, nil, false
+		return gateResolvedInput{files: paths, kind: config.InputFiles}, nil, false
 	case kind == "repository-state" && binding.Source == "checkout":
 		return gateResolvedInput{root: tree.Root(), kind: "state"}, nil, false
 	case kind == "commit-message" && binding.Source == "hook-message-file":
@@ -178,16 +178,16 @@ func resolveGateInput(kind string, binding config.GateBinding, invocation *Invoc
 		message, readErr := inputs.HookMessageFile(path)
 		if readErr != nil {
 			switch readErr.Kind {
-			case "missing":
+			case ReadMissing:
 				return gateResolvedInput{}, gateRefuse(domain.FileMissing, "message file `"+path+"` does not exist"), false
-			case "not-text":
+			case ReadNotText:
 				return gateResolvedInput{}, gateRefuse(domain.FileUnreadable, "message file `"+path+"` is not text"), false
 			default:
 				return gateResolveInputFallback(readErr, path)
 			}
 		}
-		return gateResolvedInput{message: message, kind: "message"}, nil, false
-	case kind == "commit-message" && binding.Source == "explicit-range":
+		return gateResolvedInput{message: message, kind: inputMessage}, nil, false
+	case kind == "commit-message" && binding.Source == config.SourceExplicitRange:
 		if invocation.Base == nil || invocation.Head == nil {
 			return gateResolvedInput{}, incomplete("requires both `--base` and `--head` for an explicit commit range"), false
 		}
@@ -199,8 +199,8 @@ func resolveGateInput(kind string, binding config.GateBinding, invocation *Invoc
 		if err != nil {
 			return gateResolvedInput{}, git("cannot read commit messages for the explicit range: " + err.Error()), false
 		}
-		return gateResolvedInput{message: messages, kind: "message"}, nil, false
-	case kind == "commit-range" && binding.Source == "explicit-range":
+		return gateResolvedInput{message: messages, kind: inputMessage}, nil, false
+	case kind == "commit-range" && binding.Source == config.SourceExplicitRange:
 		if invocation.Base == nil || invocation.Head == nil {
 			return gateResolvedInput{}, incomplete("requires both `--base` and `--head` for an explicit commit range"), false
 		}
@@ -208,7 +208,7 @@ func resolveGateInput(kind string, binding config.GateBinding, invocation *Invoc
 		if !isCommit(base) || !isCommit(head) {
 			return gateResolvedInput{}, notCommits(), false
 		}
-		return gateResolvedInput{base: base, head: head, kind: "range"}, nil, false
+		return gateResolvedInput{base: base, head: head, kind: inputRange}, nil, false
 	case kind == "commit-range" && binding.Source == "push-updates":
 		if !invocation.PushUpdatesStdin {
 			return gateResolvedInput{}, incomplete("requires `--push-updates-stdin` for a push-update range"), false
@@ -232,13 +232,13 @@ func resolveGateInput(kind string, binding config.GateBinding, invocation *Invoc
 			}
 			base = resolved
 		}
-		return gateResolvedInput{base: base, head: parsed.head, kind: "range"}, nil, false
-	case kind == "files" && binding.Source == "git-index":
+		return gateResolvedInput{base: base, head: parsed.head, kind: inputRange}, nil, false
+	case kind == config.InputFiles && binding.Source == config.SourceGitIndex:
 		paths, err := inputs.IndexedFiles()
 		if err != nil {
 			return gateResolvedInput{}, git("cannot resolve the Git index: " + err.Error()), false
 		}
-		return gateResolvedInput{files: paths, kind: "files"}, nil, false
+		return gateResolvedInput{files: paths, kind: config.InputFiles}, nil, false
 	default:
 		return gateResolvedInput{}, gateRefuse(domain.ConfigUnusable, "has an invalid typed input binding"), false
 	}
@@ -308,15 +308,15 @@ func referencedValues(inputs map[string]gateResolvedInput, reference string) ([]
 		return nil, "`" + reference + "` was not resolved for this surface"
 	}
 	switch input.kind {
-	case "files":
-		if field == "paths" {
+	case config.InputFiles:
+		if field == keyPaths {
 			return append([]string(nil), input.files...), ""
 		}
-	case "message":
-		if field == "text" {
+	case inputMessage:
+		if field == keyText {
 			return []string{input.message}, ""
 		}
-	case "range":
+	case inputRange:
 		if field == "base" {
 			return []string{input.base}, ""
 		}
@@ -324,7 +324,7 @@ func referencedValues(inputs map[string]gateResolvedInput, reference string) ([]
 			return []string{input.head}, ""
 		}
 	case "state":
-		if field == "root" {
+		if field == keyRoot {
 			return []string{input.root}, ""
 		}
 	}
