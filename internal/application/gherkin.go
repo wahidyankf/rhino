@@ -73,29 +73,42 @@ func parseFeature(path, text string) featureFile {
 			continue
 		}
 		if strings.HasPrefix(line, "@") {
-			for name := range strings.FieldsSeq(line) {
-				if strings.HasPrefix(name, "@") {
-					pending = append(pending, featureTag{Name: name, Line: index + 1})
-				}
-			}
+			pending = append(pending, lineTags(line, index+1)...)
 			continue
 		}
-		switch {
-		case strings.HasPrefix(line, "Feature:"):
-			feature.HasFeature = true
-			feature.Blocked = append(feature.Blocked, pending...)
-		case strings.HasPrefix(line, "Rule:"), strings.HasPrefix(line, "Background:"):
-			feature.Blocked = append(feature.Blocked, pending...)
-		default:
-			if match := scenarioKeyword.FindStringSubmatch(line); match != nil {
-				feature.Scenarios = append(feature.Scenarios, featureScenario{
-					Name: strings.TrimSpace(match[2]), Line: index + 1, Tags: pending,
-				})
-			}
-		}
+		placeFeatureLine(&feature, line, index+1, pending)
 		pending = nil
 	}
 	return feature
+}
+
+// lineTags reads the tags a tag line declares.
+func lineTags(line string, number int) []featureTag {
+	var tags []featureTag
+	for name := range strings.FieldsSeq(line) {
+		if strings.HasPrefix(name, "@") {
+			tags = append(tags, featureTag{Name: name, Line: number})
+		}
+	}
+	return tags
+}
+
+// placeFeatureLine records one structural line with the tags pending above it: a
+// Feature, Rule or Background blocks them, and a scenario carries them.
+func placeFeatureLine(feature *featureFile, line string, number int, pending []featureTag) {
+	switch {
+	case strings.HasPrefix(line, "Feature:"):
+		feature.HasFeature = true
+		feature.Blocked = append(feature.Blocked, pending...)
+	case strings.HasPrefix(line, "Rule:"), strings.HasPrefix(line, "Background:"):
+		feature.Blocked = append(feature.Blocked, pending...)
+	default:
+		if match := scenarioKeyword.FindStringSubmatch(line); match != nil {
+			feature.Scenarios = append(feature.Scenarios, featureScenario{
+				Name: strings.TrimSpace(match[2]), Line: number, Tags: pending,
+			})
+		}
+	}
 }
 
 // gherkinFences keeps the lines inside ```gherkin fences and blanks the rest, so

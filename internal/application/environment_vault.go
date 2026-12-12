@@ -191,10 +191,20 @@ func (r *vaultRules) checkManifest() {
 			r.flag(ruleVaultManifestInvalid, "environment.vault.patterns", pattern)
 		}
 	}
+	r.checkEntries()
+	r.checkGlobOverlaps()
+	r.checkTemplateRows()
+	if vaultManifest.GitHub != nil {
+		r.checkGitHubDeclarations()
+	}
+}
+
+// checkEntries checks each entry, then each path more than one entry
+// claims.
+func (r *vaultRules) checkEntries() {
 	claims := map[string]int{}
-	for index, entry := range vaultManifest.Entries {
-		label := entryLabel(index, entry)
-		r.checkEntry(label, entry)
+	for index, entry := range r.manifest.Entries {
+		r.checkEntry(entryLabel(index, entry), entry)
 		if entry.Path != "" {
 			claims[entry.Path]++
 		}
@@ -203,11 +213,6 @@ func (r *vaultRules) checkManifest() {
 		if count > 1 {
 			r.invalid(path)
 		}
-	}
-	r.checkGlobOverlaps()
-	r.checkTemplateRows()
-	if vaultManifest.GitHub != nil {
-		r.checkGitHubDeclarations()
 	}
 }
 
@@ -229,20 +234,24 @@ func (r *vaultRules) checkEntry(label string, entry config.VaultEntry) {
 	if entry.Mode != "" && !vaultFileMode.MatchString(entry.Mode) {
 		r.invalid(label)
 	}
+	valid := false
 	switch entry.Class {
 	case classVault:
 		r.checkVaultEntry(label, entry)
+		return
 	case "derived", "generated":
-		if entry.Path == "" || !validGlob(entry.Path) || entry.Reason == "" || entry.By == "" || !onlyFields(entry, keyPath, "reason", "by") {
-			r.invalid(label)
-		}
+		valid = isReasonedGlob(entry) && entry.By != "" && onlyFields(entry, keyPath, "reason", "by")
 	case "machine-local":
-		if entry.Path == "" || !validGlob(entry.Path) || entry.Reason == "" || !onlyFields(entry, keyPath, "reason") {
-			r.invalid(label)
-		}
-	default:
+		valid = isReasonedGlob(entry) && onlyFields(entry, keyPath, "reason")
+	}
+	if !valid {
 		r.invalid(label)
 	}
+}
+
+// isReasonedGlob reports whether an entry names a valid glob and says why.
+func isReasonedGlob(entry config.VaultEntry) bool {
+	return entry.Path != "" && validGlob(entry.Path) && entry.Reason != ""
 }
 
 // entryFields maps each manifest field of an entry to whether the entry sets it.
@@ -281,28 +290,39 @@ func onlyFields(entry config.VaultEntry, allowed ...string) bool {
 // or an env file, no path for a resident item, unique keys in an env entry, and
 // only the fields its form reads.
 func (r *vaultRules) checkVaultEntry(label string, entry config.VaultEntry) {
+	valid := false
 	switch entry.Form {
 	case formEnv:
-		// An env entry reads its items from keys, so an entry-level secret would be ignored.
-		if !isExactPath(entry.Path) || entry.App == "" || entry.Env == "" || len(entry.Keys) == 0 ||
-			hasInvalidKey(entry.Keys) || hasUnreadField(entry.Keys) ||
-			!onlyFields(entry, keyPath, "form", "app", formEnv, "keys", "mode") {
-			r.invalid(label)
-		}
+		valid = validEnvEntry(entry)
 	case formFile:
-		// A file entry names one secret, so keys would be ignored.
-		if !isExactPath(entry.Path) || entry.App == "" || entry.Env == "" || entry.Secret == "" ||
-			!onlyFields(entry, keyPath, "form", "app", formEnv, "secret", "mode") {
-			r.invalid(label)
-		}
+		valid = validFileEntry(entry)
 	case formResident:
-		if entry.App == "" || entry.Env == "" || entry.Secret == "" ||
-			!onlyFields(entry, "form", "app", formEnv, "secret", "consumer") {
-			r.invalid(label)
-		}
-	default:
+		valid = validResidentEntry(entry)
+	}
+	if !valid {
 		r.invalid(label)
 	}
+}
+
+// validEnvEntry checks an env entry. It reads its items from keys, so an
+// entry-level secret would be ignored.
+func validEnvEntry(entry config.VaultEntry) bool {
+	return isExactPath(entry.Path) && entry.App != "" && entry.Env != "" && len(entry.Keys) != 0 &&
+		!hasInvalidKey(entry.Keys) && !hasUnreadField(entry.Keys) &&
+		onlyFields(entry, keyPath, "form", "app", formEnv, "keys", "mode")
+}
+
+// validFileEntry checks a file entry. It names one secret, so keys would be
+// ignored.
+func validFileEntry(entry config.VaultEntry) bool {
+	return isExactPath(entry.Path) && entry.App != "" && entry.Env != "" && entry.Secret != "" &&
+		onlyFields(entry, keyPath, "form", "app", formEnv, "secret", "mode")
+}
+
+// validResidentEntry checks a resident entry.
+func validResidentEntry(entry config.VaultEntry) bool {
+	return entry.App != "" && entry.Env != "" && entry.Secret != "" &&
+		onlyFields(entry, "form", "app", formEnv, "secret", "consumer")
 }
 
 // checkGitHubDeclarations applies the shape rules of the GitHub block: every

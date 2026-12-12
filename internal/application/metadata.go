@@ -105,7 +105,7 @@ func metadataValidate(document *config.Document, tree Tree, format Format) Outco
 	for _, surface := range surfaces {
 		globs = append(globs, surface.glob)
 	}
-	if err := compileGlobs(globs, "probe.md"); err != nil {
+	if err := compileGlobs(globs); err != nil {
 		return metadataRefused(format, domain.ConfigUnusable, "metadata.surfaces: "+err.Error())
 	}
 	shared, err := document.ScanExcludeDirectories()
@@ -136,10 +136,8 @@ func metadataValidate(document *config.Document, tree Tree, format Format) Outco
 // repository's because RHINO ships no path; the four schemas are not, and an
 // unknown one is refused rather than read as a fifth.
 func decodeMetadata(mapping map[string]any) ([]metadataSurface, error) {
-	for key := range mapping {
-		if key != keySurfaces {
-			return nil, fmt.Errorf("%w `%s`", errPoliciesMarkdownMetadataNamesUnknown, key)
-		}
+	if unknown, stray := unknownKey(mapping, keySurfaces); stray {
+		return nil, fmt.Errorf("%w `%s`", errPoliciesMarkdownMetadataNamesUnknown, unknown)
 	}
 	rawSurfaces, ok := mapping[keySurfaces].([]any)
 	if !ok {
@@ -163,10 +161,8 @@ func decodeMetadataSurface(item any) (metadataSurface, error) {
 	if !ok {
 		return none, errMetadataSurfacesNamesNoSurface
 	}
-	for key := range entry {
-		if key != keyGlob && key != "schema" {
-			return none, fmt.Errorf("%w `%s`", errMetadataSurfacesNamesUnknownKey, key)
-		}
+	if unknown, stray := unknownKey(entry, keyGlob, "schema"); stray {
+		return none, fmt.Errorf("%w `%s`", errMetadataSurfacesNamesUnknownKey, unknown)
 	}
 	glob := valueAs[string](entry[keyGlob])
 	if strings.TrimSpace(glob) == "" {

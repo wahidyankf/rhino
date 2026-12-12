@@ -633,14 +633,12 @@ func harnessScopedTransaction(decoded *harnessConfig, tree Tree, plan *harnessPl
 		changed[path] = true
 	}
 	scoped := AdapterTransaction{Removals: harnessStaleAdapters(tree, plan, recorded)}
+	if !localOnly {
+		scoped.Roots = harnessChangedRoots(plan.transaction.Roots, local, changed)
+	}
 	// A removal that differs from a planned path only in letter case may be the same file, so that path is written
 	// again after the removal.
 	removed := harnessFolded(scoped.Removals)
-	for _, root := range plan.transaction.Roots {
-		if !localOnly && !local.holds(root) && harnessAnyUnder(changed, root) {
-			scoped.Roots = append(scoped.Roots, root)
-		}
-	}
 	for _, desired := range plan.transaction.Files {
 		if harnessUnderRoots(desired.Path, scoped.Roots) {
 			scoped.Files = append(scoped.Files, desired)
@@ -650,6 +648,18 @@ func harnessScopedTransaction(decoded *harnessConfig, tree Tree, plan *harnessPl
 		if rewritten && (!localOnly || local.holds(desired.Path)) {
 			scoped.ExactPaths = append(scoped.ExactPaths, desired.Path)
 			scoped.Files = append(scoped.Files, desired)
+		}
+	}
+	return scoped
+}
+
+// harnessChangedRoots names the committed adapter roots that hold a changed
+// path.
+func harnessChangedRoots(roots []string, local machineLocalPaths, changed map[string]bool) []string {
+	var scoped []string
+	for _, root := range roots {
+		if !local.holds(root) && harnessAnyUnder(changed, root) {
+			scoped = append(scoped, root)
 		}
 	}
 	return scoped

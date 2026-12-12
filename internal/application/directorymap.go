@@ -91,10 +91,8 @@ func directoryMapSelectionRefusal(tree Tree, directory string) (domain.ErrorCode
 // a policy the tool silently ignored would be a check that never ran. An
 // absent tree list holds nothing; a present one must hold mappings.
 func decodeDirectoryMap(mapping map[string]any) ([]string, error) {
-	for key := range mapping {
-		if key != "trees" {
-			return nil, fmt.Errorf("%w `%s`", errPoliciesGovernanceDirectoryMapNames, key)
-		}
+	if unknown, stray := unknownKey(mapping, "trees"); stray {
+		return nil, fmt.Errorf("%w `%s`", errPoliciesGovernanceDirectoryMapNames, unknown)
 	}
 	raw, present := mapping["trees"]
 	if !present || raw == nil {
@@ -110,10 +108,8 @@ func decodeDirectoryMap(mapping map[string]any) ([]string, error) {
 		if !ok {
 			return nil, errDirectoryMapTreesNamesNo
 		}
-		for key := range entry {
-			if key != keyPath {
-				return nil, fmt.Errorf("%w `%s`", errDirectoryMapTreesNameUnknown, key)
-			}
+		if unknown, stray := unknownKey(entry, keyPath); stray {
+			return nil, fmt.Errorf("%w `%s`", errDirectoryMapTreesNameUnknown, unknown)
 		}
 		path := valueAs[string](entry[keyPath])
 		trees = append(trees, path)
@@ -272,10 +268,7 @@ func directoryMapListEntry(line string) (string, bool) {
 // that addresses anywhere else is a claim about something the reader did not
 // ask about.
 func directoryMapResolve(tree Tree, directory, target string) (string, bool) {
-	if target == "" || strings.ContainsRune(target, '\x00') || strings.HasPrefix(target, "/") {
-		return "", false
-	}
-	if scheme, _, found := strings.Cut(target, ":"); found && directoryMapIsScheme(scheme) {
+	if !isRelativeTarget(target) {
 		return "", false
 	}
 	withoutFragment, _, _ := strings.Cut(target, "#")
@@ -300,6 +293,16 @@ func directoryMapResolve(tree Tree, directory, target string) (string, bool) {
 	return sibling, tree.Exists(addressed)
 }
 
+// isRelativeTarget reports whether a link target is a relative path: not
+// empty, not absolute, holding no NUL and naming no URI scheme.
+func isRelativeTarget(target string) bool {
+	if target == "" || strings.ContainsRune(target, '\x00') || strings.HasPrefix(target, "/") {
+		return false
+	}
+	scheme, _, found := strings.Cut(target, ":")
+	return !found || !isURIScheme(scheme)
+}
+
 // directoryMapSegments splits a relative path into its named segments; a ..
 // segment, or no segment, fails.
 func directoryMapSegments(path string) ([]string, bool) {
@@ -316,9 +319,9 @@ func directoryMapSegments(path string) ([]string, bool) {
 	return segments, len(segments) != 0
 }
 
-// directoryMapIsScheme answers whether a prefix is a URI scheme: nonempty,
+// isURIScheme answers whether a prefix is a URI scheme: nonempty,
 // opening with an ASCII letter, then letters, digits, or `+`, `.`, `-`.
-func directoryMapIsScheme(prefix string) bool {
+func isURIScheme(prefix string) bool {
 	if prefix == "" || !harnessASCIILetter(rune(prefix[0])) {
 		return false
 	}

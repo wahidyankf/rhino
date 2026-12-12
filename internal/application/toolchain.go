@@ -336,14 +336,23 @@ func validateToolchainEntry(entry *toolchain) error {
 	case entry.timeout != nil && *entry.timeout == 0:
 		return errHasAZeroTimeout
 	}
+	if !validToolchainProvision(entry) {
+		return errHasADuplicateOrInvalid
+	}
+	return nil
+}
+
+// validToolchainProvision reports whether each provision vector names a
+// valid platform, once, and a valid executable.
+func validToolchainProvision(entry *toolchain) bool {
 	platforms := map[string]bool{}
 	for _, vector := range entry.provision {
 		if !validToolchainPlatform(vector.platform) || !validToolchainExecutable(vector.executable) || platforms[vector.platform] {
-			return errHasADuplicateOrInvalid
+			return false
 		}
 		platforms[vector.platform] = true
 	}
-	return nil
+	return true
 }
 
 // decodeToolchains projects the declared toolchains group. Unknown keys

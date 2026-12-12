@@ -385,10 +385,8 @@ func decodeEnvironmentExamples(mapping map[string]any) ([]environmentExample, er
 		if !found {
 			return nil, errEnvironmentExamplesNamesNoSource
 		}
-		for key := range entry {
-			if key != "source" && key != "target" {
-				return nil, fmt.Errorf("%w `%s`", errEnvironmentExamplesNamesUnknownKey, key)
-			}
+		if unknown, stray := unknownKey(entry, "source", "target"); stray {
+			return nil, fmt.Errorf("%w `%s`", errEnvironmentExamplesNamesUnknownKey, unknown)
 		}
 		source, found := entry["source"].(string)
 		if !found {
@@ -446,10 +444,8 @@ func decodeStagedPolicy(mapping map[string]any) (*stagedPolicy, error) {
 	if !ok {
 		return nil, errEnvironmentStagedNamesNoStaged
 	}
-	for key := range entry {
-		if key != "forbidden" && key != "allowed" {
-			return nil, fmt.Errorf("%w `%s`", errEnvironmentStagedNamesUnknownKey, key)
-		}
+	if unknown, stray := unknownKey(entry, "forbidden", "allowed"); stray {
+		return nil, fmt.Errorf("%w `%s`", errEnvironmentStagedNamesUnknownKey, unknown)
 	}
 	staged := &stagedPolicy{}
 	var err error
@@ -477,10 +473,8 @@ func decodeEnvironmentContracts(mapping map[string]any) ([]environmentContract, 
 		if !found {
 			return nil, errEnvironmentContractsNamesNoContracts
 		}
-		for key := range entry {
-			if key != keyPath && key != "keys" {
-				return nil, fmt.Errorf("%w `%s`", errEnvironmentContractsNamesUnknownKey, key)
-			}
+		if unknown, stray := unknownKey(entry, keyPath, "keys"); stray {
+			return nil, fmt.Errorf("%w `%s`", errEnvironmentContractsNamesUnknownKey, unknown)
 		}
 		path, found := entry[keyPath].(string)
 		if !found {
@@ -523,10 +517,8 @@ func decodeEnvironmentDetector(item any) (environmentDetector, error) {
 	if !found {
 		return none, errEnvironmentDetectorsNamesNoDetectors
 	}
-	for key := range entry {
-		if key != "language" && key != keyPaths {
-			return none, fmt.Errorf("%w `%s`", errEnvironmentDetectorsNamesUnknownKey, key)
-		}
+	if unknown, stray := unknownKey(entry, "language", keyPaths); stray {
+		return none, fmt.Errorf("%w `%s`", errEnvironmentDetectorsNamesUnknownKey, unknown)
 	}
 	language, found := entry["language"].(string)
 	if !found {
@@ -572,12 +564,8 @@ func decodeEnvironmentAllowlist(item any) (environmentAllowlist, error) {
 	if !ok {
 		return allow, errEnvironmentAllowlistsNamesNoAllowlists
 	}
-	for key := range entry {
-		switch key {
-		case "rule", keyPath, "key", "reason", "owner", "expiry":
-		default:
-			return allow, fmt.Errorf("%w `%s`", errEnvironmentAllowlistsNamesUnknownKey, key)
-		}
+	if unknown, stray := unknownKey(entry, "rule", keyPath, "key", "reason", "owner", "expiry"); stray {
+		return allow, fmt.Errorf("%w `%s`", errEnvironmentAllowlistsNamesUnknownKey, unknown)
 	}
 	var okRule, okPath, okKey, okReason, okOwner, okExpiry bool
 	allow.rule, okRule = entry["rule"].(string)

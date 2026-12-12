@@ -123,10 +123,8 @@ func readTraceabilityArtifacts(tree Tree, byID map[string]string, report *Report
 // refuse: a policy the tool silently ignored would be a check that never ran.
 // An absent list holds nothing; a present one must hold mappings.
 func decodeTraceability(mapping map[string]any) ([]traceabilityArtifact, []traceabilityRelationship, error) {
-	for key := range mapping {
-		if key != "artifacts" && key != "relationships" {
-			return nil, nil, fmt.Errorf("%w `%s`", errPoliciesGovernanceTraceabilityNamesUnknown, key)
-		}
+	if unknown, stray := unknownKey(mapping, "artifacts", "relationships"); stray {
+		return nil, nil, fmt.Errorf("%w `%s`", errPoliciesGovernanceTraceabilityNamesUnknown, unknown)
 	}
 	artifacts, err := decodeTraceabilityArtifacts(mapping)
 	if err != nil {
@@ -159,10 +157,8 @@ func decodeTraceabilityArtifacts(mapping map[string]any) ([]traceabilityArtifact
 			artifacts = append(artifacts, traceabilityArtifact{})
 			continue
 		}
-		for key := range entry {
-			if key != "id" && key != keyPath {
-				return nil, fmt.Errorf("%w `%s`", errTraceabilityArtifactsNameUnknownKey, key)
-			}
+		if unknown, stray := unknownKey(entry, "id", keyPath); stray {
+			return nil, fmt.Errorf("%w `%s`", errTraceabilityArtifactsNameUnknownKey, unknown)
 		}
 		id := valueAs[string](entry["id"])
 		path := valueAs[string](entry[keyPath])
@@ -190,10 +186,8 @@ func decodeTraceabilityRelationships(mapping map[string]any) ([]traceabilityRela
 			relationships = append(relationships, traceabilityRelationship{})
 			continue
 		}
-		for key := range entry {
-			if key != "from" && key != "to" {
-				return nil, fmt.Errorf("%w `%s`", errTraceabilityRelationshipsNameUnknownKey, key)
-			}
+		if unknown, stray := unknownKey(entry, "from", "to"); stray {
+			return nil, fmt.Errorf("%w `%s`", errTraceabilityRelationshipsNameUnknownKey, unknown)
 		}
 		from := valueAs[string](entry["from"])
 		to := valueAs[string](entry["to"])

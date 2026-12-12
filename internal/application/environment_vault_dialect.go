@@ -50,24 +50,13 @@ func decodeEnvValue(value string) (string, bool) {
 	var out strings.Builder
 	for index := 0; index < len(value); {
 		switch char := value[index]; {
-		case char == '\'':
-			end := strings.IndexByte(value[index+1:], '\'')
-			if end < 0 {
-				return "", false
-			}
-			out.WriteString(value[index+1 : index+1+end])
-			index += 1 + end + 1 // past the text and both quotes
-		case char == '"':
-			end := strings.IndexByte(value[index+1:], '"')
-			if end < 0 {
-				return "", false
-			}
-			inner := value[index+1 : index+1+end]
-			if strings.ContainsAny(inner, "\\$`") {
+		case char == '\'' || char == '"':
+			inner, next, ok := envQuoted(value, index)
+			if !ok {
 				return "", false
 			}
 			out.WriteString(inner)
-			index += 1 + end + 1 // past the text and both quotes
+			index = next
 		case char == '\\' && index+1 < len(value) && value[index+1] == '\'':
 			out.WriteByte('\'')
 			index += 2
@@ -79,6 +68,22 @@ func decodeEnvValue(value string) (string, bool) {
 		}
 	}
 	return out.String(), true
+}
+
+// envQuoted reads the quoted text that opens at index, and where reading
+// resumes past both quotes. A double-quoted text may not hold anything a
+// shell would expand.
+func envQuoted(value string, index int) (string, int, bool) {
+	quote := value[index]
+	end := strings.IndexByte(value[index+1:], quote)
+	if end < 0 {
+		return "", 0, false
+	}
+	inner := value[index+1 : index+1+end]
+	if quote == '"' && strings.ContainsAny(inner, "\\$`") {
+		return "", 0, false
+	}
+	return inner, index + 1 + end + 1, true
 }
 
 // encodeEnvValue writes one value: bare when every byte is plain, otherwise

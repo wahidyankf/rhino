@@ -33,22 +33,27 @@ func checkBrackets(pattern string) error {
 		if pattern[index] != '[' {
 			continue
 		}
-		inner := index + 1
-		if inner < len(pattern) && (pattern[inner] == '!' || pattern[inner] == '^') {
-			inner++
-		}
-		if inner < len(pattern) && pattern[inner] == ']' {
-			inner++
-		}
-		for inner < len(pattern) && pattern[inner] != ']' {
-			inner++
-		}
-		if inner >= len(pattern) {
+		index = bracketClose(pattern, index+1)
+		if index >= len(pattern) {
 			return errUnterminatedCharacterClass
 		}
-		index = inner
 	}
 	return nil
+}
+
+// bracketClose finds the `]` that closes a class opened just before inner;
+// a leading `]`, after any negation, is a member rather than the close.
+func bracketClose(pattern string, inner int) int {
+	if inner < len(pattern) && (pattern[inner] == '!' || pattern[inner] == '^') {
+		inner++
+	}
+	if inner < len(pattern) && pattern[inner] == ']' {
+		inner++
+	}
+	for inner < len(pattern) && pattern[inner] != ']' {
+		inner++
+	}
+	return inner
 }
 
 func isClimbing(pattern string) bool {
@@ -95,25 +100,12 @@ func matchBytes(pattern, name []byte) bool {
 	star := -1
 	mark := 0
 	for nameAt < len(name) {
-		if patternAt < len(pattern) && pattern[patternAt] == '[' {
-			end := classEnd(pattern[patternAt:])
-			if end >= 0 && classMatches(pattern[patternAt+1:patternAt+end], name[nameAt]) {
-				patternAt += end + 1
-				nameAt++
-				continue
-			}
-			if star != -1 {
-				patternAt = star + 1
-				mark++
-				nameAt = mark
-				continue
-			}
-			return false
+		if width := singleMatch(pattern[patternAt:], name[nameAt]); width > 0 {
+			patternAt += width
+			nameAt++
+			continue
 		}
 		switch {
-		case patternAt < len(pattern) && (pattern[patternAt] == '?' || pattern[patternAt] == name[nameAt]):
-			patternAt++
-			nameAt++
 		case patternAt < len(pattern) && pattern[patternAt] == '*':
 			star = patternAt
 			mark = nameAt
@@ -130,6 +122,25 @@ func matchBytes(pattern, name []byte) bool {
 		patternAt++
 	}
 	return patternAt == len(pattern)
+}
+
+// singleMatch is how many pattern bytes match one name character: a class,
+// a `?` or the character itself; zero when the pattern's head does not
+// match it. A `[` that opens no usable class never matches as a literal.
+func singleMatch(rest []byte, char byte) int {
+	switch {
+	case len(rest) == 0:
+		return 0
+	case rest[0] == '[':
+		end := classEnd(rest)
+		if end >= 0 && classMatches(rest[1:end], char) {
+			return end + 1
+		}
+		return 0
+	case rest[0] == '?' || rest[0] == char:
+		return 1
+	}
+	return 0
 }
 
 // classEnd returns the offset of the closing bracket, or -1.
@@ -151,26 +162,23 @@ func classEnd(pattern []byte) int {
 }
 
 func classMatches(class []byte, char byte) bool {
-	negate := false
 	if len(class) > 0 && (class[0] == '!' || class[0] == '^') {
-		negate = true
-		class = class[1:]
+		return !classContains(class[1:], char)
 	}
+	return classContains(class, char)
+}
+
+// classContains reports whether a class's characters and ranges hold the
+// character.
+func classContains(class []byte, char byte) bool {
 	matched := false
 	for index := 0; index < len(class); index++ {
 		if index+2 < len(class) && class[index+1] == '-' {
-			if class[index] <= char && char <= class[index+2] {
-				matched = true
-			}
+			matched = matched || class[index] <= char && char <= class[index+2]
 			index += 2
 			continue
 		}
-		if class[index] == char {
-			matched = true
-		}
-	}
-	if negate {
-		return !matched
+		matched = matched || class[index] == char
 	}
 	return matched
 }

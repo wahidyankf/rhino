@@ -220,11 +220,8 @@ func decodeGate(index int, item any, seen map[string]bool) (Gate, error) {
 	if inputs, ok := mapping["inputs"].(map[string]any); ok {
 		gate.Inputs = decodeGateInputs(inputs)
 	}
-	if runOn, ok := mapping["run-on"].(map[string]any); ok {
-		if _, ok := runOn["ci"]; ok {
-			return Gate{}, fmt.Errorf("%s: %w", Path, errRunOnSurfaceCiIs)
-		}
-		gate.RunOn = decodeGateRunOn(runOn)
+	if err := decodeRunOnField(&gate, mapping); err != nil {
+		return Gate{}, err
 	}
 	if command, ok := mapping["command"].(map[string]any); ok {
 		decodeGateCommand(&gate, command)
@@ -233,6 +230,19 @@ func decodeGate(index int, item any, seen map[string]bool) (Gate, error) {
 		return Gate{}, err
 	}
 	return gate, validateGateInputs(gate)
+}
+
+// decodeRunOnField decodes the surfaces a gate runs on; `ci` is not one.
+func decodeRunOnField(gate *Gate, mapping map[string]any) error {
+	runOn, ok := mapping["run-on"].(map[string]any)
+	if !ok {
+		return nil
+	}
+	if _, ci := runOn["ci"]; ci {
+		return fmt.Errorf("%s: %w", Path, errRunOnSurfaceCiIs)
+	}
+	gate.RunOn = decodeGateRunOn(runOn)
+	return nil
 }
 
 // gateIdentity reads a gate entry's mapping and id; an id already seen is a

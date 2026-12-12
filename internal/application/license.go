@@ -11,6 +11,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/wahidyankf/rhino/internal/application/config"
@@ -34,15 +35,14 @@ func licenseValidate(document *config.Document, tree Tree, format Format) Outcom
 	if refusal != nil {
 		return licenseRefused(format, domain.ConfigUnusable, refusal.Error())
 	}
-	for _, excluded := range exclusions {
-		if !licenseExactPath(excluded) {
-			return licenseRefused(format, domain.ConfigUnusable,
-				"license exclusions must be exact repository-relative paths")
-		}
+	if !all(exclusions, licenseExactPath) {
+		return licenseRefused(format, domain.ConfigUnusable,
+			"license exclusions must be exact repository-relative paths")
 	}
 	report := NewReport(validatorLicense, "license file")
 	seen := map[string]bool{}
-	for _, entry := range paths {
+	for i := range paths {
+		entry := &paths[i]
 		if !licenseExactPath(entry.path) {
 			return licenseRefused(format, domain.ConfigUnusable,
 				"license paths must be exact repository-relative paths")
@@ -51,64 +51,71 @@ func licenseValidate(document *config.Document, tree Tree, format Format) Outcom
 			return licenseRefused(format, domain.ConfigUnusable, "license paths must not repeat")
 		}
 		seen[entry.path] = true
-		excluded := false
-		for _, skip := range exclusions {
-			if skip == entry.path {
-				excluded = true
-			}
-		}
-		if excluded {
+		if slices.Contains(exclusions, entry.path) {
 			continue
 		}
-		if entry.hasDigest && !isLicenseDigest(*entry.sha256) {
-			return licenseRefused(format, domain.ConfigUnusable,
-				"a license sha256 must be 64 lowercase hexadecimal characters")
-		}
-		if tree.PassesThroughLink(entry.path) {
-			return licenseRefused(format, domain.FileUnreadable, entry.path+": "+entry.path+
-				" passes through a symbolic link, which RHINO never follows")
-		}
-		text, readErr := tree.Read(entry.path)
-		if readErr != nil {
-			switch readErr.Kind {
-			case ReadMissing:
-				report.Findings = append(report.Findings,
-					NewFinding("missing-license", entry.path, "the configured license file is absent"))
-				continue
-			case ReadNotText:
-				return licenseRefused(format, domain.FileUnreadable, entry.path+": holds no text")
-			case ReadEscapes:
-				return licenseRefused(format, domain.FileUnreadable, entry.path+": "+entry.path+
-					" passes through a symbolic link, which RHINO never follows")
-			default:
-				return licenseRefused(format, domain.FileUnreadable, entry.path+": "+readErr.Reason)
-			}
-		}
-		report.Scanned = append(report.Scanned, entry.path)
-		report.Inspected++
-		for _, identifier := range entry.identifiers {
-			if !strings.Contains(text, identifier) {
-				finding := NewFinding("license-identifier-mismatch", entry.path,
-					"the configured license identifier is absent")
-				finding.Details = append(finding.Details, TextDetail("identifier", identifier))
-				report.Findings = append(report.Findings, finding)
-			}
-		}
-		if entry.hasDigest && licenseDigestOf(text) != *entry.sha256 {
-			report.Findings = append(report.Findings,
-				NewFinding("license-digest-mismatch", entry.path, "the configured license digest does not match"))
+		if code, reason := inspectLicense(tree, entry, report); reason != "" {
+			return licenseRefused(format, code, reason)
 		}
 	}
 	return report.Render(format)
 }
 
+// inspectLicense checks one license file's identifiers and digest. A file
+// that is absent is a finding; one that cannot be read refuses.
+func inspectLicense(tree Tree, entry *licensePath, report *Report) (domain.ErrorCode, string) {
+	if entry.hasDigest && !isLicenseDigest(*entry.sha256) {
+		return domain.ConfigUnusable, "a license sha256 must be 64 lowercase hexadecimal characters"
+	}
+	linked := entry.path + ": " + entry.path + " passes through a symbolic link, which RHINO never follows"
+	if tree.PassesThroughLink(entry.path) {
+		return domain.FileUnreadable, linked
+	}
+	text, readErr := tree.Read(entry.path)
+	if readErr != nil {
+		switch readErr.Kind {
+		case ReadMissing:
+			report.Findings = append(report.Findings,
+				NewFinding("missing-license", entry.path, "the configured license file is absent"))
+			return domain.FileUnreadable, ""
+		case ReadNotText:
+			return domain.FileUnreadable, entry.path + ": holds no text"
+		case ReadEscapes:
+			return domain.FileUnreadable, linked
+		default:
+			return domain.FileUnreadable, entry.path + ": " + readErr.Reason
+		}
+	}
+	report.Scanned = append(report.Scanned, entry.path)
+	report.Inspected++
+	report.Findings = append(report.Findings, licenseFindings(entry, text)...)
+	return domain.FileUnreadable, ""
+}
+
+// licenseFindings reports each configured identifier a license lacks, and a
+// digest that does not match.
+func licenseFindings(entry *licensePath, text string) []Finding {
+	var findings []Finding
+	for _, identifier := range entry.identifiers {
+		if !strings.Contains(text, identifier) {
+			finding := NewFinding("license-identifier-mismatch", entry.path,
+				"the configured license identifier is absent")
+			finding.Details = append(finding.Details, TextDetail("identifier", identifier))
+			findings = append(findings, finding)
+		}
+	}
+	if entry.hasDigest && licenseDigestOf(text) != *entry.sha256 {
+		findings = append(findings,
+			NewFinding("license-digest-mismatch", entry.path, "the configured license digest does not match"))
+	}
+	return findings
+}
+
 // decodeLicense projects the declared license policy. Unknown keys refuse:
 // a policy the tool silently ignored would be a check that never ran.
 func decodeLicense(mapping map[string]any) ([]licensePath, []string, error) {
-	for key := range mapping {
-		if key != keyPaths && key != "exclusions" {
-			return nil, nil, fmt.Errorf("%w `%s`", errPoliciesConventionsLicenseNamesUnknown, key)
-		}
+	if unknown, stray := unknownKey(mapping, keyPaths, "exclusions"); stray {
+		return nil, nil, fmt.Errorf("%w `%s`", errPoliciesConventionsLicenseNamesUnknown, unknown)
 	}
 	var rawPaths []any
 	if mapping[keyPaths] != nil {
@@ -122,59 +129,55 @@ func decodeLicense(mapping map[string]any) ([]licensePath, []string, error) {
 	if mapping["exclusions"] != nil && !ok {
 		return nil, nil, errLicenseExclusionsNoExclusions
 	}
-	_ = rawExclusions
-	var exclusions []string
-	if mapping["exclusions"] != nil {
-		for _, item := range rawExclusions {
-			path, ok := item.(string)
-			if !ok || strings.TrimSpace(path) == "" {
-				return nil, nil, errLicenseExclusionsNoExclusion
-			}
-			exclusions = append(exclusions, path)
-		}
+	exclusions, ok := textItems(rawExclusions, isNotBlank)
+	if !ok {
+		return nil, nil, errLicenseExclusionsNoExclusion
 	}
 	paths := make([]licensePath, 0, len(rawPaths))
 	for _, item := range rawPaths {
-		entry, ok := item.(map[string]any)
-		if !ok {
-			return nil, nil, errLicensePathsNoLicensePath
+		path, err := decodeLicensePath(item)
+		if err != nil {
+			return nil, nil, err
 		}
-		for key := range entry {
-			if key != keyPath && key != "identifiers" && key != "sha256" {
-				return nil, nil, fmt.Errorf("%w `%s`", errLicensePathsUnknownKey, key)
-			}
-		}
-		path := valueAs[string](entry[keyPath])
-		if strings.TrimSpace(path) == "" {
-			return nil, nil, errLicensePathsNoLicensePath
-		}
-		var identifiers []string
-		if entry["identifiers"] != nil {
-			rawIdentifiers, ok := entry["identifiers"].([]any)
-			if !ok {
-				return nil, nil, errLicensePathsNoLicenseIdentifiers
-			}
-			for _, raw := range rawIdentifiers {
-				identifier, ok := raw.(string)
-				if !ok || identifier == "" {
-					return nil, nil, errLicensePathsNoLicenseIdentifier
-				}
-				identifiers = append(identifiers, identifier)
-			}
-		}
-		var digest *string
-		hasDigest := false
-		if entry["sha256"] != nil {
-			text, ok := entry["sha256"].(string)
-			if !ok {
-				return nil, nil, errLicensePathsNoLicenseDigest
-			}
-			digest = &text
-			hasDigest = true
-		}
-		paths = append(paths, licensePath{path: path, identifiers: identifiers, sha256: digest, hasDigest: hasDigest})
+		paths = append(paths, path)
 	}
 	return paths, exclusions, nil
+}
+
+// decodeLicensePath decodes one license path: where it is, the identifiers
+// it must hold and its optional digest.
+func decodeLicensePath(item any) (licensePath, error) {
+	var none licensePath
+	entry, ok := item.(map[string]any)
+	if !ok {
+		return none, errLicensePathsNoLicensePath
+	}
+	if unknown, stray := unknownKey(entry, keyPath, "identifiers", "sha256"); stray {
+		return none, fmt.Errorf("%w `%s`", errLicensePathsUnknownKey, unknown)
+	}
+	path := valueAs[string](entry[keyPath])
+	if strings.TrimSpace(path) == "" {
+		return none, errLicensePathsNoLicensePath
+	}
+	var identifiers []string
+	if entry["identifiers"] != nil {
+		rawIdentifiers, ok := entry["identifiers"].([]any)
+		if !ok {
+			return none, errLicensePathsNoLicenseIdentifiers
+		}
+		if identifiers, ok = textItems(rawIdentifiers, func(identifier string) bool { return identifier != "" }); !ok {
+			return none, errLicensePathsNoLicenseIdentifier
+		}
+	}
+	var digest *string
+	if entry["sha256"] != nil {
+		text, ok := entry["sha256"].(string)
+		if !ok {
+			return none, errLicensePathsNoLicenseDigest
+		}
+		digest = &text
+	}
+	return licensePath{path: path, identifiers: identifiers, sha256: digest, hasDigest: digest != nil}, nil
 }
 
 // licenseExactPath answers whether a path names one exact file: no empty

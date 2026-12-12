@@ -60,23 +60,28 @@ func readmeValidate(document *config.Document, tree Tree, format Format) Outcome
 		// One walk answers every shape query below; see shapedTree.
 		tree = newShapedTree(tree)
 	}
-	for _, declared := range trees {
-		if !isExactPath(declared.path) || !allExactPaths(declared.exclusions) {
-			return readmeRefused(format, domain.ConfigUnusable,
-				"README index tree paths and exclusions must be exact paths relative to the repository")
-		}
-		indexed, readErr := readmeIndexed(declared, skipped, tree, report)
-		if readErr != nil {
-			return readmeRefused(format, domain.FileUnreadable, readErr.Error())
-		}
-		if !indexed {
-			continue
-		}
-		if code, reason := readmeAnnotate(&declared, tree, report); reason != "" {
+	for i := range trees {
+		if code, reason := inspectReadmeTree(&trees[i], skipped, tree, report); reason != "" {
 			return readmeRefused(format, code, reason)
 		}
 	}
 	return report.Render(format)
+}
+
+// inspectReadmeTree checks one declared tree's index and annotations.
+func inspectReadmeTree(declared *readmeTree, skipped []string, tree Tree, report *Report) (domain.ErrorCode, string) {
+	if !isExactPath(declared.path) || !allExactPaths(declared.exclusions) {
+		return domain.ConfigUnusable,
+			"README index tree paths and exclusions must be exact paths relative to the repository"
+	}
+	indexed, readErr := readmeIndexed(*declared, skipped, tree, report)
+	if readErr != nil {
+		return domain.FileUnreadable, readErr.Error()
+	}
+	if !indexed {
+		return domain.ConfigUnusable, ""
+	}
+	return readmeAnnotate(declared, tree, report)
 }
 
 // allExactPaths reports whether every path is an exact repository path.
@@ -125,10 +130,8 @@ func readmeAnnotate(declared *readmeTree, tree Tree, report *Report) (domain.Err
 // repository's because RHINO ships no directory; the index facts are not, and
 // an unknown key is refused rather than read as a fifth.
 func decodeReadmeIndex(mapping map[string]any) ([]readmeTree, error) {
-	for key := range mapping {
-		if key != "trees" {
-			return nil, fmt.Errorf("%w `%s`", errPoliciesMarkdownReadmeIndexNames, key)
-		}
+	if unknown, stray := unknownKey(mapping, "trees"); stray {
+		return nil, fmt.Errorf("%w `%s`", errPoliciesMarkdownReadmeIndexNames, unknown)
 	}
 	raw, present := mapping["trees"]
 	if !present {
@@ -157,10 +160,8 @@ func decodeReadmeTree(item any) (readmeTree, error) {
 	if !ok {
 		return none, errReadmeIndexTreesNamesNo
 	}
-	for key := range entry {
-		if key != keyPath && key != "require-direct-children" && key != "annotations" && key != "exclusions" {
-			return none, fmt.Errorf("%w `%s`", errReadmeIndexTreesNameUnknown, key)
-		}
+	if unknown, stray := unknownKey(entry, keyPath, "require-direct-children", "annotations", "exclusions"); stray {
+		return none, fmt.Errorf("%w `%s`", errReadmeIndexTreesNameUnknown, unknown)
 	}
 	declared := readmeTree{path: entryString(entry, keyPath)}
 	switch value := entry["require-direct-children"]; value {
@@ -202,10 +203,8 @@ func decodeReadmeAnnotations(entry map[string]any) ([]readmeAnnotation, error) {
 		if !found {
 			return nil, errIndexAnnotationsNoAnnotation
 		}
-		for key := range member {
-			if key != keyPath && key != keyText {
-				return nil, fmt.Errorf("%w `%s`", errReadmeIndexAnnotationsNameUnknown, key)
-			}
+		if unknown, stray := unknownKey(member, keyPath, keyText); stray {
+			return nil, fmt.Errorf("%w `%s`", errReadmeIndexAnnotationsNameUnknown, unknown)
 		}
 		annotation := readmeAnnotation{path: entryString(member, keyPath)}
 		text, found := member[keyText].(string)

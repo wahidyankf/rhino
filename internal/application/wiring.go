@@ -128,32 +128,49 @@ func scanWiring(wiring *config.Wiring, tree Tree) (*wiringScan, *ruleFault) {
 		scan.scanHook(path, text)
 	}
 	if wiring.Workflows {
-		for _, path := range directFiles(files, wiring.WorkflowDirectory, isYAMLFile) {
-			text, fault := readRuleFile(tree, path)
-			if fault != nil {
-				return nil, fault
-			}
-			workflow, err := config.ParseWorkflow(text)
-			if err != nil {
-				return nil, &ruleFault{code: domain.FileUnreadable, reason: path + ": holds no readable YAML: " + err.Error()}
-			}
-			scan.scanned = append(scan.scanned, path)
-			scan.scanWorkflow(path, workflow)
+		if fault := scan.scanWorkflows(tree, directFiles(files, wiring.WorkflowDirectory, isYAMLFile)); fault != nil {
+			return nil, fault
 		}
 	}
-	for _, path := range directFiles(files, "", isLockFile) {
+	if fault := scan.scanLocks(tree, directFiles(files, "", isLockFile)); fault != nil {
+		return nil, fault
+	}
+	return scan, nil
+}
+
+// scanWorkflows reads and scans each workflow file.
+func (s *wiringScan) scanWorkflows(tree Tree, paths []string) *ruleFault {
+	for _, path := range paths {
 		text, fault := readRuleFile(tree, path)
 		if fault != nil {
-			return nil, fault
+			return fault
+		}
+		workflow, err := config.ParseWorkflow(text)
+		if err != nil {
+			return &ruleFault{code: domain.FileUnreadable, reason: path + ": holds no readable YAML: " + err.Error()}
+		}
+		s.scanned = append(s.scanned, path)
+		s.scanWorkflow(path, workflow)
+	}
+	return nil
+}
+
+// scanLocks reads the tool version each lock file pins; a lock file that
+// pins none is not scanned.
+func (s *wiringScan) scanLocks(tree Tree, paths []string) *ruleFault {
+	for _, path := range paths {
+		text, fault := readRuleFile(tree, path)
+		if fault != nil {
+			return fault
 		}
 		version := lockVersion(text)
 		if version == "" {
 			continue
 		}
-		scan.scanned = append(scan.scanned, path)
-		scan.locks = append(scan.locks, wiringLock{path: path, tool: strings.TrimSuffix(path, ".lock"), version: version})
+		s.scanned = append(s.scanned, path)
+		s.locks = append(s.locks, wiringLock{path: path, tool: strings.TrimSuffix(path, ".lock"), version: version})
 	}
-	return scan, nil
+	return nil
 }
 
 // scanHook records the calls a hook file makes. A comment line makes none, and
@@ -188,36 +205,42 @@ func (s *wiringScan) scanHook(path, text string) {
 // every step's run text. A step that continues on error, or that turns errexit
 // off, around a call is a suppressed failure.
 func (s *wiringScan) scanWorkflow(path string, workflow *config.Workflow) {
-	for _, step := range workflow.Steps {
-		if step.Run == "" {
-			continue
+	for i := range workflow.Steps {
+		if workflow.Steps[i].Run != "" {
+			s.scanStep(path, workflow, &workflow.Steps[i])
 		}
-		var calls []wiringCall
-		var errexitOff []int
-		for index, raw := range strings.Split(step.Run, "\n") {
-			line := strings.TrimSpace(raw)
-			lineNumber := step.RunLine + index
-			s.runLines = append(s.runLines, wiringRunLine{path: path, line: lineNumber, text: line})
-			if surface, ok := gateRunSurface(line); ok {
-				calls = append(calls, wiringCall{surface: surface, path: path, line: lineNumber, workflow: workflow})
-				if suppressedCall(line) {
-					s.findings = append(s.findings, suppressedFinding(path, lineNumber, "the `gate run` call ends in a suppressing `|| true` or `|| :`"))
-				}
-			}
-			if strings.Contains(line, "set +e") {
-				errexitOff = append(errexitOff, lineNumber)
-			}
-		}
-		if len(calls) > 0 && step.ContinueOnError {
-			s.findings = append(s.findings, suppressedFinding(path, step.Line, "the step that calls `gate run` continues on error"))
-		}
-		if len(calls) > 0 {
-			for _, line := range errexitOff {
-				s.findings = append(s.findings, suppressedFinding(path, line, "the step turns errexit off with `set +e` around `gate run`"))
-			}
-		}
-		s.calls = append(s.calls, calls...)
 	}
+}
+
+// scanStep scans one run step for gate run calls, and for a call that a
+// suppressing tail, continue-on-error or set +e lets fail silently.
+func (s *wiringScan) scanStep(path string, workflow *config.Workflow, step *config.WorkflowStep) {
+	var calls []wiringCall
+	var errexitOff []int
+	for index, raw := range strings.Split(step.Run, "\n") {
+		line := strings.TrimSpace(raw)
+		lineNumber := step.RunLine + index
+		s.runLines = append(s.runLines, wiringRunLine{path: path, line: lineNumber, text: line})
+		if surface, ok := gateRunSurface(line); ok {
+			calls = append(calls, wiringCall{surface: surface, path: path, line: lineNumber, workflow: workflow})
+			if suppressedCall(line) {
+				s.findings = append(s.findings, suppressedFinding(path, lineNumber, "the `gate run` call ends in a suppressing `|| true` or `|| :`"))
+			}
+		}
+		if strings.Contains(line, "set +e") {
+			errexitOff = append(errexitOff, lineNumber)
+		}
+	}
+	if len(calls) == 0 {
+		return
+	}
+	if step.ContinueOnError {
+		s.findings = append(s.findings, suppressedFinding(path, step.Line, "the step that calls `gate run` continues on error"))
+	}
+	for _, line := range errexitOff {
+		s.findings = append(s.findings, suppressedFinding(path, line, "the step turns errexit off with `set +e` around `gate run`"))
+	}
+	s.calls = append(s.calls, calls...)
 }
 
 // wiringSurfaceFindings evaluates the rules that read one surface at a time:
@@ -226,13 +249,30 @@ func (s *wiringScan) scanWorkflow(path string, workflow *config.Workflow) {
 // surface has its hook file), and W06 (a release named by a workflow matches
 // its lock).
 func wiringSurfaceFindings(document *config.Document, wiring *config.Wiring, scan *wiringScan) []Finding {
+	findings := wiringCallFindings(document, wiring, scan)
+	for _, surface := range config.LocalSurfaces() {
+		if len(document.GateIDsOn(surface)) == 0 {
+			continue
+		}
+		hookPath := directoryPrefix(wiring.HookDirectory) + surface
+		if !scan.files[hookPath] {
+			finding := Finding{Kind: "W04", Path: hookPath, Message: fmt.Sprintf("surface `%s` holds entries, and no hook file of that name exists", surface)}
+			field := "gates.wiring.hooks.directory"
+			finding.Field = &field
+			findings = append(findings, finding)
+		}
+	}
+	return append(findings, releaseFindings(scan)...)
+}
+
+// wiringCallFindings reports each surface with entries that nothing calls,
+// each call to a surface with none, and a pull-request surface no workflow
+// calls.
+func wiringCallFindings(document *config.Document, wiring *config.Wiring, scan *wiringScan) []Finding {
 	var findings []Finding
 	for _, surface := range Surfaces() {
 		ids := document.GateIDsOn(surface)
-		if len(ids) == 0 {
-			continue
-		}
-		if !calledOn(scan.calls, surface, false) {
+		if len(ids) != 0 && !calledOn(scan.calls, surface, false) {
 			findings = append(findings, entryFinding(document, "W01", ids[0],
 				"gates.entries."+ids[0]+".run-on."+surface,
 				fmt.Sprintf("surface `%s` holds entries, and no hook or workflow step calls `gate run --surface %s`", surface, surface)))
@@ -251,20 +291,6 @@ func wiringSurfaceFindings(document *config.Document, wiring *config.Wiring, sca
 			"gates.entries."+ids[0]+".run-on.pull-request",
 			"the pull-request surface holds entries, and no workflow step calls `gate run --surface pull-request`"))
 	}
-	for _, surface := range config.LocalSurfaces() {
-		ids := document.GateIDsOn(surface)
-		if len(ids) == 0 {
-			continue
-		}
-		hookPath := directoryPrefix(wiring.HookDirectory) + surface
-		if !scan.files[hookPath] {
-			finding := Finding{Kind: "W04", Path: hookPath, Message: fmt.Sprintf("surface `%s` holds entries, and no hook file of that name exists", surface)}
-			field := "gates.wiring.hooks.directory"
-			finding.Field = &field
-			findings = append(findings, finding)
-		}
-	}
-	findings = append(findings, releaseFindings(scan)...)
 	return findings
 }
 

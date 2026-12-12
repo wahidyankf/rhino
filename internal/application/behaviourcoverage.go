@@ -124,6 +124,18 @@ func readBehaviour(behaviour *config.Behaviour, tree Tree, files []string) (*beh
 		}
 	}
 	corpus := &behaviourCorpus{levelFiles: map[string]int{}}
+	if fault := corpus.readFeatures(behaviour, tree, files); fault != nil {
+		return nil, fault
+	}
+	if fault := corpus.readTests(behaviour, tree, files); fault != nil {
+		return nil, fault
+	}
+	return corpus, nil
+}
+
+// readFeatures reads every feature file under a corpus root, and notes the
+// loose ones outside every root. Fixtures are neither.
+func (corpus *behaviourCorpus) readFeatures(behaviour *config.Behaviour, tree Tree, files []string) *ruleFault {
 	corpusRoots := prefixesOf(behaviour.Corpus)
 	fixtureRoots := prefixesOf(behaviour.Fixtures)
 	var corpusPaths []string
@@ -140,15 +152,21 @@ func readBehaviour(behaviour *config.Behaviour, tree Tree, files []string) (*beh
 	for _, path := range corpusPaths {
 		text, fault := readRuleFile(tree, path)
 		if fault != nil {
-			return nil, fault
+			return fault
 		}
 		feature := parseFeature(path, text)
 		if !feature.HasFeature {
-			return nil, &ruleFault{code: domain.FileUnreadable, reason: path + ": holds no Feature line"}
+			return &ruleFault{code: domain.FileUnreadable, reason: path + ": holds no Feature line"}
 		}
 		corpus.corpora = append(corpus.corpora, feature)
 		corpus.scanned = append(corpus.scanned, path)
 	}
+	return nil
+}
+
+// readTests reads each test file a level's globs select, once, with every
+// level that selects it.
+func (corpus *behaviourCorpus) readTests(behaviour *config.Behaviour, tree Tree, files []string) *ruleFault {
 	tests := map[string]*behaviourTest{}
 	var order []string
 	for _, level := range config.BehaviourLevels() {
@@ -169,14 +187,14 @@ func readBehaviour(behaviour *config.Behaviour, tree Tree, files []string) (*beh
 	for _, path := range order {
 		text, fault := readRuleFile(tree, path)
 		if fault != nil {
-			return nil, fault
+			return fault
 		}
 		test := tests[path]
 		test.References = parseReferences(text)
 		corpus.tests = append(corpus.tests, *test)
 		corpus.scanned = append(corpus.scanned, path)
 	}
-	return corpus, nil
+	return nil
 }
 
 // matchesAnyGlob reports whether a file matches one of the globs. Every glob was
@@ -292,19 +310,27 @@ func bindingFindings(feature featureFile, scenario featureScenario, valid map[st
 			fmt.Sprintf("scenario `%s` has no `@scenario` reference from a unit test file", scenario.Name)))
 	}
 	for _, level := range []string{"integration", levelE2E} {
-		rule := "B02"
-		if level == levelE2E {
-			rule = "B03"
-		}
-		if enabled[rule] && !bound(level) && valid[level] == 0 {
-			findings = append(findings, behaviourFinding(rule, feature.Path, scenario.Line,
-				fmt.Sprintf("scenario `%s` has no %s reference and no valid exemption at that level", scenario.Name, level)))
-		}
-		if enabled["B06"] && valid[level] > 0 && bound(level) {
-			findings = append(findings, behaviourFinding("B06", feature.Path, valid[level],
-				fmt.Sprintf("stale exemption — remove the tag: scenario `%s` is exempt at the %s level and also referenced there",
-					scenario.Name, level)))
-		}
+		findings = append(findings, levelFindings(feature.Path, &scenario, level, valid[level], bound(level), enabled)...)
+	}
+	return findings
+}
+
+// levelFindings reports a scenario with neither a reference nor a valid
+// exemption at a level, and an exemption that a reference made stale.
+func levelFindings(path string, scenario *featureScenario, level string, exemptAt int, bound bool, enabled map[string]bool) []Finding {
+	var findings []Finding
+	rule := "B02"
+	if level == levelE2E {
+		rule = "B03"
+	}
+	if enabled[rule] && !bound && exemptAt == 0 {
+		findings = append(findings, behaviourFinding(rule, path, scenario.Line,
+			fmt.Sprintf("scenario `%s` has no %s reference and no valid exemption at that level", scenario.Name, level)))
+	}
+	if enabled["B06"] && exemptAt > 0 && bound {
+		findings = append(findings, behaviourFinding("B06", path, exemptAt,
+			fmt.Sprintf("stale exemption — remove the tag: scenario `%s` is exempt at the %s level and also referenced there",
+				scenario.Name, level)))
 	}
 	return findings
 }

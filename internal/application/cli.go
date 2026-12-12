@@ -141,154 +141,172 @@ func partialFormat(output *string, jsonFlag bool) Format {
 // Parse implements the command line. Flags may appear before or after the
 // command path; an unknown flag, command, or flag-for-leaf refuses with 2.
 func Parse(args []string) (Parsed, *RefusalError) {
-	var path []string
-	var wantsHelp, wantsVersion bool
-	var root, format, directory, backupDir, surface, messageFile, base, head *string
-	var files, entries []string
-	var rules *string
-	var pushStdin, apply, force, overwrite, jsonFlag, example, localOnly bool
-
-	set := func(name string, held **string, rest []string, i *int, seen Format) *RefusalError {
-		*i++
-		if *i >= len(rest) {
-			return &RefusalError{Code: domain.ArgsIncomplete, Message: "`" + name + "` needs a value", Format: seen}
-		}
-		value := rest[*i]
-		*held = &value
-		return nil
+	var flags parsedFlags
+	if refusal := flags.read(args); refusal != nil {
+		return Parsed{}, refusal
 	}
-
-	for index := 0; index < len(args); index++ {
-		seen := partialFormat(format, jsonFlag)
-		arg := args[index]
-		switch arg {
-		case "--help", "-h":
-			wantsHelp = true
-		case "--version", "-V":
-			wantsVersion = true
-		case "--root":
-			if refusal := set("--root", &root, args, &index, seen); refusal != nil {
-				return Parsed{}, refusal
-			}
-		case "--output":
-			if refusal := set("--output", &format, args, &index, seen); refusal != nil {
-				return Parsed{}, refusal
-			}
-		case "--directory":
-			if refusal := set("--directory", &directory, args, &index, seen); refusal != nil {
-				return Parsed{}, refusal
-			}
-		case "--dir":
-			if refusal := set("--dir", &backupDir, args, &index, seen); refusal != nil {
-				return Parsed{}, refusal
-			}
-		case "--surface":
-			if refusal := set("--surface", &surface, args, &index, seen); refusal != nil {
-				return Parsed{}, refusal
-			}
-		case "--message-file":
-			if refusal := set("--message-file", &messageFile, args, &index, seen); refusal != nil {
-				return Parsed{}, refusal
-			}
-		case "--push-updates-stdin":
-			pushStdin = true
-		case "--base":
-			if refusal := set("--base", &base, args, &index, seen); refusal != nil {
-				return Parsed{}, refusal
-			}
-		case "--head":
-			if refusal := set("--head", &head, args, &index, seen); refusal != nil {
-				return Parsed{}, refusal
-			}
-		case "--apply":
-			apply = true
-		case "--force":
-			force = true
-		case "--rules":
-			if refusal := set("--rules", &rules, args, &index, seen); refusal != nil {
-				return Parsed{}, refusal
-			}
-		case "--overwrite":
-			overwrite = true
-		case "--example":
-			example = true
-		case "--local":
-			localOnly = true
-		case "--entry":
-			var held *string
-			if refusal := set("--entry", &held, args, &index, seen); refusal != nil {
-				return Parsed{}, refusal
-			}
-			entries = append(entries, *held)
-		case "--":
-			path = append(path, args[index+1:]...)
-			index = len(args)
-		case "--file":
-			var held *string
-			if refusal := set("--file", &held, args, &index, seen); refusal != nil {
-				return Parsed{}, refusal
-			}
-			files = append(files, *held)
-		case "--json":
-			jsonFlag = true
-		case "--quiet", "--verbose", "--no-color":
-		default:
-			if strings.HasPrefix(arg, "-") {
-				seenNow := partialFormat(format, jsonFlag)
-				return Parsed{}, &RefusalError{Code: domain.ArgsUnrecognized, Message: "unrecognized option `" + arg + "`", Format: seenNow}
-			}
-			path = append(path, arg)
+	path := flags.commandPath()
+	if flags.wantsHelp {
+		return flags.help(path)
+	}
+	leaves := Leaves()
+	index := slices.IndexFunc(leaves, func(leaf Leaf) bool { return equalPath(leaf.Path, path) })
+	if index < 0 {
+		return Parsed{}, &RefusalError{Code: domain.ArgsUnrecognized, Message: unrecognized(path), Format: flags.seen()}
+	}
+	leaf := &leaves[index]
+	resolved, refusal := flags.resolvedFormat()
+	if refusal != nil {
+		return Parsed{}, refusal
+	}
+	for _, check := range []func(*Leaf, Format) *RefusalError{
+		flags.refuseUnaccepted, flags.refuseEscapes, flags.refuseConflicts, flags.refuseGateSurface,
+	} {
+		if refusal := check(leaf, resolved); refusal != nil {
+			return Parsed{}, refusal
 		}
 	}
+	effective := resolved
+	if flags.jsonFlag {
+		effective = JSON
+	}
+	return Parsed{Run: &Invocation{
+		Category: leaf.Category, Root: flags.root, Format: effective, Files: flags.files,
+		Directory: flags.directory, BackupDirectory: flags.backupDir, Surface: flags.surface,
+		MessageFile: flags.messageFile, PushUpdatesStdin: flags.pushStdin,
+		Base: flags.base, Head: flags.head, Apply: flags.apply, Force: flags.force,
+		Entries: flags.entries, Overwrite: flags.overwrite, Rules: flags.rules, Example: flags.example,
+		LocalOnly: flags.localOnly,
+	}}, nil
+}
 
+// commandPath is the command the arguments name: `help` as the first
+// segment asks for help on the rest, and `--version` without help names the
+// version command.
+func (flags *parsedFlags) commandPath() []string {
+	path := flags.path
 	if len(path) > 0 && path[0] == "help" {
 		path = path[1:]
-		wantsHelp = true
+		flags.wantsHelp = true
 	}
-	if wantsVersion && !wantsHelp {
+	if flags.wantsVersion && !flags.wantsHelp {
 		path = []string{commandVersion}
 	}
+	return path
+}
 
-	if wantsHelp {
-		text, ok := HelpFor(path)
-		if !ok {
-			seen := partialFormat(format, jsonFlag)
-			return Parsed{}, &RefusalError{Code: domain.ArgsUnrecognized, Message: unrecognized(path), Format: seen}
+// help is the help for a command path, refused when no command has it.
+func (flags *parsedFlags) help(path []string) (Parsed, *RefusalError) {
+	text, ok := HelpFor(path)
+	if !ok {
+		return Parsed{}, &RefusalError{Code: domain.ArgsUnrecognized, Message: unrecognized(path), Format: flags.seen()}
+	}
+	return Parsed{Help: &Help{Text: text}}, nil
+}
+
+// The flags that select paths, named in more than one check.
+const (
+	flagDirectory = "--directory"
+	flagEntry     = "--entry"
+	flagFile      = "--file"
+)
+
+// parsedFlags holds what the arguments said, before any of it is checked
+// against the command they select.
+type parsedFlags struct {
+	path                                                                        []string
+	wantsHelp, wantsVersion, presentation                                       bool
+	root, format, directory, backupDir, surface, messageFile, base, head, rules *string
+	files, entries                                                              []string
+	pushStdin, apply, force, overwrite, jsonFlag, example, localOnly            bool
+}
+
+// seen is the format the arguments read so far ask for, which a refusal
+// during parsing is written in.
+func (flags *parsedFlags) seen() Format {
+	return partialFormat(flags.format, flags.jsonFlag)
+}
+
+// switches maps each flag that takes no value to what it sets.
+func (flags *parsedFlags) switches() map[string]*bool {
+	return map[string]*bool{
+		"--help": &flags.wantsHelp, "-h": &flags.wantsHelp,
+		"--version": &flags.wantsVersion, "-V": &flags.wantsVersion,
+		"--push-updates-stdin": &flags.pushStdin, "--apply": &flags.apply, "--force": &flags.force,
+		"--overwrite": &flags.overwrite, "--example": &flags.example, "--local": &flags.localOnly,
+		"--json": &flags.jsonFlag,
+		// Presentation only: accepted everywhere and changing nothing.
+		"--quiet": &flags.presentation, "--verbose": &flags.presentation, "--no-color": &flags.presentation,
+	}
+}
+
+// values maps each flag that takes one value to where it is held.
+func (flags *parsedFlags) values() map[string]**string {
+	return map[string]**string{
+		"--root": &flags.root, "--output": &flags.format, flagDirectory: &flags.directory,
+		"--dir": &flags.backupDir, "--surface": &flags.surface, "--message-file": &flags.messageFile,
+		"--base": &flags.base, "--head": &flags.head, "--rules": &flags.rules,
+	}
+}
+
+// read reads the arguments in order. Everything after `--` is a path
+// segment, and an unknown option is refused.
+func (flags *parsedFlags) read(args []string) *RefusalError {
+	switches, values := flags.switches(), flags.values()
+	repeated := map[string]*[]string{flagEntry: &flags.entries, flagFile: &flags.files}
+	for index := 0; index < len(args); index++ {
+		arg := args[index]
+		if arg == "--" {
+			flags.path = append(flags.path, args[index+1:]...)
+			return nil
 		}
-		return Parsed{Help: &Help{Text: text}}, nil
-	}
-
-	var leaf *Leaf
-	leaves := Leaves()
-	for i := range leaves {
-		if equalPath(leaves[i].Path, path) {
-			leaf = &leaves[i]
-			break
+		if held, found := switches[arg]; found {
+			*held = true
+			continue
 		}
-	}
-	if leaf == nil {
-		seen := partialFormat(format, jsonFlag)
-		return Parsed{}, &RefusalError{Code: domain.ArgsUnrecognized, Message: unrecognized(path), Format: seen}
-	}
-
-	formatGiven := format != nil
-	resolved := Text
-	if format != nil {
-		switch *format {
-		case formatNameText:
-			resolved = Text
-		case "json":
-			resolved = JSON
-		default:
-			seen := partialFormat(nil, jsonFlag)
-			return Parsed{}, &RefusalError{
-				Code:    domain.ArgsUnrecognized,
-				Message: "`--output " + *format + "` is not a format this build writes; expected `text` or `json`",
-				Format:  seen,
+		held, single := values[arg]
+		list, repeatable := repeated[arg]
+		switch {
+		case single || repeatable:
+			index++
+			if index >= len(args) {
+				return &RefusalError{Code: domain.ArgsIncomplete, Message: "`" + arg + "` needs a value", Format: flags.seen()}
 			}
+			value := args[index]
+			if single {
+				*held = &value
+			} else {
+				*list = append(*list, value)
+			}
+		case strings.HasPrefix(arg, "-"):
+			return &RefusalError{Code: domain.ArgsUnrecognized, Message: "unrecognized option `" + arg + "`", Format: flags.seen()}
+		default:
+			flags.path = append(flags.path, arg)
 		}
 	}
+	return nil
+}
 
+// resolvedFormat is the format `--output` names, text when it names none.
+func (flags *parsedFlags) resolvedFormat() (Format, *RefusalError) {
+	if flags.format == nil {
+		return Text, nil
+	}
+	switch *flags.format {
+	case formatNameText:
+		return Text, nil
+	case "json":
+		return JSON, nil
+	}
+	return Text, &RefusalError{
+		Code:    domain.ArgsUnrecognized,
+		Message: "`--output " + *flags.format + "` is not a format this build writes; expected `text` or `json`",
+		Format:  partialFormat(nil, flags.jsonFlag),
+	}
+}
+
+// refuseUnaccepted refuses a flag the selected command does not accept.
+func (flags *parsedFlags) refuseUnaccepted(leaf *Leaf, resolved Format) *RefusalError {
 	accepted := make(map[Accepts]bool)
 	for _, flag := range leaf.Accepts {
 		accepted[flag] = true
@@ -298,110 +316,105 @@ func Parse(args []string) (Parsed, *RefusalError) {
 		flag  Accepts
 		name  string
 	}{
-		{len(files) > 0, AcceptFile, "--file"},
-		{directory != nil, AcceptDirectory, "--directory"},
-		{backupDir != nil, AcceptBackupDirectory, "--dir"},
-		{surface != nil, AcceptSurface, "--surface"},
-		{messageFile != nil, AcceptMessageFile, "--message-file"},
-		{pushStdin, AcceptPushUpdatesStdin, "--push-updates-stdin"},
-		{base != nil || head != nil, AcceptRange, "--base/--head"},
-		{jsonFlag, AcceptJSON, "--json"},
-		{apply, AcceptApply, "--apply"},
-		{force, AcceptForce, "--force"},
+		{len(flags.files) > 0, AcceptFile, flagFile},
+		{flags.directory != nil, AcceptDirectory, flagDirectory},
+		{flags.backupDir != nil, AcceptBackupDirectory, "--dir"},
+		{flags.surface != nil, AcceptSurface, "--surface"},
+		{flags.messageFile != nil, AcceptMessageFile, "--message-file"},
+		{flags.pushStdin, AcceptPushUpdatesStdin, "--push-updates-stdin"},
+		{flags.base != nil || flags.head != nil, AcceptRange, "--base/--head"},
+		{flags.jsonFlag, AcceptJSON, "--json"},
+		{flags.apply, AcceptApply, "--apply"},
+		{flags.force, AcceptForce, "--force"},
 		// `gate run` takes gate identifiers under its own flag, so the vault
 		// entry check applies only to a leaf that does not accept them.
-		{len(entries) > 0 && !accepted[AcceptGateEntry], AcceptEntry, "--entry"},
-		{overwrite, AcceptOverwrite, "--overwrite"},
-		{rules != nil, AcceptRules, "--rules"},
-		{example, AcceptExample, "--example"},
-		{localOnly, AcceptLocal, "--local"},
+		{len(flags.entries) > 0 && !accepted[AcceptGateEntry], AcceptEntry, flagEntry},
+		{flags.overwrite, AcceptOverwrite, "--overwrite"},
+		{flags.rules != nil, AcceptRules, "--rules"},
+		{flags.example, AcceptExample, "--example"},
+		{flags.localOnly, AcceptLocal, "--local"},
 	}
 	for _, check := range checks {
 		if check.given && !accepted[check.flag] {
-			return Parsed{}, &RefusalError{
+			return &RefusalError{
 				Code:    domain.ArgsUnrecognized,
 				Message: "`" + check.name + "` is not accepted by `" + strings.Join(leaf.Path, " ") + "`",
 				Format:  resolved,
 			}
 		}
 	}
+	return nil
+}
 
-	if directory != nil {
-		if reason := notRepositoryRelative(*directory); reason != "" {
-			return Parsed{}, &RefusalError{
+// refuseEscapes refuses a selected path that is not repository-relative.
+// Standard input, `--file -`, is not a path.
+func (flags *parsedFlags) refuseEscapes(_ *Leaf, resolved Format) *RefusalError {
+	type selection struct{ flag, value string }
+	var selections []selection
+	if flags.directory != nil {
+		selections = append(selections, selection{flagDirectory, *flags.directory})
+	}
+	for _, selected := range flags.files {
+		if selected != "-" {
+			selections = append(selections, selection{flagFile, selected})
+		}
+	}
+	for _, selected := range flags.entries {
+		selections = append(selections, selection{flagEntry, selected})
+	}
+	for _, selected := range selections {
+		if reason := notRepositoryRelative(selected.value); reason != "" {
+			return &RefusalError{
 				Code:    domain.PathEscapesRoot,
-				Message: "`--directory " + *directory + "` " + reason, Format: resolved,
+				Message: "`" + selected.flag + " " + selected.value + "` " + reason, Format: resolved,
 			}
 		}
 	}
-	for _, selected := range files {
-		if selected == "-" {
-			continue
-		}
-		if reason := notRepositoryRelative(selected); reason != "" {
-			return Parsed{}, &RefusalError{
-				Code:    domain.PathEscapesRoot,
-				Message: "`--file " + selected + "` " + reason, Format: resolved,
-			}
-		}
-	}
-	for _, selected := range entries {
-		if reason := notRepositoryRelative(selected); reason != "" {
-			return Parsed{}, &RefusalError{
-				Code:    domain.PathEscapesRoot,
-				Message: "`--entry " + selected + "` " + reason, Format: resolved,
-			}
-		}
-	}
-	if jsonFlag && formatGiven && resolved == Text {
-		return Parsed{}, &RefusalError{
+	return nil
+}
+
+// refuseConflicts refuses flags that contradict each other.
+func (flags *parsedFlags) refuseConflicts(_ *Leaf, resolved Format) *RefusalError {
+	if flags.jsonFlag && flags.format != nil && resolved == Text {
+		return &RefusalError{
 			Code:    domain.ArgsIncomplete,
 			Message: "`--json` and `--output text` ask for different things", Format: resolved,
 		}
 	}
-	if (base != nil) != (head != nil) {
-		return Parsed{}, &RefusalError{
+	if (flags.base != nil) != (flags.head != nil) {
+		return &RefusalError{
 			Code:    domain.ArgsIncomplete,
 			Message: "`--base` and `--head` must be supplied together", Format: resolved,
 		}
 	}
-	if leaf.Category == commandGate {
-		selected := ""
-		if surface != nil {
-			selected = *surface
-		}
-		if messageFile != nil && selected != config.SurfaceCommitMsg {
-			return Parsed{}, &RefusalError{
-				Code:    domain.ArgsIncomplete,
-				Message: "`--message-file` is accepted only with `--surface commit-msg`", Format: resolved,
-			}
-		}
-		if pushStdin && selected != config.SurfacePrePush {
-			return Parsed{}, &RefusalError{
-				Code:    domain.ArgsIncomplete,
-				Message: "`--push-updates-stdin` is accepted only with `--surface pre-push`", Format: resolved,
-			}
-		}
-		if base != nil && selected != config.SurfacePullRequest {
-			return Parsed{}, &RefusalError{
-				Code:    domain.ArgsIncomplete,
-				Message: "`--base` and `--head` are accepted only with `--surface pull-request`", Format: resolved,
-			}
-		}
-	}
+	return nil
+}
 
-	effective := resolved
-	if jsonFlag {
-		effective = JSON
+// refuseGateSurface refuses a gate input flag given for a surface other than
+// the one that reads it.
+func (flags *parsedFlags) refuseGateSurface(leaf *Leaf, resolved Format) *RefusalError {
+	if leaf.Category != commandGate {
+		return nil
 	}
-	return Parsed{Run: &Invocation{
-		Category: leaf.Category, Root: root, Format: effective, Files: files,
-		Directory: directory, BackupDirectory: backupDir, Surface: surface,
-		MessageFile: messageFile, PushUpdatesStdin: pushStdin,
-		Base: base, Head: head, Apply: apply, Force: force,
-		Entries: entries, Overwrite: overwrite, Rules: rules, Example: example,
-		LocalOnly: localOnly,
-	}}, nil
+	selected := ""
+	if flags.surface != nil {
+		selected = *flags.surface
+	}
+	rules := []struct {
+		given   bool
+		surface string
+		message string
+	}{
+		{flags.messageFile != nil, config.SurfaceCommitMsg, "`--message-file` is accepted only with `--surface commit-msg`"},
+		{flags.pushStdin, config.SurfacePrePush, "`--push-updates-stdin` is accepted only with `--surface pre-push`"},
+		{flags.base != nil, config.SurfacePullRequest, "`--base` and `--head` are accepted only with `--surface pull-request`"},
+	}
+	for _, rule := range rules {
+		if rule.given && selected != rule.surface {
+			return &RefusalError{Code: domain.ArgsIncomplete, Message: rule.message, Format: resolved}
+		}
+	}
+	return nil
 }
 
 func equalPath(a, b []string) bool {
@@ -421,6 +434,28 @@ func unrecognized(segments []string) string {
 		return "no command given; try `rhino --help`"
 	}
 	return "unrecognized command `" + strings.Join(segments, " ") + "`"
+}
+
+// acceptHelpTexts is the help line for each flag a command accepts.
+func acceptHelpTexts() map[Accepts]string {
+	//nolint:exhaustive // The help lists only the flags in its order, and --rules is not one of them.
+	return map[Accepts]string{
+		AcceptFile:             "  --file <path>          Inspect these paths instead of the declared surface.\n                         Repeatable; `-` reads standard input.\n",
+		AcceptDirectory:        "  --directory <path>     Inspect this directory instead of the declared trees.\n",
+		AcceptBackupDirectory:  "  --dir <path>           Explicit repository-relative backup destination.\n",
+		AcceptApply:            "  --apply                Authorize this declared mutation.\n",
+		AcceptForce:            "  --force                Replace an existing target. Environment restore plans a backup first.\n",
+		AcceptEntry:            "  --entry <path>         Narrow the run to one declared entry. Repeatable.\n",
+		AcceptGateEntry:        "  --entry <id>           Run only this declared gate on the surface, in declaration\n                         order. Repeatable; an id the surface does not declare is refused.\n",
+		AcceptOverwrite:        "  --overwrite            Replace a differing vault value. Only a file entry keeps\n                         its previous generation.\n",
+		AcceptSurface:          "  --surface <name>       Which closed lifecycle surface is dispatching.\n",
+		AcceptMessageFile:      "  --message-file <path>  Exact commit-msg hook path, read only for that surface.\n",
+		AcceptPushUpdatesStdin: "  --push-updates-stdin   Read Git pre-push update records from standard input.\n",
+		AcceptRange:            "  --base <sha> --head <sha>\n                         Explicit immutable pull-request range.\n",
+		AcceptExample:          "  --example              Read the tracked example, context.example, instead of the local file.\n                         A missing example is refused.\n",
+		AcceptJSON:             "  --json                 Shorthand for --output json.\n",
+		AcceptLocal:            "  --local                Write only the machine-local adapter families. Needs harness.machine-local.\n",
+	}
 }
 
 // HelpFor builds usage for a path prefix.
@@ -461,24 +496,7 @@ func HelpFor(segments []string) (string, bool) {
 		}
 	}
 	order := []Accepts{AcceptFile, AcceptDirectory, AcceptBackupDirectory, AcceptApply, AcceptForce, AcceptSurface, AcceptMessageFile, AcceptPushUpdatesStdin, AcceptRange, AcceptJSON, AcceptEntry, AcceptGateEntry, AcceptOverwrite, AcceptExample, AcceptLocal}
-	//nolint:exhaustive // The help lists only the flags in its order, and --rules is not one of them.
-	texts := map[Accepts]string{
-		AcceptFile:             "  --file <path>          Inspect these paths instead of the declared surface.\n                         Repeatable; `-` reads standard input.\n",
-		AcceptDirectory:        "  --directory <path>     Inspect this directory instead of the declared trees.\n",
-		AcceptBackupDirectory:  "  --dir <path>           Explicit repository-relative backup destination.\n",
-		AcceptApply:            "  --apply                Authorize this declared mutation.\n",
-		AcceptForce:            "  --force                Replace an existing target. Environment restore plans a backup first.\n",
-		AcceptEntry:            "  --entry <path>         Narrow the run to one declared entry. Repeatable.\n",
-		AcceptGateEntry:        "  --entry <id>           Run only this declared gate on the surface, in declaration\n                         order. Repeatable; an id the surface does not declare is refused.\n",
-		AcceptOverwrite:        "  --overwrite            Replace a differing vault value. Only a file entry keeps\n                         its previous generation.\n",
-		AcceptSurface:          "  --surface <name>       Which closed lifecycle surface is dispatching.\n",
-		AcceptMessageFile:      "  --message-file <path>  Exact commit-msg hook path, read only for that surface.\n",
-		AcceptPushUpdatesStdin: "  --push-updates-stdin   Read Git pre-push update records from standard input.\n",
-		AcceptRange:            "  --base <sha> --head <sha>\n                         Explicit immutable pull-request range.\n",
-		AcceptExample:          "  --example              Read the tracked example, context.example, instead of the local file.\n                         A missing example is refused.\n",
-		AcceptJSON:             "  --json                 Shorthand for --output json.\n",
-		AcceptLocal:            "  --local                Write only the machine-local adapter families. Needs harness.machine-local.\n",
-	}
+	texts := acceptHelpTexts()
 	for _, flag := range order {
 		if !union[flag] {
 			continue

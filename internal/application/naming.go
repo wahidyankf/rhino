@@ -53,127 +53,128 @@ func namingValidate(document *config.Document, tree Tree, format Format) Outcome
 	if refusal != nil {
 		return namingRefused(format, domain.ConfigUnusable, refusal.Error())
 	}
-	for _, pattern := range surfaceGlobs(surfaces) {
-		if _, err := Match(pattern, "probe.md"); err != nil {
-			return namingRefused(format, domain.ConfigUnusable,
-				namingSurfacesKey+": "+err.Error())
-		}
+	globs := surfaceGlobs(surfaces)
+	if err := compileGlobs(globs); err != nil {
+		return namingRefused(format, domain.ConfigUnusable, namingSurfacesKey+": "+err.Error())
 	}
-	for _, pattern := range exempt {
-		if _, err := Match(pattern, "probe.md"); err != nil {
-			return namingRefused(format, domain.ConfigUnusable,
-				namingExemptKey+": "+err.Error())
-		}
-	}
-	roots := make([]string, len(surfaces))
-	for i, surface := range surfaces {
-		roots[i] = literalRoot(surface.glob)
+	if err := compileGlobs(exempt); err != nil {
+		return namingRefused(format, domain.ConfigUnusable, namingExemptKey+": "+err.Error())
 	}
 	shared, scanErr := document.ScanExcludeDirectories()
 	if scanErr != nil {
 		return namingRefused(format, domain.ConfigUnusable, scanErr.Error())
 	}
-	files, surfaceErr := surfaceFiles(tree, surfaceGlobs(surfaces), shared)
+	files, surfaceErr := surfaceFiles(tree, globs, shared)
 	if surfaceErr != nil {
 		return namingRefused(format, surfaceErr.code, surfaceErr.reason)
 	}
 	report := NewReport(validatorNaming, subjectFile)
 	for _, file := range files {
-		path := file.path
-		if !isMarkdown(path) {
-			continue
-		}
-		// A fragment shape is not a style: exemptions excuse the style,
-		// never half a document.
-		if finding, ok := namingFragment(path); ok {
-			report.Findings = append(report.Findings, finding)
-		}
-		if matchesAny(exempt, path) {
-			continue
-		}
-		governed := -1
-		for index, surface := range surfaces {
-			found, err := Match(surface.glob, path)
-			if err != nil {
-				return namingRefused(format, domain.ConfigUnusable,
-					namingSurfacesKey+": "+err.Error())
-			}
-			// The last matching surface governs: a later declaration is
-			// the more specific intent.
-			if found {
-				governed = index
-			}
-		}
-		if governed < 0 {
-			continue
-		}
-		report.Scanned = append(report.Scanned, path)
-		report.Inspected++
-		if finding, ok := inspectName(path, surfaces[governed], roots[governed]); ok {
-			report.Findings = append(report.Findings, finding)
+		if err := inspectNaming(file.path, surfaces, exempt, report); err != nil {
+			return namingRefused(format, domain.ConfigUnusable, namingSurfacesKey+": "+err.Error())
 		}
 	}
 	return report.Render(format)
+}
+
+// inspectNaming checks one reached Markdown file's name. A fragment shape is
+// not a style: exemptions excuse the style, never half a document. The last
+// matching surface governs: a later declaration is the more specific intent.
+func inspectNaming(path string, surfaces []namingSurface, exempt []string, report *Report) error {
+	if !isMarkdown(path) {
+		return nil
+	}
+	if finding, ok := namingFragment(path); ok {
+		report.Findings = append(report.Findings, finding)
+	}
+	if matchesAny(exempt, path) {
+		return nil
+	}
+	governed := -1
+	for index, surface := range surfaces {
+		found, err := Match(surface.glob, path)
+		if err != nil {
+			return err
+		}
+		if found {
+			governed = index
+		}
+	}
+	if governed < 0 {
+		return nil
+	}
+	report.Scanned = append(report.Scanned, path)
+	report.Inspected++
+	if finding, ok := inspectName(path, surfaces[governed], literalRoot(surfaces[governed].glob)); ok {
+		report.Findings = append(report.Findings, finding)
+	}
+	return nil
 }
 
 // decodeNaming projects the declared naming policy into surfaces. Every key
 // is required: the difference between "nothing is exempt" and "the exemptions
 // were forgotten" stays visible in the file.
 func decodeNaming(mapping map[string]any) ([]namingSurface, []string, error) {
-	for key := range mapping {
-		if key != keySurfaces && key != "exempt" {
-			return nil, nil, fmt.Errorf("%w `%s`", errPoliciesMarkdownNamingNamesUnknown, key)
-		}
+	if unknown, stray := unknownKey(mapping, keySurfaces, "exempt"); stray {
+		return nil, nil, fmt.Errorf("%w `%s`", errPoliciesMarkdownNamingNamesUnknown, unknown)
 	}
-	rawSurfaces, ok := mapping[keySurfaces].([]any)
-	if !ok {
+	rawSurfaces, isList := mapping[keySurfaces].([]any)
+	if !isList {
 		return nil, nil, errNamingSurfacesNoSurfaces
 	}
-	rawExempt, ok := mapping["exempt"].([]any)
-	if !ok {
+	rawExempt, isList := mapping["exempt"].([]any)
+	if !isList {
 		return nil, nil, errPoliciesMarkdownNamingExemptNames
 	}
 	surfaces := make([]namingSurface, 0, len(rawSurfaces))
 	for _, item := range rawSurfaces {
-		entry, ok := item.(map[string]any)
-		if !ok {
-			return nil, nil, errNamingSurfacesNoSurface
+		surface, err := decodeNamingSurface(item)
+		if err != nil {
+			return nil, nil, err
 		}
-		for key := range entry {
-			if key != keyGlob && key != "style" && key != "separator" {
-				return nil, nil, fmt.Errorf("%w `%s`", errNamingUnknownKey, key)
-			}
-		}
-		glob := valueAs[string](entry[keyGlob])
-		if strings.TrimSpace(glob) == "" {
-			return nil, nil, errNamingSurfaceNoGlob
-		}
-		style := valueAs[string](entry["style"])
-		separator := valueAs[string](entry["separator"])
-		_, hasSep := entry["separator"]
-		switch style {
-		case namingKebabStyle:
-			if hasSep {
-				return nil, nil, errNamingKebabSeparator
-			}
-		case namingPrefixedStyle:
-			if !hasSep || strings.TrimSpace(separator) == "" {
-				return nil, nil, errNamingPrefixedSeparator
-			}
-		default:
-			return nil, nil, fmt.Errorf("%w `%s`: expected `kebab-case` or `path-prefixed`", errNamingStyle, style)
-		}
-		surfaces = append(surfaces, namingSurface{glob: glob, style: style, separator: separator, hasSep: hasSep})
+		surfaces = append(surfaces, surface)
 	}
-	exempt := make([]string, 0, len(rawExempt))
-	for _, item := range rawExempt {
-		pattern, ok := item.(string)
-		if !ok || strings.TrimSpace(pattern) == "" {
-			return nil, nil, errNamingExemptNoGlob
-		}
-		exempt = append(exempt, pattern)
+	exempt, allText := textItems(rawExempt, isNotBlank)
+	if !allText {
+		return nil, nil, errNamingExemptNoGlob
+	}
+	if exempt == nil {
+		exempt = []string{}
 	}
 	return surfaces, exempt, nil
+}
+
+// decodeNamingSurface decodes one surface: its glob, its style and the
+// separator a prefixed style needs.
+func decodeNamingSurface(item any) (namingSurface, error) {
+	var none namingSurface
+	entry, ok := item.(map[string]any)
+	if !ok {
+		return none, errNamingSurfacesNoSurface
+	}
+	if unknown, stray := unknownKey(entry, keyGlob, "style", "separator"); stray {
+		return none, fmt.Errorf("%w `%s`", errNamingUnknownKey, unknown)
+	}
+	glob := valueAs[string](entry[keyGlob])
+	if strings.TrimSpace(glob) == "" {
+		return none, errNamingSurfaceNoGlob
+	}
+	style := valueAs[string](entry["style"])
+	separator := valueAs[string](entry["separator"])
+	_, hasSep := entry["separator"]
+	switch style {
+	case namingKebabStyle:
+		if hasSep {
+			return none, errNamingKebabSeparator
+		}
+	case namingPrefixedStyle:
+		if !hasSep || strings.TrimSpace(separator) == "" {
+			return none, errNamingPrefixedSeparator
+		}
+	default:
+		return none, fmt.Errorf("%w `%s`: expected `kebab-case` or `path-prefixed`", errNamingStyle, style)
+	}
+	return namingSurface{glob: glob, style: style, separator: separator, hasSep: hasSep}, nil
 }
 
 func surfaceGlobs(surfaces []namingSurface) []string {

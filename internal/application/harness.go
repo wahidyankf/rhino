@@ -392,10 +392,8 @@ func decodeHarnessCanonical(mapping map[string]any) (*harnessCanonical, error) {
 	if !ok {
 		return nil, errHarnessCanonicalNamesNoCanonical
 	}
-	for key := range entry {
-		if key != keyAgents && key != keySkills {
-			return nil, fmt.Errorf("%w `%s`", errHarnessCanonicalNamesUnknownKey, key)
-		}
+	if unknown, stray := unknownKey(entry, keyAgents, keySkills); stray {
+		return nil, fmt.Errorf("%w `%s`", errHarnessCanonicalNamesUnknownKey, unknown)
 	}
 	decoded := &harnessCanonical{}
 	var err error
@@ -469,10 +467,8 @@ func decodeHarnessCanonicalSkills(raw any) (*harnessCanonicalDocument, error) {
 	if !ok {
 		return nil, errHarnessCanonicalSkillsNamesNo
 	}
-	for key := range skills {
-		if key != keyName && key != keyDescription {
-			return nil, fmt.Errorf("%w `%s`", errHarnessCanonicalSkillsNamesUnknown, key)
-		}
+	if unknown, stray := unknownKey(skills, keyName, keyDescription); stray {
+		return nil, fmt.Errorf("%w `%s`", errHarnessCanonicalSkillsNamesUnknown, unknown)
 	}
 	decoded := &harnessCanonicalDocument{}
 	var err error
@@ -718,10 +714,8 @@ func decodeHarnessInstructionAdapter(entry map[string]any) (*harnessInstructionA
 		return nil, errInstructionAdapterMissing
 	}
 	decoded := &harnessInstructionAdapter{}
-	for key := range mapping {
-		if key != keyPath && key != keyRoute {
-			return nil, fmt.Errorf("%w `%s`", errInstructionAdapterUnknownKey, key)
-		}
+	if unknown, stray := unknownKey(mapping, keyPath, keyRoute); stray {
+		return nil, fmt.Errorf("%w `%s`", errInstructionAdapterUnknownKey, unknown)
 	}
 	var err error
 	if decoded.path, err = harnessRequiredString(mapping, keyPath, "harness profiles instruction-adapter names no path"); err != nil {

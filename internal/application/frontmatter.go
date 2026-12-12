@@ -41,7 +41,7 @@ func frontmatterValidate(document *config.Document, tree Tree, format Format) Ou
 		return frontmatterRefused(format, domain.ConfigUnusable, refusal.Error())
 	}
 	globs := frontmatterGlobs(surfaces)
-	if err := compileGlobs(globs, "probe.md"); err != nil {
+	if err := compileGlobs(globs); err != nil {
 		return frontmatterRefused(format, domain.ConfigUnusable, "md-frontmatter.surfaces: "+err.Error())
 	}
 	shared, err := document.ScanExcludeDirectories()
@@ -70,9 +70,9 @@ func frontmatterValidate(document *config.Document, tree Tree, format Format) Ou
 
 // compileGlobs refuses the first glob that does not compile against a probe
 // path.
-func compileGlobs(globs []string, probe string) error {
+func compileGlobs(globs []string) error {
 	for _, pattern := range globs {
-		if _, err := Match(pattern, probe); err != nil {
+		if _, err := Match(pattern, "probe.md"); err != nil {
 			return err
 		}
 	}
@@ -110,10 +110,8 @@ func governedText(tree Tree, file reachedFile, globs []string) (string, int, str
 // lists stay visible: a surface that requires nothing and one whose
 // requirements were forgotten have to look different in the file.
 func decodeFrontmatter(mapping map[string]any) ([]frontmatterSurface, error) {
-	for key := range mapping {
-		if key != keySurfaces {
-			return nil, fmt.Errorf("%w `%s`", errPoliciesMarkdownFrontmatterNamesUnknown, key)
-		}
+	if unknown, stray := unknownKey(mapping, keySurfaces); stray {
+		return nil, fmt.Errorf("%w `%s`", errPoliciesMarkdownFrontmatterNamesUnknown, unknown)
 	}
 	rawSurfaces, ok := mapping[keySurfaces].([]any)
 	if !ok {
@@ -138,10 +136,8 @@ func decodeFrontmatterSurface(item any) (frontmatterSurface, error) {
 	if !found {
 		return none, errFrontmatterSurfacesNoSurface
 	}
-	for key := range entry {
-		if key != keyGlob && key != "require" && key != "enum" && key != "iso-date" && key != "forbid" {
-			return none, fmt.Errorf("%w `%s`", errMdFrontmatterSurfacesNamesUnknown, key)
-		}
+	if unknown, stray := unknownKey(entry, keyGlob, "require", "enum", "iso-date", "forbid"); stray {
+		return none, fmt.Errorf("%w `%s`", errMdFrontmatterSurfacesNamesUnknown, unknown)
 	}
 	glob := valueAs[string](entry[keyGlob])
 	if strings.TrimSpace(glob) == "" {

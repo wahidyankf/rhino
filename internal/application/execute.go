@@ -4,6 +4,7 @@ package application
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -133,7 +134,31 @@ func ExecuteWithVault(tree Tree, args []string, stdin *string, launcher Launcher
 		return version(invocation.Format)
 	}
 
-	text, readErr := current.Read(config.Path)
+	document, unusable := readConfiguration(current, invocation)
+	if unusable != nil {
+		return *unusable
+	}
+	if validate, found := policyRoutes()[invocation.Category]; found {
+		return validate(document, current, invocation.Format)
+	}
+	command := &routedCommand{
+		document: document, tree: current, invocation: invocation, stdin: stdin, launcher: launcher,
+		store: store, runner: runner, adapters: adapters, models: models, mutations: mutations,
+		vault: vault, platform: platform,
+	}
+	route, found := commandRoutes()[invocation.Category]
+	if !found {
+		// Parse takes every category from its leaf table, and each of those
+		// is routed, so an unrouted category is a broken invariant.
+		panic("unrouted command category `" + invocation.Category + "`")
+	}
+	return route(command)
+}
+
+// readConfiguration reads and parses the repository's configuration file;
+// RHINO holds no defaults, so a missing one refuses.
+func readConfiguration(tree Tree, invocation *Invocation) (*config.Document, *Outcome) {
+	text, readErr := tree.Read(config.Path)
 	if readErr != nil {
 		var reason string
 		switch readErr.Kind {
@@ -144,91 +169,114 @@ func ExecuteWithVault(tree Tree, args []string, stdin *string, launcher Launcher
 		default:
 			reason = config.Path + ": cannot be read at line 1: " + readErr.Reason
 		}
-		return reportRefused(invocation.Category, invocation.Format, reason)
+		return nil, new(reportRefused(invocation.Category, invocation.Format, reason))
 	}
 	document, err := config.Parse(text)
 	if err != nil {
-		return reportRefused(invocation.Category, invocation.Format, err.Error())
+		return nil, new(reportRefused(invocation.Category, invocation.Format, err.Error()))
 	}
+	return document, nil
+}
 
-	switch invocation.Category {
-	case validatorRepoConfig:
-		if err := checkQualityGatesDeclaration(document); err != nil {
-			return reportRefused(invocation.Category, invocation.Format, err.Error())
-		}
-		if _, _, _, err := document.LocalContextFiles(); err != nil {
-			return reportRefused(invocation.Category, invocation.Format, err.Error())
-		}
-		if _, _, _, err := document.HarnessLocalFiles(); err != nil {
-			return reportRefused(invocation.Category, invocation.Format, err.Error())
-		}
-		report := NewReport(validatorRepoConfig, "configuration file")
-		report.Inspected = 1
-		return report.Render(invocation.Format)
-	case "gate-list":
-		return gateList(document, invocation.Format)
-	case "gate-validate":
-		return gateValidate(document, invocation.Format)
-	case "gate-wiring":
-		return gateWiringValidate(document, current, invocation.Format)
-	case "behaviour-coverage":
-		return behaviourCoverageValidate(document, current, invocation.Rules, invocation.Format)
-	case commandGate:
-		return gateRun(document, invocation, current, stdin, launcher, mutations)
-	case validatorEmoji:
-		return emojiValidate(document, current, invocation.Format)
-	case validatorLicense:
-		return licenseValidate(document, current, invocation.Format)
-	case validatorNaming:
-		return namingValidate(document, current, invocation.Format)
-	case validatorFrontmatter:
-		return frontmatterValidate(document, current, invocation.Format)
-	case validatorHeadingHierarchy:
-		return headingValidate(document, current, invocation.Format)
-	case validatorInternalLink:
-		return internalLinkValidate(document, current, invocation.Format)
-	case validatorMetadata:
-		return metadataValidate(document, current, invocation.Format)
-	case validatorMermaid:
-		return mermaidValidate(document, current, invocation.Files, stdin, invocation.Format)
-	case validatorReadmeIndex:
-		return readmeValidate(document, current, invocation.Format)
-	case validatorVendor:
-		return vendorValidate(document, current, invocation.Format)
-	case validatorLayers:
-		return layersValidate(document, current, invocation.Format)
-	case validatorTraceability:
-		return traceabilityValidate(document, current, invocation.Format)
-	case validatorQualityGates:
-		return qualityGatesValidate(document, current, invocation.Format)
-	case validatorWordBudget:
-		return wordBudgetValidate(document, current, invocation.Format)
-	case validatorDirectoryMap:
-		return directoryMapValidate(document, current, invocation.Format, invocation.Directory)
-	case "environment-backup":
-		return environmentBackup(document, current, store, invocation.BackupDirectory, invocation.Format)
-	case "environment-validate":
-		return environmentValidate(document, current, invocation.Format)
-	case "environment-init":
-		return environmentInit(document, current, store, invocation.Apply, invocation.Format)
-	case "environment-restore":
-		return environmentRestore(document, current, store, invocation.BackupDirectory, invocation.Force, invocation.Format)
-	case "environment-pull", "environment-push", "environment-diff":
-		return environmentTransfer(document, current, vault, invocation)
-	case "toolchain-validate":
-		return toolchainValidate(document, runner, invocation.Format)
-	case "toolchain-provision":
-		return provisionToolchains(document, runner, platform, invocation.Apply, invocation.Format)
-	case "harness-adapters-validate":
-		return harnessValidate(document, current, invocation.Format)
-	case "harness-adapters-generate":
-		return harnessGenerate(document, current, adapters, models, invocation.LocalOnly, invocation.Format)
-	case commandContextList:
-		return contextList(document, current, invocation.Example, invocation.Format)
-	default:
-		// Parse takes every category from its leaf table, and each of those
-		// is routed above, so an unrouted category is a broken invariant.
-		panic("unrouted command category `" + invocation.Category + "`")
+// policyRoutes maps each command that reads only the configuration and the
+// tree to the function that runs it.
+func policyRoutes() map[string]func(*config.Document, Tree, Format) Outcome {
+	return map[string]func(*config.Document, Tree, Format) Outcome{
+		validatorRepoConfig:         repoConfigValidate,
+		"gate-wiring":               gateWiringValidate,
+		validatorEmoji:              emojiValidate,
+		validatorLicense:            licenseValidate,
+		validatorNaming:             namingValidate,
+		validatorFrontmatter:        frontmatterValidate,
+		validatorHeadingHierarchy:   headingValidate,
+		validatorInternalLink:       internalLinkValidate,
+		validatorMetadata:           metadataValidate,
+		validatorReadmeIndex:        readmeValidate,
+		validatorVendor:             vendorValidate,
+		validatorLayers:             layersValidate,
+		validatorTraceability:       traceabilityValidate,
+		validatorQualityGates:       qualityGatesValidate,
+		validatorWordBudget:         wordBudgetValidate,
+		"environment-validate":      environmentValidate,
+		"harness-adapters-validate": harnessValidate,
+	}
+}
+
+// repoConfigValidate checks the configuration file itself.
+func repoConfigValidate(document *config.Document, _ Tree, format Format) Outcome {
+	if err := checkQualityGatesDeclaration(document); err != nil {
+		return reportRefused(validatorRepoConfig, format, err.Error())
+	}
+	if _, _, _, err := document.LocalContextFiles(); err != nil {
+		return reportRefused(validatorRepoConfig, format, err.Error())
+	}
+	if _, _, _, err := document.HarnessLocalFiles(); err != nil {
+		return reportRefused(validatorRepoConfig, format, err.Error())
+	}
+	report := NewReport(validatorRepoConfig, "configuration file")
+	report.Inspected = 1
+	return report.Render(format)
+}
+
+// routedCommand carries everything a command beyond the plain policy
+// validators may use.
+type routedCommand struct {
+	document   *config.Document
+	tree       Tree
+	invocation *Invocation
+	stdin      *string
+	launcher   Launcher
+	store      EnvironmentStore
+	runner     ToolchainRunner
+	adapters   AdapterStore
+	models     ModelResolver
+	mutations  MutationRunner
+	vault      VaultPorts
+	platform   string
+}
+
+// commandRoutes maps every other command to the function that runs it.
+func commandRoutes() map[string]func(*routedCommand) Outcome {
+	transfer := func(c *routedCommand) Outcome { return environmentTransfer(c.document, c.tree, c.vault, c.invocation) }
+	return map[string]func(*routedCommand) Outcome{
+		"gate-list":     func(c *routedCommand) Outcome { return gateList(c.document, c.invocation.Format) },
+		"gate-validate": func(c *routedCommand) Outcome { return gateValidate(c.document, c.invocation.Format) },
+		"behaviour-coverage": func(c *routedCommand) Outcome {
+			return behaviourCoverageValidate(c.document, c.tree, c.invocation.Rules, c.invocation.Format)
+		},
+		commandGate: func(c *routedCommand) Outcome {
+			return gateRun(c.document, c.invocation, c.tree, c.stdin, c.launcher, c.mutations)
+		},
+		validatorMermaid: func(c *routedCommand) Outcome {
+			return mermaidValidate(c.document, c.tree, c.invocation.Files, c.stdin, c.invocation.Format)
+		},
+		validatorDirectoryMap: func(c *routedCommand) Outcome {
+			return directoryMapValidate(c.document, c.tree, c.invocation.Format, c.invocation.Directory)
+		},
+		"environment-backup": func(c *routedCommand) Outcome {
+			return environmentBackup(c.document, c.tree, c.store, c.invocation.BackupDirectory, c.invocation.Format)
+		},
+		"environment-init": func(c *routedCommand) Outcome {
+			return environmentInit(c.document, c.tree, c.store, c.invocation.Apply, c.invocation.Format)
+		},
+		"environment-restore": func(c *routedCommand) Outcome {
+			return environmentRestore(c.document, c.tree, c.store, c.invocation.BackupDirectory, c.invocation.Force, c.invocation.Format)
+		},
+		"environment-pull": transfer,
+		"environment-push": transfer,
+		"environment-diff": transfer,
+		"toolchain-validate": func(c *routedCommand) Outcome {
+			return toolchainValidate(c.document, c.runner, c.invocation.Format)
+		},
+		"toolchain-provision": func(c *routedCommand) Outcome {
+			return provisionToolchains(c.document, c.runner, c.platform, c.invocation.Apply, c.invocation.Format)
+		},
+		"harness-adapters-generate": func(c *routedCommand) Outcome {
+			return harnessGenerate(c.document, c.tree, c.adapters, c.models, c.invocation.LocalOnly, c.invocation.Format)
+		},
+		commandContextList: func(c *routedCommand) Outcome {
+			return contextList(c.document, c.tree, c.invocation.Example, c.invocation.Format)
+		},
 	}
 }
 
@@ -288,13 +336,7 @@ func gateRun(document *config.Document, invocation *Invocation, tree Tree, stdin
 	if invocation.Surface != nil {
 		surface = *invocation.Surface
 	}
-	known := false
-	for _, candidate := range Surfaces() {
-		if candidate == surface {
-			known = true
-		}
-	}
-	if !known {
+	if !slices.Contains(Surfaces(), surface) {
 		code := domain.ArgsIncomplete
 		if invocation.Surface != nil {
 			code = domain.ArgsUnrecognized
@@ -306,122 +348,158 @@ func gateRun(document *config.Document, invocation *Invocation, tree Tree, stdin
 	if unnamed != "" {
 		return gateRefused(invocation.Format, domain.ConfigUndeclared, unnamed)
 	}
-	var report strings.Builder
-	var completed []string
-	var changed []string
+	session := &gateSession{
+		invocation: invocation, tree: tree, stdin: stdin, launcher: launcher, mutations: mutations,
+		surface: surface, report: strings.Builder{}, completed: nil, changed: nil,
+	}
 	for _, gate := range selected {
-		// Inputs resolve before the command is read: a deleted push range
-		// skips the gate, and anything unresolvable refuses before any
-		// child starts, the way the oracle orders it.
-		binds := map[string]config.GateBinding(nil)
-		if membership, ok := gate.RunOn[surface]; ok {
-			binds = membership.Bind
-		}
-		resolved, refusal, skipped := resolveGateInputs(gate, binds, invocation, tree, stdin)
-		if skipped {
-			continue
-		}
-		if refusal != nil {
-			return gateRefused(invocation.Format, refusal.code,
-				"gate `"+gate.ID+"`: "+refusal.reason)
-		}
-		if gate.Executable == "" {
-			return gateRefused(invocation.Format, domain.GateUndeclared,
-				"gate `"+gate.ID+"` declares no executable command")
-		}
-		argv, environment, reason := projectGateCommand(gate.Executable, gate.Args, gate.Environment, resolved)
-		if reason != "" {
-			return gateRefused(invocation.Format, domain.ConfigUnusable,
-				"gate `"+gate.ID+"`: "+reason)
-		}
-		if gate.Kind == "mutation" {
-			// A mutation never reaches the ordinary launcher: the mutation
-			// boundary owns its snapshot and every write it makes.
-			selectedPaths := selectedGatePaths(binds, resolved)
-			if hasRegularFilesInput(gate) && len(selectedPaths) == 0 {
-				report.WriteString("[gate] " + gate.ID + " passed\n")
-				completed = append(completed, gate.ID)
-				continue
-			}
-			mutation := MutationLaunch{
-				Argv:          argv,
-				Directory:     tree.Root(),
-				Environment:   environment,
-				SelectedPaths: selectedPaths,
-				Surface:       surface,
-				Revision:      "",
-			}
-			if invocation.Head != nil {
-				mutation.Revision = *invocation.Head
-			}
-			var mutated MutationOutcome
-			var mutateErr error
-			switch surface {
-			case config.SurfacePreCommit:
-				mutated, mutateErr = mutations.ApplyIndex(mutation)
-			case config.SurfacePullRequest:
-				mutated, mutateErr = mutations.VerifyClean(mutation)
-			default:
-				mutateErr = errAGroupedMutationMayRun
-			}
-			if mutateErr != nil {
-				report.WriteString("[gate] " + gate.ID + " could not run\n")
-				return gateRefusal(invocation.Format, ExitRefused, domain.GateChildRefused, &report,
-					"gate `"+gate.ID+"`: "+mutateErr.Error())
-			}
-			for _, path := range mutated.Changes {
-				report.WriteString("[gate] " + gate.ID + " changed " + path + "\n")
-			}
-			for _, path := range mutated.Divergences {
-				report.WriteString("[gate] " + gate.ID + " preserved unstaged " + path + "\n")
-			}
-			if mutated.Code != 0 {
-				report.WriteString("[gate] " + gate.ID + " failed\n")
-				return gateOutcome(invocation.Format, 1, surface, completed, mutated.Changes, report.String(),
-					"[gate] "+gate.ID+" reported a finding at "+surface+"\n")
-			}
-			changed = append(changed, mutated.Changes...)
-			report.WriteString("[gate] " + gate.ID + " passed\n")
-			completed = append(completed, gate.ID)
-			continue
-		}
-		if launcher == nil {
-			return gateRefusal(invocation.Format, ExitRefused, domain.GateChildRefused, &report,
-				"gate `"+gate.ID+"`: process dispatch is not wired in this invocation")
-		}
-		launched := launcher.Launch(GateLaunch{
-			Argv:        argv,
-			Directory:   tree.Root(),
-			Surface:     surface,
-			Stdin:       stdin,
-			Environment: environment,
-		})
-		switch {
-		case launched.NotFound:
-			report.WriteString("[gate] " + gate.ID + " could not run\n")
-			return gateRefusal(invocation.Format, ExitNotFound, domain.GateChildNotFound, &report,
-				"gate `"+gate.ID+"`: executable was not found")
-		case launched.NotExecutable:
-			report.WriteString("[gate] " + gate.ID + " could not run\n")
-			return gateRefusal(invocation.Format, ExitNotExecutable, domain.GateChildNotExecutable, &report,
-				"gate `"+gate.ID+"`: executable could not be executed")
-		case launched.Refused != "":
-			report.WriteString("[gate] " + gate.ID + " could not run\n")
-			return gateRefusal(invocation.Format, ExitRefused, domain.GateChildRefused, &report,
-				"gate `"+gate.ID+"`: "+launched.Refused)
-		case launched.Code != 0:
-			report.WriteString("[gate] " + gate.ID + " failed\n")
-			return gateOutcome(invocation.Format, 1, surface, completed, nil, report.String(),
-				"[gate] "+gate.ID+" reported a finding at "+surface+"\n")
-		default:
-			report.WriteString("[gate] " + gate.ID + " passed\n")
-			completed = append(completed, gate.ID)
+		if stop := session.run(gate); stop != nil {
+			return *stop
 		}
 	}
 	if invocation.Format == JSON {
-		return Outcome{ExitCode: 0, Stdout: gateRunDocument("clean", 0, surface, completed, changed)}
+		return Outcome{ExitCode: 0, Stdout: gateRunDocument("clean", 0, surface, session.completed, session.changed)}
 	}
-	return Clean(report.String())
+	return Clean(session.report.String())
+}
+
+// gateSession runs a surface's selected gates in order, and gathers their
+// progress lines and what they completed and changed.
+type gateSession struct {
+	invocation *Invocation
+	tree       Tree
+	stdin      *string
+	launcher   Launcher
+	mutations  MutationRunner
+	surface    string
+	report     strings.Builder
+	completed  []string
+	changed    []string
+}
+
+// pass records that a gate passed.
+func (session *gateSession) pass(gateID string) {
+	session.report.WriteString("[gate] " + gateID + " passed\n")
+	session.completed = append(session.completed, gateID)
+}
+
+// failed ends the run on a gate that reported a finding.
+func (session *gateSession) failed(gateID string, changes []string) *Outcome {
+	session.report.WriteString("[gate] " + gateID + " failed\n")
+	return new(gateOutcome(session.invocation.Format, 1, session.surface, session.completed, changes, session.report.String(),
+		"[gate] "+gateID+" reported a finding at "+session.surface+"\n"))
+}
+
+// couldNotRun ends the run on a gate whose child could not run.
+func (session *gateSession) couldNotRun(gateID string, status int, code domain.ErrorCode, message string) *Outcome {
+	session.report.WriteString("[gate] " + gateID + " could not run\n")
+	return new(gateRefusal(session.invocation.Format, status, code, &session.report, "gate `"+gateID+"`: "+message))
+}
+
+// run runs one gate, and returns the outcome that ends the run, or nil to go
+// on. Inputs resolve before the command is read: a deleted push range skips
+// the gate, and anything unresolvable refuses before any child starts, the
+// way the oracle orders it.
+func (session *gateSession) run(gate config.Gate) *Outcome {
+	format := session.invocation.Format
+	binds := map[string]config.GateBinding(nil)
+	if membership, ok := gate.RunOn[session.surface]; ok {
+		binds = membership.Bind
+	}
+	resolved, refusal, skipped := resolveGateInputs(gate, binds, session.invocation, session.tree, session.stdin)
+	if skipped {
+		return nil
+	}
+	if refusal != nil {
+		return new(gateRefused(format, refusal.code, "gate `"+gate.ID+"`: "+refusal.reason))
+	}
+	if gate.Executable == "" {
+		return new(gateRefused(format, domain.GateUndeclared, "gate `"+gate.ID+"` declares no executable command"))
+	}
+	argv, environment, reason := projectGateCommand(gate.Executable, gate.Args, gate.Environment, resolved)
+	if reason != "" {
+		return new(gateRefused(format, domain.ConfigUnusable, "gate `"+gate.ID+"`: "+reason))
+	}
+	if gate.Kind == "mutation" {
+		// A mutation never reaches the ordinary launcher: the mutation
+		// boundary owns its snapshot and every write it makes.
+		return session.mutate(gate, argv, environment, selectedGatePaths(binds, resolved))
+	}
+	return session.launch(gate.ID, argv, environment)
+}
+
+// mutate runs a mutation gate through the mutation boundary.
+func (session *gateSession) mutate(gate config.Gate, argv []string, environment map[string]string, selectedPaths []string) *Outcome {
+	if hasRegularFilesInput(gate) && len(selectedPaths) == 0 {
+		session.pass(gate.ID)
+		return nil
+	}
+	mutation := MutationLaunch{
+		Argv:          argv,
+		Directory:     session.tree.Root(),
+		Environment:   environment,
+		SelectedPaths: selectedPaths,
+		Surface:       session.surface,
+		Revision:      "",
+	}
+	if session.invocation.Head != nil {
+		mutation.Revision = *session.invocation.Head
+	}
+	mutated, mutateErr := session.applyMutation(mutation)
+	if mutateErr != nil {
+		return session.couldNotRun(gate.ID, ExitRefused, domain.GateChildRefused, mutateErr.Error())
+	}
+	for _, path := range mutated.Changes {
+		session.report.WriteString("[gate] " + gate.ID + " changed " + path + "\n")
+	}
+	for _, path := range mutated.Divergences {
+		session.report.WriteString("[gate] " + gate.ID + " preserved unstaged " + path + "\n")
+	}
+	if mutated.Code != 0 {
+		return session.failed(gate.ID, mutated.Changes)
+	}
+	session.changed = append(session.changed, mutated.Changes...)
+	session.pass(gate.ID)
+	return nil
+}
+
+// applyMutation runs a mutation the way its surface allows: applied to the
+// index before a commit, verified clean on a pull request.
+func (session *gateSession) applyMutation(mutation MutationLaunch) (MutationOutcome, error) {
+	switch session.surface {
+	case config.SurfacePreCommit:
+		return session.mutations.ApplyIndex(mutation)
+	case config.SurfacePullRequest:
+		return session.mutations.VerifyClean(mutation)
+	}
+	return MutationOutcome{}, errAGroupedMutationMayRun
+}
+
+// launch runs an ordinary gate's child.
+func (session *gateSession) launch(gateID string, argv []string, environment map[string]string) *Outcome {
+	if session.launcher == nil {
+		return new(gateRefusal(session.invocation.Format, ExitRefused, domain.GateChildRefused, &session.report,
+			"gate `"+gateID+"`: process dispatch is not wired in this invocation"))
+	}
+	launched := session.launcher.Launch(GateLaunch{
+		Argv:        argv,
+		Directory:   session.tree.Root(),
+		Surface:     session.surface,
+		Stdin:       session.stdin,
+		Environment: environment,
+	})
+	switch {
+	case launched.NotFound:
+		return session.couldNotRun(gateID, ExitNotFound, domain.GateChildNotFound, "executable was not found")
+	case launched.NotExecutable:
+		return session.couldNotRun(gateID, ExitNotExecutable, domain.GateChildNotExecutable, "executable could not be executed")
+	case launched.Refused != "":
+		return session.couldNotRun(gateID, ExitRefused, domain.GateChildRefused, launched.Refused)
+	case launched.Code != 0:
+		return session.failed(gateID, nil)
+	}
+	session.pass(gateID)
+	return nil
 }
 
 // narrowGates keeps the gates that `--entry` names, in declaration order. With no

@@ -325,10 +325,11 @@ func projectGateCommand(executable string, args []config.GateArg, environment ma
 // projectArgument projects one argv item: a literal as itself, an input as
 // its one value or its every value.
 func projectArgument(argument config.GateArg, inputs map[string]gateResolvedInput) ([]string, string) {
-	switch {
-	case argument.HasLiteral && !argument.HasInput && argument.Expand == "":
+	literal, input := gateArgShape(argument)
+	if literal {
 		return []string{argument.Literal}, ""
-	case argument.HasLiteral || !argument.HasInput || argument.Expand != "single" && argument.Expand != "repeat":
+	}
+	if !input {
 		return nil, "has an invalid argv item after validation"
 	}
 	values, reason := referencedValues(inputs, argument.Input)
@@ -339,6 +340,14 @@ func projectArgument(argument config.GateArg, inputs map[string]gateResolvedInpu
 		return nil, "`" + argument.Input + "` is not one value for `expand: single`"
 	}
 	return values, ""
+}
+
+// gateArgShape reports whether an argv item is a plain literal, or an input
+// reference with a known expansion.
+func gateArgShape(argument config.GateArg) (bool, bool) {
+	literal := argument.HasLiteral && !argument.HasInput && argument.Expand == ""
+	input := !argument.HasLiteral && argument.HasInput && (argument.Expand == "single" || argument.Expand == "repeat")
+	return literal, input
 }
 
 // referencedValues reads one `input.field` reference from the resolved

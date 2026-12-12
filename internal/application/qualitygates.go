@@ -271,10 +271,8 @@ func checkQualityDefaults(raw any) error {
 	if !ok {
 		return errQualityGatesDefaultsNamesNo
 	}
-	for key := range mapping {
-		if key != "mode" && key != "max-cycles" {
-			return fmt.Errorf("%w `%s`", errQualityGatesDefaultsNamesUnknown, key)
-		}
+	if unknown, stray := unknownKey(mapping, "mode", "max-cycles"); stray {
+		return fmt.Errorf("%w `%s`", errQualityGatesDefaultsNamesUnknown, unknown)
 	}
 	switch mapping["mode"] {
 	case nil, "lax", "normal", "strict", "all":
@@ -365,14 +363,20 @@ func checkQualityDeclaration(policy qualityGatesPolicy) error {
 	if err := checkQualityFamilies(policy.gates); err != nil {
 		return err
 	}
-	if !uniqueText(policy.gateHeadings) || !uniqueText(policy.propagationHeading) ||
-		!uniqueText(policy.verdicts) || hasBlank(policy.retiredInputs) {
+	if !qualityTextsUnique(&policy) {
 		return declarationRefusal("headings, verdicts, and retired inputs must be non-empty and unique")
 	}
 	if !containsName(policy.gateHeadings, policy.verdictHeading) {
 		return declarationRefusal("`verdict-heading` must be one of `gate-headings`")
 	}
 	return nil
+}
+
+// qualityTextsUnique reports whether the headings, verdicts and retired
+// inputs are non-empty and unique.
+func qualityTextsUnique(policy *qualityGatesPolicy) bool {
+	return uniqueText(policy.gateHeadings) && uniqueText(policy.propagationHeading) &&
+		uniqueText(policy.verdicts) && !hasBlank(policy.retiredInputs)
 }
 
 // checkQualityFamilies requires unique simple family names, and simple
@@ -438,10 +442,8 @@ func hasBlank(values []string) bool {
 // decodeWordBudget projects the declared word budget the split-workflow
 // check measures against. Unknown keys refuse, as they do everywhere else.
 func decodeWordBudget(mapping map[string]any) (*wordBudget, error) {
-	for key := range mapping {
-		if key != "count" && key != keySurfaces {
-			return nil, fmt.Errorf("%w `%s`", errPoliciesGovernanceWordBudgetNames, key)
-		}
+	if unknown, stray := unknownKey(mapping, "count", keySurfaces); stray {
+		return nil, fmt.Errorf("%w `%s`", errPoliciesGovernanceWordBudgetNames, unknown)
 	}
 	budget := &wordBudget{}
 	switch rule := valueAs[string](mapping["count"]); rule {
@@ -452,29 +454,36 @@ func decodeWordBudget(mapping map[string]any) (*wordBudget, error) {
 	default:
 		return nil, errWordBudgetCountNamesNo
 	}
-	raw, present := mapping[keySurfaces]
-	if !present || raw == nil {
-		return budget, nil
+	if err := budget.decodeSurfaces(mapping[keySurfaces]); err != nil {
+		return nil, err
+	}
+	return budget, nil
+}
+
+// decodeSurfaces decodes the optional surfaces, each validated against a
+// probe path: a pattern this check cannot compile would otherwise quietly
+// govern nothing.
+func (b *wordBudget) decodeSurfaces(raw any) error {
+	if raw == nil {
+		return nil
 	}
 	items, ok := raw.([]any)
 	if !ok {
-		return nil, errWordBudgetSurfacesNamesNo
+		return errWordBudgetSurfacesNamesNo
 	}
 	for _, item := range items {
 		surface, err := decodeWordBudgetSurface(item)
 		if err != nil {
-			return nil, err
+			return err
 		}
-		budget.surfaces = append(budget.surfaces, surface)
+		b.surfaces = append(b.surfaces, surface)
 	}
-	for _, surface := range budget.surfaces {
-		// Validated against a probe path: a pattern this check cannot
-		// compile would otherwise quietly govern nothing.
+	for _, surface := range b.surfaces {
 		if _, err := Match(surface.glob, "probe"); err != nil {
-			return nil, fmt.Errorf("%w: %s", errGovernanceWordBudgetSurfaces, err.Error())
+			return fmt.Errorf("%w: %s", errGovernanceWordBudgetSurfaces, err.Error())
 		}
 	}
-	return budget, nil
+	return nil
 }
 
 // decodeWordBudgetSurface decodes one budget surface: its glob and its fail
@@ -485,10 +494,8 @@ func decodeWordBudgetSurface(item any) (wordBudgetSurface, error) {
 	if !found {
 		return none, errWordBudgetSurfacesNamesNo
 	}
-	for key := range entry {
-		if key != keyGlob && key != "fail" && key != "warn" && key != "target" {
-			return none, fmt.Errorf("%w `%s`", errWordBudgetSurfacesNameUnknown, key)
-		}
+	if unknown, stray := unknownKey(entry, keyGlob, "fail", "warn", "target"); stray {
+		return none, fmt.Errorf("%w `%s`", errWordBudgetSurfacesNameUnknown, unknown)
 	}
 	glob, found := entry[keyGlob].(string)
 	if !found {

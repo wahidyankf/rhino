@@ -36,11 +36,8 @@ func headingValidate(document *config.Document, tree Tree, format Format) Outcom
 	if refusal != nil {
 		return headingRefused(format, domain.ConfigUnusable, refusal.Error())
 	}
-	for _, pattern := range rules.surfaces {
-		if _, err := Match(pattern, "probe.md"); err != nil {
-			return headingRefused(format, domain.ConfigUnusable,
-				"md-heading-hierarchy.surfaces: "+err.Error())
-		}
+	if err := compileGlobs(rules.surfaces); err != nil {
+		return headingRefused(format, domain.ConfigUnusable, "md-heading-hierarchy.surfaces: "+err.Error())
 	}
 	shared, err := document.ScanExcludeDirectories()
 	if err != nil {
@@ -52,20 +49,16 @@ func headingValidate(document *config.Document, tree Tree, format Format) Outcom
 	}
 	report := NewReport(validatorHeadingHierarchy, subjectFile)
 	for _, file := range files {
-		path := file.path
-		if !isMarkdown(path) || !matchesAny(rules.surfaces, path) {
-			continue
-		}
-		text, absent, unreadable := readSelected(tree, file.source, path)
+		text, governed, unreadable := governedText(tree, file, rules.surfaces)
 		if unreadable != "" {
 			return headingRefused(format, domain.FileUnreadable, unreadable)
 		}
-		if absent {
+		if governed < 0 {
 			continue
 		}
-		report.Scanned = append(report.Scanned, path)
+		report.Scanned = append(report.Scanned, file.path)
 		report.Inspected++
-		inspectHeading(path, text, rules, report)
+		inspectHeading(file.path, text, rules, report)
 	}
 	return report.Render(format)
 }
@@ -76,10 +69,8 @@ func headingValidate(document *config.Document, tree Tree, format Format) Outcom
 // nobody declared.
 func decodeHeading(mapping map[string]any) (headingRules, error) {
 	var rules headingRules
-	for key := range mapping {
-		if key != keySurfaces && key != "single-h1" && key != "max-level-jump" {
-			return rules, fmt.Errorf("%w `%s`", errHeadingHierarchyUnknownKey, key)
-		}
+	if unknown, stray := unknownKey(mapping, keySurfaces, "single-h1", "max-level-jump"); stray {
+		return rules, fmt.Errorf("%w `%s`", errHeadingHierarchyUnknownKey, unknown)
 	}
 	rawSurfaces, found := mapping[keySurfaces].([]any)
 	if !found {
@@ -90,10 +81,8 @@ func decodeHeading(mapping map[string]any) (headingRules, error) {
 		if !ok {
 			return rules, errHierarchySurfacesNoSurface
 		}
-		for key := range entry {
-			if key != keyGlob {
-				return rules, fmt.Errorf("%w `%s`", errHierarchySurfacesUnknownKey, key)
-			}
+		if unknown, stray := unknownKey(entry, keyGlob); stray {
+			return rules, fmt.Errorf("%w `%s`", errHierarchySurfacesUnknownKey, unknown)
 		}
 		glob := valueAs[string](entry[keyGlob])
 		if strings.TrimSpace(glob) == "" {
