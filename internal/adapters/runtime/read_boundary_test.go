@@ -158,10 +158,16 @@ func TestTreeAdapterWritesOnlyInTheEnvironmentTransaction(t *testing.T) {
 	}
 	// finishStage removes the transaction's own staging directory, and
 	// finishStagedFile removes its own temporary file, so each is a writer of the
-	// same transaction, not a new one.
+	// same transaction, not a new one. The environmentRestore methods and
+	// installEnvironmentFile are the restore and install steps of that same
+	// transaction.
 	want := []string{
+		"environmentRestore.install",
+		"environmentRestore.preserveExisting",
+		"environmentRestore.rollback",
 		"finishStage",
 		"finishStagedFile",
+		"installEnvironmentFile",
 		"installEnvironmentFiles",
 		"removeEnvironmentFiles",
 		"restoreEnvironmentFiles",

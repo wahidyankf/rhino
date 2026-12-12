@@ -59,10 +59,8 @@ func (DiskMutationRunner) ApplyIndex(launch application.MutationLaunch) (_ appli
 	if len(launch.SelectedPaths) == 0 {
 		return application.MutationOutcome{}, nil
 	}
-	for _, path := range launch.SelectedPaths {
-		if !gitRepositoryPath(path) {
-			return application.MutationOutcome{}, fmt.Errorf("%w `%s`", errSelectedEscape, path)
-		}
+	if escaping := slices.IndexFunc(launch.SelectedPaths, func(path string) bool { return !gitRepositoryPath(path) }); escaping >= 0 {
+		return application.MutationOutcome{}, fmt.Errorf("%w `%s`", errSelectedEscape, launch.SelectedPaths[escaping])
 	}
 
 	snapshot, err := hostFiles.MkdirTemp("", "rhino-index-")
@@ -70,64 +68,88 @@ func (DiskMutationRunner) ApplyIndex(launch application.MutationLaunch) (_ appli
 		return application.MutationOutcome{}, fmt.Errorf("%w: %s", errCouldNotCreateIndexSnapshot, err.Error())
 	}
 	defer func() { err = finishStage(err, snapshot) }()
-	if _, gitErr := gitRun(root, "checkout-index", "--prefix="+snapshot+string(filepath.Separator), "-a"); gitErr != nil {
-		return application.MutationOutcome{}, gitErr
-	}
-	if ensureErr := ensureSelectedNotLinked(snapshot, launch.SelectedPaths); ensureErr != nil {
-		return application.MutationOutcome{}, ensureErr
-	}
-	before, err := snapshotDigests(snapshot)
-	if err != nil {
-		return application.MutationOutcome{}, err
-	}
-	code, err := runMutator(snapshot, launch)
-	if err != nil {
-		return application.MutationOutcome{}, err
-	}
-	if code != 0 {
-		return application.MutationOutcome{Code: code}, nil
-	}
-	after, err := snapshotDigests(snapshot)
-	if err != nil {
-		return application.MutationOutcome{}, err
+	before, after, code, err := mutateSnapshot(root, snapshot, launch)
+	if err != nil || code != 0 {
+		return application.MutationOutcome{Code: code}, err
 	}
 	changed := changedDigests(before, after)
-	for _, path := range changed {
-		if !containsPath(launch.SelectedPaths, path) {
-			return application.MutationOutcome{}, fmt.Errorf("mutator changed `%s` %w", path, errOutsideSelection)
-		}
+	if outside := slices.IndexFunc(changed, func(path string) bool { return !containsPath(launch.SelectedPaths, path) }); outside >= 0 {
+		return application.MutationOutcome{}, fmt.Errorf("mutator changed `%s` %w", changed[outside], errOutsideSelection)
 	}
+	divergences, err := syncChangedPaths(root, snapshot, changed, before, after)
+	if err != nil {
+		return application.MutationOutcome{}, err
+	}
+	return application.MutationOutcome{Code: 0, Changes: changed, Divergences: divergences}, nil
+}
 
+// syncChangedPaths syncs each changed path, and names those whose working
+// file diverged.
+func syncChangedPaths(root, snapshot string, changed []string, before, after map[string]fileDigest) ([]string, error) {
 	var divergences []string
 	for _, path := range changed {
-		if _, present := after[path]; present {
-			if err := updateIndexBlob(root, filepath.Join(snapshot, filepath.FromSlash(path)), path); err != nil {
-				return application.MutationOutcome{}, err
-			}
-			if digestMatches(before, path, root) {
-				if err := replaceWorkingFile(root, snapshot, path); err != nil {
-					return application.MutationOutcome{}, err
-				}
-			} else {
-				divergences = append(divergences, path)
-			}
-			continue
+		diverged, err := syncChangedPath(root, snapshot, path, before, after)
+		if err != nil {
+			return nil, err
 		}
-		// --force-remove, not --remove: the working-tree file still exists
-		// until the copy-back below, and --remove leaves a present file in the
-		// index. The index must drop the path whatever the working tree holds.
-		if _, err := gitRun(root, "update-index", "--force-remove", "--", path); err != nil {
-			return application.MutationOutcome{}, err
-		}
-		if digestMatches(before, path, root) {
-			if err := hostFiles.Remove(filepath.Join(root, filepath.FromSlash(path))); err != nil {
-				return application.MutationOutcome{}, fmt.Errorf("%w `%s`: %s", errCouldNotSynchronizeDeleted, path, err.Error())
-			}
-		} else {
+		if diverged {
 			divergences = append(divergences, path)
 		}
 	}
-	return application.MutationOutcome{Code: 0, Changes: changed, Divergences: divergences}, nil
+	return divergences, nil
+}
+
+// mutateSnapshot checks the index out into the snapshot, and runs the
+// mutator there between two digest passes. A mutator that fails returns
+// its code with no after digests.
+func mutateSnapshot(root, snapshot string, launch application.MutationLaunch) (map[string]fileDigest, map[string]fileDigest, int, error) {
+	if _, gitErr := gitRun(root, "checkout-index", "--prefix="+snapshot+string(filepath.Separator), "-a"); gitErr != nil {
+		return nil, nil, 0, gitErr
+	}
+	if ensureErr := ensureSelectedNotLinked(snapshot, launch.SelectedPaths); ensureErr != nil {
+		return nil, nil, 0, ensureErr
+	}
+	before, err := snapshotDigests(snapshot)
+	if err != nil {
+		return nil, nil, 0, err
+	}
+	code, err := runMutator(snapshot, launch)
+	if err != nil || code != 0 {
+		return nil, nil, code, err
+	}
+	after, err := snapshotDigests(snapshot)
+	if err != nil {
+		return nil, nil, 0, err
+	}
+	return before, after, 0, nil
+}
+
+// syncChangedPath stages one changed path into the index, and copies it to
+// the working tree when the working file still matches the snapshot before
+// the mutation; otherwise the working file diverged and is kept.
+func syncChangedPath(root, snapshot, path string, before, after map[string]fileDigest) (bool, error) {
+	if _, present := after[path]; present {
+		if err := updateIndexBlob(root, filepath.Join(snapshot, filepath.FromSlash(path)), path); err != nil {
+			return false, err
+		}
+		if !digestMatches(before, path, root) {
+			return true, nil
+		}
+		return false, replaceWorkingFile(root, snapshot, path)
+	}
+	// --force-remove, not --remove: the working-tree file still exists
+	// until the copy-back below, and --remove leaves a present file in the
+	// index. The index must drop the path whatever the working tree holds.
+	if _, err := gitRun(root, "update-index", "--force-remove", "--", path); err != nil {
+		return false, err
+	}
+	if !digestMatches(before, path, root) {
+		return true, nil
+	}
+	if err := hostFiles.Remove(filepath.Join(root, filepath.FromSlash(path))); err != nil {
+		return false, fmt.Errorf("%w `%s`: %s", errCouldNotSynchronizeDeleted, path, err.Error())
+	}
+	return false, nil
 }
 
 // VerifyClean replays the candidate revision in a disposable worktree, runs the
@@ -459,6 +481,22 @@ func replaceWorkingFile(root, snapshot, path string) (err error) {
 			err = finishStagedFile(err, name)
 		}
 	}()
+	if err := writeReplacement(temporary, data); err != nil {
+		return err
+	}
+	if err := hostFiles.Chmod(name, info.Mode().Perm()); err != nil {
+		return fmt.Errorf("%w: %s", errCouldNotSetAtomicReplacement, err.Error())
+	}
+	if err := hostFiles.Rename(name, target); err != nil {
+		return fmt.Errorf("%w: %s", errCouldNotReplaceWorkingTree, err.Error())
+	}
+	installed = true
+	return nil
+}
+
+// writeReplacement writes, flushes and closes a replacement's temporary
+// file.
+func writeReplacement(temporary stagedFile, data []byte) error {
 	if _, err := temporary.Write(data); err != nil {
 		return errors.Join(fmt.Errorf("%w: %s", errCouldNotWriteAtomicReplacement, err.Error()), temporary.Close())
 	}
@@ -468,13 +506,6 @@ func replaceWorkingFile(root, snapshot, path string) (err error) {
 	if err := temporary.Close(); err != nil {
 		return fmt.Errorf("%w: %s", errCouldNotFlushAtomicReplacement, err.Error())
 	}
-	if err := hostFiles.Chmod(name, info.Mode().Perm()); err != nil {
-		return fmt.Errorf("%w: %s", errCouldNotSetAtomicReplacement, err.Error())
-	}
-	if err := hostFiles.Rename(name, target); err != nil {
-		return fmt.Errorf("%w: %s", errCouldNotReplaceWorkingTree, err.Error())
-	}
-	installed = true
 	return nil
 }
 

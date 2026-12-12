@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/wahidyankf/rhino/internal/application"
@@ -227,7 +228,7 @@ func (v BitwardenVault) AddAttachment(itemID, fileName string, contents []byte) 
 	if fault != nil {
 		return application.VaultAttachment{}, fault
 	}
-	if fileName == "" || strings.ContainsAny(fileName, `/\`) || fileName == "." || fileName == ".." {
+	if !validAttachmentName(fileName) {
 		return application.VaultAttachment{}, vaultRefused(reasonStaging)
 	}
 	dir, err := hostFiles.MkdirTemp("", "rhino-vault-attachment-")
@@ -249,21 +250,28 @@ func (v BitwardenVault) AddAttachment(itemID, fileName string, contents []byte) 
 	if err != nil {
 		return application.VaultAttachment{}, vaultUnavailable(reasonCallFailed)
 	}
+	return namedAttachment(out, fileName)
+}
+
+// validAttachmentName reports whether a file name is one plain name, with
+// no separator, that is not a dot entry.
+func validAttachmentName(fileName string) bool {
+	return fileName != "" && !strings.ContainsAny(fileName, `/\`) && fileName != "." && fileName != ".."
+}
+
+// namedAttachment reads the item the CLI answered with, and the last
+// attachment of that name on it.
+func namedAttachment(out []byte, fileName string) (application.VaultAttachment, *application.VaultFault) {
 	var item bwItem
 	if err := decodeStrict(out, &item); err != nil {
 		return application.VaultAttachment{}, vaultRefused(reasonAnswer)
 	}
-	var named application.VaultAttachment
-	found := false
-	for _, attachment := range item.toVault().Attachments {
+	for _, attachment := range slices.Backward(item.toVault().Attachments) {
 		if attachment.FileName == fileName {
-			named, found = attachment, true
+			return attachment, nil
 		}
 	}
-	if !found {
-		return application.VaultAttachment{}, vaultRefused(reasonNoAttachment)
-	}
-	return named, nil
+	return application.VaultAttachment{}, vaultRefused(reasonNoAttachment)
 }
 
 // ReadAttachment downloads one attachment into a 0700 temporary directory and

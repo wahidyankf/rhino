@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -446,9 +447,7 @@ func (t *DiskTree) ChangedRegularFiles(base, head string) ([]string, error) {
 // immutable commit, for a pre-push update that creates a new ref and
 // supplies no remote base object.
 func (t *DiskTree) ResolveGitRef(reference string) (string, error) {
-	if reference == "" || strings.HasPrefix(reference, "-") || strings.ContainsFunc(reference, func(r rune) bool {
-		return r == ' ' || r == '\t' || r == '\n' || r == '\r' || r == '\v' || r == '\f'
-	}) {
+	if reference == "" || strings.HasPrefix(reference, "-") || strings.ContainsAny(reference, " \t\n\r\v\f") {
 		return "", errTheDeclaredFallbackRefIs
 	}
 	output, err := hostCommands.Output(hostCommands.Command("git", "-C", t.Dir, "rev-parse", "--verify",
@@ -463,14 +462,16 @@ func (t *DiskTree) ResolveGitRef(reference string) (string, error) {
 		return "", errGitUtf8FallbackCommit
 	}
 	commit := strings.TrimSpace(string(output))
-	for i := range len(commit) {
-		character := commit[i]
-		if character >= '0' && character <= '9' || character >= 'a' && character <= 'f' || character >= 'A' && character <= 'F' {
-			continue
-		}
+	if strings.ContainsFunc(commit, func(character rune) bool { return !isHexDigit(character) }) {
 		return "", errGitReturnedAnInvalidFallback
 	}
 	return commit, nil
+}
+
+// isHexDigit reports whether a character is a hexadecimal digit of either
+// case.
+func isHexDigit(character rune) bool {
+	return character >= '0' && character <= '9' || character >= 'a' && character <= 'f' || character >= 'A' && character <= 'F'
 }
 
 // CommitMessages reads the non-merge commit-message text for one already
@@ -597,18 +598,9 @@ func environmentRoot(root string) error {
 }
 
 func installEnvironmentFiles(root string, files map[string]string) (err error) {
-	if environmentErr := environmentRoot(root); environmentErr != nil {
-		return environmentErr
-	}
-	ordered := make([]string, 0, len(files))
-	for path := range files {
-		ordered = append(ordered, path)
-	}
-	sort.Strings(ordered)
-	for _, path := range ordered {
-		if !isNormalPath(path) {
-			return fmt.Errorf("%w `%s`", errInvalidEnvironmentTarget, path)
-		}
+	ordered, err := orderedEnvironmentTargets(root, files)
+	if err != nil {
+		return err
 	}
 	stage, err := hostFiles.MkdirTemp(root, ".rhino-environment-transaction-*")
 	if err != nil {
@@ -622,23 +614,29 @@ func installEnvironmentFiles(root string, files map[string]string) (err error) {
 	}
 	var installed []string
 	for _, path := range ordered {
-		target := filepath.Join(root, filepath.FromSlash(path))
-		if err := hostFiles.MkdirAll(filepath.Dir(target), directoryMode); err != nil {
-			return failWithRollback(fmt.Errorf("%w `%s`: %s", errCannotCreateEnvironmentParent, path, err.Error()),
-				removeEnvironmentFiles(root, installed))
-		}
-		if err := ensureEnvironmentPathIsSafe(root, path); err != nil {
+		if err := installEnvironmentFile(root, stage, path); err != nil {
 			return failWithRollback(err, removeEnvironmentFiles(root, installed))
 		}
-		if _, err := hostFiles.Lstat(target); err == nil {
-			return failWithRollback(fmt.Errorf("%w `%s` already exists", errEnvironmentTarget, path),
-				removeEnvironmentFiles(root, installed))
-		}
-		if err := hostFiles.Rename(filepath.Join(stage, filepath.FromSlash(path)), target); err != nil {
-			return failWithRollback(fmt.Errorf("%w `%s`: %s", errCannotInstallEnvironmentTarget, path, err.Error()),
-				removeEnvironmentFiles(root, installed))
-		}
 		installed = append(installed, path)
+	}
+	return nil
+}
+
+// installEnvironmentFile moves one staged file to a target that must not
+// exist yet.
+func installEnvironmentFile(root, stage, path string) error {
+	target := filepath.Join(root, filepath.FromSlash(path))
+	if err := hostFiles.MkdirAll(filepath.Dir(target), directoryMode); err != nil {
+		return fmt.Errorf("%w `%s`: %s", errCannotCreateEnvironmentParent, path, err.Error())
+	}
+	if err := ensureEnvironmentPathIsSafe(root, path); err != nil {
+		return err
+	}
+	if _, err := hostFiles.Lstat(target); err == nil {
+		return fmt.Errorf("%w `%s` already exists", errEnvironmentTarget, path)
+	}
+	if err := hostFiles.Rename(filepath.Join(stage, filepath.FromSlash(path)), target); err != nil {
+		return fmt.Errorf("%w `%s`: %s", errCannotInstallEnvironmentTarget, path, err.Error())
 	}
 	return nil
 }
@@ -674,18 +672,9 @@ func failWithRollback(failure, rollback error) error {
 }
 
 func restoreEnvironmentFiles(root string, files map[string]restoreDesired) (err error) {
-	if environmentErr := environmentRoot(root); environmentErr != nil {
-		return environmentErr
-	}
-	ordered := make([]string, 0, len(files))
-	for path := range files {
-		ordered = append(ordered, path)
-	}
-	sort.Strings(ordered)
-	for _, path := range ordered {
-		if !isNormalPath(path) {
-			return fmt.Errorf("%w `%s`", errInvalidEnvironmentTarget, path)
-		}
+	ordered, err := orderedEnvironmentTargets(root, files)
+	if err != nil {
+		return err
 	}
 	stage, err := hostFiles.MkdirTemp(root, ".rhino-environment-transaction-*")
 	if err != nil {
@@ -705,59 +694,111 @@ func restoreEnvironmentFiles(root string, files map[string]restoreDesired) (err 
 	if err := hostFiles.Mkdir(backups, directoryMode); err != nil {
 		return fmt.Errorf("%w: %s", errCannotPrepareEnvironmentRollback, err.Error())
 	}
-	type installed struct {
-		target string
-		backup string
-	}
-	var done []installed
-	rollback := func() error {
-		var failures []error
-		for _, d := range slices.Backward(done) {
-			if err := hostFiles.Remove(d.target); err != nil {
-				failures = append(failures, err)
-			}
-			if d.backup != "" {
-				if err := hostFiles.Rename(d.backup, d.target); err != nil {
-					failures = append(failures, err)
-				}
-			}
-		}
-		return errors.Join(failures...)
-	}
+	restore := &environmentRestore{root: root, desired: desired, backups: backups, files: files, done: nil}
 	for index, path := range ordered {
-		target := filepath.Join(root, filepath.FromSlash(path))
-		parent := filepath.Dir(target)
-		if err := hostFiles.MkdirAll(parent, directoryMode); err != nil {
-			return failWithRollback(fmt.Errorf("%w `%s`: %s", errCannotCreateEnvironmentParent, path, err.Error()), rollback())
+		if err := restore.install(index, path); err != nil {
+			return err
 		}
-		if err := ensureEnvironmentPathIsSafe(root, path); err != nil {
-			return failWithRollback(err, rollback())
-		}
-		backup := ""
-		if _, err := hostFiles.Lstat(target); err == nil {
-			info, err := hostFiles.Lstat(target)
-			if err == nil && (info.Mode()&fs.ModeSymlink != 0 || info.IsDir()) {
-				return failWithRollback(fmt.Errorf("environment target `%s` %w", path, errIsNotARegularNon), rollback())
-			}
-			if !files[path].replace {
-				return failWithRollback(fmt.Errorf("%w `%s` already exists", errEnvironmentTarget, path), rollback())
-			}
-			backup = filepath.Join(backups, strconv.Itoa(index))
-			if err := hostFiles.Rename(target, backup); err != nil {
-				return failWithRollback(fmt.Errorf("%w `%s`: %s", errCannotPreserveEnvironmentTarget, path, err.Error()), rollback())
-			}
-		}
-		if err := hostFiles.Rename(filepath.Join(desired, filepath.FromSlash(path)), target); err != nil {
-			var undo error
-			if backup != "" {
-				undo = hostFiles.Rename(backup, target)
-			}
-			return failWithRollback(fmt.Errorf("%w `%s`: %s", errCannotRestoreEnvironmentTarget, path, err.Error()),
-				errors.Join(undo, rollback()))
-		}
-		done = append(done, installed{target: target, backup: backup})
 	}
 	return nil
+}
+
+// orderedEnvironmentTargets checks the environment root, and returns the
+// target paths in order once every one is a normal path.
+func orderedEnvironmentTargets[V any](root string, files map[string]V) ([]string, error) {
+	if environmentErr := environmentRoot(root); environmentErr != nil {
+		return nil, environmentErr
+	}
+	ordered := slices.Sorted(maps.Keys(files))
+	for _, path := range ordered {
+		if !isNormalPath(path) {
+			return nil, fmt.Errorf("%w `%s`", errInvalidEnvironmentTarget, path)
+		}
+	}
+	return ordered, nil
+}
+
+// environmentRestore installs staged environment files, preserving each
+// target it replaces so a failure can roll every install back.
+type environmentRestore struct {
+	root    string
+	desired string
+	backups string
+	files   map[string]restoreDesired
+	done    []restoredTarget
+}
+
+// restoredTarget is one installed target and the backup of what it
+// replaced, if anything.
+type restoredTarget struct {
+	target string
+	backup string
+}
+
+// rollback removes every installed target, newest first, and returns each
+// backup.
+func (restore *environmentRestore) rollback() error {
+	var failures []error
+	for _, done := range slices.Backward(restore.done) {
+		failures = append(failures, hostFiles.Remove(done.target))
+		if done.backup != "" {
+			failures = append(failures, hostFiles.Rename(done.backup, done.target))
+		}
+	}
+	return errors.Join(failures...)
+}
+
+// install installs one staged file. A target that is a link or a
+// directory, or that exists when the restore may not replace it, rolls the
+// restore back.
+func (restore *environmentRestore) install(index int, path string) error {
+	target := filepath.Join(restore.root, filepath.FromSlash(path))
+	if err := hostFiles.MkdirAll(filepath.Dir(target), directoryMode); err != nil {
+		return failWithRollback(fmt.Errorf("%w `%s`: %s", errCannotCreateEnvironmentParent, path, err.Error()), restore.rollback())
+	}
+	if err := ensureEnvironmentPathIsSafe(restore.root, path); err != nil {
+		return failWithRollback(err, restore.rollback())
+	}
+	backup, err := restore.preserve(index, path, target)
+	if err != nil {
+		return failWithRollback(err, restore.rollback())
+	}
+	if err := hostFiles.Rename(filepath.Join(restore.desired, filepath.FromSlash(path)), target); err != nil {
+		var undo error
+		if backup != "" {
+			undo = hostFiles.Rename(backup, target)
+		}
+		return failWithRollback(fmt.Errorf("%w `%s`: %s", errCannotRestoreEnvironmentTarget, path, err.Error()),
+			errors.Join(undo, restore.rollback()))
+	}
+	restore.done = append(restore.done, restoredTarget{target: target, backup: backup})
+	return nil
+}
+
+// preserve moves an existing target aside and names its backup; a target
+// that is absent needs none.
+func (restore *environmentRestore) preserve(index int, path, target string) (string, error) {
+	info, err := hostFiles.Lstat(target)
+	if err == nil {
+		return restore.preserveExisting(index, path, target, info)
+	}
+	return "", nil
+}
+
+// preserveExisting moves an existing regular target aside, when the restore
+// may replace it.
+func (restore *environmentRestore) preserveExisting(index int, path, target string, info fs.FileInfo) (string, error) {
+	if info.Mode()&fs.ModeSymlink != 0 || info.IsDir() {
+		return "", fmt.Errorf("environment target `%s` %w", path, errIsNotARegularNon)
+	}
+	if !restore.files[path].replace {
+		return "", fmt.Errorf("%w `%s` already exists", errEnvironmentTarget, path)
+	}
+	backup := filepath.Join(restore.backups, strconv.Itoa(index))
+	if err := hostFiles.Rename(target, backup); err != nil {
+		return "", fmt.Errorf("%w `%s`: %s", errCannotPreserveEnvironmentTarget, path, err.Error())
+	}
+	return backup, nil
 }
 
 func stageEnvironmentFile(stage, path, contents string) error {

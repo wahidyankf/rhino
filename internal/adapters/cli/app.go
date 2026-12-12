@@ -154,19 +154,14 @@ func (app Application) RunArgs(ctx context.Context, args []string) int {
 	}
 
 	parsed, refusal := application.Parse(args)
-	var stdinText *string
+	format := application.Text
 	if refusal == nil && parsed.Run != nil {
-		invocation := parsed.Run
-		if invocation.PushUpdatesStdin || hasStdinFile(invocation.Files) {
-			text, err := io.ReadAll(stdin)
-			if err != nil {
-				outcome := application.RefuseWith(invocation.Format,
-					domain.InputUnreadable, "standard input could not be read: "+err.Error())
-				return emit(stdout, stderr, outcome)
-			}
-			value := string(text)
-			stdinText = &value
-		}
+		format = parsed.Run.Format
+	}
+	stdinText, unreadable := readInvocationStdin(parsed, refusal, stdin)
+	if unreadable != "" {
+		return emit(stdout, stderr, application.RefuseWith(format,
+			domain.InputUnreadable, "standard input could not be read: "+unreadable))
 	}
 
 	open := app.Repository
@@ -175,10 +170,6 @@ func (app Application) RunArgs(ctx context.Context, args []string) int {
 	}
 	tree, err := open()
 	if err != nil {
-		format := application.Text
-		if refusal == nil && parsed.Run != nil {
-			format = parsed.Run.Format
-		}
 		return emit(stdout, stderr, application.RefuseWith(format,
 			domain.RepositoryUnusable, err.Error()))
 	}
@@ -188,6 +179,24 @@ func (app Application) RunArgs(ctx context.Context, args []string) int {
 		return cancelledExit(ctx)
 	}
 	return emit(stdout, stderr, outcome)
+}
+
+// readInvocationStdin reads standard input once, before the repository
+// opens, when the parsed command reads push updates or a `-` file from it.
+// A read that fails returns its reason.
+func readInvocationStdin(parsed application.Parsed, refusal *application.RefusalError, stdin io.Reader) (*string, string) {
+	if refusal != nil || parsed.Run == nil {
+		return nil, ""
+	}
+	if !parsed.Run.PushUpdatesStdin && !hasStdinFile(parsed.Run.Files) {
+		return nil, ""
+	}
+	text, err := io.ReadAll(stdin)
+	if err != nil {
+		return nil, err.Error()
+	}
+	value := string(text)
+	return &value, ""
 }
 
 // errRepositoryUnwired is why an Application without a Repository refuses.

@@ -117,19 +117,8 @@ func readLocalFile(path string, primary bool) ([]byte, error) {
 	if err != nil {
 		return nil, application.ErrLocalFileUnreadable
 	}
-	if !info.Mode().IsRegular() {
-		return nil, application.ErrLocalFileUnsafe
-	}
-	if primary {
-		if !ownedByCurrentUser(info) {
-			return nil, application.ErrLocalFileNotOwned
-		}
-		if info.Mode().Perm()&0o022 != 0 {
-			return nil, application.ErrLocalFileWritable
-		}
-	}
-	if info.Size() > application.LocalFileLimit {
-		return nil, application.ErrLocalFileTooLarge
+	if err = checkLocalFileInfo(info, primary); err != nil {
+		return nil, err
 	}
 	data, err := io.ReadAll(io.LimitReader(file, application.LocalFileLimit+1))
 	if err != nil {
@@ -139,6 +128,23 @@ func readLocalFile(path string, primary bool) ([]byte, error) {
 		return nil, application.ErrLocalFileTooLarge
 	}
 	return data, nil
+}
+
+// checkLocalFileInfo refuses a local file that is not regular or is too
+// large; a primary one must also be the current user's and writable by no
+// one else.
+func checkLocalFileInfo(info fs.FileInfo, primary bool) error {
+	switch {
+	case !info.Mode().IsRegular():
+		return application.ErrLocalFileUnsafe
+	case primary && !ownedByCurrentUser(info):
+		return application.ErrLocalFileNotOwned
+	case primary && info.Mode().Perm()&0o022 != 0:
+		return application.ErrLocalFileWritable
+	case info.Size() > application.LocalFileLimit:
+		return application.ErrLocalFileTooLarge
+	}
+	return nil
 }
 
 // ownedByCurrentUser reports whether the file's owner is the user running RHINO.

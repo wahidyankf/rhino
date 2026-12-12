@@ -36,28 +36,11 @@ const (
 // Write installs file under root. It refuses an existing target unless
 // file.Replace is set, and a target that is a directory always.
 func (s DiskVaultFileStore) Write(root string, file application.VaultFile) (err error) {
-	if environmentErr := environmentRoot(root); environmentErr != nil {
-		return environmentErr
+	target, err := prepareVaultTarget(root, file)
+	if err != nil {
+		return err
 	}
-	if !isNormalPath(file.Path) {
-		return fmt.Errorf("%w `%s`", errInvalidTarget, file.Path)
-	}
-	if ensureErr := ensureEnvironmentPathIsSafe(root, file.Path); ensureErr != nil {
-		return ensureErr
-	}
-	target := filepath.Join(root, filepath.FromSlash(file.Path))
 	parent := filepath.Dir(target)
-	if mkdirErr := hostFiles.MkdirAll(parent, privateDirectoryMode); mkdirErr != nil {
-		return fmt.Errorf("%w `%s`: %s", errCannotCreateTheParentOf, file.Path, mkdirErr.Error())
-	}
-	if info, lstatErr := hostFiles.Lstat(target); lstatErr == nil {
-		if info.IsDir() {
-			return fmt.Errorf("`%s` %w", file.Path, errIsADirectory)
-		}
-		if !file.Replace {
-			return fmt.Errorf("`%s` %w", file.Path, errAlreadyExists)
-		}
-	}
 	if stepErr := s.step(stepStage); stepErr != nil {
 		return fmt.Errorf("%w `%s`: %s", errCannotStage, file.Path, stepErr.Error())
 	}
@@ -72,14 +55,8 @@ func (s DiskVaultFileStore) Write(root string, file application.VaultFile) (err 
 			err = finishStagedFile(err, stagedName)
 		}
 	}()
-	if err := s.stageContents(staged, file); err != nil {
-		return errors.Join(err, staged.Close())
-	}
-	if err := s.step(stepClose); err != nil {
-		return errors.Join(fmt.Errorf("%w `%s`: %s", errCannotClose, file.Path, err.Error()), staged.Close())
-	}
-	if err := staged.Close(); err != nil {
-		return fmt.Errorf("%w `%s`: %s", errCannotClose, file.Path, err.Error())
+	if err := s.closeStaged(staged, file); err != nil {
+		return err
 	}
 	if err := s.step(stepRename); err != nil {
 		return fmt.Errorf("%w `%s`: %s", errCannotInstall, file.Path, err.Error())
@@ -92,6 +69,48 @@ func (s DiskVaultFileStore) Write(root string, file application.VaultFile) (err 
 		return fmt.Errorf("%w %s: %s", errCannotSync, filepath.Base(parent), err.Error())
 	}
 	return syncDirectory(parent)
+}
+
+// prepareVaultTarget checks the target path and creates its parent. A
+// directory there refuses, and so does an existing file the write may not
+// replace.
+func prepareVaultTarget(root string, file application.VaultFile) (string, error) {
+	if environmentErr := environmentRoot(root); environmentErr != nil {
+		return "", environmentErr
+	}
+	if !isNormalPath(file.Path) {
+		return "", fmt.Errorf("%w `%s`", errInvalidTarget, file.Path)
+	}
+	if ensureErr := ensureEnvironmentPathIsSafe(root, file.Path); ensureErr != nil {
+		return "", ensureErr
+	}
+	target := filepath.Join(root, filepath.FromSlash(file.Path))
+	if mkdirErr := hostFiles.MkdirAll(filepath.Dir(target), privateDirectoryMode); mkdirErr != nil {
+		return "", fmt.Errorf("%w `%s`: %s", errCannotCreateTheParentOf, file.Path, mkdirErr.Error())
+	}
+	if info, lstatErr := hostFiles.Lstat(target); lstatErr == nil {
+		if info.IsDir() {
+			return "", fmt.Errorf("`%s` %w", file.Path, errIsADirectory)
+		}
+		if !file.Replace {
+			return "", fmt.Errorf("`%s` %w", file.Path, errAlreadyExists)
+		}
+	}
+	return target, nil
+}
+
+// closeStaged writes the staged file's contents and closes it.
+func (s DiskVaultFileStore) closeStaged(staged stagedFile, file application.VaultFile) error {
+	if err := s.stageContents(staged, file); err != nil {
+		return errors.Join(err, staged.Close())
+	}
+	if err := s.step(stepClose); err != nil {
+		return errors.Join(fmt.Errorf("%w `%s`: %s", errCannotClose, file.Path, err.Error()), staged.Close())
+	}
+	if err := staged.Close(); err != nil {
+		return fmt.Errorf("%w `%s`: %s", errCannotClose, file.Path, err.Error())
+	}
+	return nil
 }
 
 // stageContents writes the bytes, sets the mode, and syncs the temporary file.

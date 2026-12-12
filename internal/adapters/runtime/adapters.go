@@ -3,6 +3,7 @@ package runtime
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -38,12 +39,8 @@ type DiskAdapterStore struct{}
 // every desired byte is staged first, then each family and exact file is
 // moved into place with its predecessor preserved for rollback.
 func (DiskAdapterStore) Replace(root string, transaction application.AdapterTransaction) error {
-	info, err := hostFiles.Lstat(root)
-	if err != nil {
-		return fmt.Errorf("%w: %s", errCannotInspectAdapterRoot, err.Error())
-	}
-	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
-		return errTheRepositoryRootIsNot
+	if err := checkAdapterRoot(root); err != nil {
+		return err
 	}
 	roots, err := adapterRoots(transaction.Roots)
 	if err != nil {
@@ -61,17 +58,7 @@ func (DiskAdapterStore) Replace(root string, transaction application.AdapterTran
 	if err != nil {
 		return err
 	}
-	for _, path := range removals {
-		if err := ensureNoAdapterLinks(root, path); err != nil {
-			return err
-		}
-	}
-	for _, managed := range roots {
-		if err := ensureNoAdapterLinks(root, managed); err != nil {
-			return err
-		}
-	}
-	for _, path := range exactPaths {
+	for _, path := range slices.Concat(removals, roots, exactPaths) {
 		if err := ensureNoAdapterLinks(root, path); err != nil {
 			return err
 		}
@@ -82,6 +69,18 @@ func (DiskAdapterStore) Replace(root string, transaction application.AdapterTran
 		return fmt.Errorf("%w: %s", errCannotCreateAdapterTransaction, err.Error())
 	}
 	return finishStage(replaceAdapterEntries(root, stage, roots, exactPaths, removals, desired), stage)
+}
+
+// checkAdapterRoot refuses a repository root that is not a real directory.
+func checkAdapterRoot(root string) error {
+	info, err := hostFiles.Lstat(root)
+	if err != nil {
+		return fmt.Errorf("%w: %s", errCannotInspectAdapterRoot, err.Error())
+	}
+	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+		return errTheRepositoryRootIsNot
+	}
+	return nil
 }
 
 type managedAdapterKind int
@@ -100,127 +99,181 @@ type movedAdapter struct {
 
 func replaceAdapterEntries(root, stage string, roots, exactPaths, removals []string, desired map[string]string) (err error) {
 	staged := filepath.Join(stage, "desired")
-	if mkdirErr := hostFiles.Mkdir(staged, directoryMode); mkdirErr != nil {
-		return fmt.Errorf("%w: %s", errCannotStageAdapterBytes, mkdirErr.Error())
-	}
-	ordered := make([]string, 0, len(desired))
-	for path := range desired {
-		ordered = append(ordered, path)
-	}
-	sort.Strings(ordered)
-	for _, path := range ordered {
-		target := filepath.Join(staged, filepath.FromSlash(path))
-		if mkdirErr := hostFiles.MkdirAll(filepath.Dir(target), directoryMode); mkdirErr != nil {
-			return fmt.Errorf("%w: %s", errCannotCreateAdapterStagePath, mkdirErr.Error())
-		}
-		file, openErr := hostFiles.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_EXCL, createdFileMode)
-		if openErr != nil {
-			return fmt.Errorf("%w: %s", errCannotStageAdapterFile, openErr.Error())
-		}
-		if _, writeErr := file.WriteString(desired[path]); writeErr != nil {
-			return errors.Join(fmt.Errorf("%w: %s", errCannotWriteAdapterStageFile, writeErr.Error()), file.Close())
-		}
-		if syncErr := file.Sync(); syncErr != nil {
-			return errors.Join(fmt.Errorf("%w: %s", errCannotSyncAdapterStageFile, syncErr.Error()), file.Close())
-		}
-		if closeErr := file.Close(); closeErr != nil {
-			return fmt.Errorf("%w: %s", errCannotSyncAdapterStageFile, closeErr.Error())
-		}
+	if stageErr := stageAdapterFiles(staged, desired); stageErr != nil {
+		return stageErr
 	}
 	backups := filepath.Join(stage, "backups")
 	if mkdirErr := hostFiles.Mkdir(backups, directoryMode); mkdirErr != nil {
 		return fmt.Errorf("%w: %s", errCannotPrepareAdapterRollback, mkdirErr.Error())
 	}
-	var moved []movedAdapter
+	install := &adapterInstall{root: root, staged: staged, backups: backups, moved: nil, emptied: nil}
 	// Every failure after this point rolls the family and file moves back. A
 	// rollback that does not finish is joined to the report, never dropped.
 	defer func() {
 		if err != nil {
-			err = failWithRollback(err, restoreAdapterEntries(moved))
+			err = failWithRollback(err, restoreAdapterEntries(install.moved))
 		}
 	}()
-	for index, managed := range roots {
-		target := filepath.Join(root, filepath.FromSlash(managed))
-		stagedFamily := filepath.Join(staged, filepath.FromSlash(managed))
-		if info, err := hostFiles.Stat(stagedFamily); err != nil || !info.IsDir() {
-			return fmt.Errorf("%w `%s`", errAdapterTransactionGeneratedFamily, managed)
-		}
-		if err := hostFiles.MkdirAll(filepath.Dir(target), directoryMode); err != nil {
-			return fmt.Errorf("%w `%s`: %s", errCannotCreateParentForAdapter, managed, err.Error())
-		}
-		backup := filepath.Join(backups, strconv.Itoa(index))
-		if _, err := hostFiles.Stat(target); err == nil {
-			metadata, err := hostFiles.Lstat(target)
-			if err != nil {
-				return fmt.Errorf("%w `%s`: %s", errCannotInspectCurrentAdapterFamily, managed, err.Error())
-			}
-			if metadata.Mode()&os.ModeSymlink != 0 || !metadata.IsDir() {
-				return fmt.Errorf("adapter family `%s` %w", managed, errIsNotANonLink)
-			}
-			if err := hostFiles.Rename(target, backup); err != nil {
-				return fmt.Errorf("%w `%s` aside: %s", errCannotMoveCurrentAdapterFamily, managed, err.Error())
-			}
-		}
-		moved = append(moved, movedAdapter{target: target, backup: backup, kind: managedFamily})
-		if err := hostFiles.Rename(stagedFamily, target); err != nil {
-			return fmt.Errorf("%w `%s`: %s", errCannotInstallAdapterFamily, managed, err.Error())
-		}
-		moved[len(moved)-1].installed = true
-	}
-	// Removals go first. On a case-insensitive disk a removed name and a written one can be the same file.
-	var emptied []string
-	for index, path := range removals {
-		target := filepath.Join(root, filepath.FromSlash(path))
-		metadata, err := hostFiles.Lstat(target)
-		if os.IsNotExist(err) {
-			continue
-		}
-		if err != nil {
-			return fmt.Errorf("%w `%s`: %s", errCannotInspectStaleExactAdapter, path, err.Error())
-		}
-		if !metadata.Mode().IsRegular() {
-			return fmt.Errorf("stale exact adapter `%s` %w", path, errIsNotARegularNon)
-		}
-		backup := filepath.Join(backups, fmt.Sprintf("removed-%d", index))
-		if err := hostFiles.Rename(target, backup); err != nil {
-			return fmt.Errorf("%w `%s`: %s", errCannotRemoveStaleExactAdapter, path, err.Error())
-		}
-		moved = append(moved, movedAdapter{target: target, backup: backup, kind: managedFile})
-		emptied = append(emptied, filepath.Dir(target))
-	}
-	for index, path := range exactPaths {
-		target := filepath.Join(root, filepath.FromSlash(path))
-		stagedFile := filepath.Join(staged, filepath.FromSlash(path))
-		if info, err := hostFiles.Stat(stagedFile); err != nil || info.IsDir() {
-			return fmt.Errorf("%w `%s`", errAdapterTransactionGeneratedFile, path)
-		}
-		if err := hostFiles.MkdirAll(filepath.Dir(target), directoryMode); err != nil {
-			return fmt.Errorf("%w `%s`: %s", errCannotCreateParentForExact, path, err.Error())
-		}
-		backup := filepath.Join(backups, fmt.Sprintf("exact-%d", index))
-		if _, err := hostFiles.Stat(target); err == nil {
-			metadata, err := hostFiles.Lstat(target)
-			if err != nil {
-				return fmt.Errorf("%w `%s`: %s", errCannotInspectCurrentExactAdapter, path, err.Error())
-			}
-			if metadata.Mode()&os.ModeSymlink != 0 || !metadata.Mode().IsRegular() {
-				return fmt.Errorf("exact adapter `%s` %w", path, errIsNotARegularNon)
-			}
-			if err := hostFiles.Rename(target, backup); err != nil {
-				return fmt.Errorf("%w `%s` aside: %s", errCannotMoveCurrentExactAdapter, path, err.Error())
-			}
-		}
-		moved = append(moved, movedAdapter{target: target, backup: backup, kind: managedFile})
-		if err := hostFiles.Rename(stagedFile, target); err != nil {
-			return fmt.Errorf("%w `%s`: %s", errCannotInstallExactAdapter, path, err.Error())
-		}
-		moved[len(moved)-1].installed = true
+	if installErr := install.all(roots, removals, exactPaths); installErr != nil {
+		return installErr
 	}
 	// Nothing can fail from here, so a directory the removal emptied can go. One that still holds a file stays,
 	// because removing it fails.
-	for _, directory := range emptied {
+	for _, directory := range install.emptied {
 		_ = hostFiles.Remove(directory) //nolint:errcheck // A directory that still holds a file stays, so this removal may fail by design.
 	}
+	return nil
+}
+
+// stageAdapterFiles writes every desired file, in path order, under the
+// staging directory.
+func stageAdapterFiles(staged string, desired map[string]string) error {
+	if mkdirErr := hostFiles.Mkdir(staged, directoryMode); mkdirErr != nil {
+		return fmt.Errorf("%w: %s", errCannotStageAdapterBytes, mkdirErr.Error())
+	}
+	for _, path := range slices.Sorted(maps.Keys(desired)) {
+		if err := stageAdapterFile(filepath.Join(staged, filepath.FromSlash(path)), desired[path]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// stageAdapterFile writes and syncs one new staged file.
+func stageAdapterFile(target, contents string) error {
+	if mkdirErr := hostFiles.MkdirAll(filepath.Dir(target), directoryMode); mkdirErr != nil {
+		return fmt.Errorf("%w: %s", errCannotCreateAdapterStagePath, mkdirErr.Error())
+	}
+	file, openErr := hostFiles.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_EXCL, createdFileMode)
+	if openErr != nil {
+		return fmt.Errorf("%w: %s", errCannotStageAdapterFile, openErr.Error())
+	}
+	if _, writeErr := file.WriteString(contents); writeErr != nil {
+		return errors.Join(fmt.Errorf("%w: %s", errCannotWriteAdapterStageFile, writeErr.Error()), file.Close())
+	}
+	if syncErr := file.Sync(); syncErr != nil {
+		return errors.Join(fmt.Errorf("%w: %s", errCannotSyncAdapterStageFile, syncErr.Error()), file.Close())
+	}
+	if closeErr := file.Close(); closeErr != nil {
+		return fmt.Errorf("%w: %s", errCannotSyncAdapterStageFile, closeErr.Error())
+	}
+	return nil
+}
+
+// adapterInstall moves staged adapters into place, recording each move so a
+// failure can roll every one back.
+type adapterInstall struct {
+	root    string
+	staged  string
+	backups string
+	moved   []movedAdapter
+	emptied []string
+}
+
+// all installs the families, then removes the stale exact adapters, then
+// installs the exact ones. Removals go first: on a case-insensitive disk a
+// removed name and a written one can be the same file.
+func (install *adapterInstall) all(roots, removals, exactPaths []string) error {
+	for index, managed := range roots {
+		if err := install.family(index, managed); err != nil {
+			return err
+		}
+	}
+	for index, path := range removals {
+		if err := install.removeStale(index, path); err != nil {
+			return err
+		}
+	}
+	for index, path := range exactPaths {
+		if err := install.exact(index, path); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// family installs one staged adapter family, moving a current one aside.
+func (install *adapterInstall) family(index int, managed string) error {
+	target := filepath.Join(install.root, filepath.FromSlash(managed))
+	stagedFamily := filepath.Join(install.staged, filepath.FromSlash(managed))
+	if info, err := hostFiles.Stat(stagedFamily); err != nil || !info.IsDir() {
+		return fmt.Errorf("%w `%s`", errAdapterTransactionGeneratedFamily, managed)
+	}
+	if err := hostFiles.MkdirAll(filepath.Dir(target), directoryMode); err != nil {
+		return fmt.Errorf("%w `%s`: %s", errCannotCreateParentForAdapter, managed, err.Error())
+	}
+	backup := filepath.Join(install.backups, strconv.Itoa(index))
+	if _, err := hostFiles.Stat(target); err == nil {
+		metadata, err := hostFiles.Lstat(target)
+		if err != nil {
+			return fmt.Errorf("%w `%s`: %s", errCannotInspectCurrentAdapterFamily, managed, err.Error())
+		}
+		if metadata.Mode()&os.ModeSymlink != 0 || !metadata.IsDir() {
+			return fmt.Errorf("adapter family `%s` %w", managed, errIsNotANonLink)
+		}
+		if err := hostFiles.Rename(target, backup); err != nil {
+			return fmt.Errorf("%w `%s` aside: %s", errCannotMoveCurrentAdapterFamily, managed, err.Error())
+		}
+	}
+	install.moved = append(install.moved, movedAdapter{target: target, backup: backup, kind: managedFamily})
+	if err := hostFiles.Rename(stagedFamily, target); err != nil {
+		return fmt.Errorf("%w `%s`: %s", errCannotInstallAdapterFamily, managed, err.Error())
+	}
+	install.moved[len(install.moved)-1].installed = true
+	return nil
+}
+
+// removeStale moves one stale exact adapter aside; one already gone is
+// fine.
+func (install *adapterInstall) removeStale(index int, path string) error {
+	target := filepath.Join(install.root, filepath.FromSlash(path))
+	metadata, err := hostFiles.Lstat(target)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("%w `%s`: %s", errCannotInspectStaleExactAdapter, path, err.Error())
+	}
+	if !metadata.Mode().IsRegular() {
+		return fmt.Errorf("stale exact adapter `%s` %w", path, errIsNotARegularNon)
+	}
+	backup := filepath.Join(install.backups, fmt.Sprintf("removed-%d", index))
+	if err := hostFiles.Rename(target, backup); err != nil {
+		return fmt.Errorf("%w `%s`: %s", errCannotRemoveStaleExactAdapter, path, err.Error())
+	}
+	install.moved = append(install.moved, movedAdapter{target: target, backup: backup, kind: managedFile})
+	install.emptied = append(install.emptied, filepath.Dir(target))
+	return nil
+}
+
+// exact installs one staged exact adapter, moving a current one aside.
+func (install *adapterInstall) exact(index int, path string) error {
+	target := filepath.Join(install.root, filepath.FromSlash(path))
+	stagedFile := filepath.Join(install.staged, filepath.FromSlash(path))
+	if info, err := hostFiles.Stat(stagedFile); err != nil || info.IsDir() {
+		return fmt.Errorf("%w `%s`", errAdapterTransactionGeneratedFile, path)
+	}
+	if err := hostFiles.MkdirAll(filepath.Dir(target), directoryMode); err != nil {
+		return fmt.Errorf("%w `%s`: %s", errCannotCreateParentForExact, path, err.Error())
+	}
+	backup := filepath.Join(install.backups, fmt.Sprintf("exact-%d", index))
+	if _, err := hostFiles.Stat(target); err == nil {
+		metadata, err := hostFiles.Lstat(target)
+		if err != nil {
+			return fmt.Errorf("%w `%s`: %s", errCannotInspectCurrentExactAdapter, path, err.Error())
+		}
+		if metadata.Mode()&os.ModeSymlink != 0 || !metadata.Mode().IsRegular() {
+			return fmt.Errorf("exact adapter `%s` %w", path, errIsNotARegularNon)
+		}
+		if err := hostFiles.Rename(target, backup); err != nil {
+			return fmt.Errorf("%w `%s` aside: %s", errCannotMoveCurrentExactAdapter, path, err.Error())
+		}
+	}
+	install.moved = append(install.moved, movedAdapter{target: target, backup: backup, kind: managedFile})
+	if err := hostFiles.Rename(stagedFile, target); err != nil {
+		return fmt.Errorf("%w `%s`: %s", errCannotInstallExactAdapter, path, err.Error())
+	}
+	install.moved[len(install.moved)-1].installed = true
 	return nil
 }
 
@@ -251,27 +304,30 @@ func adapterRemovals(roots []string, desired map[string]string, removals []strin
 func restoreAdapterEntries(moved []movedAdapter) error {
 	var failures []error
 	for _, entry := range slices.Backward(moved) {
-		if entry.installed {
-			if _, err := hostFiles.Stat(entry.target); err == nil {
-				switch entry.kind {
-				case managedFamily:
-					if err := hostFiles.RemoveAll(entry.target); err != nil {
-						failures = append(failures, err)
-					}
-				case managedFile:
-					if err := hostFiles.Remove(entry.target); err != nil {
-						failures = append(failures, err)
-					}
-				}
-			}
-		}
+		failures = append(failures, uninstallAdapter(entry)...)
 		if _, err := hostFiles.Stat(entry.backup); err == nil {
-			if err := hostFiles.Rename(entry.backup, entry.target); err != nil {
-				failures = append(failures, err)
-			}
+			failures = append(failures, hostFiles.Rename(entry.backup, entry.target))
 		}
 	}
 	return errors.Join(failures...)
+}
+
+// uninstallAdapter removes what an installed move put in place, so its
+// backup can return.
+func uninstallAdapter(entry movedAdapter) []error {
+	if !entry.installed {
+		return nil
+	}
+	if _, err := hostFiles.Stat(entry.target); err != nil {
+		return nil
+	}
+	switch entry.kind {
+	case managedFamily:
+		return []error{hostFiles.RemoveAll(entry.target)}
+	case managedFile:
+		return []error{hostFiles.Remove(entry.target)}
+	}
+	return nil
 }
 
 // ensureNoAdapterLinks refuses a managed path crossing a filesystem link,
