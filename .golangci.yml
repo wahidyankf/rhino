@@ -1,78 +1,287 @@
-# golangci-lint configuration for RHINO, pinned as a go tool in go.mod.
+# Strictest Go lint for RHINO, pinned as a go tool in go.mod (golangci-lint v2.15.0).
 #
-# Lint Strictness: every finding fails the gate. golangci-lint exits non-zero
-# on any reported issue, and no linter here is advisory, so the gate fails at
-# warning severity and above.
+# Every linter is enabled. Only deprecated linters, the duplicates that replace
+# them, and the style linters named below are disabled, each with its reason.
+# Every exclusion is narrow and states its reason. A suppression comment names
+# one linter and gives a reason (nolintlint). Every finding fails the gate:
+# golangci-lint exits non-zero on any reported issue, and no linter here is
+# advisory, so the gate fails at warning severity and above.
 #
 # Hermetic unit tests (C21, Go stack standard): forbidigo and depguard ban the
 # clock, file system, environment, process, signal, random, and network calls
-# in unit-test files. Integration tests carry the `integration` build tag, which
-# the default lint run omits, so they are linted only by the integration target.
+# in unit-test files. Integration files carry the integration build tag and are
+# named *_integration_test.go; the run below enables that tag so they are linted
+# too, and the hermetic rules skip them by name.
 version: "2"
 
-# No cap: every finding is reported, so the backlog is never hidden by a limit.
-issues:
-  max-issues-per-linter: 0
-  max-same-issues: 0
+run:
+  build-tags:
+    - integration
+  tests: true
+  modules-download-mode: readonly
+  relative-path-mode: gomod
+  allow-serial-runners: true
+
+formatters:
+  enable:
+    - gofumpt
+    - goimports
+  settings:
+    gofumpt:
+      extra:
+        group-params: true
+    goimports:
+      local-prefixes:
+        - github.com/wahidyankf/rhino
+  exclusions:
+    generated: disable
+    paths:
+      # Ignored local scratch and nested worktrees are not this checkout's source.
+      - ^local-tmp/
+      - ^worktrees/
 
 linters:
-  default: standard
-  enable:
-    - depguard
-    - forbidigo
+  default: all
+  disable:
+    # Deprecated: exhaustruct_v5 replaces it below, scoped to closed types.
+    - exhaustruct
+    # Deprecated: gomodguard_v2 replaces it.
+    - gomodguard
+    # Deprecated: wsl_v5 replaces it.
+    - wsl
+    # Blank-line cuddling is style churn; gofumpt owns whitespace and layout.
+    - wsl_v5
+    # Methods are ordered by the flow a reader follows, not by visibility.
+    - funcorder
+    # gofmt deliberately does not wrap long declarations or literals.
+    - lll
+    # Mandatory blank lines before returns add no signal.
+    - nlreturn
+    # An inline error check keeps the error in its smallest scope.
+    - noinlineerr
+    # JSON names are wire contracts (schemaVersion and the documented keys).
+    - tagliatelle
   settings:
     depguard:
       rules:
-        unit-tests-hermetic:
+        production:
+          list-mode: strict
           files:
-            - "$test"
+            - $all
+            - "!$test"
+            - "!**/tests/**"
+          allow:
+            - $gostd
+            - github.com/wahidyankf/rhino
+            - github.com/rivo/uniseg
+            - gopkg.in/yaml.v3
+        tests:
+          list-mode: strict
+          files:
+            - $test
+            - "**/tests/**"
+          allow:
+            - $gostd
+            - github.com/wahidyankf/rhino
+            - github.com/cucumber/godog
+            - github.com/rivo/uniseg
+            - gopkg.in/yaml.v3
+        unit-scope:
+          # C21: a unit test makes no network call, starts no process, opens no
+          # database, and reads no randomness. The integration files and the
+          # tests/ suites are the levels that may use the real host.
+          files:
+            - $test
+            - "!**/*_integration_test.go"
+            - "!**/tests/**"
           deny:
-            - pkg: "net"
+            - pkg: net
               desc: a unit test makes no network call; inject a double instead
-            - pkg: "net/http"
+            - pkg: net/http
               desc: a unit test makes no network call; inject a double instead
-            - pkg: "os/exec"
+            - pkg: os/exec
               desc: a unit test starts no child process; inject a runner double instead
-            - pkg: "database/sql"
+            - pkg: database/sql
               desc: a unit test opens no database; inject a double instead
+            - pkg: math/rand
+              desc: a unit test is deterministic; inject the source
+            - pkg: math/rand/v2
+              desc: a unit test is deterministic; inject the source
+            - pkg: crypto/rand
+              desc: a unit test is deterministic; inject the source
+    errcheck:
+      check-blank: true
+      check-type-assertions: true
+      disable-default-exclusions: true
+      exclude-functions:
+        - (*bytes.Buffer).Write
+        - (*bytes.Buffer).WriteByte
+        - (*bytes.Buffer).WriteString
+        - (*strings.Builder).Write
+        - (*strings.Builder).WriteByte
+        - (*strings.Builder).WriteRune
+        - (*strings.Builder).WriteString
+        - (fmt.State).Write
+        - fmt.Fprintf(*strings.Builder)
+        # hash.Hash documents that Write never returns an error.
+        - (hash.Hash).Write
+    exhaustive:
+      # A switch, a map literal keyed by an enumerated type, and a type switch
+      # over a sealed set name every member.
+      check:
+        - switch
+        - mapliteral
+        - typeswitch
+    exhaustruct_v5:
+      # Complete literals are required for the closed types named here, never
+      # globally: each pattern matches one import path and type whose omitted
+      # field would silently mean zero.
+      explicit-mode: true
+      enforce-patterns:
+        - ^github\.com/wahidyankf/rhino/internal/application\.GateLaunch$
+        - ^github\.com/wahidyankf/rhino/internal/application\.MutationLaunch$
+        - ^github\.com/wahidyankf/rhino/internal/application\.ToolchainLaunch$
+        - ^github\.com/wahidyankf/rhino/internal/application\.TreeLink$
     forbidigo:
       analyze-types: true
       forbid:
-        - pattern: '^time\.(Now|Since|Sleep|After|NewTimer|Tick|NewTicker)$'
-          msg: a unit test reads no clock; inject a clock double
-        - pattern: '^os\.(Getenv|Setenv|LookupEnv|Unsetenv|Clearenv|Environ)$'
-          msg: a unit test reads no environment; inject the value
-        - pattern: '^os\.(MkdirTemp|MkdirAll|Mkdir|WriteFile|ReadFile|ReadDir|Stat|Lstat|Symlink|Link|Readlink|Remove|RemoveAll|Rename|Chmod|OpenFile|Create|Open|Truncate|Chdir|Getwd|Executable|Hostname|Getpid|Getppid|Getuid|UserHomeDir|DirFS|CopyFS)$'
-          msg: a unit test touches no file system or host; inject a double
-        - pattern: '^os\.(FindProcess|Kill)$'
-          msg: a unit test signals no process; inject a double
-        - pattern: '^filepath\.(Walk|WalkDir|Glob)$'
-          msg: a unit test walks no file system; inject a double
-        - pattern: '^\(\*testing\.T\)\.(Setenv|TempDir|Chdir)$'
-          msg: a unit test uses no environment, temporary directory, or working directory; inject a double
-        - pattern: '^exec\.(Command|CommandContext|LookPath)$'
-          msg: a unit test starts no process; inject a runner double
-        - pattern: '^signal\.(Notify|Stop|Ignore|Reset|NotifyContext)$'
-          msg: a unit test registers no signal handler; inject the signal source
-        - pattern: '^(math/rand|math/rand/v2|crypto/rand)\.'
-          msg: a unit test reads no randomness; inject a deterministic source
-  # Only unit-test files are checked: non-test code legitimately uses the file
-  # system, environment, and processes behind its adapters, and the tests/ trees
-  # are the integration and end-to-end suites.
+        - pattern: ^(print|println)$
+        - pattern: ^fmt\.Print(f|ln)?$
+        - pattern: ^os\.Exit$
+          msg: only main ends the process
+        - pattern: ^time\.(Now|Since|Until|Sleep|After|AfterFunc|NewTimer|NewTicker|Tick)$
+          msg: "core-clock: the domain and application take time from a port"
+        # The hermetic unit-test rules (C21). Each message starts with
+        # "hermetic:" so the exclusions below scope them to unit-test files.
+        - pattern: ^time\.(Now|Since|Sleep|After|NewTimer|Tick|NewTicker)$
+          msg: "hermetic: a unit test reads no clock; inject a clock double"
+        - pattern: ^os\.(Getenv|Setenv|LookupEnv|Unsetenv|Clearenv|Environ)$
+          msg: "hermetic: a unit test reads no environment; inject the value"
+        - pattern: ^os\.(MkdirTemp|MkdirAll|Mkdir|WriteFile|ReadFile|ReadDir|Stat|Lstat|Symlink|Link|Readlink|Remove|RemoveAll|Rename|Chmod|OpenFile|Create|Open|Truncate|Chdir|Getwd|Executable|Hostname|Getpid|Getppid|Getuid|UserHomeDir|DirFS|CopyFS)$
+          msg: "hermetic: a unit test touches no file system or host; inject a double"
+        - pattern: ^os\.(FindProcess|Kill)$
+          msg: "hermetic: a unit test signals no process; inject a double"
+        - pattern: ^filepath\.(Walk|WalkDir|Glob)$
+          msg: "hermetic: a unit test walks no file system; inject a double"
+        - pattern: ^\(\*testing\.T\)\.(Setenv|TempDir|Chdir)$
+          msg: "hermetic: a unit test uses no environment, temporary directory, or working directory; inject a double"
+        - pattern: ^exec\.(Command|CommandContext|LookPath)$
+          msg: "hermetic: a unit test starts no process; inject a runner double"
+        - pattern: ^signal\.(Notify|Stop|Ignore|Reset|NotifyContext)$
+          msg: "hermetic: a unit test registers no signal handler; inject the signal source"
+        - pattern: ^(math/rand|math/rand/v2|crypto/rand)\.
+          msg: "hermetic: a unit test reads no randomness; inject a deterministic source"
+    godot:
+      # Behaviour bindings are read verbatim by rhino behaviour coverage; a
+      # trailing period would change the reference.
+      exclude:
+        - "^ @scenario "
+    goconst:
+      # Test data states its inputs instead of hiding them behind constants.
+      ignore-tests: true
+    gomoddirectives:
+      replace-local: true
+    govet:
+      enable-all: true
+      disable:
+        # Field order follows the wire and reading order of each record.
+        - fieldalignment
+    ireturn:
+      allow:
+        - anon
+        - error
+        - empty
+        - stdlib
+        - generic
+    nolintlint:
+      allow-unused: false
+      require-explanation: true
+      require-specific: true
+    paralleltest:
+      check-cleanup: true
+    revive:
+      # Ordinary defaults, with exported documentation a hard failure.
+      enable-default-rules: true
+      severity: error
+      rules:
+        - name: exported
+          severity: error
+    staticcheck:
+      checks:
+        - all
+    testpackage:
+      # White-box tests say so in their name: *_internal_test.go, or
+      # *_internal_integration_test.go at the integration level.
+      skip-regexp: _internal(_integration)?_test\.go$
+      # The behaviour suite package is test code itself; its tests drive its
+      # own unexported steps and world.
+      allow-packages:
+        - main
+        - bdd
+    wrapcheck:
+      # Errors from this module already carry their refusal code and context;
+      # only errors from outside it are wrapped.
+      ignore-package-globs:
+        - github.com/wahidyankf/rhino/*
   exclusions:
+    generated: disable
+    warn-unused: true
     rules:
-      - linters:
+      # Test code asserts on dynamic errors, returns nothing to wrap, and states
+      # literal data.
+      - path: (_test\.go$|(^|/)tests/)
+        linters:
+          - err113
+          - mnd
+          - wrapcheck
+      # core-clock judges only the domain and application; adapters and the
+      # composition root read the real clock.
+      - path-except: (^|/)internal/(domain|application)/
+        linters:
           - forbidigo
-          - depguard
-        path-except: '_test\.go$'
-      - linters:
+        text: core-clock
+      # Only a process entry point may end the process.
+      - path: (^|/)(cmd/[^/]+/|scripts/[^/]+/|tests/.+/cmd/[^/]+/)?main\.go$
+        linters:
           - forbidigo
-          - depguard
-        path: "^tests/"
-      # Integration files carry the integration build tag, and each is named
-      # *_integration_test.go, so this path scope matches the tag scope: they
-      # may use the real host, and the hermetic rules apply to unit files only.
-      - linters:
+        text: only main ends the process
+      - path: _test\.go$
+        linters:
           - forbidigo
-          - depguard
-        path: '_integration_test\.go$'
+        text: core-clock|only main ends the process
+      # The hermetic rules judge unit-test files only: production code uses the
+      # host behind its adapters, and the integration files and the tests/
+      # suites are the levels that may use the real host (C21).
+      - path-except: _test\.go$
+        linters:
+          - forbidigo
+        text: "hermetic:"
+      - path: (^|/)tests/
+        linters:
+          - forbidigo
+        text: "hermetic:"
+      - path: _integration_test\.go$
+        linters:
+          - forbidigo
+        text: "hermetic:"
+      # A case-table function returns one composite literal: its length and
+      # volume are the cases it lists, not logic. Its parameters are the shared
+      # fixtures the rows are built from.
+      - linters:
+          - funlen
+          - maintidx
+        source: ^func \w+(Cases|Bindings)\(.*\) \[\]\w+ \{$
+      # Test code runs the binaries it built, reads the files it wrote, and
+      # makes fixture directories with the 0755 mode a checkout has; no
+      # suppression comment is needed. Each rule is named; never widen this to
+      # non-test paths.
+      - path: (_test\.go$|(^|/)tests/)
+        linters:
+          - gosec
+        text: "G204:|G301:|G304:|G302:|G306:|G101:|G122:|G703:"
+
+# No cap: every finding is reported, so a backlog is never hidden by a limit.
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0
+  uniq-by-line: false
