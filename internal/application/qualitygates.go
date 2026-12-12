@@ -157,37 +157,16 @@ func decodeQualityGates(mapping map[string]any) (qualityGatesPolicy, error) {
 			return qualityGatesPolicy{}, fmt.Errorf("%w `%s`", errPoliciesGovernanceQualityGatesNames, key)
 		}
 	}
+	if err := policy.decodeLayout(mapping); err != nil {
+		return qualityGatesPolicy{}, err
+	}
+	if err := policy.decodeHeadings(mapping); err != nil {
+		return qualityGatesPolicy{}, err
+	}
+	if err := checkQualityDefaults(mapping["defaults"]); err != nil {
+		return qualityGatesPolicy{}, err
+	}
 	var err error
-	if policy.root, err = qualityStringField(mapping, keyRoot, "workflow root"); err != nil {
-		return qualityGatesPolicy{}, err
-	}
-	if policy.agents, err = qualityStringField(mapping, keyAgents, "agent directory"); err != nil {
-		return qualityGatesPolicy{}, err
-	}
-	if policy.groups, err = qualityStringList(mapping, "groups", "workflow groups"); err != nil {
-		return qualityGatesPolicy{}, err
-	}
-	if policy.gateGroup, err = qualityStringField(mapping, "gate-group", "gate group"); err != nil {
-		return qualityGatesPolicy{}, err
-	}
-	if policy.gateHeadings, err = qualityStringList(mapping, "gate-headings", "gate headings"); err != nil {
-		return qualityGatesPolicy{}, err
-	}
-	if policy.verdictHeading, err = qualityStringField(mapping, "verdict-heading", "verdict heading"); err != nil {
-		return qualityGatesPolicy{}, err
-	}
-	if policy.verdicts, err = qualityStringList(mapping, "verdicts", "gate verdicts"); err != nil {
-		return qualityGatesPolicy{}, err
-	}
-	if policy.propagationHeading, err = qualityStringList(mapping, "propagation-headings", "propagation headings"); err != nil {
-		return qualityGatesPolicy{}, err
-	}
-	if policy.retiredInputs, err = qualityOptionalStringList(mapping, "retired-inputs", "retired inputs"); err != nil {
-		return qualityGatesPolicy{}, err
-	}
-	if err = checkQualityDefaults(mapping["defaults"]); err != nil {
-		return qualityGatesPolicy{}, err
-	}
 	if policy.gates, err = decodeQualityFamilies(mapping["gates"]); err != nil {
 		return qualityGatesPolicy{}, err
 	}
@@ -195,6 +174,43 @@ func decodeQualityGates(mapping map[string]any) (qualityGatesPolicy, error) {
 		return qualityGatesPolicy{}, err
 	}
 	return policy, nil
+}
+
+// decodeLayout decodes the workflow root, the agent directory and the
+// workflow groups.
+func (policy *qualityGatesPolicy) decodeLayout(mapping map[string]any) error {
+	var err error
+	if policy.root, err = qualityStringField(mapping, keyRoot, "workflow root"); err != nil {
+		return err
+	}
+	if policy.agents, err = qualityStringField(mapping, keyAgents, "agent directory"); err != nil {
+		return err
+	}
+	if policy.groups, err = qualityStringList(mapping, "groups", "workflow groups"); err != nil {
+		return err
+	}
+	policy.gateGroup, err = qualityStringField(mapping, "gate-group", "gate group")
+	return err
+}
+
+// decodeHeadings decodes the gate and propagation headings, the verdicts and
+// the retired inputs.
+func (policy *qualityGatesPolicy) decodeHeadings(mapping map[string]any) error {
+	var err error
+	if policy.gateHeadings, err = qualityStringList(mapping, "gate-headings", "gate headings"); err != nil {
+		return err
+	}
+	if policy.verdictHeading, err = qualityStringField(mapping, "verdict-heading", "verdict heading"); err != nil {
+		return err
+	}
+	if policy.verdicts, err = qualityStringList(mapping, "verdicts", "gate verdicts"); err != nil {
+		return err
+	}
+	if policy.propagationHeading, err = qualityStringList(mapping, "propagation-headings", "propagation headings"); err != nil {
+		return err
+	}
+	policy.retiredInputs, err = qualityOptionalStringList(mapping, "retired-inputs", "retired inputs")
+	return err
 }
 
 // qualityStringField projects one required declared string.
@@ -260,14 +276,12 @@ func checkQualityDefaults(raw any) error {
 			return fmt.Errorf("%w `%s`", errQualityGatesDefaultsNamesUnknown, key)
 		}
 	}
-	if mode, present := mapping["mode"]; present && mode != nil {
-		switch mode {
-		case "lax", "normal", "strict", "all":
-		default:
-			return errQualityGatesDefaultsModeNames
-		}
+	switch mapping["mode"] {
+	case nil, "lax", "normal", "strict", "all":
+	default:
+		return errQualityGatesDefaultsModeNames
 	}
-	if ceiling, present := mapping["max-cycles"]; present && ceiling != nil {
+	if ceiling := mapping["max-cycles"]; ceiling != nil {
 		cycles, ok := ceiling.(int)
 		if !ok || cycles < qualityCycleFloor || cycles > qualityCycleCeilingMax {
 			return fmt.Errorf("%s: line 1: %s.%w", config.Path, declarationKey, errDefaultsMaxCyclesMustBe)
@@ -290,41 +304,53 @@ func decodeQualityFamilies(raw any) ([]qualityGateFamily, error) {
 	}
 	families := make([]qualityGateFamily, 0, len(items))
 	for _, item := range items {
-		entry, ok := item.(map[string]any)
-		if !ok {
-			families = append(families, qualityGateFamily{})
-			continue
-		}
-		var family qualityGateFamily
-		for key := range entry {
-			if key != "family" && key != "subject" && key != "judge" && key != "repairer" {
-				return nil, fmt.Errorf("quality-gates.gates: unknown field `%s`, %w`", key, errExpectedOneOfFamilySubject)
-			}
-		}
-		family.family = valueAs[string](entry["family"])
-		family.subject = valueAs[string](entry["subject"])
-		if judge, present := entry["judge"]; present && judge != nil {
-			text, ok := judge.(string)
-			if !ok {
-				return nil, errQualityGatesGatesJudgeNames
-			}
-			family.judge, family.hasJudge = text, true
-		}
-		if repairer, present := entry["repairer"]; present && repairer != nil {
-			text, ok := repairer.(string)
-			if !ok {
-				return nil, errQualityGatesGatesRepairerNames
-			}
-			family.repairer, family.hasFixer = text, true
-		}
-		if subject, present := entry["subject"]; present && subject != nil {
-			if _, ok := subject.(string); !ok {
-				return nil, errQualityGatesGatesSubjectNames
-			}
+		family, err := decodeQualityFamily(item)
+		if err != nil {
+			return nil, err
 		}
 		families = append(families, family)
 	}
 	return families, nil
+}
+
+// decodeQualityFamily decodes one gate family. An entry that is not a
+// mapping decodes empty, for the declaration check to refuse.
+func decodeQualityFamily(item any) (qualityGateFamily, error) {
+	var family qualityGateFamily
+	entry, ok := item.(map[string]any)
+	if !ok {
+		return family, nil
+	}
+	for key := range entry {
+		if key != "family" && key != "subject" && key != "judge" && key != "repairer" {
+			return family, fmt.Errorf("quality-gates.gates: unknown field `%s`, %w`", key, errExpectedOneOfFamilySubject)
+		}
+	}
+	family.family = valueAs[string](entry["family"])
+	family.subject = valueAs[string](entry["subject"])
+	var err error
+	if family.judge, family.hasJudge, err = qualityOptionalText(entry, "judge", errQualityGatesGatesJudgeNames); err != nil {
+		return family, err
+	}
+	if family.repairer, family.hasFixer, err = qualityOptionalText(entry, "repairer", errQualityGatesGatesRepairerNames); err != nil {
+		return family, err
+	}
+	_, _, err = qualityOptionalText(entry, "subject", errQualityGatesGatesSubjectNames)
+	return family, err
+}
+
+// qualityOptionalText reads an optional text field and whether it is set; a
+// value that is not text is the invalid error.
+func qualityOptionalText(entry map[string]any, key string, invalid error) (string, bool, error) {
+	raw := entry[key]
+	if raw == nil {
+		return "", false, nil
+	}
+	text, ok := raw.(string)
+	if !ok {
+		return "", false, invalid
+	}
+	return text, true, nil
 }
 
 // checkQualityDeclaration applies the declaration rules the structure check
@@ -336,20 +362,8 @@ func checkQualityDeclaration(policy qualityGatesPolicy) error {
 	if !uniqueSimpleNames(policy.groups) || !containsName(policy.groups, policy.gateGroup) {
 		return declarationRefusal("`groups` must be unique simple names that include `gate-group`")
 	}
-	families := make([]string, 0, len(policy.gates))
-	for _, gate := range policy.gates {
-		families = append(families, gate.family)
-	}
-	if !uniqueSimpleNames(families) {
-		return declarationRefusal("every `gates[].family` must be a unique simple name")
-	}
-	for _, gate := range policy.gates {
-		if gate.hasJudge && !isLayerSimpleName(gate.judge) {
-			return declarationRefusal("every `gates[].judge` and `gates[].repairer` must be a simple agent name")
-		}
-		if gate.hasFixer && !isLayerSimpleName(gate.repairer) {
-			return declarationRefusal("every `gates[].judge` and `gates[].repairer` must be a simple agent name")
-		}
+	if err := checkQualityFamilies(policy.gates); err != nil {
+		return err
 	}
 	if !uniqueText(policy.gateHeadings) || !uniqueText(policy.propagationHeading) ||
 		!uniqueText(policy.verdicts) || hasBlank(policy.retiredInputs) {
@@ -357,6 +371,24 @@ func checkQualityDeclaration(policy qualityGatesPolicy) error {
 	}
 	if !containsName(policy.gateHeadings, policy.verdictHeading) {
 		return declarationRefusal("`verdict-heading` must be one of `gate-headings`")
+	}
+	return nil
+}
+
+// checkQualityFamilies requires unique simple family names, and simple
+// agent names for each judge and repairer.
+func checkQualityFamilies(gates []qualityGateFamily) error {
+	families := make([]string, 0, len(gates))
+	for _, gate := range gates {
+		families = append(families, gate.family)
+	}
+	if !uniqueSimpleNames(families) {
+		return declarationRefusal("every `gates[].family` must be a unique simple name")
+	}
+	for _, gate := range gates {
+		if gate.hasJudge && !isLayerSimpleName(gate.judge) || gate.hasFixer && !isLayerSimpleName(gate.repairer) {
+			return declarationRefusal("every `gates[].judge` and `gates[].repairer` must be a simple agent name")
+		}
 	}
 	return nil
 }
@@ -429,24 +461,11 @@ func decodeWordBudget(mapping map[string]any) (*wordBudget, error) {
 		return nil, errWordBudgetSurfacesNamesNo
 	}
 	for _, item := range items {
-		entry, found := item.(map[string]any)
-		if !found {
-			return nil, errWordBudgetSurfacesNamesNo
+		surface, err := decodeWordBudgetSurface(item)
+		if err != nil {
+			return nil, err
 		}
-		for key := range entry {
-			if key != keyGlob && key != "fail" && key != "warn" && key != "target" {
-				return nil, fmt.Errorf("%w `%s`", errWordBudgetSurfacesNameUnknown, key)
-			}
-		}
-		glob, found := entry[keyGlob].(string)
-		if !found {
-			return nil, errWordBudgetSurfacesNamesNo
-		}
-		fail, found := entry["fail"].(int)
-		if !found {
-			return nil, errWordBudgetSurfacesNamesNo
-		}
-		budget.surfaces = append(budget.surfaces, wordBudgetSurface{glob: glob, fail: fail})
+		budget.surfaces = append(budget.surfaces, surface)
 	}
 	for _, surface := range budget.surfaces {
 		// Validated against a probe path: a pattern this check cannot
@@ -456,6 +475,30 @@ func decodeWordBudget(mapping map[string]any) (*wordBudget, error) {
 		}
 	}
 	return budget, nil
+}
+
+// decodeWordBudgetSurface decodes one budget surface: its glob and its fail
+// limit.
+func decodeWordBudgetSurface(item any) (wordBudgetSurface, error) {
+	var none wordBudgetSurface
+	entry, found := item.(map[string]any)
+	if !found {
+		return none, errWordBudgetSurfacesNamesNo
+	}
+	for key := range entry {
+		if key != keyGlob && key != "fail" && key != "warn" && key != "target" {
+			return none, fmt.Errorf("%w `%s`", errWordBudgetSurfacesNameUnknown, key)
+		}
+	}
+	glob, found := entry[keyGlob].(string)
+	if !found {
+		return none, errWordBudgetSurfacesNamesNo
+	}
+	fail, found := entry["fail"].(int)
+	if !found {
+		return none, errWordBudgetSurfacesNamesNo
+	}
+	return wordBudgetSurface{glob: glob, fail: fail}, nil
 }
 
 // limit answers the last declared surface limit governing a path: where two
@@ -625,6 +668,19 @@ func (a *qualityAudit) moduleDirectory(directory string) (*string, domain.ErrorC
 		a.found("QG10", NewFinding("unpaired-workflow-module-directory", directory,
 			"a module directory sits beside a workflow file of the same name"))
 	}
+	modules, indexed := a.moduleEntries(directory)
+	if reason, code := a.moduleIndex(directory, indexed, modules); reason != nil {
+		return reason, code
+	}
+	if a.budget == nil || !paired || len(modules) == 0 {
+		return nil, domain.ConfigUnusable
+	}
+	return a.moduleSplit(entrypoint, modules)
+}
+
+// moduleEntries lists, sorted, the module files a module directory holds,
+// reports whether it holds its README index, and flags any other entry.
+func (a *qualityAudit) moduleEntries(directory string) ([]string, bool) {
 	var modules []string
 	indexed := false
 	for _, entry := range a.tree.Children(directory) {
@@ -641,41 +697,52 @@ func (a *qualityAudit) moduleDirectory(directory string) (*string, domain.ErrorC
 		}
 	}
 	sort.Strings(modules)
+	return modules, indexed
+}
+
+// moduleIndex flags a missing README index and each module it does not list.
+func (a *qualityAudit) moduleIndex(directory string, indexed bool, modules []string) (*string, domain.ErrorCode) {
 	index := directory + "/" + qualityIndexName
-	if indexed {
-		text, reason, code := a.read(index)
+	if !indexed {
+		a.found("QG10", NewFinding("missing-workflow-module-index", index,
+			"a module directory carries a README listing its modules"))
+		return nil, domain.ConfigUnusable
+	}
+	text, reason, code := a.read(index)
+	if reason != nil {
+		return reason, code
+	}
+	listed := readmeTargets(index, text)
+	for _, module := range modules {
+		if !listed[module] {
+			a.found("QG10", NewFinding("unlisted-workflow-module", module,
+				"the module directory's README does not list this module"))
+		}
+	}
+	return nil, domain.ConfigUnusable
+}
+
+// moduleSplit flags a workflow whose modules, joined back with it, would fit
+// its word budget as one file.
+func (a *qualityAudit) moduleSplit(entrypoint string, modules []string) (*string, domain.ErrorCode) {
+	limit := a.budget.limit(entrypoint)
+	if limit == nil {
+		return nil, domain.ConfigUnusable
+	}
+	words := 0
+	for _, path := range append([]string{entrypoint}, modules...) {
+		text, reason, code := a.read(path)
 		if reason != nil {
 			return reason, code
 		}
-		listed := readmeTargets(index, text)
-		for _, module := range modules {
-			if !listed[module] {
-				a.found("QG10", NewFinding("unlisted-workflow-module", module,
-					"the module directory's README does not list this module"))
-			}
-		}
-	} else {
-		a.found("QG10", NewFinding("missing-workflow-module-index", index,
-			"a module directory carries a README listing its modules"))
+		words += a.budget.countWords(text)
 	}
-	if a.budget != nil && paired && len(modules) > 0 {
-		if limit := a.budget.limit(entrypoint); limit != nil {
-			words := 0
-			for _, path := range append([]string{entrypoint}, modules...) {
-				text, reason, code := a.read(path)
-				if reason != nil {
-					return reason, code
-				}
-				words += a.budget.countWords(text)
-			}
-			if words <= *limit {
-				finding := NewFinding("unnecessary-workflow-split", entrypoint,
-					"the workflow and its modules fit the word budget as one file")
-				finding.Details = append(finding.Details, CountDetail("words", words))
-				finding.Details = append(finding.Details, CountDetail("limit", *limit))
-				a.found("QG11", finding)
-			}
-		}
+	if words <= *limit {
+		finding := NewFinding("unnecessary-workflow-split", entrypoint,
+			"the workflow and its modules fit the word budget as one file")
+		finding.Details = append(finding.Details, CountDetail("words", words))
+		finding.Details = append(finding.Details, CountDetail("limit", *limit))
+		a.found("QG11", finding)
 	}
 	return nil, domain.ConfigUnusable
 }
@@ -806,45 +873,56 @@ func (a *qualityAudit) gateHeadings(path string, document qualityDocument) {
 // cycleCeiling applies QG06: the cycle input's values and default stay
 // within 1 to 3.
 func (a *qualityAudit) cycleCeiling(path string, document qualityDocument) {
-	type cellRow struct {
-		line  int
-		cells []string
-	}
-	var rows []cellRow
-	for _, line := range document.lines {
-		cells, ok := qualityTableRow(line.text)
-		if !ok {
-			continue
-		}
-		if len(cells) == 0 || strings.Trim(cells[0], "`") != qualityCycleInput {
-			continue
-		}
-		rows = append(rows, cellRow{line: line.number, cells: cells})
-	}
+	rows := qualityCycleRows(document)
 	if len(rows) == 0 {
 		a.found("QG06", NewFinding("unbounded-gate-cycles", path,
 			"the gate declares no max-cycles input bounded by 1 to 3"))
 	}
 	for _, row := range rows {
-		defValue, defOk := parseCycleValue(strings.Trim(row.cells[len(row.cells)-1], "`"))
-		bounded := len(row.cells) > 1 && defOk && defValue >= qualityCycleFloor && defValue <= qualityCycleCeilingMax
-		if bounded {
-			for _, cell := range row.cells[1:] {
-				for _, value := range qualityIntegers(cell) {
-					if value < qualityCycleFloor || value > qualityCycleCeilingMax {
-						bounded = false
-						break
-					}
-				}
-			}
-		}
-		if !bounded {
+		if !qualityCycleBounded(row.cells) {
 			finding := NewFinding("unbounded-gate-cycles", path,
 				"the max-cycles input allows a value or default outside 1 to 3")
 			finding.Line = &row.line
 			a.found("QG06", finding)
 		}
 	}
+}
+
+// qualityCycleRow is one table row that declares the max-cycles input.
+type qualityCycleRow struct {
+	line  int
+	cells []string
+}
+
+// qualityCycleRows finds the table rows whose first cell names the
+// max-cycles input.
+func qualityCycleRows(document qualityDocument) []qualityCycleRow {
+	var rows []qualityCycleRow
+	for _, line := range document.lines {
+		cells, ok := qualityTableRow(line.text)
+		if !ok || len(cells) == 0 || strings.Trim(cells[0], "`") != qualityCycleInput {
+			continue
+		}
+		rows = append(rows, qualityCycleRow{line: line.number, cells: cells})
+	}
+	return rows
+}
+
+// qualityCycleBounded reports whether the row's default, in its last cell,
+// and every integer it names lie within 1 to 3.
+func qualityCycleBounded(cells []string) bool {
+	defValue, defOk := parseCycleValue(strings.Trim(cells[len(cells)-1], "`"))
+	if len(cells) <= 1 || !defOk || defValue < qualityCycleFloor || defValue > qualityCycleCeilingMax {
+		return false
+	}
+	for _, cell := range cells[1:] {
+		for _, value := range qualityIntegers(cell) {
+			if value < qualityCycleFloor || value > qualityCycleCeilingMax {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // parseCycleValue parses one cycle bound.
@@ -1075,32 +1153,25 @@ func namesQualityToken(line, token string) bool {
 	if token == "" {
 		return false
 	}
-	joins := func(character rune) bool {
-		return character >= 'a' && character <= 'z' || character >= 'A' && character <= 'Z' ||
-			character >= '0' && character <= '9' || character == '-' || character == '_'
-	}
-	runes := []rune(line)
-	want := []rune(token)
+	runes, want := []rune(line), []rune(token)
 	for pointer := 0; pointer+len(want) <= len(runes); pointer++ {
-		matched := true
-		for i, character := range want {
-			if runes[pointer+i] != character {
-				matched = false
-				break
-			}
-		}
-		if !matched {
+		end := pointer + len(want)
+		if !slices.Equal(runes[pointer:end], want) {
 			continue
 		}
-		if pointer > 0 && joins(runes[pointer-1]) {
-			continue
-		}
-		if pointer+len(want) < len(runes) && joins(runes[pointer+len(want)]) {
+		if pointer > 0 && qualityJoins(runes[pointer-1]) || end < len(runes) && qualityJoins(runes[end]) {
 			continue
 		}
 		return true
 	}
 	return false
+}
+
+// qualityJoins reports whether a rune continues a token: an ASCII letter or
+// digit, a hyphen or an underscore.
+func qualityJoins(character rune) bool {
+	return 'a' <= character && character <= 'z' || 'A' <= character && character <= 'Z' ||
+		'0' <= character && character <= '9' || character == '-' || character == '_'
 }
 
 // qualityCodeSpans lists every other backtick-delimited span: the text of
@@ -1118,18 +1189,10 @@ func qualityCodeSpans(line string) []string {
 // one character, starting uppercase, holding only uppercase, digits, and
 // underscores.
 func isVerdictShape(span string) bool {
-	if len(span) <= 1 {
+	if len(span) <= 1 || span[0] < 'A' || span[0] > 'Z' {
 		return false
 	}
-	for i, character := range span {
-		if i == 0 && (character < 'A' || character > 'Z') {
-			return false
-		}
-		upper := character >= 'A' && character <= 'Z'
-		digit := character >= '0' && character <= '9'
-		if !upper && !digit && character != '_' {
-			return false
-		}
-	}
-	return true
+	return strings.IndexFunc(span, func(character rune) bool {
+		return (character < 'A' || character > 'Z') && (character < '0' || character > '9') && character != '_'
+	}) < 0
 }

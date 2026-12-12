@@ -10,6 +10,7 @@ package application
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/wahidyankf/rhino/internal/application/config"
@@ -60,57 +61,64 @@ func readmeValidate(document *config.Document, tree Tree, format Format) Outcome
 		tree = newShapedTree(tree)
 	}
 	for _, declared := range trees {
-		if !isExactPath(declared.path) {
+		if !isExactPath(declared.path) || !allExactPaths(declared.exclusions) {
 			return readmeRefused(format, domain.ConfigUnusable,
 				"README index tree paths and exclusions must be exact paths relative to the repository")
 		}
-		for _, exclusion := range declared.exclusions {
-			if !isExactPath(exclusion) {
-				return readmeRefused(format, domain.ConfigUnusable,
-					"README index tree paths and exclusions must be exact paths relative to the repository")
-			}
-		}
-		var indexed bool
-		if declared.children == readmeChildrenEvery {
-			complete, readErr := readmeComplete(declared, skipped, tree, report)
-			if readErr != nil {
-				return readmeRefused(format, domain.FileUnreadable, readErr.Error())
-			}
-			indexed = complete
-		} else {
-			complete, readErr := readmeRoot(declared, skipped, tree, report)
-			if readErr != nil {
-				return readmeRefused(format, domain.FileUnreadable, readErr.Error())
-			}
-			indexed = complete
+		indexed, readErr := readmeIndexed(declared, skipped, tree, report)
+		if readErr != nil {
+			return readmeRefused(format, domain.FileUnreadable, readErr.Error())
 		}
 		if !indexed {
 			continue
 		}
-		for _, annotation := range declared.annotations {
-			joined := readmeChildPath(declared.path, annotation.path)
-			if joined == "" {
-				return readmeRefused(format, domain.ConfigUnusable,
-					"README annotations must name exact paths relative to their declared tree")
-			}
-			text, present, readErr := readmeRead(tree, joined)
-			if readErr != nil {
-				return readmeRefused(format, domain.FileUnreadable, readErr.Error())
-			}
-			if !present {
-				report.Findings = append(report.Findings,
-					NewFinding("missing-readme-annotation", joined, "the configured annotation file is absent"))
-				continue
-			}
-			report.Scanned = append(report.Scanned, joined)
-			report.Inspected++
-			if !strings.Contains(text, annotation.text) {
-				report.Findings = append(report.Findings,
-					NewFinding("missing-readme-annotation", joined, "the configured README annotation is absent"))
-			}
+		if code, reason := readmeAnnotate(&declared, tree, report); reason != "" {
+			return readmeRefused(format, code, reason)
 		}
 	}
 	return report.Render(format)
+}
+
+// allExactPaths reports whether every path is an exact repository path.
+func allExactPaths(paths []string) bool {
+	return !slices.ContainsFunc(paths, func(path string) bool { return !isExactPath(path) })
+}
+
+// readmeIndexed checks a declared tree's indexes, every directory's or the
+// root's alone, and reports whether its root index exists.
+func readmeIndexed(declared readmeTree, skipped []string, tree Tree, report *Report) (bool, error) {
+	if declared.children == readmeChildrenEvery {
+		return readmeComplete(declared, skipped, tree, report)
+	}
+	return readmeRoot(declared, skipped, tree, report)
+}
+
+// readmeAnnotate checks that each configured annotation file exists and
+// carries its text, and names why the run is refused when one cannot be
+// checked.
+func readmeAnnotate(declared *readmeTree, tree Tree, report *Report) (domain.ErrorCode, string) {
+	for _, annotation := range declared.annotations {
+		joined := readmeChildPath(declared.path, annotation.path)
+		if joined == "" {
+			return domain.ConfigUnusable, "README annotations must name exact paths relative to their declared tree"
+		}
+		text, present, readErr := readmeRead(tree, joined)
+		if readErr != nil {
+			return domain.FileUnreadable, readErr.Error()
+		}
+		if !present {
+			report.Findings = append(report.Findings,
+				NewFinding("missing-readme-annotation", joined, "the configured annotation file is absent"))
+			continue
+		}
+		report.Scanned = append(report.Scanned, joined)
+		report.Inspected++
+		if !strings.Contains(text, annotation.text) {
+			report.Findings = append(report.Findings,
+				NewFinding("missing-readme-annotation", joined, "the configured README annotation is absent"))
+		}
+	}
+	return domain.ConfigUnusable, ""
 }
 
 // decodeReadmeIndex projects the declared trees. The trees are the
@@ -132,39 +140,46 @@ func decodeReadmeIndex(mapping map[string]any) ([]readmeTree, error) {
 	}
 	trees := make([]readmeTree, 0, len(items))
 	for _, item := range items {
-		entry, ok := item.(map[string]any)
-		if !ok {
-			return nil, errReadmeIndexTreesNamesNo
-		}
-		for key := range entry {
-			if key != keyPath && key != "require-direct-children" && key != "annotations" && key != "exclusions" {
-				return nil, fmt.Errorf("%w `%s`", errReadmeIndexTreesNameUnknown, key)
-			}
-		}
-		declared := readmeTree{path: entryString(entry, keyPath)}
-		switch value := entry["require-direct-children"]; value {
-		case nil:
-		case true:
-			declared.children = readmeChildrenDeclared
-		case false:
-		case "every-directory":
-			declared.children = readmeChildrenEvery
-		default:
-			return nil, errReadmeIndexRequireDirectChildren
-		}
-		annotations, err := decodeReadmeAnnotations(entry)
+		declared, err := decodeReadmeTree(item)
 		if err != nil {
 			return nil, err
 		}
-		declared.annotations = annotations
-		exclusions, err := decodeReadmeExclusions(entry)
-		if err != nil {
-			return nil, err
-		}
-		declared.exclusions = exclusions
 		trees = append(trees, declared)
 	}
 	return trees, nil
+}
+
+// decodeReadmeTree decodes one declared tree: its path, how far its indexes
+// reach, its annotations and its exclusions.
+func decodeReadmeTree(item any) (readmeTree, error) {
+	var none readmeTree
+	entry, ok := item.(map[string]any)
+	if !ok {
+		return none, errReadmeIndexTreesNamesNo
+	}
+	for key := range entry {
+		if key != keyPath && key != "require-direct-children" && key != "annotations" && key != "exclusions" {
+			return none, fmt.Errorf("%w `%s`", errReadmeIndexTreesNameUnknown, key)
+		}
+	}
+	declared := readmeTree{path: entryString(entry, keyPath)}
+	switch value := entry["require-direct-children"]; value {
+	case nil, false:
+	case true:
+		declared.children = readmeChildrenDeclared
+	case "every-directory":
+		declared.children = readmeChildrenEvery
+	default:
+		return none, errReadmeIndexRequireDirectChildren
+	}
+	var err error
+	if declared.annotations, err = decodeReadmeAnnotations(entry); err != nil {
+		return none, err
+	}
+	if declared.exclusions, err = decodeReadmeExclusions(entry); err != nil {
+		return none, err
+	}
+	return declared, nil
 }
 
 func entryString(entry map[string]any, key string) string {
@@ -267,7 +282,6 @@ func readmeComplete(declared readmeTree, skipped []string, tree Tree, report *Re
 	for len(pending) > 0 {
 		directory := pending[len(pending)-1]
 		pending = pending[:len(pending)-1]
-		index := directory + "/README.md"
 		var children []string
 		for _, child := range tree.Children(directory) {
 			if readmeExcluded(child, declared.path, declared.exclusions) || readmeSkipped(child, skipped, tree) {
@@ -278,49 +292,53 @@ func readmeComplete(declared readmeTree, skipped []string, tree Tree, report *Re
 				pending = append(pending, child)
 			}
 		}
+		index := directory + "/README.md"
 		contents, present, readErr := readmeRead(tree, index)
 		if readErr != nil {
 			return false, readErr
 		}
+		report.Inspected++
 		if !present {
-			report.Inspected++
 			report.Findings = append(report.Findings,
 				NewFinding("missing-readme-index", index, "a directory in the declared tree has no README index"))
 			continue
 		}
 		report.Scanned = append(report.Scanned, index)
-		report.Inspected++
-		if directory == declared.path {
-			indexed = true
-		}
-		linked := readmeTargets(index, contents)
-		for _, target := range sortedKeys(linked) {
-			if !readmePresent(tree, target) {
-				finding := NewFinding("missing-readme-index-target", index, "a README index link resolves to nothing in the repository")
-				finding.Details = append(finding.Details, TextDetail("target", target))
-				report.Findings = append(report.Findings, finding)
-			}
-		}
-		for _, child := range children {
-			if child == index {
-				continue
-			}
-			var required, covered bool
-			if tree.IsDirectory(child) {
-				required = readmePresent(tree, child+"/README.md")
-				covered = linked[child] || linked[child+"/README.md"] || readmePresent(tree, child+".md")
-			} else {
-				required = strings.HasSuffix(strings.ToLower(child), ".md")
-				covered = linked[child]
-			}
-			if required && !covered {
-				finding := NewFinding("missing-readme-index-child", index, "a README index in the declared tree omits a direct child")
-				finding.Details = append(finding.Details, TextDetail("child", child))
-				report.Findings = append(report.Findings, finding)
-			}
-		}
+		indexed = indexed || directory == declared.path
+		readmeIndexFindings(index, contents, children, tree, report)
 	}
 	return indexed, nil
+}
+
+// readmeIndexFindings reports each index link that resolves to nothing and
+// each required direct child the index omits.
+func readmeIndexFindings(index, contents string, children []string, tree Tree, report *Report) {
+	linked := readmeTargets(index, contents)
+	for _, target := range sortedKeys(linked) {
+		if !readmePresent(tree, target) {
+			finding := NewFinding("missing-readme-index-target", index, "a README index link resolves to nothing in the repository")
+			finding.Details = append(finding.Details, TextDetail("target", target))
+			report.Findings = append(report.Findings, finding)
+		}
+	}
+	for _, child := range children {
+		if child != index && !readmeChildCovered(child, linked, tree) {
+			finding := NewFinding("missing-readme-index-child", index, "a README index in the declared tree omits a direct child")
+			finding.Details = append(finding.Details, TextDetail("child", child))
+			report.Findings = append(report.Findings, finding)
+		}
+	}
+}
+
+// readmeChildCovered reports whether the index covers a child it must list:
+// a directory with its own README, by a link to it or a sibling file of its
+// name, or a Markdown file by a link. Any other child needs no entry.
+func readmeChildCovered(child string, linked map[string]bool, tree Tree) bool {
+	if tree.IsDirectory(child) {
+		return !readmePresent(tree, child+"/README.md") ||
+			linked[child] || linked[child+"/README.md"] || readmePresent(tree, child+".md")
+	}
+	return !strings.HasSuffix(strings.ToLower(child), ".md") || linked[child]
 }
 
 // readmeRead projects the portable reader: absent is not an error, a file
@@ -437,28 +455,31 @@ func readmeResolve(source, target string) (string, bool) {
 	}
 	var parts []string
 	if index := strings.LastIndexByte(source, '/'); index >= 0 {
-		for part := range strings.SplitSeq(source[:index], "/") {
-			if part != "" {
-				parts = append(parts, part)
-			}
-		}
+		parts = slices.DeleteFunc(strings.Split(source[:index], "/"), func(part string) bool { return part == "" })
 	}
+	parts, ok := readmeWalk(parts, target)
+	if !ok || len(parts) == 0 {
+		return "", false
+	}
+	return strings.Join(parts, "/"), true
+}
+
+// readmeWalk applies a relative target's segments to a directory's parts; a
+// .. above the root fails.
+func readmeWalk(parts []string, target string) ([]string, bool) {
 	for part := range strings.SplitSeq(target, "/") {
 		switch part {
 		case "", ".":
 		case "..":
 			if len(parts) == 0 {
-				return "", false
+				return nil, false
 			}
 			parts = parts[:len(parts)-1]
 		default:
 			parts = append(parts, part)
 		}
 	}
-	if len(parts) == 0 {
-		return "", false
-	}
-	return strings.Join(parts, "/"), true
+	return parts, true
 }
 
 // sortedKeys lists the keys of a target set in ascending order.

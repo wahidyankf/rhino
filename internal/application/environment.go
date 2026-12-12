@@ -95,36 +95,70 @@ func environmentValidate(document *config.Document, tree Tree, format Format) Ou
 	if failure != nil {
 		return RefuseWith(format, failure.code, failure.message)
 	}
-	inspected := vaultInspected
-	findings := map[environmentFinding]bool{}
-	if policy.staged != nil {
-		for _, path := range policy.staged.allowed {
-			if !isExactPath(path) {
-				return RefuseWith(format, domain.PathEscapesRoot,
-					"environment staging guard allows only exact repository-relative paths")
-			}
-		}
-		forbidden, allowed, err := compileStaged(policy.staged)
-		if err != nil {
-			return RefuseWith(format, domain.ConfigUnusable, "environment staging guard: "+err.Error())
-		}
-		indexed, ok := tree.(indexedTree)
-		if !ok {
-			return RefuseWith(format, domain.RepositoryUnusable,
-				"environment staging guard refused: this tree has no Git index snapshot boundary")
-		}
-		staged, err := indexed.IndexedPresentFiles()
-		if err != nil {
-			return RefuseWith(format, domain.RepositoryUnusable,
-				"environment staging guard refused: "+err.Error())
-		}
-		inspected += len(staged)
-		for _, path := range staged {
-			if matchAny(forbidden, path) && !matchAny(allowed, path) {
-				findings[environmentFinding{rule: "staged-environment-file", path: path}] = true
-			}
+	scan := &environmentScan{findings: map[environmentFinding]bool{}, inspected: vaultInspected}
+	if refused := scan.staged(policy, tree, format); refused != nil {
+		return *refused
+	}
+	if refused := scan.detected(policy, tree, format); refused != nil {
+		return *refused
+	}
+	ordered := make([]environmentFinding, 0, len(scan.findings)+len(vaultFound))
+	for finding := range scan.findings {
+		if finding.rule == "staged-environment-file" || !allowlisted(policy, finding) {
+			ordered = append(ordered, finding)
 		}
 	}
+	// Vault findings take no allowlist: an allowlist entry must not be able to
+	// excuse the very classification the vault rules exist to require.
+	ordered = append(ordered, vaultFound...)
+	sort.Slice(ordered, func(i, j int) bool { return compareEnvironmentFindings(ordered[i], ordered[j]) < 0 })
+	return renderEnvironmentFindings(ordered, scan.inspected, format)
+}
+
+// environmentScan gathers the environment findings and counts what it read.
+type environmentScan struct {
+	findings  map[environmentFinding]bool
+	inspected int
+}
+
+// staged runs the staging guard: a staged file the guard forbids and does
+// not allow is a finding.
+func (scan *environmentScan) staged(policy *environmentPolicy, tree Tree, format Format) *Outcome {
+	if policy.staged == nil {
+		return nil
+	}
+	for _, path := range policy.staged.allowed {
+		if !isExactPath(path) {
+			return refusalOf(format, domain.PathEscapesRoot,
+				"environment staging guard allows only exact repository-relative paths")
+		}
+	}
+	forbidden, allowed, err := compileStaged(policy.staged)
+	if err != nil {
+		return refusalOf(format, domain.ConfigUnusable, "environment staging guard: "+err.Error())
+	}
+	indexed, ok := tree.(indexedTree)
+	if !ok {
+		return refusalOf(format, domain.RepositoryUnusable,
+			"environment staging guard refused: this tree has no Git index snapshot boundary")
+	}
+	staged, err := indexed.IndexedPresentFiles()
+	if err != nil {
+		return refusalOf(format, domain.RepositoryUnusable,
+			"environment staging guard refused: "+err.Error())
+	}
+	scan.inspected += len(staged)
+	for _, path := range staged {
+		if matchAny(forbidden, path) && !matchAny(allowed, path) {
+			scan.findings[environmentFinding{rule: "staged-environment-file", path: path}] = true
+		}
+	}
+	return nil
+}
+
+// detected reads each detector source for the keys it reads, and compares
+// them with the declared contracts both ways.
+func (scan *environmentScan) detected(policy *environmentPolicy, tree Tree, format Format) *Outcome {
 	declared := map[[2]string]bool{}
 	declaredKeys := map[string]bool{}
 	for _, contract := range policy.contracts {
@@ -136,49 +170,47 @@ func environmentValidate(document *config.Document, tree Tree, format Format) Ou
 	readKeys := map[string]bool{}
 	for _, detector := range policy.detectors {
 		for _, path := range detector.paths {
-			inspected++
-			source, readErr := tree.Read(path)
-			if readErr != nil {
-				switch readErr.Kind {
-				case ReadMissing:
-					findings[environmentFinding{rule: "declared-source-unread", path: path}] = true
-					continue
-				case ReadNotText:
-					return RefuseWith(format, domain.FileUnreadable,
-						"environment detector source `"+path+"` holds no text")
-				default:
-					return RefuseWith(format, domain.FileUnreadable,
-						"environment detector source `"+path+"` is unreadable: "+readErr.Reason)
-				}
-			}
-			keys, dynamic := detectorAccesses(detector.language, source)
-			for _, key := range keys {
-				readKeys[key] = true
-				if !declaredKeys[key] {
-					findings[environmentFinding{rule: "read-but-undeclared", path: path, key: key, hasKey: true}] = true
-				}
-			}
-			if dynamic {
-				findings[environmentFinding{rule: "unsupported-dynamic-access", path: path, key: "<dynamic>", hasKey: true}] = true
+			if refused := scan.detect(detector.language, path, tree, declaredKeys, readKeys, format); refused != nil {
+				return refused
 			}
 		}
 	}
 	for pair := range declared {
 		if !readKeys[pair[1]] {
-			findings[environmentFinding{rule: "declared-but-unread", path: pair[0], key: pair[1], hasKey: true}] = true
+			scan.findings[environmentFinding{rule: "declared-but-unread", path: pair[0], key: pair[1], hasKey: true}] = true
 		}
 	}
-	ordered := make([]environmentFinding, 0, len(findings)+len(vaultFound))
-	for finding := range findings {
-		if finding.rule == "staged-environment-file" || !allowlisted(policy, finding) {
-			ordered = append(ordered, finding)
+	return nil
+}
+
+// detect reads one detector source and records the keys it reads.
+func (scan *environmentScan) detect(language, path string, tree Tree, declaredKeys, readKeys map[string]bool, format Format) *Outcome {
+	scan.inspected++
+	source, readErr := tree.Read(path)
+	if readErr != nil {
+		switch readErr.Kind {
+		case ReadMissing:
+			scan.findings[environmentFinding{rule: "declared-source-unread", path: path}] = true
+			return nil
+		case ReadNotText:
+			return refusalOf(format, domain.FileUnreadable,
+				"environment detector source `"+path+"` holds no text")
+		default:
+			return refusalOf(format, domain.FileUnreadable,
+				"environment detector source `"+path+"` is unreadable: "+readErr.Reason)
 		}
 	}
-	// Vault findings take no allowlist: an allowlist entry must not be able to
-	// excuse the very classification the vault rules exist to require.
-	ordered = append(ordered, vaultFound...)
-	sort.Slice(ordered, func(i, j int) bool { return compareEnvironmentFindings(ordered[i], ordered[j]) < 0 })
-	return renderEnvironmentFindings(ordered, inspected, format)
+	keys, dynamic := detectorAccesses(language, source)
+	for _, key := range keys {
+		readKeys[key] = true
+		if !declaredKeys[key] {
+			scan.findings[environmentFinding{rule: "read-but-undeclared", path: path, key: key, hasKey: true}] = true
+		}
+	}
+	if dynamic {
+		scan.findings[environmentFinding{rule: "unsupported-dynamic-access", path: path, key: "<dynamic>", hasKey: true}] = true
+	}
+	return nil
 }
 
 type environmentFinding struct {
@@ -474,31 +506,42 @@ func decodeEnvironmentDetectors(mapping map[string]any) ([]environmentDetector, 
 	}
 	detectors := make([]environmentDetector, 0, len(items))
 	for _, item := range items {
-		entry, found := item.(map[string]any)
-		if !found {
-			return nil, errEnvironmentDetectorsNamesNoDetectors
-		}
-		for key := range entry {
-			if key != "language" && key != keyPaths {
-				return nil, fmt.Errorf("%w `%s`", errEnvironmentDetectorsNamesUnknownKey, key)
-			}
-		}
-		language, found := entry["language"].(string)
-		if !found {
-			return nil, errEnvironmentDetectorsNamesNoLanguage
-		}
-		switch language {
-		case "rust", "type-script", "f-sharp", "go", "terraform", "ansible":
-		default:
-			return nil, fmt.Errorf("%w `%s`", errEnvironmentDetectorsNamesUnknownLanguage, language)
-		}
-		paths, err := decodeEnvironmentStrings(entry, keyPaths)
+		detector, err := decodeEnvironmentDetector(item)
 		if err != nil {
 			return nil, err
 		}
-		detectors = append(detectors, environmentDetector{language: language, paths: paths})
+		detectors = append(detectors, detector)
 	}
 	return detectors, nil
+}
+
+// decodeEnvironmentDetector decodes one detector: a known language and its
+// source paths.
+func decodeEnvironmentDetector(item any) (environmentDetector, error) {
+	var none environmentDetector
+	entry, found := item.(map[string]any)
+	if !found {
+		return none, errEnvironmentDetectorsNamesNoDetectors
+	}
+	for key := range entry {
+		if key != "language" && key != keyPaths {
+			return none, fmt.Errorf("%w `%s`", errEnvironmentDetectorsNamesUnknownKey, key)
+		}
+	}
+	language, found := entry["language"].(string)
+	if !found {
+		return none, errEnvironmentDetectorsNamesNoLanguage
+	}
+	switch language {
+	case "rust", "type-script", "f-sharp", "go", "terraform", "ansible":
+	default:
+		return none, fmt.Errorf("%w `%s`", errEnvironmentDetectorsNamesUnknownLanguage, language)
+	}
+	paths, err := decodeEnvironmentStrings(entry, keyPaths)
+	if err != nil {
+		return none, err
+	}
+	return environmentDetector{language: language, paths: paths}, nil
 }
 
 func decodeEnvironmentAllowlists(mapping map[string]any) ([]environmentAllowlist, error) {
@@ -512,31 +555,41 @@ func decodeEnvironmentAllowlists(mapping map[string]any) ([]environmentAllowlist
 	}
 	allowlists := make([]environmentAllowlist, 0, len(items))
 	for _, item := range items {
-		entry, ok := item.(map[string]any)
-		if !ok {
-			return nil, errEnvironmentAllowlistsNamesNoAllowlists
-		}
-		for key := range entry {
-			switch key {
-			case "rule", keyPath, "key", "reason", "owner", "expiry":
-			default:
-				return nil, fmt.Errorf("%w `%s`", errEnvironmentAllowlistsNamesUnknownKey, key)
-			}
-		}
-		allow := environmentAllowlist{}
-		var okRule, okPath, okKey, okReason, okOwner, okExpiry bool
-		allow.rule, okRule = entry["rule"].(string)
-		allow.path, okPath = entry[keyPath].(string)
-		allow.key, okKey = entry["key"].(string)
-		allow.reason, okReason = entry["reason"].(string)
-		allow.owner, okOwner = entry["owner"].(string)
-		allow.expiry, okExpiry = environmentScalar(entry["expiry"])
-		if !okRule || !okPath || !okKey || !okReason || !okOwner || !okExpiry {
-			return nil, errEnvironmentAllowlistsNamesNoRule
+		allow, err := decodeEnvironmentAllowlist(item)
+		if err != nil {
+			return nil, err
 		}
 		allowlists = append(allowlists, allow)
 	}
 	return allowlists, nil
+}
+
+// decodeEnvironmentAllowlist decodes one allowlist entry, every field
+// required.
+func decodeEnvironmentAllowlist(item any) (environmentAllowlist, error) {
+	allow := environmentAllowlist{}
+	entry, ok := item.(map[string]any)
+	if !ok {
+		return allow, errEnvironmentAllowlistsNamesNoAllowlists
+	}
+	for key := range entry {
+		switch key {
+		case "rule", keyPath, "key", "reason", "owner", "expiry":
+		default:
+			return allow, fmt.Errorf("%w `%s`", errEnvironmentAllowlistsNamesUnknownKey, key)
+		}
+	}
+	var okRule, okPath, okKey, okReason, okOwner, okExpiry bool
+	allow.rule, okRule = entry["rule"].(string)
+	allow.path, okPath = entry[keyPath].(string)
+	allow.key, okKey = entry["key"].(string)
+	allow.reason, okReason = entry["reason"].(string)
+	allow.owner, okOwner = entry["owner"].(string)
+	allow.expiry, okExpiry = environmentScalar(entry["expiry"])
+	if !okRule || !okPath || !okKey || !okReason || !okOwner || !okExpiry {
+		return allow, errEnvironmentAllowlistsNamesNoRule
+	}
+	return allow, nil
 }
 
 // validateDetectorPolicy refuses a policy that names no exact checkable
@@ -554,8 +607,25 @@ func validateDetectorPolicy(policy *environmentPolicy) error {
 			pairs[[2]string{contract.path, key}] = true
 		}
 	}
+	if err := validateDetectorSources(policy.detectors); err != nil {
+		return err
+	}
+	rows := map[[3]string]bool{}
+	for _, allow := range policy.allowlists {
+		row := [3]string{allow.rule, allow.path, allow.key}
+		if !allowlistComplete(&allow) || rows[row] {
+			return errAllowlistsRequireUniqueExactRule
+		}
+		rows[row] = true
+	}
+	return nil
+}
+
+// validateDetectorSources requires each detector to name at least one exact
+// source path, no path twice for one language.
+func validateDetectorSources(detectors []environmentDetector) error {
 	seen := map[[2]string]bool{}
-	for _, detector := range policy.detectors {
+	for _, detector := range detectors {
 		if len(detector.paths) == 0 {
 			return errEachDetectorRequiresOneOr
 		}
@@ -566,17 +636,15 @@ func validateDetectorPolicy(policy *environmentPolicy) error {
 			seen[[2]string{detector.language, path}] = true
 		}
 	}
-	rows := map[[3]string]bool{}
-	for _, allow := range policy.allowlists {
-		if strings.TrimSpace(allow.rule) == "" || !isExactPath(allow.path) ||
-			!isEnvironmentKey(allow.key) || strings.TrimSpace(allow.reason) == "" ||
-			strings.TrimSpace(allow.owner) == "" || !isISODate(allow.expiry) ||
-			rows[[3]string{allow.rule, allow.path, allow.key}] {
-			return errAllowlistsRequireUniqueExactRule
-		}
-		rows[[3]string{allow.rule, allow.path, allow.key}] = true
-	}
 	return nil
+}
+
+// allowlistComplete reports whether an allowlist entry names its rule, an
+// exact path, a key, a reason, an owner and an ISO expiry date.
+func allowlistComplete(allow *environmentAllowlist) bool {
+	return strings.TrimSpace(allow.rule) != "" && isExactPath(allow.path) &&
+		isEnvironmentKey(allow.key) && strings.TrimSpace(allow.reason) != "" &&
+		strings.TrimSpace(allow.owner) != "" && isISODate(allow.expiry)
 }
 
 // isRelativeFile answers whether a path names a file inside the root: no
@@ -596,20 +664,21 @@ func isRelativeFile(path string) bool {
 }
 
 func isEnvironmentKey(key string) bool {
-	if key == "" {
-		return false
-	}
-	head := key[0]
-	if head != '_' && (head < 'a' || head > 'z') && (head < 'A' || head > 'Z') {
+	if key == "" || !isKeyHead(key[0]) {
 		return false
 	}
 	for i := 1; i < len(key); i++ {
-		c := key[i]
-		if c != '_' && (c < 'a' || c > 'z') && (c < 'A' || c > 'Z') && (c < '0' || c > '9') {
+		if !isKeyHead(key[i]) && (key[i] < '0' || key[i] > '9') {
 			return false
 		}
 	}
 	return true
+}
+
+// isKeyHead reports whether a byte may open an environment key: an ASCII
+// letter or an underscore.
+func isKeyHead(c byte) bool {
+	return c == '_' || 'a' <= c && c <= 'z' || 'A' <= c && c <= 'Z'
 }
 
 // detectorAccesses reads one declared source for the curated reader of its
@@ -683,15 +752,38 @@ func quotedValue(value string) (string, string, bool) {
 
 func typescriptAccesses(source string) ([]string, bool) {
 	keys, dynamic := quotedCalls(source, []string{"process.env["})
+	dotted, dottedDynamic := dottedEnvironmentKeys(source)
+	keys = mergeKeys(keys, dotted)
+	keys = mergeKeys(keys, upperObjectKeys(source))
+	sort.Strings(keys)
+	return keys, dynamic || dottedDynamic
+}
+
+// mergeKeys appends each key in more that keys does not hold yet.
+func mergeKeys(keys, more []string) []string {
 	seen := map[string]bool{}
 	for _, key := range keys {
 		seen[key] = true
 	}
+	for _, key := range more {
+		if !seen[key] {
+			seen[key] = true
+			keys = append(keys, key)
+		}
+	}
+	return keys
+}
+
+// dottedEnvironmentKeys reads each process.env.KEY access; a dot followed
+// by no key is a dynamic access.
+func dottedEnvironmentKeys(source string) ([]string, bool) {
+	var keys []string
+	dynamic := false
 	remainder := source
 	for {
 		index := strings.Index(remainder, "process.env.")
 		if index < 0 {
-			break
+			return keys, dynamic
 		}
 		after := remainder[index+len("process.env."):]
 		length := 0
@@ -700,34 +792,25 @@ func typescriptAccesses(source string) ([]string, bool) {
 		}
 		if length == 0 {
 			dynamic = true
-			if len(after) > 0 {
-				remainder = after[1:]
-			} else {
-				remainder = ""
-			}
+			remainder = after[min(1, len(after)):]
 			continue
 		}
-		key := after[:length]
-		if !seen[key] {
-			seen[key] = true
-			keys = append(keys, key)
-		}
+		keys = append(keys, after[:length])
 		remainder = after[length:]
 	}
+}
+
+// upperObjectKeys reads each line that opens with an upper-case key and a
+// colon, the shape of a typed environment object.
+func upperObjectKeys(source string) []string {
+	var keys []string
 	for line := range strings.SplitSeq(source, "\n") {
-		trimmed := strings.TrimLeft(line, " \t\r")
-		before, _, found := strings.Cut(trimmed, ":")
-		if !found {
-			continue
-		}
-		key := strings.TrimRight(before, " \t\r")
-		if key != "" && isUpperKey(key) && !seen[key] {
-			seen[key] = true
+		before, _, found := strings.Cut(strings.TrimLeft(line, " \t\r"), ":")
+		if key := strings.TrimRight(before, " \t\r"); found && key != "" && isUpperKey(key) {
 			keys = append(keys, key)
 		}
 	}
-	sort.Strings(keys)
-	return keys, dynamic
+	return keys
 }
 
 func isKeyByte(c byte) bool {
@@ -802,42 +885,11 @@ func environmentInit(document *config.Document, tree Tree, store EnvironmentStor
 	if len(policy.examples) == 0 {
 		return RefuseWith(format, domain.ConfigUndeclared, "environment policy declares no example targets")
 	}
-	files := make([]EnvironmentFile, 0, len(policy.examples))
-	seen := map[string]bool{}
-	for _, example := range policy.examples {
-		if !isRelativeFile(example.source) || !isRelativeFile(example.target) {
-			return RefuseWith(format, domain.PathEscapesRoot, "environment example leaves the repository root")
-		}
-		if example.source == example.target {
-			return RefuseWith(format, domain.ConfigUnusable, "environment example source and target are the same")
-		}
-		if seen[example.target] {
-			return RefuseWith(format, domain.ConfigUnusable,
-				"environment target `"+example.target+"` is declared more than once")
-		}
-		seen[example.target] = true
-		if tree.Exists(example.target) {
-			return RefuseWith(format, domain.FileExists,
-				"environment target `"+example.target+"` already exists")
-		}
-		contents, readErr := tree.Read(example.source)
-		if readErr != nil {
-			switch readErr.Kind {
-			case ReadMissing:
-				return RefuseWith(format, domain.FileMissing,
-					"environment example `"+example.source+"` is missing")
-			default:
-				return RefuseWith(format, domain.FileUnreadable,
-					"environment example `"+example.source+"` is unreadable")
-			}
-		}
-		files = append(files, EnvironmentFile{Path: example.target, Contents: contents})
+	files, targets, refused := environmentInitFiles(policy, tree, format)
+	if refused != nil {
+		return *refused
 	}
 	if !apply {
-		targets := make([]string, 0, len(files))
-		for _, file := range files {
-			targets = append(targets, file.Path)
-		}
 		if format == JSON {
 			return Clean(fmt.Sprintf("{\"command\":\"environment-init\",\"count\":%d,\"schemaVersion\":1,"+
 				"\"status\":\"planned\",\"targets\":[%s]}\n",
@@ -849,20 +901,54 @@ func environmentInit(document *config.Document, tree Tree, store EnvironmentStor
 		return RefuseWith(format, domain.FileUnwritable,
 			"environment initialization refused: this entry point has no environment write boundary")
 	}
-	written := make([]string, 0, len(files))
-	for _, file := range files {
-		written = append(written, file.Path)
-	}
-	if err := store.Create(tree.Root(), files); err != nil {
-		return RefuseWith(format, domain.FileUnwritable,
-			"environment initialization refused: "+err.Error())
+	if refused := createEnvironmentFiles(tree, store, files, "environment initialization", format); refused != nil {
+		return *refused
 	}
 	if format == JSON {
 		return Clean(fmt.Sprintf("{\"command\":\"environment-init\",\"count\":%d,\"schemaVersion\":1,"+
 			"\"status\":\"completed\",\"targets\":[%s]}\n",
-			len(written), quoteList(written)))
+			len(targets), quoteList(targets)))
 	}
 	return Clean("[environment-init] created declared targets\n")
+}
+
+// environmentInitFiles reads each example for its target. A target declared
+// twice, or present already, refuses.
+func environmentInitFiles(policy *environmentPolicy, tree Tree, format Format) ([]EnvironmentFile, []string, *Outcome) {
+	files := make([]EnvironmentFile, 0, len(policy.examples))
+	targets := make([]string, 0, len(policy.examples))
+	seen := map[string]bool{}
+	for _, example := range policy.examples {
+		if refused := environmentExampleRefusal(example, seen, tree, format); refused != nil {
+			return nil, nil, refused
+		}
+		seen[example.target] = true
+		contents, refused := readEnvironmentFile(tree, example.source, "example", format)
+		if refused != nil {
+			return nil, nil, refused
+		}
+		files = append(files, EnvironmentFile{Path: example.target, Contents: contents})
+		targets = append(targets, example.target)
+	}
+	return files, targets, nil
+}
+
+// environmentExampleRefusal refuses an example whose paths leave the root or
+// coincide, and a target already declared or present.
+func environmentExampleRefusal(example environmentExample, seen map[string]bool, tree Tree, format Format) *Outcome {
+	switch {
+	case !isRelativeFile(example.source) || !isRelativeFile(example.target):
+		return refusalOf(format, domain.PathEscapesRoot, "environment example leaves the repository root")
+	case example.source == example.target:
+		return refusalOf(format, domain.ConfigUnusable, "environment example source and target are the same")
+	case seen[example.target]:
+		return refusalOf(format, domain.ConfigUnusable,
+			"environment target `"+example.target+"` is declared more than once")
+	case tree.Exists(example.target):
+		return refusalOf(format, domain.FileExists,
+			"environment target `"+example.target+"` already exists")
+	}
+	return nil
 }
 
 // environmentBackup copies declared targets into an explicit destination.
@@ -874,43 +960,25 @@ func environmentBackup(document *config.Document, tree Tree, store EnvironmentSt
 	if refusal != nil {
 		return refuseEnvironment(format, refusal)
 	}
-	if destination == nil {
-		return RefuseWith(format, domain.ArgsIncomplete, "environment backup requires --dir")
-	}
-	if leavesRootPattern(*destination) || strings.TrimSpace(*destination) == "" {
-		return RefuseWith(format, domain.PathEscapesRoot, "backup destination leaves the repository root")
+	if refused := environmentDirectoryRefusal(destination, "backup", format); refused != nil {
+		return *refused
 	}
 	files := make([]EnvironmentFile, 0, len(policy.examples))
+	written := make([]string, 0, len(policy.examples))
 	for _, example := range policy.examples {
 		if !isRelativeFile(example.target) {
 			return RefuseWith(format, domain.PathEscapesRoot, "environment example leaves the repository root")
 		}
-		contents, readErr := tree.Read(example.target)
-		if readErr != nil {
-			switch readErr.Kind {
-			case ReadMissing:
-				return RefuseWith(format, domain.FileMissing,
-					"environment target `"+example.target+"` is missing")
-			default:
-				return RefuseWith(format, domain.FileUnreadable,
-					"environment target `"+example.target+"` is unreadable")
-			}
+		contents, refused := readEnvironmentFile(tree, example.target, "target", format)
+		if refused != nil {
+			return *refused
 		}
-		files = append(files, EnvironmentFile{Path: backupPath(*destination, example.target), Contents: contents})
+		path := backupPath(*destination, example.target)
+		files = append(files, EnvironmentFile{Path: path, Contents: contents})
+		written = append(written, path)
 	}
-	written := make([]string, 0, len(files))
-	for _, file := range files {
-		written = append(written, file.Path)
-	}
-	if len(files) > 0 {
-		if store == nil {
-			return RefuseWith(format, domain.FileUnwritable,
-				"environment backup refused: this entry point has no environment write boundary")
-		}
-		if err := store.Create(tree.Root(), files); err != nil {
-			return RefuseWith(format, domain.FileUnwritable,
-				"environment backup refused: "+err.Error())
-		}
+	if refused := createEnvironmentFiles(tree, store, files, "environment backup", format); refused != nil {
+		return *refused
 	}
 	if format == JSON {
 		return Clean(fmt.Sprintf("{\"command\":\"environment-backup\",\"count\":%d,\"destination\":%s,"+
@@ -918,6 +986,22 @@ func environmentBackup(document *config.Document, tree Tree, store EnvironmentSt
 			len(written), domain.Quote(*destination), quoteList(written)))
 	}
 	return Clean(fmt.Sprintf("[environment-backup] completed %d declared files into %s\n", len(written), *destination))
+}
+
+// createEnvironmentFiles writes the files through the store. Writing none
+// needs no store.
+func createEnvironmentFiles(tree Tree, store EnvironmentStore, files []EnvironmentFile, action string, format Format) *Outcome {
+	if len(files) == 0 {
+		return nil
+	}
+	if store == nil {
+		return refusalOf(format, domain.FileUnwritable,
+			action+" refused: this entry point has no environment write boundary")
+	}
+	if err := store.Create(tree.Root(), files); err != nil {
+		return refusalOf(format, domain.FileUnwritable, action+" refused: "+err.Error())
+	}
+	return nil
 }
 
 func backupPath(destination, target string) string {
@@ -937,38 +1021,12 @@ func environmentRestore(document *config.Document, tree Tree, store EnvironmentS
 	if refusal != nil {
 		return refuseEnvironment(format, refusal)
 	}
-	if directory == nil {
-		return RefuseWith(format, domain.ArgsIncomplete, "environment restore requires --dir")
+	if refused := environmentDirectoryRefusal(directory, "restore", format); refused != nil {
+		return *refused
 	}
-	if leavesRootPattern(*directory) || strings.TrimSpace(*directory) == "" {
-		return RefuseWith(format, domain.PathEscapesRoot, "backup destination leaves the repository root")
-	}
-	files := make([]EnvironmentRestoreFile, 0, len(policy.examples))
-	for _, example := range policy.examples {
-		if !isRelativeFile(example.target) {
-			return RefuseWith(format, domain.PathEscapesRoot, "environment example leaves the repository root")
-		}
-		source := backupPath(*directory, example.target)
-		contents, readErr := tree.Read(source)
-		if readErr != nil {
-			switch readErr.Kind {
-			case ReadMissing:
-				return RefuseWith(format, domain.FileMissing,
-					"environment backup `"+source+"` is missing")
-			default:
-				return RefuseWith(format, domain.FileUnreadable,
-					"environment backup `"+source+"` is unreadable")
-			}
-		}
-		if tree.Exists(example.target) && !force {
-			return RefuseWith(format, domain.FileExists,
-				"environment target `"+example.target+"` already exists; use --force")
-		}
-		files = append(files, EnvironmentRestoreFile{Path: example.target, Contents: contents, Replace: force})
-	}
-	written := make([]string, 0, len(files))
-	for _, file := range files {
-		written = append(written, file.Path)
+	files, written, refused := environmentRestoreFiles(policy, tree, *directory, force, format)
+	if refused != nil {
+		return *refused
 	}
 	if store == nil {
 		return RefuseWith(format, domain.FileUnwritable,
@@ -984,6 +1042,62 @@ func environmentRestore(document *config.Document, tree Tree, store EnvironmentS
 			len(written), quoteList(written)))
 	}
 	return Clean("[environment-restore] restored declared targets\n")
+}
+
+// environmentRestoreFiles reads each declared target's backup. A target that
+// exists already refuses unless force replaces it.
+func environmentRestoreFiles(policy *environmentPolicy, tree Tree, directory string, force bool, format Format) ([]EnvironmentRestoreFile, []string, *Outcome) {
+	files := make([]EnvironmentRestoreFile, 0, len(policy.examples))
+	written := make([]string, 0, len(policy.examples))
+	for _, example := range policy.examples {
+		if !isRelativeFile(example.target) {
+			return nil, nil, refusalOf(format, domain.PathEscapesRoot, "environment example leaves the repository root")
+		}
+		source := backupPath(directory, example.target)
+		contents, refused := readEnvironmentFile(tree, source, "backup", format)
+		if refused != nil {
+			return nil, nil, refused
+		}
+		if tree.Exists(example.target) && !force {
+			return nil, nil, refusalOf(format, domain.FileExists,
+				"environment target `"+example.target+"` already exists; use --force")
+		}
+		files = append(files, EnvironmentRestoreFile{Path: example.target, Contents: contents, Replace: force})
+		written = append(written, example.target)
+	}
+	return files, written, nil
+}
+
+// refusalOf is a refused outcome, by reference.
+func refusalOf(format Format, code domain.ErrorCode, message string) *Outcome {
+	refused := RefuseWith(format, code, message)
+	return &refused
+}
+
+// environmentDirectoryRefusal refuses a missing --dir and one that leaves
+// the repository root.
+func environmentDirectoryRefusal(directory *string, command string, format Format) *Outcome {
+	if directory == nil {
+		return refusalOf(format, domain.ArgsIncomplete, "environment "+command+" requires --dir")
+	}
+	if leavesRootPattern(*directory) || strings.TrimSpace(*directory) == "" {
+		return refusalOf(format, domain.PathEscapesRoot, "backup destination leaves the repository root")
+	}
+	return nil
+}
+
+// readEnvironmentFile reads one declared file, refusing one that is missing
+// or unreadable.
+func readEnvironmentFile(tree Tree, path, noun string, format Format) (string, *Outcome) {
+	contents, readErr := tree.Read(path)
+	switch {
+	case readErr == nil:
+		return contents, nil
+	case readErr.Kind == ReadMissing:
+		return "", refusalOf(format, domain.FileMissing, "environment "+noun+" `"+path+"` is missing")
+	default:
+		return "", refusalOf(format, domain.FileUnreadable, "environment "+noun+" `"+path+"` is unreadable")
+	}
 }
 
 func quoteList(values []string) string {

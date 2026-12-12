@@ -12,6 +12,7 @@ package application
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/wahidyankf/rhino/internal/application/config"
@@ -91,28 +92,10 @@ func toolchainValidate(document *config.Document, runner ToolchainRunner, format
 	if runner == nil {
 		runner = closedRunner{}
 	}
-	type finding struct{ id, rule string }
-	var findings []finding
+	var findings []toolchainFinding
 	for _, entry := range toolchains {
-		result, err := runner.Run(ToolchainLaunch{
-			Executable:     entry.executable,
-			Arguments:      append([]string(nil), entry.probe...),
-			TimeoutSeconds: entry.timeout,
-		})
-		if err != nil {
-			if entry.required {
-				findings = append(findings, finding{entry.id, "unavailable"})
-			}
-			continue
-		}
-		if result.Code != 0 {
-			if entry.required {
-				findings = append(findings, finding{entry.id, "probe-failed"})
-			}
-			continue
-		}
-		if !toolchainVersionMatches(entry, result.Stdout) && entry.required {
-			findings = append(findings, finding{entry.id, "version-mismatch"})
+		if rule := toolchainProbeRule(runner, &entry); rule != "" && entry.required {
+			findings = append(findings, toolchainFinding{entry.id, rule})
 		}
 	}
 	if len(findings) == 0 {
@@ -123,6 +106,33 @@ func toolchainValidate(document *config.Document, runner ToolchainRunner, format
 		return Clean(fmt.Sprintf("[toolchain-validate] checked %d declared toolchains, no findings\n",
 			len(toolchains)))
 	}
+	return renderToolchainFindings(findings, format)
+}
+
+// toolchainFinding is one toolchain that failed its probe, and how.
+type toolchainFinding struct{ id, rule string }
+
+// toolchainProbeRule runs one toolchain's probe and names how it failed, or
+// returns "" when it ran and matched its version.
+func toolchainProbeRule(runner ToolchainRunner, entry *toolchain) string {
+	result, err := runner.Run(ToolchainLaunch{
+		Executable:     entry.executable,
+		Arguments:      append([]string(nil), entry.probe...),
+		TimeoutSeconds: entry.timeout,
+	})
+	switch {
+	case err != nil:
+		return "unavailable"
+	case result.Code != 0:
+		return "probe-failed"
+	case !toolchainVersionMatches(*entry, result.Stdout):
+		return "version-mismatch"
+	}
+	return ""
+}
+
+// renderToolchainFindings reports the failed probes with exit status 1.
+func renderToolchainFindings(findings []toolchainFinding, format Format) Outcome {
 	if format == JSON {
 		rendered := make([]string, 0, len(findings))
 		for _, found := range findings {
@@ -164,28 +174,9 @@ func provisionToolchains(document *config.Document, runner ToolchainRunner, goos
 	if runner == nil {
 		runner = closedRunner{}
 	}
-	platform := platformName(goos)
-	type declared struct {
-		entry  toolchain
-		vector toolchainProvision
-	}
-	var planned []declared
-	for _, entry := range toolchains {
-		if len(entry.provision) == 0 {
-			continue
-		}
-		matched := -1
-		for i, vector := range entry.provision {
-			if vector.platform == platform {
-				matched = i
-				break
-			}
-		}
-		if matched < 0 {
-			return RefuseWith(format, domain.ToolchainUndeclared,
-				fmt.Sprintf("toolchain `%s` has no provision declaration for `%s`", entry.id, platform))
-		}
-		planned = append(planned, declared{entry, entry.provision[matched]})
+	planned, refused := planToolchains(toolchains, platformName(goos), format)
+	if refused != nil {
+		return *refused
 	}
 	if !apply {
 		ids := make([]string, 0, len(planned))
@@ -200,32 +191,66 @@ func provisionToolchains(document *config.Document, runner ToolchainRunner, goos
 		return Clean(fmt.Sprintf("[toolchain-provision] planned %d declared toolchains; pass --apply to run\n",
 			len(planned)))
 	}
-	completed := 0
 	for _, item := range planned {
-		result, err := runner.Run(ToolchainLaunch{
-			Executable:     item.vector.executable,
-			Arguments:      append([]string(nil), item.vector.arguments...),
-			TimeoutSeconds: item.entry.timeout,
-		})
-		if err != nil {
-			refusal := RefuseWith(format, domain.ToolchainFailed,
-				fmt.Sprintf("toolchain `%s` could not start: %s", item.entry.id, err.Error()))
-			if start, ok := errors.AsType[*ChildStartError](err); ok {
-				refusal.ExitCode = start.Status
-			}
-			return refusal
+		if refused := runToolchainProvision(runner, item, format); refused != nil {
+			return *refused
 		}
-		if result.Code != 0 {
-			return RefuseWith(format, domain.ToolchainFailed,
-				fmt.Sprintf("toolchain `%s` provision failed with status %d", item.entry.id, result.Code))
-		}
-		completed++
 	}
 	if format == JSON {
 		return Clean(fmt.Sprintf("{\"command\":\"toolchain-provision\",\"count\":%d,"+
-			"\"schemaVersion\":1,\"status\":\"completed\"}\n", completed))
+			"\"schemaVersion\":1,\"status\":\"completed\"}\n", len(planned)))
 	}
-	return Clean(fmt.Sprintf("[toolchain-provision] completed %d declared toolchains\n", completed))
+	return Clean(fmt.Sprintf("[toolchain-provision] completed %d declared toolchains\n", len(planned)))
+}
+
+// plannedToolchain is a toolchain and its provision vector for this
+// platform.
+type plannedToolchain struct {
+	entry  toolchain
+	vector toolchainProvision
+}
+
+// planToolchains picks each provisioned toolchain's vector for the platform;
+// a provisioned toolchain with none refuses.
+func planToolchains(toolchains []toolchain, platform string, format Format) ([]plannedToolchain, *Outcome) {
+	var planned []plannedToolchain
+	for _, entry := range toolchains {
+		if len(entry.provision) == 0 {
+			continue
+		}
+		matched := slices.IndexFunc(entry.provision, func(vector toolchainProvision) bool { return vector.platform == platform })
+		if matched < 0 {
+			refused := RefuseWith(format, domain.ToolchainUndeclared,
+				fmt.Sprintf("toolchain `%s` has no provision declaration for `%s`", entry.id, platform))
+			return nil, &refused
+		}
+		planned = append(planned, plannedToolchain{entry, entry.provision[matched]})
+	}
+	return planned, nil
+}
+
+// runToolchainProvision runs one provision vector; a start failure or a
+// non-zero status refuses.
+func runToolchainProvision(runner ToolchainRunner, item plannedToolchain, format Format) *Outcome {
+	result, err := runner.Run(ToolchainLaunch{
+		Executable:     item.vector.executable,
+		Arguments:      append([]string(nil), item.vector.arguments...),
+		TimeoutSeconds: item.entry.timeout,
+	})
+	if err != nil {
+		refusal := RefuseWith(format, domain.ToolchainFailed,
+			fmt.Sprintf("toolchain `%s` could not start: %s", item.entry.id, err.Error()))
+		if start, ok := errors.AsType[*ChildStartError](err); ok {
+			refusal.ExitCode = start.Status
+		}
+		return &refusal
+	}
+	if result.Code != 0 {
+		refused := RefuseWith(format, domain.ToolchainFailed,
+			fmt.Sprintf("toolchain `%s` provision failed with status %d", item.entry.id, result.Code))
+		return &refused
+	}
+	return nil
 }
 
 func toolchainVersionMatches(entry toolchain, stdout string) bool {
@@ -289,30 +314,34 @@ func validateToolchainPolicy(toolchains []toolchain) error {
 			return errIdentifiersMustBeUniqueAnd
 		}
 		seen[entry.id] = true
-		if !validToolchainExecutable(entry.executable) {
-			return fmt.Errorf("`%s` %w", entry.id, errHasAnInvalidExecutable)
+		if err := validateToolchainEntry(&entry); err != nil {
+			return fmt.Errorf("`%s` %w", entry.id, err)
 		}
-		if len(entry.probe) == 0 {
-			return fmt.Errorf("`%s` %w", entry.id, errDeclaresNoProbeArgv)
+	}
+	return nil
+}
+
+// validateToolchainEntry checks one entry's executable, probe, version
+// pair, timeout and provision vectors.
+func validateToolchainEntry(entry *toolchain) error {
+	switch {
+	case !validToolchainExecutable(entry.executable):
+		return errHasAnInvalidExecutable
+	case len(entry.probe) == 0:
+		return errDeclaresNoProbeArgv
+	case (entry.version == nil) != (entry.parser == nil):
+		return errMustDeclareBothParserAnd
+	case entry.version != nil && strings.TrimSpace(*entry.version) == "":
+		return errHasAnEmptyVersionConstraint
+	case entry.timeout != nil && *entry.timeout == 0:
+		return errHasAZeroTimeout
+	}
+	platforms := map[string]bool{}
+	for _, vector := range entry.provision {
+		if !validToolchainPlatform(vector.platform) || !validToolchainExecutable(vector.executable) || platforms[vector.platform] {
+			return errHasADuplicateOrInvalid
 		}
-		if (entry.version == nil) != (entry.parser == nil) {
-			return fmt.Errorf("`%s` %w", entry.id, errMustDeclareBothParserAnd)
-		}
-		if entry.version != nil && strings.TrimSpace(*entry.version) == "" {
-			return fmt.Errorf("`%s` %w", entry.id, errHasAnEmptyVersionConstraint)
-		}
-		if entry.timeout != nil && *entry.timeout == 0 {
-			return fmt.Errorf("`%s` %w", entry.id, errHasAZeroTimeout)
-		}
-		platforms := map[string]bool{}
-		for _, vector := range entry.provision {
-			if !validToolchainPlatform(vector.platform) ||
-				!validToolchainExecutable(vector.executable) ||
-				platforms[vector.platform] {
-				return fmt.Errorf("`%s` %w", entry.id, errHasADuplicateOrInvalid)
-			}
-			platforms[vector.platform] = true
-		}
+		platforms[vector.platform] = true
 	}
 	return nil
 }
@@ -336,24 +365,33 @@ func decodeToolchains(document *config.Document) ([]toolchain, *RefusalError) {
 	if !present || raw == nil {
 		return nil, nil
 	}
+	entries, err := decodeToolchainEntries(raw)
+	if err != nil {
+		return nil, &RefusalError{Code: domain.ConfigUnusable, Message: err.Error()}
+	}
+	if err := validateToolchainPolicy(entries); err != nil {
+		return nil, &RefusalError{Code: domain.ConfigUnusable, Message: "toolchain policy: " + err.Error()}
+	}
+	return entries, nil
+}
+
+// decodeToolchainEntries decodes the entry list, each entry a mapping.
+func decodeToolchainEntries(raw any) ([]toolchain, error) {
 	items, found := raw.([]any)
 	if !found {
-		return nil, &RefusalError{Code: domain.ConfigUnusable, Message: "toolchains.entries names no entries"}
+		return nil, reasonError("toolchains.entries names no entries")
 	}
 	entries := make([]toolchain, 0, len(items))
 	for _, item := range items {
 		entry, ok := item.(map[string]any)
 		if !ok {
-			return nil, &RefusalError{Code: domain.ConfigUnusable, Message: "toolchains.entries names no entries"}
+			return nil, reasonError("toolchains.entries names no entries")
 		}
 		decoded, err := decodeToolchainEntry(entry)
 		if err != nil {
-			return nil, &RefusalError{Code: domain.ConfigUnusable, Message: err.Error()}
+			return nil, err
 		}
 		entries = append(entries, decoded)
-	}
-	if err := validateToolchainPolicy(entries); err != nil {
-		return nil, &RefusalError{Code: domain.ConfigUnusable, Message: "toolchain policy: " + err.Error()}
 	}
 	return entries, nil
 }
@@ -380,48 +418,71 @@ func decodeToolchainEntry(entry map[string]any) (toolchain, error) {
 		return toolchain{}, errToolchainsEntriesNamesNoProbe
 	}
 	decoded.probe = probe
-	if raw, present := entry["parser"]; present && raw != nil {
-		text, ok := environmentScalar(raw)
-		if !ok {
-			return toolchain{}, errToolchainsEntriesNamesNoParser
-		}
-		switch text {
-		case "first-line", "first-token":
-			decoded.parser = &text
-		default:
-			return toolchain{}, fmt.Errorf("%w `%s`", errToolchainsEntriesNamesUnknownParser, text)
-		}
+	if err := decoded.decodeOptions(entry); err != nil {
+		return toolchain{}, err
 	}
-	if raw, present := entry[keyVersion]; present && raw != nil {
+	return decoded, nil
+}
+
+// decodeOptions decodes the optional parser, version, timeout, required
+// switch and provision vectors.
+func (decoded *toolchain) decodeOptions(entry map[string]any) error {
+	var err error
+	if decoded.parser, err = decodeToolchainParser(entry["parser"]); err != nil {
+		return err
+	}
+	if raw := entry[keyVersion]; raw != nil {
 		text, ok := environmentScalar(raw)
 		if !ok {
-			return toolchain{}, errToolchainsEntriesNamesNoVersion
+			return errToolchainsEntriesNamesNoVersion
 		}
 		decoded.version = &text
 	}
-	if raw, present := entry["timeout-seconds"]; present && raw != nil {
-		seconds, ok := raw.(int)
-		if !ok || seconds < 0 {
-			return toolchain{}, errToolchainsEntriesNamesNoTimeout
-		}
-		value := uint64(seconds)
-		decoded.timeout = &value
+	if decoded.timeout, err = decodeToolchainTimeout(entry["timeout-seconds"]); err != nil {
+		return err
 	}
-	if raw, present := entry["required"]; present && raw != nil {
+	if raw := entry["required"]; raw != nil {
 		required, ok := raw.(bool)
 		if !ok {
-			return toolchain{}, errToolchainsEntriesNamesNoRequired
+			return errToolchainsEntriesNamesNoRequired
 		}
 		decoded.required = required
 	}
-	if raw, present := entry["provision"]; present && raw != nil {
-		vectors, err := decodeToolchainProvision(raw)
-		if err != nil {
-			return toolchain{}, err
-		}
-		decoded.provision = vectors
+	if raw := entry["provision"]; raw != nil {
+		decoded.provision, err = decodeToolchainProvision(raw)
 	}
-	return decoded, nil
+	return err
+}
+
+// decodeToolchainParser decodes the optional version parser.
+func decodeToolchainParser(raw any) (*string, error) {
+	if raw == nil {
+		return nil, nil //nolint:nilnil // An absent optional parser decodes to nil with no error.
+	}
+	text, ok := environmentScalar(raw)
+	if !ok {
+		return nil, errToolchainsEntriesNamesNoParser
+	}
+	switch text {
+	case "first-line", "first-token":
+		return &text, nil
+	default:
+		return nil, fmt.Errorf("%w `%s`", errToolchainsEntriesNamesUnknownParser, text)
+	}
+}
+
+// decodeToolchainTimeout decodes the optional probe timeout, in whole
+// seconds.
+func decodeToolchainTimeout(raw any) (*uint64, error) {
+	if raw == nil {
+		return nil, nil //nolint:nilnil // An absent optional timeout decodes to nil with no error.
+	}
+	seconds, ok := raw.(int)
+	if !ok || seconds < 0 {
+		return nil, errToolchainsEntriesNamesNoTimeout
+	}
+	value := uint64(seconds)
+	return &value, nil
 }
 
 func decodeToolchainProvision(raw any) ([]toolchainProvision, error) {
@@ -431,34 +492,43 @@ func decodeToolchainProvision(raw any) ([]toolchainProvision, error) {
 	}
 	vectors := make([]toolchainProvision, 0, len(items))
 	for _, item := range items {
-		entry, found := item.(map[string]any)
-		if !found {
-			return nil, errToolchainsProvisionNamesNoProvision
+		vector, err := decodeToolchainVector(item)
+		if err != nil {
+			return nil, err
 		}
-		for key := range entry {
-			switch key {
-			case "platform", "executable", "arguments":
-			default:
-				return nil, fmt.Errorf("%w `%s`", errToolchainsProvisionNamesUnknownKey, key)
-			}
-		}
-		platform, found := toolchainString(entry, "platform")
-		if !found {
-			return nil, errToolchainsProvisionNamesNoPlatform
-		}
-		executable, found := toolchainString(entry, "executable")
-		if !found {
-			return nil, errToolchainsProvisionNamesNoExecutable
-		}
-		vector := toolchainProvision{platform: platform, executable: executable}
-		arguments, present, err := toolchainStrings(entry, "arguments")
-		if err != nil || (present && arguments == nil) {
-			return nil, errToolchainsProvisionNamesNoArguments
-		}
-		vector.arguments = arguments
 		vectors = append(vectors, vector)
 	}
 	return vectors, nil
+}
+
+// decodeToolchainVector decodes one provision vector: its platform, its
+// executable and its arguments.
+func decodeToolchainVector(item any) (toolchainProvision, error) {
+	var none toolchainProvision
+	entry, found := item.(map[string]any)
+	if !found {
+		return none, errToolchainsProvisionNamesNoProvision
+	}
+	for key := range entry {
+		switch key {
+		case "platform", "executable", "arguments":
+		default:
+			return none, fmt.Errorf("%w `%s`", errToolchainsProvisionNamesUnknownKey, key)
+		}
+	}
+	platform, found := toolchainString(entry, "platform")
+	if !found {
+		return none, errToolchainsProvisionNamesNoPlatform
+	}
+	executable, found := toolchainString(entry, "executable")
+	if !found {
+		return none, errToolchainsProvisionNamesNoExecutable
+	}
+	arguments, present, err := toolchainStrings(entry, "arguments")
+	if err != nil || (present && arguments == nil) {
+		return none, errToolchainsProvisionNamesNoArguments
+	}
+	return toolchainProvision{platform: platform, executable: executable, arguments: arguments}, nil
 }
 
 func toolchainString(entry map[string]any, key string) (string, bool) {
