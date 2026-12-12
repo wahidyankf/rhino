@@ -58,6 +58,30 @@ There is one product executable, `cmd/rhino`. The other packages are its librari
 exception is `scripts/release-archive`, a build-time tool: `scripts/build-release.sh` compiles it separately to write
 release archives, and it is not part of the binary.
 
+## Dependency Rule
+
+Every package directory has exactly one layer. A production file may import only the module layers its own layer allows:
+
+| Package                                               | Layer            | May import from this module       |
+| ----------------------------------------------------- | ---------------- | --------------------------------- |
+| `internal/domain`                                     | domain           | domain                            |
+| `internal/application`, `internal/application/config` | application      | domain, application               |
+| `internal/adapters/cli`                               | inbound adapter  | domain, application               |
+| `internal/adapters/runtime`                           | outbound adapter | domain, application               |
+| `internal/bootstrap`                                  | composition root | domain, application, adapters     |
+| `cmd/rhino`                                           | entry            | composition root, inbound adapter |
+| `scripts/release-archive`                             | tool entry       | nothing                           |
+| `tests/**`                                            | test-only        | anything                          |
+
+No production file imports `tests/**`. Only the application layer may import a third-party module, and only
+`gopkg.in/yaml.v3` and `github.com/rivo/uniseg`, both pure text libraries. The domain and application layers stay off
+the host: they import no `os`, `net`, `syscall`, `runtime`, `unsafe`, `path/filepath`, or randomness package, and read
+no clock. Each of those reaches them through a port.
+
+`internal/bootstrap/layers_test.go` holds the checker and proves each rule on synthetic files. A package that no rule
+names fails the check, so a new directory must be given a layer. `internal/bootstrap/layers_integration_test.go` runs
+the checker over the real tree, every build tag included, in `test:integration`.
+
 ## Level 3: Components
 
 ### cmd/rhino and internal/bootstrap

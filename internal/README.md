@@ -9,3 +9,7 @@ The Go port's hexagonal layout, mirroring the hippo structural template.
   read-only; the runtime also performs the declared writes and starts the declared child processes.
 - `application/config/` decodes `repo-config.yml` into the model the use cases read; it is part of the application.
 - `bootstrap/` composes production adapters for the command entry point.
+
+Imports point inward: adapters import the application and the domain, the application imports the domain, and the domain
+imports nothing from this module. Only `bootstrap/` names a concrete adapter. The
+[dependency rule](../specs/architecture.md#dependency-rule) lists each layer and the tests that enforce it.
