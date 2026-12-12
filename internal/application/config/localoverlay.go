@@ -56,16 +56,29 @@ func DecodeLocalOverlay(file string, text []byte) (*LocalOverlay, error) {
 	if err := decoder.Decode(&extra); !errors.Is(err, io.EOF) {
 		return nil, fmt.Errorf("%s: %w", file, errMustHoldExactlyOneYaml)
 	}
-	overlay := &LocalOverlay{Tiers: map[string]map[string]LocalBinding{}, Agents: map[string]LocalAgentChoice{}}
 	for _, key := range sortedKeys(raw) {
 		if key != "agent_tiers" && key != "agents" {
 			return nil, fmt.Errorf("%s: %s: %w", file, OverlayKey(key), errUnknownKey)
 		}
 	}
-	tiers, err := overlayMapping(file, "agent_tiers", raw["agent_tiers"], true)
+	tiers, err := overlayTiers(file, raw["agent_tiers"])
 	if err != nil {
 		return nil, err
 	}
+	agents, err := overlayAgents(file, raw["agents"])
+	if err != nil {
+		return nil, err
+	}
+	return &LocalOverlay{Tiers: tiers, Agents: agents}, nil
+}
+
+// overlayTiers decodes agent_tiers: each tier binds profiles to models.
+func overlayTiers(file string, raw any) (map[string]map[string]LocalBinding, error) {
+	tiers, err := overlayMapping(file, "agent_tiers", raw, true)
+	if err != nil {
+		return nil, err
+	}
+	decoded := map[string]map[string]LocalBinding{}
 	for _, tier := range sortedKeys(tiers) {
 		where := "agent_tiers." + OverlayKey(tier)
 		profiles, overlayErr := overlayMapping(file, where, tiers[tier], false)
@@ -80,37 +93,53 @@ func DecodeLocalOverlay(file string, text []byte) (*LocalOverlay, error) {
 			}
 			bindings[profile] = binding
 		}
-		overlay.Tiers[tier] = bindings
+		decoded[tier] = bindings
 	}
-	agents, err := overlayMapping(file, "agents", raw["agents"], true)
+	return decoded, nil
+}
+
+// overlayAgents decodes agents: each agent may choose a tier and bind
+// profiles of its own.
+func overlayAgents(file string, raw any) (map[string]LocalAgentChoice, error) {
+	agents, err := overlayMapping(file, "agents", raw, true)
 	if err != nil {
 		return nil, err
 	}
+	decoded := map[string]LocalAgentChoice{}
 	for _, agent := range sortedKeys(agents) {
 		where := "agents." + OverlayKey(agent)
-		entry, err := overlayMapping(file, where, agents[agent], false)
-		if err != nil {
-			return nil, err
+		entry, entryErr := overlayMapping(file, where, agents[agent], false)
+		if entryErr != nil {
+			return nil, entryErr
 		}
-		choice := LocalAgentChoice{Profiles: map[string]LocalBinding{}}
-		for _, key := range sortedKeys(entry) {
-			if key == overlayTierKey {
-				tier, err := overlayText(file, where+"."+overlayTierKey, entry[key])
-				if err != nil {
-					return nil, err
-				}
-				choice.Tier = tier
-				continue
-			}
-			binding, err := overlayBinding(file, where+"."+OverlayKey(key), entry[key])
-			if err != nil {
-				return nil, err
-			}
-			choice.Profiles[key] = binding
+		choice, choiceErr := overlayAgentChoice(file, where, entry)
+		if choiceErr != nil {
+			return nil, choiceErr
 		}
-		overlay.Agents[agent] = choice
+		decoded[agent] = choice
 	}
-	return overlay, nil
+	return decoded, nil
+}
+
+// overlayAgentChoice decodes one agent's tier and profile bindings.
+func overlayAgentChoice(file, where string, entry map[string]any) (LocalAgentChoice, error) {
+	choice := LocalAgentChoice{Profiles: map[string]LocalBinding{}}
+	for _, key := range sortedKeys(entry) {
+		if key == overlayTierKey {
+			tier, err := overlayText(file, where+"."+overlayTierKey, entry[key])
+			if err != nil {
+				return LocalAgentChoice{}, err
+			}
+			choice.Tier = tier
+			continue
+		}
+		binding, err := overlayBinding(file, where+"."+OverlayKey(key), entry[key])
+		if err != nil {
+			return LocalAgentChoice{}, err
+		}
+		choice.Profiles[key] = binding
+	}
+	return choice, nil
 }
 
 // overlayMapping reads one mapping of the file. An optional section may be absent or empty.

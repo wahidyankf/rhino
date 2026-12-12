@@ -66,6 +66,28 @@ func localMachineKeys() []string {
 // every refusal, and a refusal names the entry number and the field, never a value. An absent or empty
 // projects_root is the same as no value.
 func DecodeLocalContext(file string, text []byte) (*LocalContext, error) {
+	raw, err := decodeOneMapping(file, text)
+	if err != nil {
+		return nil, err
+	}
+	if position := unknownPosition(raw, localFileKeys()...); position > 0 {
+		return nil, fmt.Errorf("%s: %w %d: unknown field", file, errFieldAtPosition, position)
+	}
+	local := &LocalContext{}
+	if local.ProjectsRoot, err = localProjectsRoot(file, raw); err != nil {
+		return nil, err
+	}
+	if local.Contexts, err = localContexts(file, raw); err != nil {
+		return nil, err
+	}
+	if local.Machines, err = localMachines(file, raw); err != nil {
+		return nil, err
+	}
+	return local, nil
+}
+
+// decodeOneMapping decodes the file's one YAML document.
+func decodeOneMapping(file string, text []byte) (map[string]any, error) {
 	var raw map[string]any
 	decoder := yaml.NewDecoder(bytes.NewReader(text))
 	if err := decoder.Decode(&raw); err != nil && !errors.Is(err, io.EOF) {
@@ -74,31 +96,40 @@ func DecodeLocalContext(file string, text []byte) (*LocalContext, error) {
 	var extra any
 	switch err := decoder.Decode(&extra); {
 	case errors.Is(err, io.EOF):
+		return raw, nil
 	case err != nil:
 		return nil, fmt.Errorf("%s: %w %s", file, errIsNotValidYamlAt, yamlLine(err))
 	default:
 		return nil, fmt.Errorf("%s: %w", file, errHoldsMoreThanOneYaml)
 	}
-	if position := unknownPosition(raw, localFileKeys()...); position > 0 {
-		return nil, fmt.Errorf("%s: %w %d: unknown field", file, errFieldAtPosition, position)
+}
+
+// localProjectsRoot reads projects_root. An absent or empty value is no value.
+func localProjectsRoot(file string, raw map[string]any) (string, error) {
+	value, present := raw["projects_root"]
+	if !present || value == nil {
+		return "", nil
 	}
-	local := &LocalContext{}
-	if value, present := raw["projects_root"]; present && value != nil {
-		root, ok := value.(string)
-		if !ok {
-			return nil, fmt.Errorf("%s: %w", file, errFieldProjectsRootExpectedText)
-		}
-		if root != "" {
-			if reason := tildePathReason(root); reason != "" {
-				return nil, fmt.Errorf("%s: %w`: %s", file, errFieldProjectsRoot, reason)
-			}
-			local.ProjectsRoot = root
-		}
+	root, ok := value.(string)
+	if !ok {
+		return "", fmt.Errorf("%s: %w", file, errFieldProjectsRootExpectedText)
 	}
+	if root == "" {
+		return "", nil
+	}
+	if reason := tildePathReason(root); reason != "" {
+		return "", fmt.Errorf("%s: %w`: %s", file, errFieldProjectsRoot, reason)
+	}
+	return root, nil
+}
+
+// localContexts decodes the context entries; two may not share a name.
+func localContexts(file string, raw map[string]any) ([]LocalContextEntry, error) {
 	entries, err := localSequence(file, raw, "contexts")
 	if err != nil {
 		return nil, err
 	}
+	var contexts []LocalContextEntry
 	names := map[string]bool{}
 	for index, item := range entries {
 		entry, decodeErr := decodeLocalEntry(file, index+1, item)
@@ -109,23 +140,30 @@ func DecodeLocalContext(file string, text []byte) (*LocalContext, error) {
 			return nil, fmt.Errorf("%s: contexts entry %d, %w", file, index+1, errFieldNameDuplicateName)
 		}
 		names[entry.Name] = true
-		local.Contexts = append(local.Contexts, entry)
+		contexts = append(contexts, entry)
 	}
-	machines, err := localSequence(file, raw, "machines")
+	return contexts, nil
+}
+
+// localMachines decodes the machine entries; two may not share a name, nor,
+// ignoring case, a hostname.
+func localMachines(file string, raw map[string]any) ([]LocalMachine, error) {
+	items, err := localSequence(file, raw, "machines")
 	if err != nil {
 		return nil, err
 	}
-	machineNames := map[string]bool{}
+	var machines []LocalMachine
+	names := map[string]bool{}
 	hostnames := map[string]bool{}
-	for index, item := range machines {
-		machine, err := decodeLocalMachine(file, index+1, item)
-		if err != nil {
-			return nil, err
+	for index, item := range items {
+		machine, decodeErr := decodeLocalMachine(file, index+1, item)
+		if decodeErr != nil {
+			return nil, decodeErr
 		}
-		if machineNames[machine.Name] {
+		if names[machine.Name] {
 			return nil, fmt.Errorf("%s: machines entry %d, %w", file, index+1, errFieldNameDuplicateName)
 		}
-		machineNames[machine.Name] = true
+		names[machine.Name] = true
 		if machine.Hostname != "" {
 			key := strings.ToLower(machine.Hostname)
 			if hostnames[key] {
@@ -133,9 +171,9 @@ func DecodeLocalContext(file string, text []byte) (*LocalContext, error) {
 			}
 			hostnames[key] = true
 		}
-		local.Machines = append(local.Machines, machine)
+		machines = append(machines, machine)
 	}
-	return local, nil
+	return machines, nil
 }
 
 // yamlLine names the line a YAML syntax error stops at, without repeating the text around it.

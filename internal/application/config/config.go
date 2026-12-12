@@ -96,43 +96,11 @@ func Parse(text string) (*Document, error) {
 	if raw == nil {
 		raw = map[string]any{}
 	}
-	schema := valueAs[string](raw["schema"])
-	if strings.TrimSpace(schema) == "" {
-		lowered := strings.ToLower(text)
-		if strings.Contains(lowered, "rhino/repo-config/v1") || strings.Contains(lowered, "ose/repo-config") {
-			return nil, fmt.Errorf("%s: %w", Path, errThisStableBuildNoLonger)
-		}
-		return nil, fmt.Errorf("%s: %w`", Path, errLine1DeclaresNoSchema)
+	if err := checkSchema(text, valueAs[string](raw["schema"])); err != nil {
+		return nil, err
 	}
-	if schema != "rhino/repo-config/v2" {
-		return nil, fmt.Errorf("%s: unrecognized schema `%s`: %w", Path, schema, errThisStableBuildAcceptsOnly)
-	}
-	known := map[string]bool{
-		"schema": true, "repository": true, "scan": true, "harness": true,
-		"policies": true, "environment": true, "toolchains": true, "gates": true, "extensions": true,
-		"context": true,
-	}
-	var unknown []string
-	for key := range raw {
-		if !known[key] {
-			unknown = append(unknown, key)
-		}
-	}
-	sort.Strings(unknown)
-	if len(unknown) > 0 {
-		return nil, fmt.Errorf("%s: %w `%s`", Path, errUnknownCoreKey, unknown[0])
-	}
-	if ext, ok := raw["extensions"].(map[string]any); ok {
-		var bad []string
-		for owner := range ext {
-			if !ownerPattern.MatchString(owner) {
-				bad = append(bad, owner)
-			}
-		}
-		sort.Strings(bad)
-		if len(bad) > 0 {
-			return nil, fmt.Errorf("%s: extension owner `%s` %w", Path, bad[0], errIsOutsideThePortableNamespace)
-		}
+	if err := checkCoreKeys(raw); err != nil {
+		return nil, err
 	}
 	restoreDigestText(text, raw)
 	document := &Document{raw: raw}
@@ -143,74 +111,79 @@ func Parse(text string) (*Document, error) {
 	if policies, ok := raw["policies"].(map[string]any); ok {
 		document.policies = policies
 	}
-	if err := checkQualityCycleCeiling(raw); err != nil {
+	if err := document.checkGates(text); err != nil {
 		return nil, err
-	}
-	if err := strictGateShapes(text); err != nil {
-		return nil, err
-	}
-	if gatesRaw, ok := raw["gates"].(map[string]any); ok {
-		document.hasGates = true
-		if err := document.decodeGates(gatesRaw); err != nil {
-			return nil, err
-		}
 	}
 	return document, nil
 }
 
+// checkGates checks the quality-cycle ceiling and the gate shapes, then
+// decodes the gates.
+func (d *Document) checkGates(text string) error {
+	if err := checkQualityCycleCeiling(d.raw); err != nil {
+		return err
+	}
+	if err := strictGateShapes(text); err != nil {
+		return err
+	}
+	gatesRaw, ok := d.raw["gates"].(map[string]any)
+	if !ok {
+		return nil
+	}
+	d.hasGates = true
+	return d.decodeGates(gatesRaw)
+}
+
+// checkSchema accepts only the v2 schema, and names a retired one apart.
+func checkSchema(text, schema string) error {
+	if strings.TrimSpace(schema) == "" {
+		lowered := strings.ToLower(text)
+		if strings.Contains(lowered, "rhino/repo-config/v1") || strings.Contains(lowered, "ose/repo-config") {
+			return fmt.Errorf("%s: %w", Path, errThisStableBuildNoLonger)
+		}
+		return fmt.Errorf("%s: %w`", Path, errLine1DeclaresNoSchema)
+	}
+	if schema != "rhino/repo-config/v2" {
+		return fmt.Errorf("%s: unrecognized schema `%s`: %w", Path, schema, errThisStableBuildAcceptsOnly)
+	}
+	return nil
+}
+
+// checkCoreKeys refuses an unknown top-level key and an extension owner
+// outside the portable namespace, naming the first of each in sorted order.
+func checkCoreKeys(raw map[string]any) error {
+	known := map[string]bool{
+		"schema": true, "repository": true, "scan": true, "harness": true,
+		"policies": true, "environment": true, "toolchains": true, "gates": true, "extensions": true,
+		"context": true,
+	}
+	if unknown := keysWhere(raw, func(key string) bool { return !known[key] }); len(unknown) > 0 {
+		return fmt.Errorf("%s: %w `%s`", Path, errUnknownCoreKey, unknown[0])
+	}
+	extensions := valueAs[map[string]any](raw["extensions"])
+	if bad := keysWhere(extensions, func(owner string) bool { return !ownerPattern.MatchString(owner) }); len(bad) > 0 {
+		return fmt.Errorf("%s: extension owner `%s` %w", Path, bad[0], errIsOutsideThePortableNamespace)
+	}
+	return nil
+}
+
+// keysWhere lists, sorted, the keys of mapping that match.
+func keysWhere(mapping map[string]any, match func(string) bool) []string {
+	var keys []string
+	for key := range mapping {
+		if match(key) {
+			keys = append(keys, key)
+		}
+	}
+	sort.Strings(keys)
+	return keys
+}
+
 func (d *Document) decodeGates(gatesRaw map[string]any) error {
-	entries := valueAs[[]any](gatesRaw["entries"])
 	seen := map[string]bool{}
-	for index, item := range entries {
-		mapping, ok := item.(map[string]any)
-		if !ok {
-			return fmt.Errorf("%s: %w", Path, errGateEntryNamesNoID)
-		}
-		ident := valueAs[string](mapping["id"])
-		if strings.TrimSpace(ident) == "" {
-			return fmt.Errorf("%s: %w", Path, errGateEntryNamesNoID)
-		}
-		if seen[ident] {
-			return fmt.Errorf("%s: gate id `%s` %w", Path, ident, errIsDuplicated)
-		}
-		seen[ident] = true
-		gate := Gate{ID: ident}
-		if kind, ok := mapping["type"].(string); ok {
-			gate.Kind = kind
-		}
-		if err := checkGateKind(gate.Kind); err != nil {
-			return err
-		}
-		if raw, present := mapping[GateKindMutation]; present && raw != nil {
-			contract, err := decodeMutationContract(index, raw)
-			if err != nil {
-				return err
-			}
-			gate.Mutation = contract
-		}
-		if inputs, ok := mapping["inputs"].(map[string]any); ok {
-			gate.Inputs = decodeGateInputs(inputs)
-		}
-		if runOn, ok := mapping["run-on"].(map[string]any); ok {
-			if _, ok := runOn["ci"]; ok {
-				return fmt.Errorf("%s: %w", Path, errRunOnSurfaceCiIs)
-			}
-			gate.RunOn = decodeGateRunOn(runOn)
-		}
-		if command, ok := mapping["command"].(map[string]any); ok {
-			executable := valueAs[string](command["executable"])
-			gate.Executable = executable
-			if args, ok := command["args"].([]any); ok {
-				gate.Args = decodeGateArgs(args)
-			}
-			if environment, ok := command["environment"].(map[string]any); ok {
-				gate.Environment = decodeGateEnv(environment)
-			}
-		}
-		if err := validateMutationContract(gate); err != nil {
-			return err
-		}
-		if err := validateGateInputs(gate); err != nil {
+	for index, item := range valueAs[[]any](gatesRaw["entries"]) {
+		gate, err := decodeGate(index, item, seen)
+		if err != nil {
 			return err
 		}
 		d.gates = append(d.gates, gate)
@@ -218,32 +191,85 @@ func (d *Document) decodeGates(gatesRaw map[string]any) error {
 	d.relation = map[string]string{}
 	if composition, ok := gatesRaw["composition"].(map[string]any); ok {
 		for surface, item := range composition {
-			if mapping, ok := item.(map[string]any); ok {
-				if relation, ok := mapping["relation"].(string); ok {
-					d.relation[surface] = relation
-				}
+			if relation, ok := valueAs[map[string]any](item)["relation"].(string); ok {
+				d.relation[surface] = relation
 			}
 		}
 	}
-	local := map[string]bool{}
-	onPR := map[string]bool{}
-	reasoned := map[string]bool{}
-	for _, gate := range d.gates {
-		if gate.RunOn == nil {
-			continue
-		}
-		for surface := range gate.RunOn {
-			if isLocalSurface(surface) {
-				local[gate.ID] = true
-			}
-			if surface == SurfacePullRequest {
-				onPR[gate.ID] = true
-				if reason := gate.RunOn[surface].Reason; reason != nil && strings.TrimSpace(*reason) != "" {
-					reasoned[gate.ID] = true
-				}
-			}
-		}
+	return d.checkComposition()
+}
+
+// decodeGate decodes and validates one gate entry; an id already seen is a
+// duplicate.
+func decodeGate(index int, item any, seen map[string]bool) (Gate, error) {
+	mapping, ident, err := gateIdentity(item, seen)
+	if err != nil {
+		return Gate{}, err
 	}
+	gate := Gate{ID: ident, Kind: valueAs[string](mapping["type"])}
+	if err := checkGateKind(gate.Kind); err != nil {
+		return Gate{}, err
+	}
+	if raw, present := mapping[GateKindMutation]; present && raw != nil {
+		contract, err := decodeMutationContract(index, raw)
+		if err != nil {
+			return Gate{}, err
+		}
+		gate.Mutation = contract
+	}
+	if inputs, ok := mapping["inputs"].(map[string]any); ok {
+		gate.Inputs = decodeGateInputs(inputs)
+	}
+	if runOn, ok := mapping["run-on"].(map[string]any); ok {
+		if _, ok := runOn["ci"]; ok {
+			return Gate{}, fmt.Errorf("%s: %w", Path, errRunOnSurfaceCiIs)
+		}
+		gate.RunOn = decodeGateRunOn(runOn)
+	}
+	if command, ok := mapping["command"].(map[string]any); ok {
+		decodeGateCommand(&gate, command)
+	}
+	if err := validateMutationContract(gate); err != nil {
+		return Gate{}, err
+	}
+	return gate, validateGateInputs(gate)
+}
+
+// gateIdentity reads a gate entry's mapping and id; an id already seen is a
+// duplicate.
+func gateIdentity(item any, seen map[string]bool) (map[string]any, string, error) {
+	mapping, ok := item.(map[string]any)
+	if !ok {
+		return nil, "", fmt.Errorf("%s: %w", Path, errGateEntryNamesNoID)
+	}
+	ident := valueAs[string](mapping["id"])
+	if strings.TrimSpace(ident) == "" {
+		return nil, "", fmt.Errorf("%s: %w", Path, errGateEntryNamesNoID)
+	}
+	if seen[ident] {
+		return nil, "", fmt.Errorf("%s: gate id `%s` %w", Path, ident, errIsDuplicated)
+	}
+	seen[ident] = true
+	return mapping, ident, nil
+}
+
+// decodeGateCommand reads the typed executable, argv and environment.
+func decodeGateCommand(gate *Gate, command map[string]any) {
+	gate.Executable = valueAs[string](command["executable"])
+	if args, ok := command["args"].([]any); ok {
+		gate.Args = decodeGateArgs(args)
+	}
+	if environment, ok := command["environment"].(map[string]any); ok {
+		gate.Environment = decodeGateEnv(environment)
+	}
+}
+
+// checkComposition checks the pull-request composition. Every local gate must
+// compose into the pull-request replay. A pull-request gate that is not local
+// is an extra: exact refuses it, and at-least accepts it only with its own
+// reason.
+func (d *Document) checkComposition() error {
+	local, onPR, reasoned := gateSurfaces(d.gates)
 	relation, declared := d.relation[SurfacePullRequest]
 	if (len(local) > 0 || len(onPR) > 0) && !declared {
 		return fmt.Errorf("%s: %w", Path, errMustDeclareThePullRequest)
@@ -253,27 +279,10 @@ func (d *Document) decodeGates(gatesRaw map[string]any) error {
 	default:
 		return fmt.Errorf("%s: pull-request relation `%s` %w", Path, relation, errIsNotExactOrAt)
 	}
-	// Every local gate must compose into the pull-request replay. A
-	// pull-request gate that is not local is an extra: exact refuses it, and
-	// at-least accepts it only with its own reason.
-	var missing []string
-	for id := range local {
-		if !onPR[id] {
-			missing = append(missing, id)
-		}
-	}
-	sort.Strings(missing)
-	if len(missing) > 0 {
+	if missing := absentFrom(local, onPR); len(missing) > 0 {
 		return fmt.Errorf("%s: gate `%s` %w", Path, missing[0], errIsMissingFromPullRequest)
 	}
-	var extras []string
-	for id := range onPR {
-		if !local[id] {
-			extras = append(extras, id)
-		}
-	}
-	sort.Strings(extras)
-	for _, id := range extras {
+	for _, id := range absentFrom(onPR, local) {
 		if relation == "exact" {
 			return fmt.Errorf("%s: gate `%s` %w", Path, id, errExtraUnderExactComposition)
 		}
@@ -282,6 +291,40 @@ func (d *Document) decodeGates(gatesRaw map[string]any) error {
 		}
 	}
 	return nil
+}
+
+// gateSurfaces sorts the gates by surface: those that run locally, those that
+// run on the pull request, and those whose pull-request membership gives a
+// reason.
+func gateSurfaces(gates []Gate) (map[string]bool, map[string]bool, map[string]bool) {
+	local, onPR, reasoned := map[string]bool{}, map[string]bool{}, map[string]bool{}
+	for _, gate := range gates {
+		for surface, membership := range gate.RunOn {
+			if isLocalSurface(surface) {
+				local[gate.ID] = true
+			}
+			if surface != SurfacePullRequest {
+				continue
+			}
+			onPR[gate.ID] = true
+			if membership.Reason != nil && strings.TrimSpace(*membership.Reason) != "" {
+				reasoned[gate.ID] = true
+			}
+		}
+	}
+	return local, onPR, reasoned
+}
+
+// absentFrom lists, sorted, the members of set that other lacks.
+func absentFrom(set, other map[string]bool) []string {
+	var absent []string
+	for id := range set {
+		if !other[id] {
+			absent = append(absent, id)
+		}
+	}
+	sort.Strings(absent)
+	return absent
 }
 
 // checkGateKind refuses a gate type outside the closed vocabulary. An omitted
@@ -472,7 +515,6 @@ func isLocalSurface(surface string) bool {
 }
 
 // surfaceOrder matches the oracle's Surface enum order for deterministic
-// validation.
 // validation. An unknown surface sorts after every known one.
 func surfaceOrder(surface string) int {
 	order := []string{SurfacePreCommit, SurfaceCommitMsg, SurfacePrePush, SurfacePullRequest, SurfaceMain, SurfaceScheduled, SurfaceManual}
@@ -486,13 +528,9 @@ func surfaceOrder(surface string) int {
 // oracle rejects, using Unicode space like Rust's `char::is_whitespace`.
 func containsWhitespace(value string) bool {
 	for _, character := range value {
-		if character == ' ' || character == '\t' || character == '\n' || character == '\r' {
-			return true
-		}
-		if character < 0x20 || character == 0x7f {
-			return true
-		}
-		if character == 0x0b || character == 0x0c || character == 0x85 || character == 0xa0 {
+		// Space, every C0 control (tab, line breaks, vertical tab and form
+		// feed among them), DEL, NEL and the no-break space.
+		if character == ' ' || character < 0x20 || character == 0x7f || character == 0x85 || character == 0xa0 {
 			return true
 		}
 	}
@@ -518,45 +556,69 @@ func strictGateShapes(text string) error {
 		if command == nil || command.Kind != yaml.MappingNode {
 			continue
 		}
-		if args := mappingValue(command, "args"); args != nil && args.Kind == yaml.SequenceNode {
-			for position := range len(args.Content) {
-				item := args.Content[position]
-				path := fmt.Sprintf("gates.entries[%d].command.args[%d]", index, position)
-				if item.Kind != yaml.MappingNode {
-					return fmt.Errorf("%s: %s: %s %w %d column %d", Path, path, serdeTypeName(item, "Argument"), errAtLine, item.Line, item.Column)
-				}
-				for field := 0; field < len(item.Content); field += 2 {
-					key := item.Content[field]
-					name := key.Value
-					if name != "literal" && name != "input" && name != "expand" {
-						return fmt.Errorf("%s: %s: unknown field `%s`, %w %d column %d", Path, path, name, errExpectedOneOfLiteralInput, key.Line, key.Column)
-					}
-				}
+		if err := checkArgShapes(index, mappingValue(command, "args")); err != nil {
+			return err
+		}
+		if err := checkEnvironmentShapes(index, mappingValue(command, "environment")); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// checkArgShapes refuses an argv item that is not a mapping of literal,
+// input and expand fields.
+func checkArgShapes(index int, args *yaml.Node) error {
+	if args == nil || args.Kind != yaml.SequenceNode {
+		return nil
+	}
+	for position, item := range args.Content {
+		path := fmt.Sprintf("gates.entries[%d].command.args[%d]", index, position)
+		if item.Kind != yaml.MappingNode {
+			return fmt.Errorf("%s: %s: %s %w %d column %d", Path, path, serdeTypeName(item, "Argument"), errAtLine, item.Line, item.Column)
+		}
+		for field := 0; field < len(item.Content); field += 2 {
+			key := item.Content[field]
+			name := key.Value
+			if name != "literal" && name != "input" && name != "expand" {
+				return fmt.Errorf("%s: %s: unknown field `%s`, %w %d column %d", Path, path, name, errExpectedOneOfLiteralInput, key.Line, key.Column)
 			}
 		}
-		if environment := mappingValue(command, "environment"); environment != nil && environment.Kind == yaml.MappingNode {
-			for field := 0; field < len(environment.Content); field += 2 {
-				nameNode := environment.Content[field]
-				valueNode := environment.Content[field+1]
-				name := nameNode.Value
-				path := fmt.Sprintf("gates.entries[%d].command.environment.%s", index, name)
-				if valueNode.Kind != yaml.MappingNode {
-					return fmt.Errorf("%s: %s: %s %w %d column %d", Path, path, serdeTypeName(valueNode, "EnvironmentProjection"), errAtLine, valueNode.Line, valueNode.Column)
-				}
-				seenInput := false
-				for inner := 0; inner < len(valueNode.Content); inner += 2 {
-					key := valueNode.Content[inner]
-					if key.Value == "input" {
-						seenInput = true
-						continue
-					}
-					return fmt.Errorf("%s: %s: unknown field `%s`, %w %d column %d", Path, path, key.Value, errExpectedInputAtLine, key.Line, key.Column)
-				}
-				if !seenInput {
-					return fmt.Errorf("%s: %s: %w %d column %d", Path, path, errMissingFieldInputAtLine, valueNode.Line, valueNode.Column)
-				}
-			}
+	}
+	return nil
+}
+
+// checkEnvironmentShapes refuses an environment projection that is not a
+// mapping holding exactly the input field.
+func checkEnvironmentShapes(index int, environment *yaml.Node) error {
+	if environment == nil || environment.Kind != yaml.MappingNode {
+		return nil
+	}
+	for field := 0; field < len(environment.Content); field += 2 {
+		name := environment.Content[field].Value
+		path := fmt.Sprintf("gates.entries[%d].command.environment.%s", index, name)
+		if err := checkProjectionShape(path, environment.Content[field+1]); err != nil {
+			return err
 		}
+	}
+	return nil
+}
+
+// checkProjectionShape refuses one projection whose shape is not {input}.
+func checkProjectionShape(path string, valueNode *yaml.Node) error {
+	if valueNode.Kind != yaml.MappingNode {
+		return fmt.Errorf("%s: %s: %s %w %d column %d", Path, path, serdeTypeName(valueNode, "EnvironmentProjection"), errAtLine, valueNode.Line, valueNode.Column)
+	}
+	seenInput := false
+	for inner := 0; inner < len(valueNode.Content); inner += 2 {
+		key := valueNode.Content[inner]
+		if key.Value != "input" {
+			return fmt.Errorf("%s: %s: unknown field `%s`, %w %d column %d", Path, path, key.Value, errExpectedInputAtLine, key.Line, key.Column)
+		}
+		seenInput = true
+	}
+	if !seenInput {
+		return fmt.Errorf("%s: %s: %w %d column %d", Path, path, errMissingFieldInputAtLine, valueNode.Line, valueNode.Column)
 	}
 	return nil
 }

@@ -45,21 +45,30 @@ func (d *Document) Behaviour() (*Behaviour, bool, error) {
 	if behaviour.WholeFile, err = behaviourItems(section, "whole-file", false); err != nil {
 		return nil, true, err
 	}
+	if behaviour.Levels, err = behaviourLevels(section); err != nil {
+		return nil, true, err
+	}
+	return behaviour, true, nil
+}
+
+// behaviourLevels reads the glob list each behaviour level declares.
+func behaviourLevels(section map[string]any) (map[string][]string, error) {
 	levels, found := section["levels"].(map[string]any)
 	if !found {
-		return nil, true, fmt.Errorf("%s: %w", Path, errPoliciesBehaviourLevelsNamesNo)
+		return nil, fmt.Errorf("%s: %w", Path, errPoliciesBehaviourLevelsNamesNo)
 	}
 	if unknown := unknownKeys(levels, BehaviourLevels()...); unknown != "" {
-		return nil, true, fmt.Errorf("%s: %w `%s`", Path, errPoliciesBehaviourLevelsNamesUnknown, unknown)
+		return nil, fmt.Errorf("%s: %w `%s`", Path, errPoliciesBehaviourLevelsNamesUnknown, unknown)
 	}
+	decoded := make(map[string][]string, len(BehaviourLevels()))
 	for _, level := range BehaviourLevels() {
 		globs, err := behaviourItems(levels, level, true)
 		if err != nil {
-			return nil, true, err
+			return nil, err
 		}
-		behaviour.Levels[level] = globs
+		decoded[level] = globs
 	}
-	return behaviour, true, nil
+	return decoded, nil
 }
 
 // behaviourDirectories reads a list of repository-relative directories.

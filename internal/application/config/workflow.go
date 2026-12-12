@@ -71,16 +71,24 @@ func decodeTriggers(workflow *Workflow, node *yaml.Node) {
 		for index := 0; index < len(node.Content); index += 2 {
 			event := node.Content[index].Value
 			workflow.Triggers[event] = true
-			if event != "push" {
-				continue
-			}
-			if branches := mappingValue(node.Content[index+1], "branches"); branches != nil && branches.Kind == yaml.SequenceNode {
-				for _, branch := range branches.Content {
-					workflow.PushBranches = append(workflow.PushBranches, branch.Value)
-				}
+			if event == "push" {
+				workflow.PushBranches = append(workflow.PushBranches, pushBranches(node.Content[index+1])...)
 			}
 		}
 	}
+}
+
+// pushBranches lists the branches a push trigger names, if it names a list.
+func pushBranches(push *yaml.Node) []string {
+	branches := mappingValue(push, "branches")
+	if branches == nil || branches.Kind != yaml.SequenceNode {
+		return nil
+	}
+	names := make([]string, 0, len(branches.Content))
+	for _, branch := range branches.Content {
+		names = append(names, branch.Value)
+	}
+	return names
 }
 
 // decodeStep reads one step's run text, where that text starts, and its
