@@ -35,10 +35,7 @@ type vendorPolicy struct {
 func vendorValidate(document *config.Document, tree Tree, format Format) Outcome {
 	mapping, ok := document.PolicyGroup(groupGovernance, validatorVendor)
 	if !ok {
-		report := NewReport(validatorVendor, subjectFile)
-		report.Refusal = new("policies.governance.vendor is not declared, and RHINO holds no default for it")
-		report.RefusalCode = domain.ConfigUndeclared
-		return report.Render(format)
+		return undeclaredPolicy(validatorVendor, subjectFile, "policies.governance.vendor", format)
 	}
 	policy, refusal := decodeVendor(mapping)
 	if refusal != nil {
@@ -102,16 +99,12 @@ func vendorValidate(document *config.Document, tree Tree, format Format) Outcome
 		if excluded {
 			continue
 		}
-		text, readErr := tree.Read(path)
-		if readErr != nil {
-			switch readErr.Kind {
-			case ReadMissing:
-				continue
-			case ReadNotText:
-				return vendorRefused(format, domain.FileUnreadable, path+": holds no text")
-			default:
-				return vendorRefused(format, domain.FileUnreadable, path+": "+readErr.Reason)
-			}
+		text, absent, unreadable := readSelected(tree, path, path)
+		if unreadable != "" {
+			return vendorRefused(format, domain.FileUnreadable, unreadable)
+		}
+		if absent {
+			continue
 		}
 		report.Scanned = append(report.Scanned, path)
 		report.Inspected++

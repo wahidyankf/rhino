@@ -1,6 +1,7 @@
 package application
 
 import (
+	"cmp"
 	"fmt"
 	"sort"
 	"strings"
@@ -145,11 +146,8 @@ func (r *Report) Render(format Format) Outcome {
 // kind, field. An absent position sorts before any present one, so a finding
 // about the file itself reads before one about its tenth line.
 func compareFindings(left, right Finding) int {
-	if left.Path != right.Path {
-		if left.Path < right.Path {
-			return -1
-		}
-		return 1
+	if value := cmp.Compare(left.Path, right.Path); value != 0 {
+		return value
 	}
 	leftLine, leftHasLine := lineOf(left)
 	rightLine, rightHasLine := lineOf(right)
@@ -161,26 +159,18 @@ func compareFindings(left, right Finding) int {
 	if value := compareOptional(leftColumn, leftHasColumn, rightColumn, rightHasColumn); value != 0 {
 		return value
 	}
-	if left.Kind != right.Kind {
-		if left.Kind < right.Kind {
-			return -1
-		}
-		return 1
+	if value := cmp.Compare(left.Kind, right.Kind); value != 0 {
+		return value
 	}
-	var leftField, rightField string
-	if left.Field != nil {
-		leftField = *left.Field
+	return cmp.Compare(fieldOf(left), fieldOf(right))
+}
+
+// fieldOf returns a finding's field, or empty when it names none.
+func fieldOf(finding Finding) string {
+	if finding.Field == nil {
+		return ""
 	}
-	if right.Field != nil {
-		rightField = *right.Field
-	}
-	switch {
-	case leftField < rightField:
-		return -1
-	case leftField > rightField:
-		return 1
-	}
-	return 0
+	return *finding.Field
 }
 
 func lineOf(finding Finding) (int, bool) {

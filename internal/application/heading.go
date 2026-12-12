@@ -30,10 +30,7 @@ type heading struct {
 func headingValidate(document *config.Document, tree Tree, format Format) Outcome {
 	mapping, ok := document.PolicyGroup("markdown", validatorHeadingHierarchy)
 	if !ok {
-		report := NewReport(validatorHeadingHierarchy, subjectFile)
-		report.Refusal = new("policies.markdown.heading-hierarchy is not declared, and RHINO holds no default for it")
-		report.RefusalCode = domain.ConfigUndeclared
-		return report.Render(format)
+		return undeclaredPolicy(validatorHeadingHierarchy, subjectFile, "policies.markdown.heading-hierarchy", format)
 	}
 	rules, refusal := decodeHeading(mapping)
 	if refusal != nil {
@@ -59,16 +56,12 @@ func headingValidate(document *config.Document, tree Tree, format Format) Outcom
 		if !isMarkdown(path) || !matchesAny(rules.surfaces, path) {
 			continue
 		}
-		text, readErr := tree.Read(file.source)
-		if readErr != nil {
-			switch readErr.Kind {
-			case ReadMissing:
-				continue
-			case ReadNotText:
-				return headingRefused(format, domain.FileUnreadable, path+": holds no text")
-			default:
-				return headingRefused(format, domain.FileUnreadable, path+": "+readErr.Reason)
-			}
+		text, absent, unreadable := readSelected(tree, file.source, path)
+		if unreadable != "" {
+			return headingRefused(format, domain.FileUnreadable, unreadable)
+		}
+		if absent {
+			continue
 		}
 		report.Scanned = append(report.Scanned, path)
 		report.Inspected++

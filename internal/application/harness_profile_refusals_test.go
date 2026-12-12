@@ -45,11 +45,30 @@ const harnessAgentAdapterProfile = `    - id: alpha
 func TestHarnessProfileRefusesAnUnusableShape(t *testing.T) {
 	t.Parallel()
 
-	cases := []struct {
-		name     string
-		profiles string
-		reason   string
-	}{
+	cases := harnessProfileRefusesAnUnusableShapeCases()
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			tree := harnessTree(harnessCanonicalAll + "  profiles:\n" + testCase.profiles)
+			outcome := runHarnessValidate(tree, "harness", "adapters", "validate")
+			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, testCase.reason) {
+				t.Fatalf("expected refusal naming %q: %+v", testCase.reason, outcome)
+			}
+		})
+	}
+}
+
+// harnessProfileRefusesAnUnusableShapeCase is one case TestHarnessProfileRefusesAnUnusableShape runs.
+type harnessProfileRefusesAnUnusableShapeCase struct {
+	name     string
+	profiles string
+	reason   string
+}
+
+// harnessProfileRefusesAnUnusableShapeCases returns the cases TestHarnessProfileRefusesAnUnusableShape runs.
+func harnessProfileRefusesAnUnusableShapeCases() []harnessProfileRefusesAnUnusableShapeCase {
+	return []harnessProfileRefusesAnUnusableShapeCase{
 		{
 			name: "an agent path with no name placeholder refuses as an invalid adapter path",
 			profiles: `    - id: alpha
@@ -145,17 +164,6 @@ func TestHarnessProfileRefusesAnUnusableShape(t *testing.T) {
 `,
 			reason: "adapter roots must be distinct, non-overlapping repository paths",
 		},
-	}
-	for _, testCase := range cases {
-		t.Run(testCase.name, func(t *testing.T) {
-			t.Parallel()
-
-			tree := harnessTree(harnessCanonicalAll + "  profiles:\n" + testCase.profiles)
-			outcome := runHarnessValidate(tree, "harness", "adapters", "validate")
-			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, testCase.reason) {
-				t.Fatalf("expected refusal naming %q: %+v", testCase.reason, outcome)
-			}
-		})
 	}
 }
 

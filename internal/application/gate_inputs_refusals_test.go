@@ -31,12 +31,35 @@ const mutationMessageConfig = "schema: rhino/repo-config/v2\ngates:\n  entries:\
 func TestGateRunRefusesAnIncompleteOrNonCommitRange(t *testing.T) {
 	t.Parallel()
 
-	cases := []struct {
-		name   string
-		config string
-		flags  []string
-		reason string
-	}{
+	cases := gateRunRefusesAnIncompleteOrNonCommitRangeCases()
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			tree := gateTree(testCase.config)
+			launcher := &stubLauncher{}
+			outcome := application.ExecuteWithLauncher(tree, args(append([]string{"gate", "run"}, testCase.flags...)...), nil, launcher)
+			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, testCase.reason) {
+				t.Fatalf("expected refusal naming %q: %+v", testCase.reason, outcome)
+			}
+			if len(launcher.seen) != 0 {
+				t.Fatalf("a refused range started a child: %v", launcher.seen)
+			}
+		})
+	}
+}
+
+// gateRunRefusesAnIncompleteOrNonCommitRangeCase is one case TestGateRunRefusesAnIncompleteOrNonCommitRange runs.
+type gateRunRefusesAnIncompleteOrNonCommitRangeCase struct {
+	name   string
+	config string
+	flags  []string
+	reason string
+}
+
+// gateRunRefusesAnIncompleteOrNonCommitRangeCases returns the cases TestGateRunRefusesAnIncompleteOrNonCommitRange runs.
+func gateRunRefusesAnIncompleteOrNonCommitRangeCases() []gateRunRefusesAnIncompleteOrNonCommitRangeCase {
+	return []gateRunRefusesAnIncompleteOrNonCommitRangeCase{
 		{
 			name:   "a file range without both sides refuses as incomplete",
 			config: explicitFilesGateConfig,
@@ -79,21 +102,6 @@ func TestGateRunRefusesAnIncompleteOrNonCommitRange(t *testing.T) {
 			flags:  []string{"--surface", "pull-request", "--base", "not-a-commit", "--head", "bbbbbbb"},
 			reason: "requires hexadecimal commit IDs for `--base` and `--head`",
 		},
-	}
-	for _, testCase := range cases {
-		t.Run(testCase.name, func(t *testing.T) {
-			t.Parallel()
-
-			tree := gateTree(testCase.config)
-			launcher := &stubLauncher{}
-			outcome := application.ExecuteWithLauncher(tree, args(append([]string{"gate", "run"}, testCase.flags...)...), nil, launcher)
-			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, testCase.reason) {
-				t.Fatalf("expected refusal naming %q: %+v", testCase.reason, outcome)
-			}
-			if len(launcher.seen) != 0 {
-				t.Fatalf("a refused range started a child: %v", launcher.seen)
-			}
-		})
 	}
 }
 

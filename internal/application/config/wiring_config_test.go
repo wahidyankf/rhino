@@ -23,11 +23,33 @@ func wiringDocument(t *testing.T, gates string) *config.Document {
 func TestWiringDeclarationRefusals(t *testing.T) {
 	t.Parallel()
 
-	cases := []struct {
-		name    string
-		gates   string
-		message string
-	}{
+	cases := wiringDeclarationRefusalsCases()
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			document := wiringDocument(t, testCase.gates)
+			_, declared, err := document.Wiring()
+			if err == nil || !declared {
+				t.Fatalf("declared %v err %v; want a declared section and an error", declared, err)
+			}
+			if !strings.Contains(err.Error(), testCase.message) {
+				t.Fatalf("error %q does not contain %q", err.Error(), testCase.message)
+			}
+		})
+	}
+}
+
+// wiringDeclarationRefusalsCase is one case TestWiringDeclarationRefusals runs.
+type wiringDeclarationRefusalsCase struct {
+	name    string
+	gates   string
+	message string
+}
+
+// wiringDeclarationRefusalsCases returns the cases TestWiringDeclarationRefusals runs.
+func wiringDeclarationRefusalsCases() []wiringDeclarationRefusalsCase {
+	return []wiringDeclarationRefusalsCase{
 		{name: "a wiring section that is not a mapping", gates: "  wiring: [x]\n", message: "gates.wiring must be a mapping"},
 		{
 			name: "an unknown key in the wiring section", message: "unknown key `bogus`",
@@ -93,20 +115,6 @@ func TestWiringDeclarationRefusals(t *testing.T) {
 			name: "an allowed entry that is blank", message: "local-surfaces.pre-push names no entry or kind",
 			gates: "  wiring:\n    hooks:\n      directory: .husky\n    ci:\n      none: no workflows\n    local-surfaces:\n      pre-push: [\"\"]\n",
 		},
-	}
-	for _, testCase := range cases {
-		t.Run(testCase.name, func(t *testing.T) {
-			t.Parallel()
-
-			document := wiringDocument(t, testCase.gates)
-			_, declared, err := document.Wiring()
-			if err == nil || !declared {
-				t.Fatalf("declared %v err %v; want a declared section and an error", declared, err)
-			}
-			if !strings.Contains(err.Error(), testCase.message) {
-				t.Fatalf("error %q does not contain %q", err.Error(), testCase.message)
-			}
-		})
 	}
 }
 
@@ -174,11 +182,33 @@ const behaviourLevels = "    levels:\n      unit: [internal/**/*_test.go]\n     
 func TestBehaviourDeclarationRefusals(t *testing.T) {
 	t.Parallel()
 
-	cases := []struct {
-		name      string
-		behaviour string
-		message   string
-	}{
+	cases := behaviourDeclarationRefusalsCases()
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			document := behaviourDocument(t, testCase.behaviour)
+			_, declared, err := document.Behaviour()
+			if err == nil || !declared {
+				t.Fatalf("declared %v err %v; want a declared section and an error", declared, err)
+			}
+			if !strings.Contains(err.Error(), testCase.message) {
+				t.Fatalf("error %q does not contain %q", err.Error(), testCase.message)
+			}
+		})
+	}
+}
+
+// behaviourDeclarationRefusalsCase is one case TestBehaviourDeclarationRefusals runs.
+type behaviourDeclarationRefusalsCase struct {
+	name      string
+	behaviour string
+	message   string
+}
+
+// behaviourDeclarationRefusalsCases returns the cases TestBehaviourDeclarationRefusals runs.
+func behaviourDeclarationRefusalsCases() []behaviourDeclarationRefusalsCase {
+	return []behaviourDeclarationRefusalsCase{
 		{name: "a behaviour section that is not a mapping", behaviour: "    [x]\n", message: "policies.behaviour must be a mapping"},
 		{
 			name: "an unknown key in the behaviour section", message: "unknown key `bogus`",
@@ -224,20 +254,6 @@ func TestBehaviourDeclarationRefusals(t *testing.T) {
 			name: "a level whose list is not a list", message: "policies.behaviour.unit must be a list",
 			behaviour: "    corpus: [specs/behaviours]\n    levels:\n      unit: internal/**/*_test.go\n      integration: []\n      e2e: []\n",
 		},
-	}
-	for _, testCase := range cases {
-		t.Run(testCase.name, func(t *testing.T) {
-			t.Parallel()
-
-			document := behaviourDocument(t, testCase.behaviour)
-			_, declared, err := document.Behaviour()
-			if err == nil || !declared {
-				t.Fatalf("declared %v err %v; want a declared section and an error", declared, err)
-			}
-			if !strings.Contains(err.Error(), testCase.message) {
-				t.Fatalf("error %q does not contain %q", err.Error(), testCase.message)
-			}
-		})
 	}
 }
 

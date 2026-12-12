@@ -20,12 +20,36 @@ const headingConfig = "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n   
 func TestExecuteHeadingHierarchyFindings(t *testing.T) {
 	t.Parallel()
 
-	cases := []struct {
-		name     string
-		files    map[string]string
-		exitCode int
-		contains []string
-	}{
+	cases := executeHeadingHierarchyFindingsCases()
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			outcome := application.Execute(headingTree(headingConfig, testCase.files),
+				args("md", "heading-hierarchy", "validate"), nil)
+			if outcome.ExitCode != testCase.exitCode {
+				t.Fatalf("exit %d want %d: %+v", outcome.ExitCode, testCase.exitCode, outcome)
+			}
+			for _, want := range testCase.contains {
+				if !strings.Contains(outcome.Stderr, want) {
+					t.Fatalf("stderr misses %q: %+v", want, outcome)
+				}
+			}
+		})
+	}
+}
+
+// executeHeadingHierarchyFindingsCase is one case TestExecuteHeadingHierarchyFindings runs.
+type executeHeadingHierarchyFindingsCase struct {
+	name     string
+	files    map[string]string
+	exitCode int
+	contains []string
+}
+
+// executeHeadingHierarchyFindingsCases returns the cases TestExecuteHeadingHierarchyFindings runs.
+func executeHeadingHierarchyFindingsCases() []executeHeadingHierarchyFindingsCase {
+	return []executeHeadingHierarchyFindingsCase{
 		{
 			name:     "ordered headings pass",
 			files:    map[string]string{"docs/a.md": "# Top\n\n## Next\n\n### Deep\n"},
@@ -81,22 +105,6 @@ func TestExecuteHeadingHierarchyFindings(t *testing.T) {
 			exitCode: 0,
 		},
 	}
-	for _, testCase := range cases {
-		t.Run(testCase.name, func(t *testing.T) {
-			t.Parallel()
-
-			outcome := application.Execute(headingTree(headingConfig, testCase.files),
-				args("md", "heading-hierarchy", "validate"), nil)
-			if outcome.ExitCode != testCase.exitCode {
-				t.Fatalf("exit %d want %d: %+v", outcome.ExitCode, testCase.exitCode, outcome)
-			}
-			for _, want := range testCase.contains {
-				if !strings.Contains(outcome.Stderr, want) {
-					t.Fatalf("stderr misses %q: %+v", want, outcome)
-				}
-			}
-		})
-	}
 }
 
 func TestExecuteHeadingHierarchyJumpAllowance(t *testing.T) {
@@ -144,11 +152,35 @@ func TestExecuteHeadingHierarchyKindsInJSON(t *testing.T) {
 func TestExecuteHeadingHierarchyRefusals(t *testing.T) {
 	t.Parallel()
 
-	cases := []struct {
-		name   string
-		config string
-		stderr []string
-	}{
+	cases := executeHeadingHierarchyRefusalsCases()
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			outcome := application.Execute(headingTree(testCase.config, nil),
+				args("md", "heading-hierarchy", "validate"), nil)
+			if outcome.ExitCode != 2 {
+				t.Fatalf("expected refusal: %+v", outcome)
+			}
+			for _, want := range testCase.stderr {
+				if !strings.Contains(outcome.Stderr, want) {
+					t.Fatalf("stderr misses %q: %+v", want, outcome)
+				}
+			}
+		})
+	}
+}
+
+// executeHeadingHierarchyRefusalsCase is one case TestExecuteHeadingHierarchyRefusals runs.
+type executeHeadingHierarchyRefusalsCase struct {
+	name   string
+	config string
+	stderr []string
+}
+
+// executeHeadingHierarchyRefusalsCases returns the cases TestExecuteHeadingHierarchyRefusals runs.
+func executeHeadingHierarchyRefusalsCases() []executeHeadingHierarchyRefusalsCase {
+	return []executeHeadingHierarchyRefusalsCase{
 		{
 			name:   "undeclared policy is refused at its owner",
 			config: "schema: rhino/repo-config/v2\npolicies:\n  markdown: {}\n",
@@ -209,21 +241,5 @@ func TestExecuteHeadingHierarchyRefusals(t *testing.T) {
 			config: "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    heading-hierarchy:\n      surfaces:\n        - glob: \"docs/*.md\"\n      single-h1: true\n      max-level-jump: -1\n",
 			stderr: []string{"max-level-jump"},
 		},
-	}
-	for _, testCase := range cases {
-		t.Run(testCase.name, func(t *testing.T) {
-			t.Parallel()
-
-			outcome := application.Execute(headingTree(testCase.config, nil),
-				args("md", "heading-hierarchy", "validate"), nil)
-			if outcome.ExitCode != 2 {
-				t.Fatalf("expected refusal: %+v", outcome)
-			}
-			for _, want := range testCase.stderr {
-				if !strings.Contains(outcome.Stderr, want) {
-					t.Fatalf("stderr misses %q: %+v", want, outcome)
-				}
-			}
-		})
 	}
 }

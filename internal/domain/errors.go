@@ -61,49 +61,35 @@ func All() []ErrorCode {
 
 // String returns the dotted code.
 func (c ErrorCode) String() string {
-	switch c {
-	case ArgsUnrecognized:
-		return "rhino.args.unrecognized"
-	case ArgsIncomplete:
-		return "rhino.args.incomplete"
-	case InputUnreadable:
-		return "rhino.input.unreadable"
-	case RepositoryUnusable:
-		return "rhino.repository.unusable"
-	case ConfigUnusable:
-		return "rhino.config.unusable"
-	case ConfigUndeclared:
-		return "rhino.config.undeclared"
-	case PathEscapesRoot:
-		return "rhino.path.escapes-root"
-	case FileMissing:
-		return "rhino.file.missing"
-	case FileUnreadable:
-		return "rhino.file.unreadable"
-	case FileExists:
-		return "rhino.file.exists"
-	case FileUnwritable:
-		return "rhino.file.unwritable"
-	case GateChildNotFound:
-		return "rhino.gate.child-not-found"
-	case GateChildNotExecutable:
-		return "rhino.gate.child-not-executable"
-	case GateChildRefused:
-		return "rhino.gate.child-refused"
-	case GateUndeclared:
-		return "rhino.gate.undeclared"
-	case ToolchainFailed:
-		return "rhino.toolchain.failed"
-	case ToolchainUndeclared:
-		return "rhino.toolchain.undeclared"
-	case HarnessRefused:
-		return "rhino.harness.refused"
-	case VaultUnavailable:
-		return "rhino.vault.unavailable"
-	case VaultRefused:
-		return "rhino.vault.refused"
-	default:
-		return "rhino.args.unrecognized"
+	if name, known := errorCodeNames()[c]; known {
+		return name
+	}
+	return "rhino.args.unrecognized"
+}
+
+// errorCodeNames maps each member to its published name.
+func errorCodeNames() map[ErrorCode]string {
+	return map[ErrorCode]string{
+		ArgsUnrecognized:       "rhino.args.unrecognized",
+		ArgsIncomplete:         "rhino.args.incomplete",
+		InputUnreadable:        "rhino.input.unreadable",
+		RepositoryUnusable:     "rhino.repository.unusable",
+		ConfigUnusable:         "rhino.config.unusable",
+		ConfigUndeclared:       "rhino.config.undeclared",
+		PathEscapesRoot:        "rhino.path.escapes-root",
+		FileMissing:            "rhino.file.missing",
+		FileUnreadable:         "rhino.file.unreadable",
+		FileExists:             "rhino.file.exists",
+		FileUnwritable:         "rhino.file.unwritable",
+		GateChildNotFound:      "rhino.gate.child-not-found",
+		GateChildNotExecutable: "rhino.gate.child-not-executable",
+		GateChildRefused:       "rhino.gate.child-refused",
+		GateUndeclared:         "rhino.gate.undeclared",
+		ToolchainFailed:        "rhino.toolchain.failed",
+		ToolchainUndeclared:    "rhino.toolchain.undeclared",
+		HarnessRefused:         "rhino.harness.refused",
+		VaultUnavailable:       "rhino.vault.unavailable",
+		VaultRefused:           "rhino.vault.refused",
 	}
 }
 

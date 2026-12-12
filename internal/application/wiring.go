@@ -85,10 +85,7 @@ func gateWiringValidate(document *config.Document, tree Tree, format Format) Out
 		return reportRefused("gate-wiring", format, err.Error())
 	}
 	if !declared {
-		report := NewReport("gate-wiring", "surface")
-		report.Refusal = new("gates.wiring is not declared, and RHINO holds no default for it")
-		report.RefusalCode = domain.ConfigUndeclared
-		return report.Render(format)
+		return undeclaredPolicy("gate-wiring", "surface", "gates.wiring", format)
 	}
 	scan, fault := scanWiring(wiring, tree)
 	if fault != nil {

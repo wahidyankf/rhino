@@ -20,13 +20,42 @@ const frontmatterConfig = "schema: rhino/repo-config/v2\npolicies:\n  markdown:\
 func TestExecuteFrontmatterFindings(t *testing.T) {
 	t.Parallel()
 
-	cases := []struct {
-		name     string
-		files    map[string]string
-		exitCode int
-		contains []string
-		absent   []string
-	}{
+	cases := executeFrontmatterFindingsCases()
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			outcome := application.Execute(frontmatterTree(frontmatterConfig, testCase.files),
+				args("md", "frontmatter", "validate"), nil)
+			if outcome.ExitCode != testCase.exitCode {
+				t.Fatalf("exit %d want %d: %+v", outcome.ExitCode, testCase.exitCode, outcome)
+			}
+			for _, want := range testCase.contains {
+				if !strings.Contains(outcome.Stderr, want) {
+					t.Fatalf("stderr misses %q: %+v", want, outcome)
+				}
+			}
+			for _, miss := range testCase.absent {
+				if strings.Contains(outcome.Stderr, miss) {
+					t.Fatalf("stderr holds %q: %+v", miss, outcome)
+				}
+			}
+		})
+	}
+}
+
+// executeFrontmatterFindingsCase is one case TestExecuteFrontmatterFindings runs.
+type executeFrontmatterFindingsCase struct {
+	name     string
+	files    map[string]string
+	exitCode int
+	contains []string
+	absent   []string
+}
+
+// executeFrontmatterFindingsCases returns the cases TestExecuteFrontmatterFindings runs.
+func executeFrontmatterFindingsCases() []executeFrontmatterFindingsCase {
+	return []executeFrontmatterFindingsCase{
 		{
 			name:     "valid block passes",
 			files:    map[string]string{"notes/a.md": "---\ntitle: Entry\nstatus: draft\ndate: 2024-02-29\n---\n# body\n"},
@@ -140,27 +169,6 @@ func TestExecuteFrontmatterFindings(t *testing.T) {
 			files:    map[string]string{"notes/a.txt": "---\n---\n"},
 			exitCode: 0,
 		},
-	}
-	for _, testCase := range cases {
-		t.Run(testCase.name, func(t *testing.T) {
-			t.Parallel()
-
-			outcome := application.Execute(frontmatterTree(frontmatterConfig, testCase.files),
-				args("md", "frontmatter", "validate"), nil)
-			if outcome.ExitCode != testCase.exitCode {
-				t.Fatalf("exit %d want %d: %+v", outcome.ExitCode, testCase.exitCode, outcome)
-			}
-			for _, want := range testCase.contains {
-				if !strings.Contains(outcome.Stderr, want) {
-					t.Fatalf("stderr misses %q: %+v", want, outcome)
-				}
-			}
-			for _, miss := range testCase.absent {
-				if strings.Contains(outcome.Stderr, miss) {
-					t.Fatalf("stderr holds %q: %+v", miss, outcome)
-				}
-			}
-		})
 	}
 }
 

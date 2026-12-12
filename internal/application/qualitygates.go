@@ -103,10 +103,7 @@ type wordBudget struct {
 func qualityGatesValidate(document *config.Document, tree Tree, format Format) Outcome {
 	mapping, ok := document.PolicyGroup(groupGovernance, validatorQualityGates)
 	if !ok {
-		report := NewReport(qualityGatesCategory, subjectFile)
-		report.Refusal = new("policies.governance.quality-gates is not declared, and RHINO holds no default for it")
-		report.RefusalCode = domain.ConfigUndeclared
-		return report.Render(format)
+		return undeclaredPolicy(qualityGatesCategory, subjectFile, "policies.governance.quality-gates", format)
 	}
 	policy, refusal := decodeQualityGates(mapping)
 	if refusal != nil {

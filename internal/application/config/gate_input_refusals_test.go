@@ -14,12 +14,33 @@ func TestGateInputDeclarationRefusals(t *testing.T) {
 	t.Parallel()
 
 	const command = "      command:\n        executable: ./rhino\n        args:\n          - { input: item.paths, expand: repeat }\n"
-	tests := []struct {
-		name   string
-		inputs string
-		bind   string
-		want   string
-	}{
+	tests := gateInputDeclarationRefusalsCases()
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			text := "schema: rhino/repo-config/v2\ngates:\n  entries:\n    - id: typed-gate\n      type: check\n" +
+				"      inputs:\n" + test.inputs + command +
+				"      run-on:\n        manual:\n          bind:\n" + test.bind
+			_, err := config.Parse(text)
+			if err == nil || !strings.Contains(err.Error(), test.want) {
+				t.Fatalf("got %v, want refusal containing %q", err, test.want)
+			}
+		})
+	}
+}
+
+// gateInputDeclarationRefusalsCase is one case TestGateInputDeclarationRefusals runs.
+type gateInputDeclarationRefusalsCase struct {
+	name   string
+	inputs string
+	bind   string
+	want   string
+}
+
+// gateInputDeclarationRefusalsCases returns the cases TestGateInputDeclarationRefusals runs.
+func gateInputDeclarationRefusalsCases() []gateInputDeclarationRefusalsCase {
+	return []gateInputDeclarationRefusalsCase{
 		{
 			name:   "an input name must be kebab-case",
 			inputs: "        Bad_Name: { kind: files }\n",
@@ -62,18 +83,5 @@ func TestGateInputDeclarationRefusals(t *testing.T) {
 			bind:   "            item: { source: push-updates, fallback: \"-bad\" }\n",
 			want:   "declares an invalid push-update fallback ref",
 		},
-	}
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			t.Parallel()
-
-			text := "schema: rhino/repo-config/v2\ngates:\n  entries:\n    - id: typed-gate\n      type: check\n" +
-				"      inputs:\n" + test.inputs + command +
-				"      run-on:\n        manual:\n          bind:\n" + test.bind
-			_, err := config.Parse(text)
-			if err == nil || !strings.Contains(err.Error(), test.want) {
-				t.Fatalf("got %v, want refusal containing %q", err, test.want)
-			}
-		})
 	}
 }

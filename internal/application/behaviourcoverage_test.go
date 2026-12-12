@@ -141,13 +141,36 @@ func behaviourText(config string, files map[string]string) application.Outcome {
 func TestBehaviourCoverageRules(t *testing.T) {
 	t.Parallel()
 
-	cases := []struct {
-		name   string
-		config string
-		files  map[string]string
-		exit   int
-		kinds  []string
-	}{
+	cases := behaviourCoverageRulesCases()
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			result := runBehaviour(t, testCase.config, testCase.files)
+			if result.exit != testCase.exit {
+				t.Fatalf("exit %d; want %d\nstdout: %s\nstderr: %s", result.exit, testCase.exit, result.stdout, result.stderr)
+			}
+			for _, kind := range testCase.kinds {
+				if !wiringHasKind(result.kinds, kind) {
+					t.Errorf("kinds %v do not include %s", result.kinds, kind)
+				}
+			}
+		})
+	}
+}
+
+// behaviourCoverageRulesCase is one case TestBehaviourCoverageRules runs.
+type behaviourCoverageRulesCase struct {
+	name   string
+	config string
+	files  map[string]string
+	exit   int
+	kinds  []string
+}
+
+// behaviourCoverageRulesCases returns the cases TestBehaviourCoverageRules runs.
+func behaviourCoverageRulesCases() []behaviourCoverageRulesCase {
+	return []behaviourCoverageRulesCase{
 		{name: "a bound and exempt corpus passes", config: behaviourConfig, files: behaviourFiles(), exit: 0},
 		{
 			name: "B01 fails when a scenario has no unit reference", config: behaviourConfig,
@@ -243,21 +266,6 @@ func TestBehaviourCoverageRules(t *testing.T) {
 			name: "B09 fails when a level glob matches no test file", config: behaviourMissingLevelGlobConfig,
 			files: behaviourFiles(), exit: 1, kinds: []string{"B09"},
 		},
-	}
-	for _, testCase := range cases {
-		t.Run(testCase.name, func(t *testing.T) {
-			t.Parallel()
-
-			result := runBehaviour(t, testCase.config, testCase.files)
-			if result.exit != testCase.exit {
-				t.Fatalf("exit %d; want %d\nstdout: %s\nstderr: %s", result.exit, testCase.exit, result.stdout, result.stderr)
-			}
-			for _, kind := range testCase.kinds {
-				if !wiringHasKind(result.kinds, kind) {
-					t.Errorf("kinds %v do not include %s", result.kinds, kind)
-				}
-			}
-		})
 	}
 }
 

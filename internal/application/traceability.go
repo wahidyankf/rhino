@@ -31,66 +31,20 @@ type traceabilityRelationship struct {
 func traceabilityValidate(document *config.Document, tree Tree, format Format) Outcome {
 	mapping, ok := document.PolicyGroup(groupGovernance, validatorTraceability)
 	if !ok {
-		report := NewReport(validatorTraceability, "artifact")
-		report.Refusal = new("policies.governance.traceability is not declared, and RHINO holds no default for it")
-		report.RefusalCode = domain.ConfigUndeclared
-		return report.Render(format)
+		return undeclaredPolicy(validatorTraceability, "artifact", "policies.governance.traceability", format)
 	}
 	artifacts, relationships, refusal := decodeTraceability(mapping)
 	if refusal != nil {
 		return traceabilityRefused(format, domain.ConfigUnusable, refusal.Error())
 	}
-	byID := make(map[string]string, len(artifacts))
-	for _, artifact := range artifacts {
-		// The identifier rule is the layer simple-name rule: lowercase
-		// ASCII letters, digits, and hyphens, shared so an editor and this
-		// check agree on what a name is.
-		if !isLayerSimpleName(artifact.id) || !isExactPath(artifact.path) {
-			return traceabilityRefused(format, domain.ConfigUnusable,
-				"traceability artifacts require unique simple identifiers and exact repository-relative paths")
-		}
-		if _, repeated := byID[artifact.id]; repeated {
-			return traceabilityRefused(format, domain.ConfigUnusable,
-				"traceability artifact identifiers must not repeat")
-		}
-		byID[artifact.id] = artifact.path
-	}
-	for _, relationship := range relationships {
-		if _, ok := byID[relationship.from]; !ok {
-			return traceabilityRefused(format, domain.ConfigUnusable,
-				"every traceability relationship must name declared artifacts")
-		}
-		if _, ok := byID[relationship.to]; !ok {
-			return traceabilityRefused(format, domain.ConfigUnusable,
-				"every traceability relationship must name declared artifacts")
-		}
+	byID, reason := traceabilityArtifacts(artifacts, relationships)
+	if reason != "" {
+		return traceabilityRefused(format, domain.ConfigUnusable, reason)
 	}
 	report := NewReport(validatorTraceability, "artifact")
-	contents := make(map[string]string, len(byID))
-	// Sorted, so two runs produce byte-identical output.
-	ids := make([]string, 0, len(byID))
-	for id := range byID {
-		ids = append(ids, id)
-	}
-	sort.Strings(ids)
-	for _, ident := range ids {
-		path := byID[ident]
-		text, readErr := tree.Read(path)
-		if readErr != nil {
-			switch readErr.Kind {
-			case ReadMissing:
-				report.Findings = append(report.Findings, NewFinding("missing-traceability-artifact", path,
-					"the declared traceability artifact is absent"))
-				continue
-			case ReadNotText:
-				return traceabilityRefused(format, domain.FileUnreadable, path+": holds no text")
-			default:
-				return traceabilityRefused(format, domain.FileUnreadable, path+": "+readErr.Reason)
-			}
-		}
-		report.Scanned = append(report.Scanned, path)
-		report.Inspected++
-		contents[ident] = text
+	contents, unreadable := readTraceabilityArtifacts(tree, byID, report)
+	if unreadable != "" {
+		return traceabilityRefused(format, domain.FileUnreadable, unreadable)
 	}
 	for _, relationship := range relationships {
 		source := byID[relationship.from]
@@ -109,6 +63,60 @@ func traceabilityValidate(document *config.Document, tree Tree, format Format) O
 		}
 	}
 	return report.Render(format)
+}
+
+// traceabilityArtifacts indexes the declared artifacts' paths by identifier,
+// or returns why the declaration is unusable.
+func traceabilityArtifacts(artifacts []traceabilityArtifact, relationships []traceabilityRelationship) (map[string]string, string) {
+	byID := make(map[string]string, len(artifacts))
+	for _, artifact := range artifacts {
+		// The identifier rule is the layer simple-name rule: lowercase
+		// ASCII letters, digits, and hyphens, shared so an editor and this
+		// check agree on what a name is.
+		if !isLayerSimpleName(artifact.id) || !isExactPath(artifact.path) {
+			return nil, "traceability artifacts require unique simple identifiers and exact repository-relative paths"
+		}
+		if _, repeated := byID[artifact.id]; repeated {
+			return nil, "traceability artifact identifiers must not repeat"
+		}
+		byID[artifact.id] = artifact.path
+	}
+	for _, relationship := range relationships {
+		_, fromDeclared := byID[relationship.from]
+		_, toDeclared := byID[relationship.to]
+		if !fromDeclared || !toDeclared {
+			return nil, "every traceability relationship must name declared artifacts"
+		}
+	}
+	return byID, ""
+}
+
+// readTraceabilityArtifacts reads every declared artifact in identifier order,
+// so two runs produce byte-identical output. A missing artifact is a finding;
+// one that cannot be read refuses the run with the returned reason.
+func readTraceabilityArtifacts(tree Tree, byID map[string]string, report *Report) (map[string]string, string) {
+	contents := make(map[string]string, len(byID))
+	ids := make([]string, 0, len(byID))
+	for id := range byID {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	for _, ident := range ids {
+		path := byID[ident]
+		text, missing, refusal := readSelected(tree, path, path)
+		if refusal != "" {
+			return nil, refusal
+		}
+		if missing {
+			report.Findings = append(report.Findings, NewFinding("missing-traceability-artifact", path,
+				"the declared traceability artifact is absent"))
+			continue
+		}
+		report.Scanned = append(report.Scanned, path)
+		report.Inspected++
+		contents[ident] = text
+	}
+	return contents, ""
 }
 
 // decodeTraceability projects the declared artifact vocabulary. Unknown keys

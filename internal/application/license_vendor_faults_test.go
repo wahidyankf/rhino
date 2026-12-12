@@ -16,12 +16,36 @@ const licenseFaultBase = "schema: rhino/repo-config/v2\npolicies:\n  conventions
 func TestLicenseRefusesAMalformedPolicy(t *testing.T) {
 	t.Parallel()
 
-	cases := []struct {
-		name   string
-		fields string
-		links  []string
-		reason string
-	}{
+	cases := licenseRefusesAMalformedPolicyCases()
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			tree := newMemoryTree("/root")
+			tree.files["repo-config.yml"] = licenseFaultBase + testCase.fields
+			tree.files["linked/LICENSE"] = "text\n"
+			for _, link := range testCase.links {
+				tree.links[link] = true
+			}
+			outcome := application.Execute(tree, args("convention", "license", "validate"), nil)
+			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, testCase.reason) {
+				t.Fatalf("expected refusal naming %q: %+v", testCase.reason, outcome)
+			}
+		})
+	}
+}
+
+// licenseRefusesAMalformedPolicyCase is one case TestLicenseRefusesAMalformedPolicy runs.
+type licenseRefusesAMalformedPolicyCase struct {
+	name   string
+	fields string
+	links  []string
+	reason string
+}
+
+// licenseRefusesAMalformedPolicyCases returns the cases TestLicenseRefusesAMalformedPolicy runs.
+func licenseRefusesAMalformedPolicyCases() []licenseRefusesAMalformedPolicyCase {
+	return []licenseRefusesAMalformedPolicyCase{
 		{
 			name:   "an unknown license key refuses rather than being ignored",
 			fields: "      bogus: x\n",
@@ -104,22 +128,6 @@ func TestLicenseRefusesAMalformedPolicy(t *testing.T) {
 			reason: "passes through a symbolic link, which RHINO never follows",
 		},
 	}
-	for _, testCase := range cases {
-		t.Run(testCase.name, func(t *testing.T) {
-			t.Parallel()
-
-			tree := newMemoryTree("/root")
-			tree.files["repo-config.yml"] = licenseFaultBase + testCase.fields
-			tree.files["linked/LICENSE"] = "text\n"
-			for _, link := range testCase.links {
-				tree.links[link] = true
-			}
-			outcome := application.Execute(tree, args("convention", "license", "validate"), nil)
-			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, testCase.reason) {
-				t.Fatalf("expected refusal naming %q: %+v", testCase.reason, outcome)
-			}
-		})
-	}
 }
 
 // vendorFaultBase opens a vendor policy; each row appends the one field it tests.
@@ -131,11 +139,31 @@ const vendorFaultBase = "schema: rhino/repo-config/v2\npolicies:\n  governance:\
 func TestVendorRefusesAMalformedVocabulary(t *testing.T) {
 	t.Parallel()
 
-	cases := []struct {
-		name   string
-		fields string
-		reason string
-	}{
+	cases := vendorRefusesAMalformedVocabularyCases()
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			tree := newMemoryTree("/root")
+			tree.files["repo-config.yml"] = vendorFaultBase + testCase.fields
+			outcome := application.Execute(tree, args("governance", "vendor", "validate"), nil)
+			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, testCase.reason) {
+				t.Fatalf("expected refusal naming %q: %+v", testCase.reason, outcome)
+			}
+		})
+	}
+}
+
+// vendorRefusesAMalformedVocabularyCase is one case TestVendorRefusesAMalformedVocabulary runs.
+type vendorRefusesAMalformedVocabularyCase struct {
+	name   string
+	fields string
+	reason string
+}
+
+// vendorRefusesAMalformedVocabularyCases returns the cases TestVendorRefusesAMalformedVocabulary runs.
+func vendorRefusesAMalformedVocabularyCases() []vendorRefusesAMalformedVocabularyCase {
+	return []vendorRefusesAMalformedVocabularyCase{
 		{
 			name:   "roots that are not a list name no roots",
 			fields: "      roots: x\n",
@@ -186,18 +214,6 @@ func TestVendorRefusesAMalformedVocabulary(t *testing.T) {
 			fields: "      vocabulary-exceptions:\n        - term: t\n          paths: [1]\n",
 			reason: "vendor.vocabulary-exceptions names no paths",
 		},
-	}
-	for _, testCase := range cases {
-		t.Run(testCase.name, func(t *testing.T) {
-			t.Parallel()
-
-			tree := newMemoryTree("/root")
-			tree.files["repo-config.yml"] = vendorFaultBase + testCase.fields
-			outcome := application.Execute(tree, args("governance", "vendor", "validate"), nil)
-			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, testCase.reason) {
-				t.Fatalf("expected refusal naming %q: %+v", testCase.reason, outcome)
-			}
-		})
 	}
 }
 

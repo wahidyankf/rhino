@@ -72,34 +72,14 @@ type surfaceWalk struct {
 // reached the link by. chain holds every link already followed on the way
 // here: meeting one of them again is a cycle, which would never end.
 func (w surfaceWalk) follow(pointer string, link TreeLink, chain []string, reached *[]reachedFile) *surfaceRefusal {
-	switch link.Kind {
-	case LinkOutside:
-		return &surfaceRefusal{
-			code:   domain.PathEscapesRoot,
-			reason: pointer + ": a declared surface reaches a symbolic link that leads outside the repository root",
-		}
-	case LinkUnresolved:
-		return &surfaceRefusal{
-			code:   domain.FileUnreadable,
-			reason: pointer + ": a declared surface reaches a symbolic link whose target cannot be resolved",
-		}
+	if refusal := brokenLink(pointer, link); refusal != nil {
+		return refusal
 	}
 	prefix := ""
 	if link.Target != "" {
 		prefix = link.Target + "/"
 	}
-	admit := func(path, source string) {
-		if w.governs(path) && !scanExcluded(path, w.excluded) {
-			*reached = append(*reached, reachedFile{path: path, source: source})
-		}
-	}
-	for _, source := range w.walked {
-		if source == link.Target {
-			admit(pointer, source)
-		} else if strings.HasPrefix(source, prefix) {
-			admit(pointer+"/"+source[len(prefix):], source)
-		}
-	}
+	w.admitWalked(pointer, link.Target, prefix, reached)
 	for _, next := range w.links {
 		if !strings.HasPrefix(next.Path, prefix) {
 			continue
@@ -119,6 +99,41 @@ func (w surfaceWalk) follow(pointer string, link TreeLink, chain []string, reach
 		}
 	}
 	return nil
+}
+
+// brokenLink refuses a link that leads outside the repository root or whose
+// target cannot be resolved.
+func brokenLink(pointer string, link TreeLink) *surfaceRefusal {
+	switch link.Kind {
+	case LinkOutside:
+		return &surfaceRefusal{
+			code:   domain.PathEscapesRoot,
+			reason: pointer + ": a declared surface reaches a symbolic link that leads outside the repository root",
+		}
+	case LinkUnresolved:
+		return &surfaceRefusal{
+			code:   domain.FileUnreadable,
+			reason: pointer + ": a declared surface reaches a symbolic link whose target cannot be resolved",
+		}
+	}
+	return nil
+}
+
+// admitWalked records each walked file the link reaches under the pointer's
+// name, when the surface governs it and the scan does not exclude it.
+func (w surfaceWalk) admitWalked(pointer, target, prefix string, reached *[]reachedFile) {
+	admit := func(path, source string) {
+		if w.governs(path) && !scanExcluded(path, w.excluded) {
+			*reached = append(*reached, reachedFile{path: path, source: source})
+		}
+	}
+	for _, source := range w.walked {
+		if source == target {
+			admit(pointer, source)
+		} else if strings.HasPrefix(source, prefix) {
+			admit(pointer+"/"+source[len(prefix):], source)
+		}
+	}
 }
 
 // reaches reports whether any glob could match a path at or under path. It is

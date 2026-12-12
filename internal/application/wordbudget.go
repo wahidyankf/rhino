@@ -16,10 +16,7 @@ import (
 func wordBudgetValidate(document *config.Document, tree Tree, format Format) Outcome {
 	mapping, ok := document.PolicyGroup(groupGovernance, validatorWordBudget)
 	if !ok {
-		report := NewReport(validatorWordBudget, subjectFile)
-		report.Refusal = new("policies.governance.word-budget is not declared, and RHINO holds no default for it")
-		report.RefusalCode = domain.ConfigUndeclared
-		return report.Render(format)
+		return undeclaredPolicy(validatorWordBudget, subjectFile, "policies.governance.word-budget", format)
 	}
 	if raw, present := mapping[keySurfaces]; !present || raw == nil {
 		return wordBudgetRefused(format, domain.ConfigUnusable,
@@ -43,36 +40,38 @@ func wordBudgetValidate(document *config.Document, tree Tree, format Format) Out
 	}
 	report := NewReport(validatorWordBudget, subjectFile)
 	for _, file := range files {
-		path := file.path
-		if !isMarkdown(path) {
-			continue
-		}
-		limit := budget.limit(path)
-		if limit == nil {
-			continue
-		}
-		text, readErr := tree.Read(file.source)
-		if readErr != nil {
-			switch readErr.Kind {
-			case ReadMissing:
-				continue
-			case ReadNotText:
-				return wordBudgetRefused(format, domain.FileUnreadable, path+": holds no text")
-			default:
-				return wordBudgetRefused(format, domain.FileUnreadable, path+": "+readErr.Reason)
-			}
-		}
-		report.Scanned = append(report.Scanned, path)
-		report.Inspected++
-		if words := budget.countWords(text); words > *limit {
-			finding := NewFinding("word-limit-exceeded", path,
-				"is longer than its declared word budget")
-			finding.Details = append(finding.Details,
-				CountDetail("words", words), CountDetail("limit", *limit))
-			report.Findings = append(report.Findings, finding)
+		if unreadable := budget.check(tree, file, report); unreadable != "" {
+			return wordBudgetRefused(format, domain.FileUnreadable, unreadable)
 		}
 	}
 	return report.Render(format)
+}
+
+// check counts one reached Markdown file that has a declared limit against
+// it, and returns why the run is refused when the file cannot be read.
+func (b *wordBudget) check(tree Tree, file reachedFile, report *Report) string {
+	path := file.path
+	if !isMarkdown(path) {
+		return ""
+	}
+	limit := b.limit(path)
+	if limit == nil {
+		return ""
+	}
+	text, missing, refusal := readSelected(tree, file.source, path)
+	if refusal != "" || missing {
+		return refusal
+	}
+	report.Scanned = append(report.Scanned, path)
+	report.Inspected++
+	if words := b.countWords(text); words > *limit {
+		finding := NewFinding("word-limit-exceeded", path,
+			"is longer than its declared word budget")
+		finding.Details = append(finding.Details,
+			CountDetail("words", words), CountDetail("limit", *limit))
+		report.Findings = append(report.Findings, finding)
+	}
+	return ""
 }
 
 func wordBudgetRefused(format Format, code domain.ErrorCode, reason string) Outcome {

@@ -67,10 +67,7 @@ type linkDestination struct {
 func internalLinkValidate(document *config.Document, tree Tree, format Format) Outcome {
 	mapping, ok := document.PolicyGroup("markdown", validatorInternalLink)
 	if !ok {
-		report := NewReport(validatorInternalLink, "link")
-		report.Refusal = new("policies.markdown.internal-link is not declared, and RHINO holds no default for it")
-		report.RefusalCode = domain.ConfigUndeclared
-		return report.Render(format)
+		return undeclaredPolicy(validatorInternalLink, "link", "policies.markdown.internal-link", format)
 	}
 	excluded, refusal := decodeInternalLink(mapping)
 	if refusal != nil {
@@ -91,16 +88,12 @@ func internalLinkValidate(document *config.Document, tree Tree, format Format) O
 	}
 	report := NewReport(validatorInternalLink, "link")
 	for _, path := range scanMarkdown(tree.Files(), shared) {
-		text, readErr := tree.Read(path)
-		if readErr != nil {
-			switch readErr.Kind {
-			case ReadMissing:
-				continue
-			case ReadNotText:
-				return internalLinkRefused(format, domain.FileUnreadable, path+": holds no text")
-			default:
-				return internalLinkRefused(format, domain.FileUnreadable, path+": "+readErr.Reason)
-			}
+		text, absent, unreadable := readSelected(tree, path, path)
+		if unreadable != "" {
+			return internalLinkRefused(format, domain.FileUnreadable, unreadable)
+		}
+		if absent {
+			continue
 		}
 		// An excluded source is read but not scanned for links. It stays in
 		// the corpus as a perfectly valid target for links elsewhere.

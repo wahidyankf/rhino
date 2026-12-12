@@ -173,14 +173,47 @@ func dropFile(path string) func(map[string]string) {
 func TestGateWiringRules(t *testing.T) {
 	t.Parallel()
 
-	cases := []struct {
-		name   string
-		config string
-		mutate func(map[string]string)
-		exit   int
-		kinds  []string
-		code   string
-	}{
+	cases := gateWiringRulesCases()
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			files := wiringFiles()
+			if test.mutate != nil {
+				test.mutate(files)
+			}
+			result := runGateWiring(t, test.config, files, "--output", "json")
+			if result.exit != test.exit {
+				t.Fatalf("exit %d; want %d\nstdout: %s\nstderr: %s", result.exit, test.exit, result.stdout, result.stderr)
+			}
+			if test.code != "" && result.code != test.code {
+				t.Fatalf("refusal code %q; want %q: %s", result.code, test.code, result.message)
+			}
+			for _, kind := range test.kinds {
+				if !wiringHasKind(result.kinds, kind) {
+					t.Fatalf("findings %v do not include %s", result.kinds, kind)
+				}
+			}
+			if test.exit == 0 && len(result.kinds) != 0 {
+				t.Fatalf("clean run reported findings %v", result.kinds)
+			}
+		})
+	}
+}
+
+// gateWiringRulesCase is one case TestGateWiringRules runs.
+type gateWiringRulesCase struct {
+	name   string
+	config string
+	mutate func(map[string]string)
+	exit   int
+	kinds  []string
+	code   string
+}
+
+// gateWiringRulesCases returns the cases TestGateWiringRules runs.
+func gateWiringRulesCases() []gateWiringRulesCase {
+	return []gateWiringRulesCase{
 		{name: "W01 passes when every surface with entries is called", config: wiringConfig, exit: 0},
 		{
 			name: "W01 fails when a surface with entries is called by nothing", config: wiringConfig,
@@ -270,31 +303,6 @@ func TestGateWiringRules(t *testing.T) {
 			config: "schema: rhino/repo-config/v2\ngates:\n  entries: []\n  wiring:\n    ci:\n      none: No workflows.\n",
 			exit:   2, code: "rhino.config.unusable",
 		},
-	}
-	for _, test := range cases {
-		t.Run(test.name, func(t *testing.T) {
-			t.Parallel()
-
-			files := wiringFiles()
-			if test.mutate != nil {
-				test.mutate(files)
-			}
-			result := runGateWiring(t, test.config, files, "--output", "json")
-			if result.exit != test.exit {
-				t.Fatalf("exit %d; want %d\nstdout: %s\nstderr: %s", result.exit, test.exit, result.stdout, result.stderr)
-			}
-			if test.code != "" && result.code != test.code {
-				t.Fatalf("refusal code %q; want %q: %s", result.code, test.code, result.message)
-			}
-			for _, kind := range test.kinds {
-				if !wiringHasKind(result.kinds, kind) {
-					t.Fatalf("findings %v do not include %s", result.kinds, kind)
-				}
-			}
-			if test.exit == 0 && len(result.kinds) != 0 {
-				t.Fatalf("clean run reported findings %v", result.kinds)
-			}
-		})
 	}
 }
 

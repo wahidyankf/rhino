@@ -113,10 +113,7 @@ type fencedBlock struct {
 func mermaidValidate(document *config.Document, tree Tree, files []string, stdin *string, format Format) Outcome {
 	mapping, ok := document.PolicyGroup("markdown", validatorMermaid)
 	if !ok {
-		report := NewReport(validatorMermaid, "diagram")
-		report.Refusal = new("policies.markdown.mermaid is not declared, and RHINO holds no default for it")
-		report.RefusalCode = domain.ConfigUndeclared
-		return report.Render(format)
+		return undeclaredPolicy(validatorMermaid, "diagram", "policies.markdown.mermaid", format)
 	}
 	rules, refusal := decodeMermaid(mapping)
 	if refusal != nil {

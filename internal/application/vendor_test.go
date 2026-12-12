@@ -20,14 +20,43 @@ const vendorBase = "schema: rhino/repo-config/v2\npolicies:\n  governance:\n    
 func TestExecuteVendorCleanAndFindings(t *testing.T) {
 	t.Parallel()
 
-	cases := []struct {
-		name     string
-		config   string
-		files    map[string]string
-		exitCode int
-		contains []string
-		absent   []string
-	}{
+	cases := executeVendorCleanAndFindingsCases()
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			tree := vendorTree(testCase.config, testCase.files)
+			outcome := application.Execute(tree, args("governance", "vendor", "validate"), nil)
+			if outcome.ExitCode != testCase.exitCode {
+				t.Fatalf("expected exit %d: %+v", testCase.exitCode, outcome)
+			}
+			for _, want := range testCase.contains {
+				if !strings.Contains(outcome.Stdout+outcome.Stderr, want) {
+					t.Fatalf("expected %q in %+v", want, outcome)
+				}
+			}
+			for _, want := range testCase.absent {
+				if strings.Contains(outcome.Stdout+outcome.Stderr, want) {
+					t.Fatalf("expected %q absent from %+v", want, outcome)
+				}
+			}
+		})
+	}
+}
+
+// executeVendorCleanAndFindingsCase is one case TestExecuteVendorCleanAndFindings runs.
+type executeVendorCleanAndFindingsCase struct {
+	name     string
+	config   string
+	files    map[string]string
+	exitCode int
+	contains []string
+	absent   []string
+}
+
+// executeVendorCleanAndFindingsCases returns the cases TestExecuteVendorCleanAndFindings runs.
+func executeVendorCleanAndFindingsCases() []executeVendorCleanAndFindingsCase {
+	return []executeVendorCleanAndFindingsCase{
 		{
 			name:     "a vendor policy with no roots checks no files and reports clean",
 			config:   vendorBase + "      forbidden-terms: [vendor-name]\n",
@@ -129,27 +158,6 @@ func TestExecuteVendorCleanAndFindings(t *testing.T) {
 				"term=beta",
 			},
 		},
-	}
-	for _, testCase := range cases {
-		t.Run(testCase.name, func(t *testing.T) {
-			t.Parallel()
-
-			tree := vendorTree(testCase.config, testCase.files)
-			outcome := application.Execute(tree, args("governance", "vendor", "validate"), nil)
-			if outcome.ExitCode != testCase.exitCode {
-				t.Fatalf("expected exit %d: %+v", testCase.exitCode, outcome)
-			}
-			for _, want := range testCase.contains {
-				if !strings.Contains(outcome.Stdout+outcome.Stderr, want) {
-					t.Fatalf("expected %q in %+v", want, outcome)
-				}
-			}
-			for _, want := range testCase.absent {
-				if strings.Contains(outcome.Stdout+outcome.Stderr, want) {
-					t.Fatalf("expected %q absent from %+v", want, outcome)
-				}
-			}
-		})
 	}
 }
 

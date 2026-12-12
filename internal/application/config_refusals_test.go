@@ -16,12 +16,32 @@ const emojiPolicy = "policies:\n  conventions:\n    emoji:\n      prohibited:\n 
 func TestConfigurationRefusesAMalformedDeclaration(t *testing.T) {
 	t.Parallel()
 
-	cases := []struct {
-		name   string
-		config string
-		words  []string
-		reason string
-	}{
+	cases := configurationRefusesAMalformedDeclarationCases()
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			tree := newMemoryTree("/root")
+			tree.files["repo-config.yml"] = testCase.config
+			outcome := application.Execute(tree, args(testCase.words...), nil)
+			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, testCase.reason) {
+				t.Fatalf("expected refusal naming %q: %+v", testCase.reason, outcome)
+			}
+		})
+	}
+}
+
+// configurationRefusesAMalformedDeclarationCase is one case TestConfigurationRefusesAMalformedDeclaration runs.
+type configurationRefusesAMalformedDeclarationCase struct {
+	name   string
+	config string
+	words  []string
+	reason string
+}
+
+// configurationRefusesAMalformedDeclarationCases returns the cases TestConfigurationRefusesAMalformedDeclaration runs.
+func configurationRefusesAMalformedDeclarationCases() []configurationRefusesAMalformedDeclarationCase {
+	return []configurationRefusesAMalformedDeclarationCase{
 		{
 			name:   "text that is not YAML refuses at the configuration file",
 			config: "schema: [\n",
@@ -97,18 +117,6 @@ func TestConfigurationRefusesAMalformedDeclaration(t *testing.T) {
 			words:  []string{"harness", "adapters", "validate"},
 			reason: "no adapter profiles are declared",
 		},
-	}
-	for _, testCase := range cases {
-		t.Run(testCase.name, func(t *testing.T) {
-			t.Parallel()
-
-			tree := newMemoryTree("/root")
-			tree.files["repo-config.yml"] = testCase.config
-			outcome := application.Execute(tree, args(testCase.words...), nil)
-			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, testCase.reason) {
-				t.Fatalf("expected refusal naming %q: %+v", testCase.reason, outcome)
-			}
-		})
 	}
 }
 

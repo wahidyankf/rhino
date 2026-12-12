@@ -147,12 +147,33 @@ func owned() uint32 { return uint32(os.Geteuid()) } //nolint:gosec // A user ID 
 //nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestReadPrimaryLocalFileFollowsOnlyALinkedWorktreeWithAConfig(t *testing.T) {
 	tree := &DiskTree{Dir: "/work"}
-	cases := []struct {
-		name    string
-		files   mapOpener
-		want    error
-		content string
-	}{
+	cases := readPrimaryLocalFileFollowsOnlyALinkedWorktreeWithAConfigCases()
+	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			withOpener(t, testCase.files)
+			data, err := tree.ReadPrimaryLocalFile("agent-context.local.yml")
+			if (testCase.want == nil && err != nil) || (testCase.want != nil && !errors.Is(err, testCase.want)) {
+				t.Fatalf("ReadPrimaryLocalFile error = %v, want %v", err, testCase.want)
+			}
+			if string(data) != testCase.content {
+				t.Fatalf("ReadPrimaryLocalFile data = %q, want %q", data, testCase.content)
+			}
+		})
+	}
+}
+
+// readPrimaryLocalFileFollowsOnlyALinkedWorktreeWithAConfigCase is one case TestReadPrimaryLocalFileFollowsOnlyALinkedWorktreeWithAConfig runs.
+type readPrimaryLocalFileFollowsOnlyALinkedWorktreeWithAConfigCase struct {
+	name    string
+	files   mapOpener
+	want    error
+	content string
+}
+
+// readPrimaryLocalFileFollowsOnlyALinkedWorktreeWithAConfigCases returns the cases TestReadPrimaryLocalFileFollowsOnlyALinkedWorktreeWithAConfig runs.
+func readPrimaryLocalFileFollowsOnlyALinkedWorktreeWithAConfigCases() []readPrimaryLocalFileFollowsOnlyALinkedWorktreeWithAConfigCase {
+	return []readPrimaryLocalFileFollowsOnlyALinkedWorktreeWithAConfigCase{
 		{
 			name: "primary read succeeds for an owned, private file",
 			files: linkedTree(map[string]fakeHandle{
@@ -219,19 +240,6 @@ func TestReadPrimaryLocalFileFollowsOnlyALinkedWorktreeWithAConfig(t *testing.T)
 			}),
 			want: application.ErrLocalFileMissing,
 		},
-	}
-	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
-	for _, testCase := range cases {
-		t.Run(testCase.name, func(t *testing.T) {
-			withOpener(t, testCase.files)
-			data, err := tree.ReadPrimaryLocalFile("agent-context.local.yml")
-			if (testCase.want == nil && err != nil) || (testCase.want != nil && !errors.Is(err, testCase.want)) {
-				t.Fatalf("ReadPrimaryLocalFile error = %v, want %v", err, testCase.want)
-			}
-			if string(data) != testCase.content {
-				t.Fatalf("ReadPrimaryLocalFile data = %q, want %q", data, testCase.content)
-			}
-		})
 	}
 }
 

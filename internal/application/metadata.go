@@ -95,10 +95,7 @@ func schemaPosition(kind metadataSchema, key string) (int, bool) {
 func metadataValidate(document *config.Document, tree Tree, format Format) Outcome {
 	mapping, ok := document.PolicyGroup("markdown", validatorMetadata)
 	if !ok {
-		report := NewReport(validatorMetadata, subjectFile)
-		report.Refusal = new("policies.markdown.metadata is not declared, and RHINO holds no default for it")
-		report.RefusalCode = domain.ConfigUndeclared
-		return report.Render(format)
+		return undeclaredPolicy(validatorMetadata, subjectFile, "policies.markdown.metadata", format)
 	}
 	surfaces, refusal := decodeMetadata(mapping)
 	if refusal != nil {
@@ -141,16 +138,12 @@ func metadataValidate(document *config.Document, tree Tree, format Format) Outco
 		if governed < 0 {
 			continue
 		}
-		text, readErr := tree.Read(file.source)
-		if readErr != nil {
-			switch readErr.Kind {
-			case ReadMissing:
-				continue
-			case ReadNotText:
-				return metadataRefused(format, domain.FileUnreadable, path+": holds no text")
-			default:
-				return metadataRefused(format, domain.FileUnreadable, path+": "+readErr.Reason)
-			}
+		text, absent, unreadable := readSelected(tree, file.source, path)
+		if unreadable != "" {
+			return metadataRefused(format, domain.FileUnreadable, unreadable)
+		}
+		if absent {
+			continue
 		}
 		report.Scanned = append(report.Scanned, path)
 		report.Inspected++

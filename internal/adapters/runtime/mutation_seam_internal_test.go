@@ -224,23 +224,7 @@ func TestDiskMutationApplyIndexSweepsEveryCall(t *testing.T) {
 
 //nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestDiskMutationVerifyCleanReportsWhatTheReplayChanged(t *testing.T) {
-	cases := []struct {
-		name    string
-		script  gitScript
-		mutate  func(m *memFS, dir string) error
-		code    int
-		changes []string
-	}{
-		{name: "clean replay", script: defaultScript(), mutate: noMutation, code: 0},
-		{
-			name: "created path", script: gitScript{index: defaultScript().index, untracked: "new.txt\x00"},
-			mutate: noMutation, code: 1, changes: []string{"new.txt"},
-		},
-		{
-			name: "tracked path", script: gitScript{index: defaultScript().index, diff: "a.txt\x00"},
-			mutate: noMutation, code: 1, changes: []string{"a.txt"},
-		},
-	}
+	cases := diskMutationVerifyCleanReportsWhatTheReplayChangedCases()
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
 			m := mutationRepository(&callLog{})
@@ -289,6 +273,30 @@ func TestDiskMutationVerifyCleanReportsWhatTheReplayChanged(t *testing.T) {
 				t.Fatalf("VerifyClean(%s) succeeded, want a refusal", name)
 			}
 		})
+	}
+}
+
+// diskMutationVerifyCleanReportsWhatTheReplayChangedCase is one case TestDiskMutationVerifyCleanReportsWhatTheReplayChanged runs.
+type diskMutationVerifyCleanReportsWhatTheReplayChangedCase struct {
+	name    string
+	script  gitScript
+	mutate  func(m *memFS, dir string) error
+	code    int
+	changes []string
+}
+
+// diskMutationVerifyCleanReportsWhatTheReplayChangedCases returns the cases TestDiskMutationVerifyCleanReportsWhatTheReplayChanged runs.
+func diskMutationVerifyCleanReportsWhatTheReplayChangedCases() []diskMutationVerifyCleanReportsWhatTheReplayChangedCase {
+	return []diskMutationVerifyCleanReportsWhatTheReplayChangedCase{
+		{name: "clean replay", script: defaultScript(), mutate: noMutation, code: 0},
+		{
+			name: "created path", script: gitScript{index: defaultScript().index, untracked: "new.txt\x00"},
+			mutate: noMutation, code: 1, changes: []string{"new.txt"},
+		},
+		{
+			name: "tracked path", script: gitScript{index: defaultScript().index, diff: "a.txt\x00"},
+			mutate: noMutation, code: 1, changes: []string{"a.txt"},
+		},
 	}
 }
 

@@ -29,15 +29,47 @@ func (f linkTree) Links() []TreeLink                { return f.links }
 func TestSurfaceFilesFollowsOnlyReachedLinks(t *testing.T) {
 	t.Parallel()
 
-	tests := []struct {
-		name     string
-		tree     linkTree
-		globs    []string
-		excluded []string
-		want     []reachedFile
-		code     domain.ErrorCode
-		refused  bool
-	}{
+	tests := surfaceFilesFollowsOnlyReachedLinksCases()
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			got, refusal := surfaceFiles(test.tree, test.globs, test.excluded)
+			if test.refused {
+				if refusal == nil || refusal.code != test.code {
+					t.Fatalf("got refusal %+v, want code %v", refusal, test.code)
+				}
+				return
+			}
+			if refusal != nil {
+				t.Fatalf("unexpected refusal %+v", refusal)
+			}
+			if len(got) != len(test.want) {
+				t.Fatalf("got %+v, want %+v", got, test.want)
+			}
+			for index := range got {
+				if got[index] != test.want[index] {
+					t.Fatalf("got %+v, want %+v", got, test.want)
+				}
+			}
+		})
+	}
+}
+
+// surfaceFilesFollowsOnlyReachedLinksCase is one case TestSurfaceFilesFollowsOnlyReachedLinks runs.
+type surfaceFilesFollowsOnlyReachedLinksCase struct {
+	name     string
+	tree     linkTree
+	globs    []string
+	excluded []string
+	want     []reachedFile
+	code     domain.ErrorCode
+	refused  bool
+}
+
+// surfaceFilesFollowsOnlyReachedLinksCases returns the cases TestSurfaceFilesFollowsOnlyReachedLinks runs.
+func surfaceFilesFollowsOnlyReachedLinksCases() []surfaceFilesFollowsOnlyReachedLinksCase {
+	return []surfaceFilesFollowsOnlyReachedLinksCase{
 		{
 			name:  "inside target is followed under the link path",
 			tree:  linkTree{files: []string{"held/a.md", "other.md"}, links: []TreeLink{{Path: "linked", Target: "held", Kind: LinkWithin}}},
@@ -93,29 +125,5 @@ func TestSurfaceFilesFollowsOnlyReachedLinks(t *testing.T) {
 			excluded: []string{"vendor"},
 			want:     []reachedFile{{path: "docs/a.md", source: "docs/a.md"}},
 		},
-	}
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			t.Parallel()
-
-			got, refusal := surfaceFiles(test.tree, test.globs, test.excluded)
-			if test.refused {
-				if refusal == nil || refusal.code != test.code {
-					t.Fatalf("got refusal %+v, want code %v", refusal, test.code)
-				}
-				return
-			}
-			if refusal != nil {
-				t.Fatalf("unexpected refusal %+v", refusal)
-			}
-			if len(got) != len(test.want) {
-				t.Fatalf("got %+v, want %+v", got, test.want)
-			}
-			for index := range got {
-				if got[index] != test.want[index] {
-					t.Fatalf("got %+v, want %+v", got, test.want)
-				}
-			}
-		})
 	}
 }

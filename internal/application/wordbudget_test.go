@@ -20,14 +20,43 @@ const wordBudgetBase = "schema: rhino/repo-config/v2\npolicies:\n  governance:\n
 func TestExecuteWordBudgetFindings(t *testing.T) {
 	t.Parallel()
 
-	cases := []struct {
-		name     string
-		config   string
-		files    map[string]string
-		exitCode int
-		contains []string
-		absent   []string
-	}{
+	cases := executeWordBudgetFindingsCases()
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			outcome := application.Execute(wordBudgetTree(testCase.config, testCase.files),
+				args("governance", "word-budget", "validate"), nil)
+			if outcome.ExitCode != testCase.exitCode {
+				t.Fatalf("exit code %d, want %d: %+v", outcome.ExitCode, testCase.exitCode, outcome)
+			}
+			for _, want := range testCase.contains {
+				if !strings.Contains(outcome.Stdout+outcome.Stderr, want) {
+					t.Fatalf("output misses %q: %+v", want, outcome)
+				}
+			}
+			for _, missing := range testCase.absent {
+				if strings.Contains(outcome.Stdout+outcome.Stderr, missing) {
+					t.Fatalf("output unexpectedly contains %q: %+v", missing, outcome)
+				}
+			}
+		})
+	}
+}
+
+// executeWordBudgetFindingsCase is one case TestExecuteWordBudgetFindings runs.
+type executeWordBudgetFindingsCase struct {
+	name     string
+	config   string
+	files    map[string]string
+	exitCode int
+	contains []string
+	absent   []string
+}
+
+// executeWordBudgetFindingsCases returns the cases TestExecuteWordBudgetFindings runs.
+func executeWordBudgetFindingsCases() []executeWordBudgetFindingsCase {
+	return []executeWordBudgetFindingsCase{
 		{
 			name:   "a repository under budget reports clean and lists what it read",
 			config: wordBudgetBase + "      count: letters-and-digits\n      surfaces:\n        - glob: \"**/*.md\"\n          fail: 3\n",
@@ -190,27 +219,6 @@ func TestExecuteWordBudgetFindings(t *testing.T) {
 				"a.md: is longer than its declared word budget (words=3, limit=1)",
 			},
 		},
-	}
-	for _, testCase := range cases {
-		t.Run(testCase.name, func(t *testing.T) {
-			t.Parallel()
-
-			outcome := application.Execute(wordBudgetTree(testCase.config, testCase.files),
-				args("governance", "word-budget", "validate"), nil)
-			if outcome.ExitCode != testCase.exitCode {
-				t.Fatalf("exit code %d, want %d: %+v", outcome.ExitCode, testCase.exitCode, outcome)
-			}
-			for _, want := range testCase.contains {
-				if !strings.Contains(outcome.Stdout+outcome.Stderr, want) {
-					t.Fatalf("output misses %q: %+v", want, outcome)
-				}
-			}
-			for _, missing := range testCase.absent {
-				if strings.Contains(outcome.Stdout+outcome.Stderr, missing) {
-					t.Fatalf("output unexpectedly contains %q: %+v", missing, outcome)
-				}
-			}
-		})
 	}
 }
 

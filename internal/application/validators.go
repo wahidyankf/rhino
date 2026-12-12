@@ -40,29 +40,12 @@ func isEmoji(character rune) bool {
 func emojiValidate(document *config.Document, tree Tree, format Format) Outcome {
 	mapping, found := document.PolicyGroup("conventions", validatorEmoji)
 	if !found {
-		report := NewReport(validatorEmoji, subjectFile)
-		report.Refusal = new("policies.conventions.emoji is not declared, and RHINO holds no default for it")
-		report.RefusalCode = domain.ConfigUndeclared
-		return report.Render(format)
+		return undeclaredPolicy(validatorEmoji, subjectFile, "policies.conventions.emoji", format)
 	}
-	raw, found := mapping["prohibited"].([]any)
+	globs, found := emojiGlobs(mapping)
 	if !found {
 		return emojiRefused(format, domain.ConfigUnusable,
 			"convention-emoji.prohibited names no glob")
-	}
-	var globs []string
-	for _, item := range raw {
-		member, ok := item.(map[string]any)
-		if !ok {
-			return emojiRefused(format, domain.ConfigUnusable,
-				"convention-emoji.prohibited names no glob")
-		}
-		glob := valueAs[string](member[keyGlob])
-		if strings.TrimSpace(glob) == "" {
-			return emojiRefused(format, domain.ConfigUnusable,
-				"convention-emoji.prohibited names no glob")
-		}
-		globs = append(globs, glob)
 	}
 	// The prohibited surfaces select from the shared corpus, the way the
 	// oracle's surface walk drops shared-excluded directories first.
@@ -76,34 +59,59 @@ func emojiValidate(document *config.Document, tree Tree, format Format) Outcome 
 	}
 	report := NewReport(validatorEmoji, subjectFile)
 	for _, path := range selected {
-		text, readErr := tree.Read(path)
-		if readErr != nil {
-			switch readErr.Kind {
-			case ReadMissing:
-				continue
-			case ReadNotText:
-				return emojiRefused(format, domain.FileUnreadable, path+": holds no text")
-			default:
-				return emojiRefused(format, domain.FileUnreadable, path+": "+readErr.Reason)
-			}
+		text, missing, refusal := readSelected(tree, path, path)
+		if refusal != "" {
+			return emojiRefused(format, domain.FileUnreadable, refusal)
+		}
+		if missing {
+			continue
 		}
 		report.Scanned = append(report.Scanned, path)
 		report.Inspected++
-		for number, line := range strings.Split(strings.TrimSuffix(text, "\n"), "\n") {
-			// One finding per line: three emoji on one line are one edit.
-			for _, character := range line {
-				if isEmoji(character) {
-					finding := NewFinding("emoji-in-prohibited-file", path, "holds an emoji code point")
-					at := number + 1
-					finding.Line = &at
-					finding.Details = append(finding.Details, TextDetail("codePoint", fmt.Sprintf("U+%04X", character)))
-					report.Findings = append(report.Findings, finding)
-					break
-				}
+		report.Findings = append(report.Findings, emojiFindings(path, text)...)
+	}
+	return report.Render(format)
+}
+
+// emojiGlobs reads the prohibited globs, or reports false when one is not a
+// mapping with a glob.
+func emojiGlobs(mapping map[string]any) ([]string, bool) {
+	raw, found := mapping["prohibited"].([]any)
+	if !found {
+		return nil, false
+	}
+	globs := make([]string, 0, len(raw))
+	for _, item := range raw {
+		member, ok := item.(map[string]any)
+		if !ok {
+			return nil, false
+		}
+		glob := valueAs[string](member[keyGlob])
+		if strings.TrimSpace(glob) == "" {
+			return nil, false
+		}
+		globs = append(globs, glob)
+	}
+	return globs, true
+}
+
+// emojiFindings reports one finding per line that holds an emoji: three emoji
+// on one line are one edit.
+func emojiFindings(path, text string) []Finding {
+	var findings []Finding
+	for number, line := range strings.Split(strings.TrimSuffix(text, "\n"), "\n") {
+		for _, character := range line {
+			if isEmoji(character) {
+				finding := NewFinding("emoji-in-prohibited-file", path, "holds an emoji code point")
+				at := number + 1
+				finding.Line = &at
+				finding.Details = append(finding.Details, TextDetail("codePoint", fmt.Sprintf("U+%04X", character)))
+				findings = append(findings, finding)
+				break
 			}
 		}
 	}
-	return report.Render(format)
+	return findings
 }
 
 func emojiRefused(format Format, code domain.ErrorCode, reason string) Outcome {

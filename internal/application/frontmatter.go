@@ -34,10 +34,7 @@ type frontmatterEntry struct {
 func frontmatterValidate(document *config.Document, tree Tree, format Format) Outcome {
 	mapping, ok := document.PolicyGroup("markdown", validatorFrontmatter)
 	if !ok {
-		report := NewReport(validatorFrontmatter, subjectFile)
-		report.Refusal = new("policies.markdown.frontmatter is not declared, and RHINO holds no default for it")
-		report.RefusalCode = domain.ConfigUndeclared
-		return report.Render(format)
+		return undeclaredPolicy(validatorFrontmatter, subjectFile, "policies.markdown.frontmatter", format)
 	}
 	surfaces, refusal := decodeFrontmatter(mapping)
 	if refusal != nil {
@@ -76,16 +73,12 @@ func frontmatterValidate(document *config.Document, tree Tree, format Format) Ou
 		if governed < 0 {
 			continue
 		}
-		text, readErr := tree.Read(file.source)
-		if readErr != nil {
-			switch readErr.Kind {
-			case ReadMissing:
-				continue
-			case ReadNotText:
-				return frontmatterRefused(format, domain.FileUnreadable, path+": holds no text")
-			default:
-				return frontmatterRefused(format, domain.FileUnreadable, path+": "+readErr.Reason)
-			}
+		text, absent, unreadable := readSelected(tree, file.source, path)
+		if unreadable != "" {
+			return frontmatterRefused(format, domain.FileUnreadable, unreadable)
+		}
+		if absent {
+			continue
 		}
 		report.Scanned = append(report.Scanned, path)
 		report.Inspected++

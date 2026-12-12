@@ -20,13 +20,42 @@ const namingConfig = "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    
 func TestExecuteNamingFindingsAndClean(t *testing.T) {
 	t.Parallel()
 
-	cases := []struct {
-		name     string
-		files    map[string]string
-		exitCode int
-		contains []string
-		absent   []string
-	}{
+	cases := executeNamingFindingsAndCleanCases()
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			outcome := application.Execute(namingTree(namingConfig, testCase.files),
+				args("md", "naming", "validate"), nil)
+			if outcome.ExitCode != testCase.exitCode {
+				t.Fatalf("exit %d want %d: %+v", outcome.ExitCode, testCase.exitCode, outcome)
+			}
+			for _, want := range testCase.contains {
+				if !strings.Contains(outcome.Stderr, want) {
+					t.Fatalf("stderr misses %q: %+v", want, outcome)
+				}
+			}
+			for _, miss := range testCase.absent {
+				if strings.Contains(outcome.Stderr, miss) {
+					t.Fatalf("stderr holds %q: %+v", miss, outcome)
+				}
+			}
+		})
+	}
+}
+
+// executeNamingFindingsAndCleanCase is one case TestExecuteNamingFindingsAndClean runs.
+type executeNamingFindingsAndCleanCase struct {
+	name     string
+	files    map[string]string
+	exitCode int
+	contains []string
+	absent   []string
+}
+
+// executeNamingFindingsAndCleanCases returns the cases TestExecuteNamingFindingsAndClean runs.
+func executeNamingFindingsAndCleanCases() []executeNamingFindingsAndCleanCase {
+	return []executeNamingFindingsAndCleanCase{
 		{
 			name:     "kebab-case tree passes",
 			files:    map[string]string{"docs/guide.md": "# Guide\n", "docs/topics/page.md": "# Page\n"},
@@ -94,27 +123,6 @@ func TestExecuteNamingFindingsAndClean(t *testing.T) {
 			exitCode: 1,
 			contains: []string{"kebab-case style"},
 		},
-	}
-	for _, testCase := range cases {
-		t.Run(testCase.name, func(t *testing.T) {
-			t.Parallel()
-
-			outcome := application.Execute(namingTree(namingConfig, testCase.files),
-				args("md", "naming", "validate"), nil)
-			if outcome.ExitCode != testCase.exitCode {
-				t.Fatalf("exit %d want %d: %+v", outcome.ExitCode, testCase.exitCode, outcome)
-			}
-			for _, want := range testCase.contains {
-				if !strings.Contains(outcome.Stderr, want) {
-					t.Fatalf("stderr misses %q: %+v", want, outcome)
-				}
-			}
-			for _, miss := range testCase.absent {
-				if strings.Contains(outcome.Stderr, miss) {
-					t.Fatalf("stderr holds %q: %+v", miss, outcome)
-				}
-			}
-		})
 	}
 }
 

@@ -28,10 +28,7 @@ type layerPolicy struct {
 func layersValidate(document *config.Document, tree Tree, format Format) Outcome {
 	mapping, ok := document.PolicyGroup(groupGovernance, validatorLayers)
 	if !ok {
-		report := NewReport(validatorLayers, "governance directory")
-		report.Refusal = new("policies.governance.layers is not declared, and RHINO holds no default for it")
-		report.RefusalCode = domain.ConfigUndeclared
-		return report.Render(format)
+		return undeclaredPolicy(validatorLayers, "governance directory", "policies.governance.layers", format)
 	}
 	policy, refusal := decodeLayers(mapping)
 	if refusal != nil {

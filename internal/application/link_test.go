@@ -20,14 +20,46 @@ const linkConfig = "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    in
 func TestExecuteInternalLinkFindings(t *testing.T) {
 	t.Parallel()
 
-	cases := []struct {
-		name     string
-		files    map[string]string
-		links    []string
-		exitCode int
-		contains []string
-		absent   []string
-	}{
+	cases := executeInternalLinkFindingsCases()
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			tree := linkTree(linkConfig, testCase.files)
+			for _, link := range testCase.links {
+				tree.links[link] = true
+			}
+			outcome := application.Execute(tree, args("md", "internal-link", "validate"), nil)
+			if outcome.ExitCode != testCase.exitCode {
+				t.Fatalf("exit %d want %d: %+v", outcome.ExitCode, testCase.exitCode, outcome)
+			}
+			for _, want := range testCase.contains {
+				if !strings.Contains(outcome.Stderr, want) {
+					t.Fatalf("stderr misses %q: %+v", want, outcome)
+				}
+			}
+			for _, miss := range testCase.absent {
+				if strings.Contains(outcome.Stderr, miss) {
+					t.Fatalf("stderr holds %q: %+v", miss, outcome)
+				}
+			}
+		})
+	}
+}
+
+// executeInternalLinkFindingsCase is one case TestExecuteInternalLinkFindings runs.
+type executeInternalLinkFindingsCase struct {
+	name     string
+	files    map[string]string
+	links    []string
+	exitCode int
+	contains []string
+	absent   []string
+}
+
+// executeInternalLinkFindingsCases returns the cases TestExecuteInternalLinkFindings runs.
+func executeInternalLinkFindingsCases() []executeInternalLinkFindingsCase {
+	return []executeInternalLinkFindingsCase{
 		{
 			name:     "resolving links pass",
 			files:    map[string]string{"docs/a.md": "[guide](guide.md)\n", "docs/guide.md": "# guide\n"},
@@ -100,30 +132,6 @@ func TestExecuteInternalLinkFindings(t *testing.T) {
 			exitCode: 1,
 			contains: []string{"not a usable path", "does not exist"},
 		},
-	}
-	for _, testCase := range cases {
-		t.Run(testCase.name, func(t *testing.T) {
-			t.Parallel()
-
-			tree := linkTree(linkConfig, testCase.files)
-			for _, link := range testCase.links {
-				tree.links[link] = true
-			}
-			outcome := application.Execute(tree, args("md", "internal-link", "validate"), nil)
-			if outcome.ExitCode != testCase.exitCode {
-				t.Fatalf("exit %d want %d: %+v", outcome.ExitCode, testCase.exitCode, outcome)
-			}
-			for _, want := range testCase.contains {
-				if !strings.Contains(outcome.Stderr, want) {
-					t.Fatalf("stderr misses %q: %+v", want, outcome)
-				}
-			}
-			for _, miss := range testCase.absent {
-				if strings.Contains(outcome.Stderr, miss) {
-					t.Fatalf("stderr holds %q: %+v", miss, outcome)
-				}
-			}
-		})
 	}
 }
 

@@ -50,14 +50,47 @@ func conformingQualityTree() *memoryTree {
 func TestExecuteQualityGatesFindings(t *testing.T) {
 	t.Parallel()
 
-	cases := []struct {
-		name     string
-		setup    func(tree *memoryTree)
-		config   string
-		exitCode int
-		contains []string
-		absent   []string
-	}{
+	cases := executeQualityGatesFindingsCases()
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			tree := conformingQualityTree()
+			if testCase.config != "" {
+				tree.files["repo-config.yml"] = testCase.config
+			}
+			testCase.setup(tree)
+			outcome := application.Execute(tree, args("governance", "quality-gates", "validate", "--output", "json"), nil)
+			if outcome.ExitCode != testCase.exitCode {
+				t.Fatalf("expected exit %d: %+v", testCase.exitCode, outcome)
+			}
+			for _, want := range testCase.contains {
+				if !strings.Contains(outcome.Stdout+outcome.Stderr, want) {
+					t.Errorf("missing %q in:\n%s\n%s", want, outcome.Stdout, outcome.Stderr)
+				}
+			}
+			for _, missing := range testCase.absent {
+				if strings.Contains(outcome.Stdout+outcome.Stderr, missing) {
+					t.Errorf("unexpected %q in:\n%s\n%s", missing, outcome.Stdout, outcome.Stderr)
+				}
+			}
+		})
+	}
+}
+
+// executeQualityGatesFindingsCase is one case TestExecuteQualityGatesFindings runs.
+type executeQualityGatesFindingsCase struct {
+	name     string
+	setup    func(tree *memoryTree)
+	config   string
+	exitCode int
+	contains []string
+	absent   []string
+}
+
+// executeQualityGatesFindingsCases returns the cases TestExecuteQualityGatesFindings runs.
+func executeQualityGatesFindingsCases() []executeQualityGatesFindingsCase {
+	return []executeQualityGatesFindingsCase{
 		{
 			name:     "a conforming layout is clean and lists what it read",
 			setup:    func(_ *memoryTree) {},
@@ -216,31 +249,6 @@ func TestExecuteQualityGatesFindings(t *testing.T) {
 				`"rule":"QG05"`,
 			},
 		},
-	}
-	for _, testCase := range cases {
-		t.Run(testCase.name, func(t *testing.T) {
-			t.Parallel()
-
-			tree := conformingQualityTree()
-			if testCase.config != "" {
-				tree.files["repo-config.yml"] = testCase.config
-			}
-			testCase.setup(tree)
-			outcome := application.Execute(tree, args("governance", "quality-gates", "validate", "--output", "json"), nil)
-			if outcome.ExitCode != testCase.exitCode {
-				t.Fatalf("expected exit %d: %+v", testCase.exitCode, outcome)
-			}
-			for _, want := range testCase.contains {
-				if !strings.Contains(outcome.Stdout+outcome.Stderr, want) {
-					t.Errorf("missing %q in:\n%s\n%s", want, outcome.Stdout, outcome.Stderr)
-				}
-			}
-			for _, missing := range testCase.absent {
-				if strings.Contains(outcome.Stdout+outcome.Stderr, missing) {
-					t.Errorf("unexpected %q in:\n%s\n%s", missing, outcome.Stdout, outcome.Stderr)
-				}
-			}
-		})
 	}
 }
 

@@ -205,12 +205,43 @@ denials:
 func TestHarnessPlannerRefusesBeforeAnyWrite(t *testing.T) {
 	t.Parallel()
 
-	rows := []struct {
-		name   string
-		config string
-		files  map[string]string
-		cause  string
-	}{
+	rows := harnessPlannerRefusesBeforeAnyWriteCases()
+	for _, row := range rows {
+		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
+
+			for _, leaf := range [][]string{{"harness", "adapters", "validate"}, {"harness", "adapters", "generate"}} {
+				tree := harnessTree(row.config)
+				if row.files == nil {
+					tree.files["AGENTS.md"] = harnessRootInstruction
+				}
+				store := &memoryHarnessStore{tree: tree}
+				outcome := runHarnessGenerate(tree, store, &stubModelResolver{}, leaf...)
+				if outcome.ExitCode != 2 {
+					t.Fatalf("%v: exit = %d, want 2 (%q)", leaf, outcome.ExitCode, outcome.Stderr)
+				}
+				if !strings.Contains(outcome.Stderr, "[harness-adapters] "+row.cause) {
+					t.Fatalf("%v: stderr = %q, want it to contain %q", leaf, outcome.Stderr, row.cause)
+				}
+				if store.calls != 0 {
+					t.Fatalf("%v: refused planning wrote %d transactions, want none", leaf, store.calls)
+				}
+			}
+		})
+	}
+}
+
+// harnessPlannerRefusesBeforeAnyWriteCase is one case TestHarnessPlannerRefusesBeforeAnyWrite runs.
+type harnessPlannerRefusesBeforeAnyWriteCase struct {
+	name   string
+	config string
+	files  map[string]string
+	cause  string
+}
+
+// harnessPlannerRefusesBeforeAnyWriteCases returns the cases TestHarnessPlannerRefusesBeforeAnyWrite runs.
+func harnessPlannerRefusesBeforeAnyWriteCases() []harnessPlannerRefusesBeforeAnyWriteCase {
+	return []harnessPlannerRefusesBeforeAnyWriteCase{
 		{
 			"empty roster", "harness:\n  profiles: []\n", nil,
 			"harness: at least one adapter profile is required",
@@ -365,15 +396,21 @@ func TestHarnessPlannerRefusesBeforeAnyWrite(t *testing.T) {
 			"canonical source `AGENTS.md` is missing",
 		},
 	}
+}
+
+func TestHarnessDiscoveryAndRenderRefusals(t *testing.T) {
+	t.Parallel()
+
+	rows := harnessDiscoveryAndRenderRefusalsCases()
+	prefix := "harness:\n  canonical:\n    agents: {name: name, description: description, grants: grants, denials: denials, constraints: constraints, tier: tier, dispatches: dispatches}\n  profiles:\n    - id: alpha\n"
 	for _, row := range rows {
 		t.Run(row.name, func(t *testing.T) {
 			t.Parallel()
 
 			for _, leaf := range [][]string{{"harness", "adapters", "validate"}, {"harness", "adapters", "generate"}} {
-				tree := harnessTree(row.config)
-				if row.files == nil {
-					tree.files["AGENTS.md"] = harnessRootInstruction
-				}
+				tree := harnessTree(prefix + row.profile)
+				tree.files["AGENTS.md"] = harnessRootInstruction
+				maps.Copy(tree.files, row.files)
 				store := &memoryHarnessStore{tree: tree}
 				outcome := runHarnessGenerate(tree, store, &stubModelResolver{}, leaf...)
 				if outcome.ExitCode != 2 {
@@ -383,22 +420,24 @@ func TestHarnessPlannerRefusesBeforeAnyWrite(t *testing.T) {
 					t.Fatalf("%v: stderr = %q, want it to contain %q", leaf, outcome.Stderr, row.cause)
 				}
 				if store.calls != 0 {
-					t.Fatalf("%v: refused planning wrote %d transactions, want none", leaf, store.calls)
+					t.Fatalf("%v: refused rendering wrote %d transactions, want none", leaf, store.calls)
 				}
 			}
 		})
 	}
 }
 
-func TestHarnessDiscoveryAndRenderRefusals(t *testing.T) {
-	t.Parallel()
+// harnessDiscoveryAndRenderRefusalsCase is one case TestHarnessDiscoveryAndRenderRefusals runs.
+type harnessDiscoveryAndRenderRefusalsCase struct {
+	name    string
+	profile string
+	files   map[string]string
+	cause   string
+}
 
-	rows := []struct {
-		name    string
-		profile string
-		files   map[string]string
-		cause   string
-	}{
+// harnessDiscoveryAndRenderRefusalsCases returns the cases TestHarnessDiscoveryAndRenderRefusals runs.
+func harnessDiscoveryAndRenderRefusalsCases() []harnessDiscoveryAndRenderRefusalsCase {
+	return []harnessDiscoveryAndRenderRefusalsCase{
 		{
 			"selection without a source", harnessFrontMatterAdapter + "        agents: [ghost]\n",
 			map[string]string{".agents/agents/reviewer.md": harnessReviewerAgent},
@@ -479,29 +518,6 @@ func TestHarnessDiscoveryAndRenderRefusals(t *testing.T) {
 			map[string]string{".agents/agents/reviewer.md": "---\nname: reviewer\ndescription: Review changes.\ntier: fast\ngrants:\n  - read\ndenials:\n  - net\ndispatches:\n  - x\n---\n"},
 			"adapter output repeats field `tools`",
 		},
-	}
-	prefix := "harness:\n  canonical:\n    agents: {name: name, description: description, grants: grants, denials: denials, constraints: constraints, tier: tier, dispatches: dispatches}\n  profiles:\n    - id: alpha\n"
-	for _, row := range rows {
-		t.Run(row.name, func(t *testing.T) {
-			t.Parallel()
-
-			for _, leaf := range [][]string{{"harness", "adapters", "validate"}, {"harness", "adapters", "generate"}} {
-				tree := harnessTree(prefix + row.profile)
-				tree.files["AGENTS.md"] = harnessRootInstruction
-				maps.Copy(tree.files, row.files)
-				store := &memoryHarnessStore{tree: tree}
-				outcome := runHarnessGenerate(tree, store, &stubModelResolver{}, leaf...)
-				if outcome.ExitCode != 2 {
-					t.Fatalf("%v: exit = %d, want 2 (%q)", leaf, outcome.ExitCode, outcome.Stderr)
-				}
-				if !strings.Contains(outcome.Stderr, "[harness-adapters] "+row.cause) {
-					t.Fatalf("%v: stderr = %q, want it to contain %q", leaf, outcome.Stderr, row.cause)
-				}
-				if store.calls != 0 {
-					t.Fatalf("%v: refused rendering wrote %d transactions, want none", leaf, store.calls)
-				}
-			}
-		})
 	}
 }
 
@@ -1230,11 +1246,34 @@ func TestHarnessExactAgentPatternRoundTrip(t *testing.T) {
 func TestHarnessDecodeRefusesMalformedGroups(t *testing.T) {
 	t.Parallel()
 
-	rows := []struct {
-		name     string
-		fragment string
-		cause    string
-	}{
+	rows := harnessDecodeRefusesMalformedGroupsCases()
+	for _, row := range rows {
+		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
+
+			tree := harnessTree("harness:\n  " + strings.ReplaceAll(row.fragment, "\n", "\n  ") + "\n")
+			tree.files["AGENTS.md"] = harnessRootInstruction
+			outcome := runHarnessValidate(tree, "harness", "adapters", "validate")
+			if outcome.ExitCode != 2 {
+				t.Fatalf("exit = %d, want 2 (%q)", outcome.ExitCode, outcome.Stderr)
+			}
+			if !strings.Contains(outcome.Stderr, "rhino: "+row.cause) {
+				t.Fatalf("stderr = %q, want it to contain %q", outcome.Stderr, row.cause)
+			}
+		})
+	}
+}
+
+// harnessDecodeRefusesMalformedGroupsCase is one case TestHarnessDecodeRefusesMalformedGroups runs.
+type harnessDecodeRefusesMalformedGroupsCase struct {
+	name     string
+	fragment string
+	cause    string
+}
+
+// harnessDecodeRefusesMalformedGroupsCases returns the cases TestHarnessDecodeRefusesMalformedGroups runs.
+func harnessDecodeRefusesMalformedGroupsCases() []harnessDecodeRefusesMalformedGroupsCase {
+	return []harnessDecodeRefusesMalformedGroupsCase{
 		{"unknown group key", "bogus: 1", "harness names unknown key `bogus`"},
 		{"canonical not a mapping", "canonical: [1]", "harness canonical names no canonical declaration"},
 		{"canonical unknown key", "canonical: {bogus: 1}", "harness canonical names unknown key `bogus`"},
@@ -1430,21 +1469,6 @@ func TestHarnessDecodeRefusesMalformedGroups(t *testing.T) {
 			"skill adapter threading", "profiles: [{id: a, skill-adapter: {path: 's/{n}.md', format: front-matter, route-field: body, route: 'See {path}.', bogus: 1}}]",
 			"harness profiles skill-adapter names unknown key `bogus`",
 		},
-	}
-	for _, row := range rows {
-		t.Run(row.name, func(t *testing.T) {
-			t.Parallel()
-
-			tree := harnessTree("harness:\n  " + strings.ReplaceAll(row.fragment, "\n", "\n  ") + "\n")
-			tree.files["AGENTS.md"] = harnessRootInstruction
-			outcome := runHarnessValidate(tree, "harness", "adapters", "validate")
-			if outcome.ExitCode != 2 {
-				t.Fatalf("exit = %d, want 2 (%q)", outcome.ExitCode, outcome.Stderr)
-			}
-			if !strings.Contains(outcome.Stderr, "rhino: "+row.cause) {
-				t.Fatalf("stderr = %q, want it to contain %q", outcome.Stderr, row.cause)
-			}
-		})
 	}
 }
 
@@ -1688,11 +1712,38 @@ func TestHarnessTOMLControlEscapes(t *testing.T) {
 func TestHarnessTierModelAndEffortTravelTogether(t *testing.T) {
 	t.Parallel()
 
-	rows := []struct {
-		name  string
-		tier  string
-		cause string
-	}{
+	rows := harnessTierModelAndEffortTravelTogetherCases()
+	for _, row := range rows {
+		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
+
+			for _, leaf := range [][]string{{"harness", "adapters", "validate"}, {"harness", "adapters", "generate"}} {
+				tree := harnessTree("harness:\n  profiles:\n    - id: alpha\n      tiers:\n        fast:\n          " + strings.ReplaceAll(row.tier, "\n", "\n          ") + "\n")
+				tree.files["AGENTS.md"] = harnessRootInstruction
+				store := &memoryHarnessStore{tree: tree}
+				outcome := runHarnessGenerate(tree, store, &stubModelResolver{}, leaf...)
+				if outcome.ExitCode != 2 {
+					t.Fatalf("%v: exit = %d, want 2", leaf, outcome.ExitCode)
+				}
+				want := "[harness-adapters-" + leaf[2] + "] repo-config.yml: line 1: harness.profiles.alpha.tiers.fast: " + row.cause
+				if !strings.Contains(outcome.Stderr, want) {
+					t.Fatalf("%v: stderr = %q, want it to contain %q", leaf, outcome.Stderr, want)
+				}
+			}
+		})
+	}
+}
+
+// harnessTierModelAndEffortTravelTogetherCase is one case TestHarnessTierModelAndEffortTravelTogether runs.
+type harnessTierModelAndEffortTravelTogetherCase struct {
+	name  string
+	tier  string
+	cause string
+}
+
+// harnessTierModelAndEffortTravelTogetherCases returns the cases TestHarnessTierModelAndEffortTravelTogether runs.
+func harnessTierModelAndEffortTravelTogetherCases() []harnessTierModelAndEffortTravelTogetherCase {
+	return []harnessTierModelAndEffortTravelTogetherCase{
 		{"model without effort", "model: m1", "declares a model or an effort without the other; a tier pins both or neither"},
 		{"effort without model", "effort: low", "declares a model or an effort without the other; a tier pins both or neither"},
 		{
@@ -1727,24 +1778,5 @@ func TestHarnessTierModelAndEffortTravelTogether(t *testing.T) {
 			"spaced fallback", "model-resolve: {command: [list], pattern: \"x-*\", fallback: 'x 1'}\neffort: low",
 			"declares a model-resolve fallback that is not a model name",
 		},
-	}
-	for _, row := range rows {
-		t.Run(row.name, func(t *testing.T) {
-			t.Parallel()
-
-			for _, leaf := range [][]string{{"harness", "adapters", "validate"}, {"harness", "adapters", "generate"}} {
-				tree := harnessTree("harness:\n  profiles:\n    - id: alpha\n      tiers:\n        fast:\n          " + strings.ReplaceAll(row.tier, "\n", "\n          ") + "\n")
-				tree.files["AGENTS.md"] = harnessRootInstruction
-				store := &memoryHarnessStore{tree: tree}
-				outcome := runHarnessGenerate(tree, store, &stubModelResolver{}, leaf...)
-				if outcome.ExitCode != 2 {
-					t.Fatalf("%v: exit = %d, want 2", leaf, outcome.ExitCode)
-				}
-				want := "[harness-adapters-" + leaf[2] + "] repo-config.yml: line 1: harness.profiles.alpha.tiers.fast: " + row.cause
-				if !strings.Contains(outcome.Stderr, want) {
-					t.Fatalf("%v: stderr = %q, want it to contain %q", leaf, outcome.Stderr, want)
-				}
-			}
-		})
 	}
 }

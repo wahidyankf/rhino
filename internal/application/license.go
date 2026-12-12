@@ -28,10 +28,7 @@ type licensePath struct {
 func licenseValidate(document *config.Document, tree Tree, format Format) Outcome {
 	mapping, ok := document.PolicyGroup("conventions", validatorLicense)
 	if !ok {
-		report := NewReport(validatorLicense, "license file")
-		report.Refusal = new("policies.conventions.license is not declared, and RHINO holds no default for it")
-		report.RefusalCode = domain.ConfigUndeclared
-		return report.Render(format)
+		return undeclaredPolicy(validatorLicense, "license file", "policies.conventions.license", format)
 	}
 	paths, exclusions, refusal := decodeLicense(mapping)
 	if refusal != nil {

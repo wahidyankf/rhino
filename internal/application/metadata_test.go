@@ -22,11 +22,33 @@ const metadataAgentDoc = "---\nname: example\ndescription: A complete portable a
 func TestExecuteMetadataCleanAcrossSchemas(t *testing.T) {
 	t.Parallel()
 
-	cases := []struct {
-		name   string
-		config string
-		files  map[string]string
-	}{
+	cases := executeMetadataCleanAcrossSchemasCases()
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			outcome := application.Execute(metadataTree(tc.config, tc.files),
+				args("metadata", "validate"), nil)
+			if outcome.ExitCode != 0 {
+				t.Fatalf("expected clean: %+v", outcome)
+			}
+			if !strings.Contains(outcome.Stdout, "[metadata] checked") {
+				t.Fatalf("summary missing: %q", outcome.Stdout)
+			}
+		})
+	}
+}
+
+// executeMetadataCleanAcrossSchemasCase is one case TestExecuteMetadataCleanAcrossSchemas runs.
+type executeMetadataCleanAcrossSchemasCase struct {
+	name   string
+	config string
+	files  map[string]string
+}
+
+// executeMetadataCleanAcrossSchemasCases returns the cases TestExecuteMetadataCleanAcrossSchemas runs.
+func executeMetadataCleanAcrossSchemasCases() []executeMetadataCleanAcrossSchemasCase {
+	return []executeMetadataCleanAcrossSchemasCase{
 		{
 			name:   "valid agent passes",
 			config: metadataAgentConfig,
@@ -83,20 +105,6 @@ func TestExecuteMetadataCleanAcrossSchemas(t *testing.T) {
 			files:  map[string]string{"skills/example-skill/SKILL.md": "---\nname: example-skill\ndescription: A complete portable skill description that is long enough.\nwhen_to_use: >\n  Use this skill when its declared behaviour is needed.\ncompatibility: |\n  kept verbatim\n---\n"},
 		},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-
-			outcome := application.Execute(metadataTree(tc.config, tc.files),
-				args("metadata", "validate"), nil)
-			if outcome.ExitCode != 0 {
-				t.Fatalf("expected clean: %+v", outcome)
-			}
-			if !strings.Contains(outcome.Stdout, "[metadata] checked") {
-				t.Fatalf("summary missing: %q", outcome.Stdout)
-			}
-		})
-	}
 }
 
 func TestExecuteMetadataAgentReportsEachStructuralAndValueFault(t *testing.T) {
@@ -143,13 +151,46 @@ func TestExecuteMetadataAgentReportsEachStructuralAndValueFault(t *testing.T) {
 func TestExecuteMetadataOrderMissingAndBlocks(t *testing.T) {
 	t.Parallel()
 
-	cases := []struct {
-		name     string
-		files    map[string]string
-		exitCode int
-		contains []string
-		absent   []string
-	}{
+	cases := executeMetadataOrderMissingAndBlocksCases()
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			config := metadataAgentConfig
+			if _, ok := testCase.files["docs/governance.md"]; ok {
+				config = "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    metadata:\n      surfaces:\n        - glob: \"docs/*.md\"\n          schema: governance\n"
+			}
+			outcome := application.Execute(metadataTree(config, testCase.files),
+				args("metadata", "validate"), nil)
+			if outcome.ExitCode != testCase.exitCode {
+				t.Fatalf("exit %d want %d: %+v", outcome.ExitCode, testCase.exitCode, outcome)
+			}
+			for _, want := range testCase.contains {
+				if !strings.Contains(outcome.Stderr, want) {
+					t.Fatalf("stderr misses %q: %q", want, outcome.Stderr)
+				}
+			}
+			for _, miss := range testCase.absent {
+				if strings.Contains(outcome.Stderr, miss) {
+					t.Fatalf("stderr holds %q: %q", miss, outcome.Stderr)
+				}
+			}
+		})
+	}
+}
+
+// executeMetadataOrderMissingAndBlocksCase is one case TestExecuteMetadataOrderMissingAndBlocks runs.
+type executeMetadataOrderMissingAndBlocksCase struct {
+	name     string
+	files    map[string]string
+	exitCode int
+	contains []string
+	absent   []string
+}
+
+// executeMetadataOrderMissingAndBlocksCases returns the cases TestExecuteMetadataOrderMissingAndBlocks runs.
+func executeMetadataOrderMissingAndBlocksCases() []executeMetadataOrderMissingAndBlocksCase {
+	return []executeMetadataOrderMissingAndBlocksCase{
 		{
 			name:     "transposed keys report one order finding",
 			files:    map[string]string{"agents/example.md": "---\ndescription: A complete portable agent description that is long enough.\nname: example\nwhen_to_use: >-\n  Use this agent when its declared task is the current task.\ntier: execution\ncapabilities:\n  - repository-read\n---\n"},
@@ -205,31 +246,6 @@ func TestExecuteMetadataOrderMissingAndBlocks(t *testing.T) {
 			exitCode: 1,
 			contains: []string{"metadata-array-required"},
 		},
-	}
-	for _, testCase := range cases {
-		t.Run(testCase.name, func(t *testing.T) {
-			t.Parallel()
-
-			config := metadataAgentConfig
-			if _, ok := testCase.files["docs/governance.md"]; ok {
-				config = "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    metadata:\n      surfaces:\n        - glob: \"docs/*.md\"\n          schema: governance\n"
-			}
-			outcome := application.Execute(metadataTree(config, testCase.files),
-				args("metadata", "validate"), nil)
-			if outcome.ExitCode != testCase.exitCode {
-				t.Fatalf("exit %d want %d: %+v", outcome.ExitCode, testCase.exitCode, outcome)
-			}
-			for _, want := range testCase.contains {
-				if !strings.Contains(outcome.Stderr, want) {
-					t.Fatalf("stderr misses %q: %q", want, outcome.Stderr)
-				}
-			}
-			for _, miss := range testCase.absent {
-				if strings.Contains(outcome.Stderr, miss) {
-					t.Fatalf("stderr holds %q: %q", miss, outcome.Stderr)
-				}
-			}
-		})
 	}
 }
 
@@ -372,57 +388,7 @@ func TestExecuteMetadataValueRules(t *testing.T) {
 func TestExecuteMetadataSurfacesRefusalsAndReads(t *testing.T) {
 	t.Parallel()
 
-	cases := []struct {
-		name     string
-		config   string
-		contains []string
-	}{
-		{
-			name:     "undeclared policy is refused at its owner",
-			config:   "schema: rhino/repo-config/v2\npolicies:\n  markdown: {}\n",
-			contains: []string{"policies.markdown.metadata"},
-		},
-		{
-			name:     "unknown policy key is refused",
-			config:   "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    metadata:\n      surfaces: []\n      extra: 1\n",
-			contains: []string{"unknown key"},
-		},
-		{
-			name:     "missing surfaces are refused",
-			config:   "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    metadata: {}\n",
-			contains: []string{"metadata.surfaces"},
-		},
-		{
-			name:     "surface without a mapping is refused",
-			config:   "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    metadata:\n      surfaces: [\"agents/*.md\"]\n",
-			contains: []string{"no surface"},
-		},
-		{
-			name:     "unknown surface key is refused",
-			config:   "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    metadata:\n      surfaces:\n        - glob: \"agents/*.md\"\n          schema: agent\n          style: kebab-case\n",
-			contains: []string{"unknown key"},
-		},
-		{
-			name:     "empty surface glob is refused",
-			config:   "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    metadata:\n      surfaces:\n        - glob: \"\"\n          schema: agent\n",
-			contains: []string{"no glob"},
-		},
-		{
-			name:     "missing schema is refused",
-			config:   "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    metadata:\n      surfaces:\n        - glob: \"agents/*.md\"\n",
-			contains: []string{"no schema"},
-		},
-		{
-			name:     "unknown schema is refused",
-			config:   "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    metadata:\n      surfaces:\n        - glob: \"agents/*.md\"\n          schema: playbook\n",
-			contains: []string{"unknown schema"},
-		},
-		{
-			name:     "malformed surface glob is refused",
-			config:   "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    metadata:\n      surfaces:\n        - glob: \"[\"\n          schema: agent\n",
-			contains: []string{"metadata.surfaces"},
-		},
-	}
+	cases := executeMetadataSurfacesRefusalsAndReadsCases()
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
@@ -483,6 +449,64 @@ func TestExecuteMetadataSurfacesRefusalsAndReads(t *testing.T) {
 			t.Fatalf("scanned file missing: %q", outcome.Stdout)
 		}
 	})
+}
+
+// executeMetadataSurfacesRefusalsAndReadsCase is one case TestExecuteMetadataSurfacesRefusalsAndReads runs.
+type executeMetadataSurfacesRefusalsAndReadsCase struct {
+	name     string
+	config   string
+	contains []string
+}
+
+// executeMetadataSurfacesRefusalsAndReadsCases returns the cases TestExecuteMetadataSurfacesRefusalsAndReads runs.
+func executeMetadataSurfacesRefusalsAndReadsCases() []executeMetadataSurfacesRefusalsAndReadsCase {
+	return []executeMetadataSurfacesRefusalsAndReadsCase{
+		{
+			name:     "undeclared policy is refused at its owner",
+			config:   "schema: rhino/repo-config/v2\npolicies:\n  markdown: {}\n",
+			contains: []string{"policies.markdown.metadata"},
+		},
+		{
+			name:     "unknown policy key is refused",
+			config:   "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    metadata:\n      surfaces: []\n      extra: 1\n",
+			contains: []string{"unknown key"},
+		},
+		{
+			name:     "missing surfaces are refused",
+			config:   "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    metadata: {}\n",
+			contains: []string{"metadata.surfaces"},
+		},
+		{
+			name:     "surface without a mapping is refused",
+			config:   "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    metadata:\n      surfaces: [\"agents/*.md\"]\n",
+			contains: []string{"no surface"},
+		},
+		{
+			name:     "unknown surface key is refused",
+			config:   "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    metadata:\n      surfaces:\n        - glob: \"agents/*.md\"\n          schema: agent\n          style: kebab-case\n",
+			contains: []string{"unknown key"},
+		},
+		{
+			name:     "empty surface glob is refused",
+			config:   "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    metadata:\n      surfaces:\n        - glob: \"\"\n          schema: agent\n",
+			contains: []string{"no glob"},
+		},
+		{
+			name:     "missing schema is refused",
+			config:   "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    metadata:\n      surfaces:\n        - glob: \"agents/*.md\"\n",
+			contains: []string{"no schema"},
+		},
+		{
+			name:     "unknown schema is refused",
+			config:   "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    metadata:\n      surfaces:\n        - glob: \"agents/*.md\"\n          schema: playbook\n",
+			contains: []string{"unknown schema"},
+		},
+		{
+			name:     "malformed surface glob is refused",
+			config:   "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    metadata:\n      surfaces:\n        - glob: \"[\"\n          schema: agent\n",
+			contains: []string{"metadata.surfaces"},
+		},
+	}
 }
 
 func TestExecuteMetadataJSONShapes(t *testing.T) {

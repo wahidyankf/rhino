@@ -63,10 +63,7 @@ func behaviourCoverageValidate(document *config.Document, tree Tree, rules *stri
 		return reportRefused("behaviour-coverage", format, err.Error())
 	}
 	if !declared {
-		report := NewReport("behaviour-coverage", "scenario")
-		report.Refusal = new("policies.behaviour is not declared, and RHINO holds no default for it")
-		report.RefusalCode = domain.ConfigUndeclared
-		return report.Render(format)
+		return undeclaredPolicy("behaviour-coverage", "scenario", "policies.behaviour", format)
 	}
 	enabled, refusal := selectedRules(rules)
 	if refusal != "" {

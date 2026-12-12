@@ -189,13 +189,37 @@ func expectRefusal(t *testing.T, outcome application.Outcome, code domain.ErrorC
 func TestEnvironmentVaultRefusesBeforeAnyVaultCall(t *testing.T) {
 	t.Parallel()
 
-	cases := []struct {
-		name   string
-		config string
-		ports  func(*memorySecretVault) application.VaultPorts
-		args   []string
-		code   domain.ErrorCode
-	}{
+	cases := environmentVaultRefusesBeforeAnyVaultCallCases()
+	for _, item := range cases {
+		t.Run(item.name, func(t *testing.T) {
+			t.Parallel()
+
+			_, vault := fixtureVault()
+			tree := transferTree(item.config)
+			var ports application.VaultPorts
+			if item.ports != nil {
+				ports = item.ports(vault)
+			} else {
+				ports = application.VaultPorts{Vault: vault, Files: &recordingStore{tree: tree}}
+			}
+			outcome := application.ExecuteWithVault(tree, item.args, nil, nil, nil, nil, nil, nil, nil, ports, runtime.GOOS)
+			expectRefusal(t, outcome, item.code)
+		})
+	}
+}
+
+// environmentVaultRefusesBeforeAnyVaultCallCase is one case TestEnvironmentVaultRefusesBeforeAnyVaultCall runs.
+type environmentVaultRefusesBeforeAnyVaultCallCase struct {
+	name   string
+	config string
+	ports  func(*memorySecretVault) application.VaultPorts
+	args   []string
+	code   domain.ErrorCode
+}
+
+// environmentVaultRefusesBeforeAnyVaultCallCases returns the cases TestEnvironmentVaultRefusesBeforeAnyVaultCall runs.
+func environmentVaultRefusesBeforeAnyVaultCallCases() []environmentVaultRefusesBeforeAnyVaultCallCase {
+	return []environmentVaultRefusesBeforeAnyVaultCallCase{
 		{
 			name:   "no vault declared",
 			config: "schema: rhino/repo-config/v2\n",
@@ -250,22 +274,6 @@ func TestEnvironmentVaultRefusesBeforeAnyVaultCall(t *testing.T) {
 			args: []string{"env", "pull", "--output", "json"},
 			code: domain.FileUnwritable,
 		},
-	}
-	for _, item := range cases {
-		t.Run(item.name, func(t *testing.T) {
-			t.Parallel()
-
-			_, vault := fixtureVault()
-			tree := transferTree(item.config)
-			var ports application.VaultPorts
-			if item.ports != nil {
-				ports = item.ports(vault)
-			} else {
-				ports = application.VaultPorts{Vault: vault, Files: &recordingStore{tree: tree}}
-			}
-			outcome := application.ExecuteWithVault(tree, item.args, nil, nil, nil, nil, nil, nil, nil, ports, runtime.GOOS)
-			expectRefusal(t, outcome, item.code)
-		})
 	}
 }
 
@@ -632,21 +640,7 @@ func TestEnvironmentVaultPushSeedsAndReports(t *testing.T) {
 		t.Parallel()
 
 		unavailable := &application.VaultFault{Code: domain.VaultUnavailable, Reason: "the vault provider did not complete the call"}
-		cases := []struct {
-			name       string
-			seed       func(*fakebw.Vault)
-			localFiles map[string]string
-			fail       string
-		}{
-			{"create login", func(*fakebw.Vault) {}, map[string]string{"config/app.env": "ALPHA_KEY=a\nBETA_KEY=b\n"}, "CreateLogin"},
-			{"update login", func(v *fakebw.Vault) {
-				addLogin(v, "example/fixture/web/local/alpha-key", "old")
-				addLogin(v, "example/fixture/web/local/beta-key", "old")
-			}, map[string]string{"config/app.env": "ALPHA_KEY=a\nBETA_KEY=b\n"}, "UpdateLogin"},
-			{"create note", func(*fakebw.Vault) {}, map[string]string{"config/service.json": "x"}, "CreateNote"},
-			{"add attachment to a new note", func(*fakebw.Vault) {}, map[string]string{"config/service.json": "x"}, "AddAttachment"},
-			{"read back a new attachment", func(*fakebw.Vault) {}, map[string]string{"config/service.json": "x"}, "ReadAttachment"},
-		}
+		cases := environmentVaultPushSeedsAndReportsCases()
 		for _, item := range cases {
 			t.Run(item.name, func(t *testing.T) {
 				t.Parallel()
@@ -727,6 +721,28 @@ func TestEnvironmentVaultPushSeedsAndReports(t *testing.T) {
 			t.Fatalf("exit %d stdout %q", outcome.ExitCode, outcome.Stdout)
 		}
 	})
+}
+
+// environmentVaultPushSeedsAndReportsCase is one case TestEnvironmentVaultPushSeedsAndReports runs.
+type environmentVaultPushSeedsAndReportsCase struct {
+	name       string
+	seed       func(*fakebw.Vault)
+	localFiles map[string]string
+	fail       string
+}
+
+// environmentVaultPushSeedsAndReportsCases returns the cases TestEnvironmentVaultPushSeedsAndReports runs.
+func environmentVaultPushSeedsAndReportsCases() []environmentVaultPushSeedsAndReportsCase {
+	return []environmentVaultPushSeedsAndReportsCase{
+		{"create login", func(*fakebw.Vault) {}, map[string]string{"config/app.env": "ALPHA_KEY=a\nBETA_KEY=b\n"}, "CreateLogin"},
+		{"update login", func(v *fakebw.Vault) {
+			addLogin(v, "example/fixture/web/local/alpha-key", "old")
+			addLogin(v, "example/fixture/web/local/beta-key", "old")
+		}, map[string]string{"config/app.env": "ALPHA_KEY=a\nBETA_KEY=b\n"}, "UpdateLogin"},
+		{"create note", func(*fakebw.Vault) {}, map[string]string{"config/service.json": "x"}, "CreateNote"},
+		{"add attachment to a new note", func(*fakebw.Vault) {}, map[string]string{"config/service.json": "x"}, "AddAttachment"},
+		{"read back a new attachment", func(*fakebw.Vault) {}, map[string]string{"config/service.json": "x"}, "ReadAttachment"},
+	}
 }
 
 // TestEnvironmentVaultDiffReportsByName proves diff's findings, one per class,

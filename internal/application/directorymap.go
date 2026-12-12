@@ -24,10 +24,7 @@ const directoryMapReadme = "README.md"
 func directoryMapValidate(document *config.Document, tree Tree, format Format, directory *string) Outcome {
 	mapping, ok := document.PolicyGroup(groupGovernance, validatorDirectoryMap)
 	if !ok {
-		report := NewReport(validatorDirectoryMap, "directory")
-		report.Refusal = new("policies.governance.directory-map is not declared, and RHINO holds no default for it")
-		report.RefusalCode = domain.ConfigUndeclared
-		return report.Render(format)
+		return undeclaredPolicy(validatorDirectoryMap, "directory", "policies.governance.directory-map", format)
 	}
 	trees, refusal := decodeDirectoryMap(mapping)
 	if refusal != nil {

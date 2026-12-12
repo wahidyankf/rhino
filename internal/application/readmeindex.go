@@ -44,10 +44,7 @@ type readmeTree struct {
 func readmeValidate(document *config.Document, tree Tree, format Format) Outcome {
 	mapping, ok := document.PolicyGroup("markdown", validatorReadmeIndex)
 	if !ok {
-		report := NewReport(validatorReadmeIndex, "directory")
-		report.Refusal = new("policies.markdown.readme-index is not declared, and RHINO holds no default for it")
-		report.RefusalCode = domain.ConfigUndeclared
-		return report.Render(format)
+		return undeclaredPolicy(validatorReadmeIndex, "directory", "policies.markdown.readme-index", format)
 	}
 	trees, refusal := decodeReadmeIndex(mapping)
 	if refusal != nil {

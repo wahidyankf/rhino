@@ -239,10 +239,7 @@ func Surfaces() []string {
 
 func gateList(document *config.Document, format Format) Outcome {
 	if !document.HasGates() {
-		report := NewReport("gate-list", "configuration file")
-		report.Refusal = new("gates section is not declared, and RHINO holds no default for it")
-		report.RefusalCode = domain.ConfigUndeclared
-		return report.Render(format)
+		return undeclaredPolicy("gate-list", "configuration file", "gates section", format)
 	}
 	if format == JSON {
 		var surfaces []string
@@ -272,10 +269,7 @@ func gateList(document *config.Document, format Format) Outcome {
 
 func gateValidate(document *config.Document, format Format) Outcome {
 	if !document.HasGates() {
-		report := NewReport("gate-validate", "configuration file")
-		report.Refusal = new("gates section is not declared, and RHINO holds no default for it")
-		report.RefusalCode = domain.ConfigUndeclared
-		return report.Render(format)
+		return undeclaredPolicy("gate-validate", "configuration file", "gates section", format)
 	}
 	if format == JSON {
 		return Clean("{\"schemaVersion\":1,\"command\":[\"gate\",\"validate\"],\"result\":\"clean\"}\n")

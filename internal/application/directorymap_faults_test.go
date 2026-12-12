@@ -69,13 +69,45 @@ func TestDirectoryMapWithNoTreesInspectsNothing(t *testing.T) {
 func TestDirectoryMapMapEntryParsing(t *testing.T) {
 	t.Parallel()
 
-	cases := []struct {
-		name     string
-		readme   string
-		exitCode int
-		contains []string
-		absent   []string
-	}{
+	cases := directoryMapMapEntryParsingCases()
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			tree := directoryMapTree(directoryMapBase+"      trees:\n        - path: docs\n", map[string]string{
+				"docs/README.md": testCase.readme,
+				"docs/guide.md":  "# Guide\n",
+			})
+			outcome := application.Execute(tree, directoryMapArgs(""), nil)
+			if outcome.ExitCode != testCase.exitCode {
+				t.Fatalf("expected exit %d: %+v", testCase.exitCode, outcome)
+			}
+			for _, want := range testCase.contains {
+				if !strings.Contains(outcome.Stdout+outcome.Stderr, want) {
+					t.Fatalf("expected %q in %+v", want, outcome)
+				}
+			}
+			for _, unwanted := range testCase.absent {
+				if strings.Contains(outcome.Stdout+outcome.Stderr, unwanted) {
+					t.Fatalf("did not expect %q in %+v", unwanted, outcome)
+				}
+			}
+		})
+	}
+}
+
+// directoryMapMapEntryParsingCase is one case TestDirectoryMapMapEntryParsing runs.
+type directoryMapMapEntryParsingCase struct {
+	name     string
+	readme   string
+	exitCode int
+	contains []string
+	absent   []string
+}
+
+// directoryMapMapEntryParsingCases returns the cases TestDirectoryMapMapEntryParsing runs.
+func directoryMapMapEntryParsingCases() []directoryMapMapEntryParsingCase {
+	return []directoryMapMapEntryParsingCase{
 		{
 			name:     "a plain list item without a link is ignored, so its sibling is missing",
 			readme:   "# Docs\n\n## Directory Map\n- guide.md\n",
@@ -145,29 +177,5 @@ func TestDirectoryMapMapEntryParsing(t *testing.T) {
 			exitCode: 1,
 			contains: []string{"invalid map entry `guide.md/extra.md`"},
 		},
-	}
-	for _, testCase := range cases {
-		t.Run(testCase.name, func(t *testing.T) {
-			t.Parallel()
-
-			tree := directoryMapTree(directoryMapBase+"      trees:\n        - path: docs\n", map[string]string{
-				"docs/README.md": testCase.readme,
-				"docs/guide.md":  "# Guide\n",
-			})
-			outcome := application.Execute(tree, directoryMapArgs(""), nil)
-			if outcome.ExitCode != testCase.exitCode {
-				t.Fatalf("expected exit %d: %+v", testCase.exitCode, outcome)
-			}
-			for _, want := range testCase.contains {
-				if !strings.Contains(outcome.Stdout+outcome.Stderr, want) {
-					t.Fatalf("expected %q in %+v", want, outcome)
-				}
-			}
-			for _, unwanted := range testCase.absent {
-				if strings.Contains(outcome.Stdout+outcome.Stderr, unwanted) {
-					t.Fatalf("did not expect %q in %+v", unwanted, outcome)
-				}
-			}
-		})
 	}
 }

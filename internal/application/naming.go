@@ -47,10 +47,7 @@ type namingSurface struct {
 func namingValidate(document *config.Document, tree Tree, format Format) Outcome {
 	mapping, ok := document.PolicyGroup("markdown", validatorNaming)
 	if !ok {
-		report := NewReport(validatorNaming, subjectFile)
-		report.Refusal = new("policies.markdown.naming is not declared, and RHINO holds no default for it")
-		report.RefusalCode = domain.ConfigUndeclared
-		return report.Render(format)
+		return undeclaredPolicy(validatorNaming, subjectFile, "policies.markdown.naming", format)
 	}
 	surfaces, exempt, refusal := decodeNaming(mapping)
 	if refusal != nil {
