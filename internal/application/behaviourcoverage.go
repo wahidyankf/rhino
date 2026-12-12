@@ -168,7 +168,7 @@ func (corpus *behaviourCorpus) readFeatures(behaviour *config.Behaviour, tree Tr
 // level that selects it.
 func (corpus *behaviourCorpus) readTests(behaviour *config.Behaviour, tree Tree, files []string) *ruleFault {
 	tests := map[string]*behaviourTest{}
-	var order []string
+	var order []*behaviourTest
 	for _, level := range config.BehaviourLevels() {
 		for _, file := range files {
 			if isFeatureFile(file) || !matchesAnyGlob(behaviour.Levels[level], file) {
@@ -179,21 +179,19 @@ func (corpus *behaviourCorpus) readTests(behaviour *config.Behaviour, tree Tree,
 			if !seen {
 				test = &behaviourTest{Path: file, WholeFile: matchesAnyGlob(behaviour.WholeFile, file)}
 				tests[file] = test
-				order = append(order, file)
+				order = append(order, test)
 			}
 			test.Levels = append(test.Levels, level)
 		}
 	}
-	for _, path := range order {
-		text, fault := readRuleFile(tree, path)
+	for _, test := range order {
+		text, fault := readRuleFile(tree, test.Path)
 		if fault != nil {
 			return fault
 		}
-		if test, ok := tests[path]; ok {
-			test.References = parseReferences(text)
-			corpus.tests = append(corpus.tests, *test)
-		}
-		corpus.scanned = append(corpus.scanned, path)
+		test.References = parseReferences(text)
+		corpus.tests = append(corpus.tests, *test)
+		corpus.scanned = append(corpus.scanned, test.Path)
 	}
 	return nil
 }
