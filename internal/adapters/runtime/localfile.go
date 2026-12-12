@@ -42,8 +42,8 @@ func (osLocalOpener) OpenLocal(path string) (localHandle, error) {
 //
 //nolint:gochecknoglobals // Tests replace these seams with doubles; production never reassigns them.
 var (
-	hostLocalFiles  localOpener            = osLocalOpener{}
-	hostMachineName func() (string, error) = os.Hostname
+	hostLocalFiles  localOpener = osLocalOpener{}
+	hostMachineName             = os.Hostname
 )
 
 // ReadLocalFile reads one machine-local file at the repository root.

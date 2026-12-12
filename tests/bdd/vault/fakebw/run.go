@@ -321,9 +321,9 @@ func environmentNames(environ []string) map[string]bool {
 	return names
 }
 
-// record is one line of the call log: the bw arguments and the sorted names of
+// Record is one line of the call log: the bw arguments and the sorted names of
 // the environment variables the process received.
-type record struct {
+type Record struct {
 	Argv        []string `json:"argv"`
 	Environment []string `json:"environment"`
 }
@@ -334,7 +334,7 @@ func appendRecord(logPath string, words []string, env map[string]bool) error {
 		names = append(names, name)
 	}
 	sort.Strings(names)
-	line, err := json.Marshal(record{Argv: words, Environment: names})
+	line, err := json.Marshal(Record{Argv: words, Environment: names})
 	if err != nil {
 		return err
 	}
@@ -349,20 +349,20 @@ func appendRecord(logPath string, words []string, env map[string]bool) error {
 }
 
 // ReadLog returns the calls the fake received, in order, from a log file.
-func ReadLog(logPath string) ([]record, error) {
+func ReadLog(logPath string) ([]Record, error) {
 	data, err := os.ReadFile(logPath)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return []record{}, nil
+			return []Record{}, nil
 		}
 		return nil, err
 	}
-	calls := []record{}
+	calls := []Record{}
 	for line := range strings.SplitSeq(strings.TrimSpace(string(data)), "\n") {
 		if line == "" {
 			continue
 		}
-		var call record
+		var call Record
 		if err := json.Unmarshal([]byte(line), &call); err != nil {
 			return nil, err
 		}
