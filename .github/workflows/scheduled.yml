@@ -27,14 +27,16 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
-      # The end-to-end target runs through npm, so Node is pinned as the
-      # pull-request workflow pins it: to the resolved patch release.
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+      # The end-to-end target runs through pnpm, so Node.js and pnpm come from
+      # mise, as the pull-request workflow installs them.
+      # mise installs the Node.js and pnpm versions that .mise.toml pins, so a
+      # runner's image cannot move them. The action is pinned to a full commit
+      # SHA, and mise to a release at least seven days old.
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
-          node-version: "24.22.3"
-          cache: npm
+          version: 2026.12.6
 
-      - run: npm ci --ignore-scripts
+      - run: pnpm install --frozen-lockfile --ignore-scripts
 
       - name: Install the pinned toolchain
         uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
