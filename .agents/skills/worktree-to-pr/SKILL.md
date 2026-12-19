@@ -16,11 +16,12 @@ this file is the sequence.
 ```sh
 git -C <repo> worktree add worktrees/<name> -b worktree/<name> origin/main
 cd worktrees/<name>
-./hippo run --class transactional --resource-tier standard --disk-path . -- npm ci
+mise install
+./hippo run --class transactional --resource-tier standard --disk-path . -- pnpm install --frozen-lockfile
 ```
 
-`npm ci` installs the hooks and generates the agent adapters. Skip it and the worktree pushes unverified work with
-nothing local saying so.
+`mise install` provides the pinned Node.js and pnpm, and `pnpm install` installs the hooks and generates the agent
+adapters. Skip it and the worktree pushes unverified work with nothing local saying so.
 
 One worktree per task, reused for every delivery unit. A second `git worktree add` for the same task is a defect.
 

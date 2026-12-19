@@ -63,7 +63,7 @@ A catalog owner with no local counterpart stays named in the adopted text withou
   - Reason: the floor is stated in [software quality enforcement](../../software-quality-enforcement.md)
 - **quality gates**
   - Decision: task runner
-  - Choice: plain shell gates behind `npm run test:quick`
+  - Choice: plain shell gates behind `pnpm run test:quick`
   - Reason: no task graph
 - `golang`
   - Decision: formatting, vet, and race detection

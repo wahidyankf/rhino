@@ -29,7 +29,7 @@ stale adapters are a nuisance, a blocked checkout is lost work.
 ## Where It Runs
 
 - **Git:** `post-merge`, and `post-checkout` when the branch changes.
-- **Dependency install:** the npm `prepare` script, which `npm ci` runs unless scripts are ignored.
+- **Dependency install:** the package `prepare` script, which `pnpm install` runs unless scripts are ignored.
 - **Session start:** the Claude Code, Codex, Command Code, and Muse hook settings; the Pi extension
   [`generate-adapters.js`](../../../.pi/extensions/generate-adapters.js), which Pi loads only in a trusted project; and
   the OpenCode plugin below.
@@ -39,7 +39,7 @@ stale adapters are a nuisance, a blocked checkout is lost work.
 
 A harness may load its agent list before its session-start hook ends, so a fresh adapter can first appear in the next
 session. `git worktree add` runs the `post-checkout` hook of the checkout that issues it. The new worktree has Git hooks
-of its own only after its first `npm ci`, which also generates.
+of its own only after its first `pnpm install`, which also generates.
 
 ## Revisions Without the Script
 

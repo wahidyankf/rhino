@@ -11,8 +11,8 @@ finding, exit `2` an untrusted scan; both block, and neither has a bypass. Each 
 (C6); every other check runs at the pull-request gate.
 
 - `commit-msg` runs the commit-message format lint, `commitlint`, enforcing Conventional Commits, and nothing else.
-- `pre-commit` runs the `format-staged` gate, which runs Prettier on the staged Markdown, JSON, and YAML files, and then
-  the `staged-environment` gate, which refuses a forbidden path anywhere in the Git index.
+- `pre-commit` runs the `format-staged` gate, which runs oxfmt on the staged Markdown, JSON, YAML, JavaScript, and
+  TypeScript files, and then the `staged-environment` gate, which refuses a forbidden path anywhere in the Git index.
 - `pre-push` runs the [public safety](public-repository-data-safety.md) screen over each pushed commit's additions,
   names, and message, and nothing else. It is the mechanical half of the
   [push review](../workflows/quality/pr-leak-review/002-push-review.md), never the whole of it. The

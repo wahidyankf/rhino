@@ -8,10 +8,11 @@ only path.
 ```sh
 git -C <repo> worktree add worktrees/<name> -b worktree/<name> origin/main
 cd worktrees/<name>
-./hippo run --class transactional --resource-tier standard --disk-path . -- npm ci
+mise install
+./hippo run --class transactional --resource-tier standard --disk-path . -- pnpm install --frozen-lockfile
 ```
 
-`npm ci` is what installs the hooks, and it
+`mise install` provides the pinned Node.js and pnpm. `pnpm install` is what installs the hooks, and it
 [generates the agent adapters](../../conventions/coding-harness-contract/002-adapter-generation-hooks.md). A worktree
 that skipped it pushes unverified work, and nothing local will say so.
 

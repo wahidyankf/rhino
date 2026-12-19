@@ -65,7 +65,8 @@ including a pre-existing failure encountered in scope; never bypass a hook.
       is registered once on the Unit 1 branch at `origin/main`. `[AC-06]`
 - [ ] `[AI]` Export and verify `HIPPO_DEFAULT_CONFIG` with the exact commands above; acceptance: it resolves to the
       readable primary-checkout policy file before the first guarded command. `[AC-06]`
-- [ ] `[AI]` In the worktree, run `./hippo run --class transactional --resource-tier standard --disk-path . -- npm ci`;
+- [ ] `[AI]` In the worktree, run
+      `./hippo run --class transactional --resource-tier standard --disk-path . -- pnpm install --frozen-lockfile`;
       acceptance: dependencies install, hooks activate, and `git status --porcelain` is empty. `[AC-06]`
 - [ ] `[AI]` Run `./hippo run --class ephemeral --resource-tier standard --disk-path . -- cargo xtask test-quick`;
       acceptance: the baseline quick gate exits `0`. `[AC-06]`
