@@ -2,6 +2,7 @@
   "name": "rhino-contributor-tooling",
   "private": true,
   "description": "Contributor tooling only. The shipped artifact is the Go binary; nothing here is published.",
+  "type": "module",
   "packageManager": "pnpm@12.29.0",
   "engines": {
     "node": "^24.22.3"
@@ -9,6 +10,8 @@
   "scripts": {
     "prepare": "husky && bash scripts/generate-local-adapters.sh",
     "format": "oxfmt --write .",
+    "lint": "./hippo run --class ephemeral --resource-tier light --disk-path . -- oxlint -c .oxlintrc.json --deny-warnings --type-aware .",
+    "typecheck": "./hippo run --class ephemeral --resource-tier light --disk-path . -- tsc -p tsconfig.json",
     "check:hippo-consumer": "./hippo run --class ephemeral --resource-tier light --disk-path . -- ./scripts/check-hippo-consumer.sh",
     "check:complete": "pnpm run check:hippo-consumer && pnpm run test:quick",
     "test:quick": "./hippo run --class ephemeral --resource-tier heavy --disk-path . -- ./scripts/test-quick.sh",
@@ -19,8 +22,12 @@
   "devDependencies": {
     "@commitlint/cli": "^19.8.1",
     "@commitlint/config-conventional": "^19.8.1",
+    "@types/node": "24.19.2",
     "husky": "^9.1.7",
     "markdownlint-cli2": "^0.24.0",
-    "oxfmt": "0.82.0"
+    "oxfmt": "0.82.0",
+    "oxlint": "1.97.0",
+    "oxlint-tsgolint": "7.0.2009",
+    "typescript": "7.0.2"
   }
 }
