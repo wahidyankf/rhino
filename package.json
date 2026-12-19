@@ -2,23 +2,25 @@
   "name": "rhino-contributor-tooling",
   "private": true,
   "description": "Contributor tooling only. The shipped artifact is the Go binary; nothing here is published.",
+  "packageManager": "pnpm@12.29.0",
+  "engines": {
+    "node": "^24.22.3"
+  },
   "scripts": {
     "prepare": "husky && bash scripts/generate-local-adapters.sh",
+    "format": "oxfmt --write .",
     "check:hippo-consumer": "./hippo run --class ephemeral --resource-tier light --disk-path . -- ./scripts/check-hippo-consumer.sh",
-    "check:complete": "npm run check:hippo-consumer && npm run test:quick",
+    "check:complete": "pnpm run check:hippo-consumer && pnpm run test:quick",
     "test:quick": "./hippo run --class ephemeral --resource-tier heavy --disk-path . -- ./scripts/test-quick.sh",
     "test:integration": "./hippo run --class ephemeral --resource-tier standard --disk-path . -- ./scripts/test-integration.sh",
     "test:e2e": "./hippo run --class ephemeral --resource-tier standard --disk-path . -- go test -race -count=1 ./tests/e2e/...",
     "test:behaviour:coverage": "./hippo run --class ephemeral --resource-tier light --disk-path . -- go run ./cmd/rhino behaviour coverage validate"
   },
   "devDependencies": {
-    "@commitlint/cli": "^19.0.0",
-    "@commitlint/config-conventional": "^19.0.0",
-    "husky": "^9.0.0",
+    "@commitlint/cli": "^19.8.1",
+    "@commitlint/config-conventional": "^19.8.1",
+    "husky": "^9.1.7",
     "markdownlint-cli2": "^0.24.0",
-    "prettier": "^3.0.0"
-  },
-  "overrides": {
-    "re2js": "^2.8.7"
+    "oxfmt": "0.82.0"
   }
 }
