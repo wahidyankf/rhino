@@ -926,7 +926,7 @@ gates:
     - id: test-integration
       type: check
       command:
-        executable: npm
+        executable: pnpm
         args:
           - { literal: run }
           - { literal: test:integration }
@@ -936,7 +936,7 @@ gates:
     - id: test-e2e
       type: check
       command:
-        executable: npm
+        executable: pnpm
         args:
           - { literal: run }
           - { literal: test:e2e }
@@ -1041,7 +1041,7 @@ gates:
         executable: bash
         args:
           - literal: -c
-          - literal: "go run ./cmd/rhino harness adapters validate && bash scripts/check-tracked-paths.test.sh && bash scripts/generate-local-adapters.test.sh && bash scripts/hook-config-paths.test.sh && bash scripts/opencode-agent-policy.test.sh && bash scripts/pi-agent-policy.test.sh && bash .muse/hooks/run-policy-hook.test.sh && bash .commandcode/hooks/agent-policy-selector.test.sh && bash scripts/agent-hippo-guard.test.sh && exec bash .commandcode/hooks/git-fixture-isolation.test.sh"
+          - literal: "go run ./cmd/rhino harness adapters validate && bash scripts/check-tracked-paths.test.sh && bash scripts/generate-local-adapters.test.sh && bash scripts/hook-config-paths.test.sh && bash scripts/opencode-agent-policy.test.sh && bash scripts/pi-agent-policy.test.sh && bash .muse/hooks/run-policy-hook.test.sh && bash .commandcode/hooks/agent-policy-selector.test.sh && bash scripts/agent-hippo-guard.test.sh && bash scripts/agent-policy-router.test.sh && exec bash .commandcode/hooks/git-fixture-isolation.test.sh"
       run-on:
         {
           pull-request:
@@ -1176,6 +1176,57 @@ gates:
               reason: "C6: a check outside the local hooks' allowed lists runs at pull-request only.",
             },
         }
+    - id: js-toolchain
+      type: check
+      command:
+        executable: node
+        args:
+          - { literal: scripts/check-js-toolchain.mjs }
+      run-on:
+        pull-request:
+          reason: "C6: a check outside the local hooks' allowed lists runs at pull-request only."
+    - id: js-lint
+      type: check
+      command:
+        executable: pnpm
+        args:
+          - { literal: run }
+          - { literal: lint }
+      run-on:
+        pull-request:
+          reason: "C6: the strict oxlint run is a pull-request check. The target carries its own HIPPO guard, so it is not wrapped again."
+    - id: js-typecheck
+      type: check
+      command:
+        executable: pnpm
+        args:
+          - { literal: run }
+          - { literal: typecheck }
+      run-on:
+        pull-request:
+          reason: "C6: the tsc checkJs run is a pull-request check. The target carries its own HIPPO guard, so it is not wrapped again."
+    - id: js-audit
+      type: check
+      command:
+        executable: pnpm
+        args:
+          - { literal: audit }
+          - { literal: --audit-level=moderate }
+      run-on:
+        pull-request:
+          reason: "C6: a check outside the local hooks' allowed lists runs at pull-request only."
+    - id: format-check
+      type: check
+      command:
+        executable: pnpm
+        args:
+          - { literal: exec }
+          - { literal: oxfmt }
+          - { literal: --check }
+          - { literal: . }
+      run-on:
+        pull-request:
+          reason: "C6: a check outside the local hooks' allowed lists runs at pull-request only."
 
 extensions:
   # Owner: repo-governance/development/quality/stacks/repository-adapter.md
