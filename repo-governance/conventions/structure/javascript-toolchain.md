@@ -1,0 +1,46 @@
+---
+description: >-
+  One JavaScript and TypeScript toolchain for the contributor tooling: pnpm for packages, mise for the Node.js version,
+  strict oxlint for linting, and oxfmt for formatting, with the tools that remain.
+when_to_use: >-
+  Use when setting up or reviewing the Node.js package manager, Node.js version, lint, or format of this repository, or
+  when a rule, gate, or document names one of these tools.
+---
+
+# JavaScript Toolchain Convention
+
+RHINO ships a Go binary. Its JavaScript and TypeScript are contributor tooling only: the harness policy runtime, the
+OpenCode and Pi bindings, the commit-message linter, and the Git hooks. That tooling uses the same four tools as every
+other wkf project. Other tools run only where these four cannot check, per Remaining Tools in module 003.
+
+| Concern         | Standard | Retired                   |
+| --------------- | -------- | ------------------------- |
+| Package manager | pnpm     | npm, Yarn                 |
+| Node.js version | mise     | Volta, nvm, fnm, `.nvmrc` |
+| Linting         | oxlint   | ESLint, Biome             |
+| Formatting      | oxfmt    | Prettier, Biome           |
+
+Volta is retired because it is unmaintained. Each rule states its reason, what shows it followed, and what shows it
+violated. Exact pins live in `package.json`, `.mise.toml`, and `pnpm-workspace.yaml`.
+
+This is an adopted copy of the [catalog convention][catalog-convention], at the path the catalog uses, so
+[`check-js-toolchain.mjs`](../../../scripts/check-js-toolchain.mjs) stays byte-identical with the catalog copy.
+
+## Modules
+
+Read every ordered module below. Together they hold the complete rules.
+
+1. [Package Manager and Node.js](javascript-toolchain/001-package-manager-and-node.md): rules 1 to 6.
+2. [Linting and Formatting](javascript-toolchain/002-linting-and-formatting.md): rules 7 to 10 and 13.
+3. [Remaining Tools, Docker, and Teaching](javascript-toolchain/003-remaining-tools-docker-and-teaching.md): rules 11,
+   12, 14, and 15.
+4. [Enforcement](javascript-toolchain/004-enforcement.md): the disposition of every rule.
+
+## Related
+
+- [Stack Packs](stack-packs.md)
+- [Dependency Selection](../../development/dependency-selection.md)
+- [Gate Inventory](../../development/quality/gate-inventory.md)
+
+[catalog-convention]:
+  https://github.com/wahidyankf/ose-rules/blob/eda892551f44e4a07ef7b661b52dc571e11862bd/repo-governance/conventions/structure/javascript-toolchain.md
