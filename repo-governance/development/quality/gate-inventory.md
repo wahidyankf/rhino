@@ -25,8 +25,8 @@ includes the static behaviour check.
 | staged-environment         | pull-request | global        | `check-tracked-paths.sh`, replayed       | integration   |
 | quick                      | pull-request | global        | `./scripts/test-quick.sh` under HIPPO    | unit + static |
 | quick                      | scheduled    | global        | `./scripts/test-quick.sh`, unfiltered    | unit + static |
-| test-integration           | pull-request | project       | `npm run test:integration`               | integration   |
-| test-e2e                   | scheduled    | project       | `npm run test:e2e`                       | e2e           |
+| test-integration           | pull-request | project       | `pnpm run test:integration`              | integration   |
+| test-e2e                   | scheduled    | project       | `pnpm run test:e2e`                      | e2e           |
 | public-safety-tests        | pull-request | global        | `public-safety/tests/run.sh`             | unit          |
 | repo-config                | pull-request | global        | `repo-config validate`                   | none          |
 | word-budget                | pull-request | global        | `governance word-budget validate`        | none          |
@@ -40,6 +40,11 @@ includes the static behaviour check.
 | md-naming                  | pull-request | global        | `md naming validate`                     | none          |
 | heading-hierarchy          | pull-request | global        | `md heading-hierarchy validate`          | none          |
 | convention-emoji           | pull-request | global        | `convention emoji validate`              | none          |
+| js-toolchain               | pull-request | global        | `node scripts/check-js-toolchain.mjs`    | none          |
+| js-lint                    | pull-request | global        | `pnpm run lint`, strict oxlint           | none          |
+| js-typecheck               | pull-request | global        | `pnpm run typecheck`, `tsc` with checkJs | none          |
+| js-audit                   | pull-request | global        | `pnpm audit --audit-level=moderate`      | none          |
+| format-check               | pull-request | global        | `pnpm exec oxfmt --check .`              | none          |
 
 Each `go run ./cmd/rhino <command>` in the registry is shown here without its prefix. The commands are `repo-config`,
 `governance`, `harness`, `md`, and `convention`, and the registry holds the full argv.

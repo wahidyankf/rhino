@@ -124,8 +124,9 @@ the corpus wins.
 
 ## Testing and releases
 
-Working on RHINO itself, `npm ci` installs the Git hooks and generates your machine-local agent adapters, and a pull or
-branch change refreshes them. A `git pull --rebase` over your own commits refreshes before it replays them, so run
+Working on RHINO itself, `mise install` provides the pinned Node.js and pnpm, and `pnpm install --frozen-lockfile`
+installs the Git hooks and generates your machine-local agent adapters; a pull or branch change refreshes them. A
+`git pull --rebase` over your own commits refreshes before it replays them, so run
 `bash scripts/generate-local-adapters.sh` afterwards if they change an agent.
 
 Every change must pass the pull-request gate. It replays the local hooks and runs the quick gate,

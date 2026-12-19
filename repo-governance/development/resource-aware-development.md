@@ -7,12 +7,12 @@ workstation across every repository the maintainer runs; a dispatched node's one
 ./hippo run --class ephemeral --resource-tier heavy --disk-path . -- ./scripts/test-quick.sh
 ```
 
-The pull-request gate already runs `quick` under HIPPO. Runs of `prettier` and `markdownlint-cli2`, in any mode over any
+The pull-request gate already runs `quick` under HIPPO. Runs of `oxfmt` and `markdownlint-cli2`, in any mode over any
 files, need no HIPPO admission; all other compute stays guarded.
 
 Such passes are bounded and restartable, so queueing them behind heavy runs wastes time for no resource gain. Nothing
-enforces this exemption. The boundary hook and guard allow exactly two launcher spellings, `npx --no-install <tool>` and
-`npm exec --no -- <tool>`.
+enforces this exemption. The boundary hook and guard allow exactly three launcher spellings, `pnpm exec <tool>`,
+`npx --no-install <tool>`, and `npm exec --no -- <tool>`.
 
 A resource tier is a reservation, not a limit: pick the smallest fitting tier, escalate only on measured need, and never
 to be admitted faster. [Resource tiers](resource-aware-development/002-choosing-a-resource-tier.md) define each one.
@@ -58,9 +58,9 @@ HIPPO cannot defer or shed work it was never told about, so it still reported `n
 
 [`.claude/hooks/require-hippo-boundary.sh`](../../.claude/hooks/require-hippo-boundary.sh) therefore refuses a
 compute-bearing command carrying no outer boundary, before the process spawns, for the tools its verb table names: npm,
-npx, nx, dotnet, cargo, and mix. It decides only _whether_ a boundary is present, never _which_ class is right; class
-choice needs intent and stays a judgment. Codex binds it directly, and the other harness bindings reach it through the
-repository policy endpoint or their hook wrappers. Other consuming repositories carry their own copies, which can
+npx, pnpm, nx, dotnet, cargo, and mix. It decides only _whether_ a boundary is present, never _which_ class is right;
+class choice needs intent and stays a judgment. Codex binds it directly, and the other harness bindings reach it through
+the repository policy endpoint or their hook wrappers. Other consuming repositories carry their own copies, which can
 differ, so a hardening fix must be ported to each one.
 
 Three gaps stay open and recorded: a verb reached through an interpreter or Makefile target passes, since text matching

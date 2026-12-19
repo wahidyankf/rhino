@@ -8,4 +8,4 @@ set -euo pipefail
 	exit 2
 }
 
-exec npm exec -- commitlint --from "$1" --to "$2" --verbose
+exec pnpm exec commitlint --from "$1" --to "$2" --verbose

@@ -19,7 +19,7 @@ A generated file is committed only when a fresh clone needs it before any genera
 
 - the Claude Code skill adapters under `.claude/skills/`, with their catalog and provenance, which
   `harness adapters validate` compares with their canonical skills; and
-- dependency lock records that their package tools write, `go.sum` and `package-lock.json`.
+- dependency lock records that their package tools write, `go.sum` and `pnpm-lock.yaml`.
 
 No other generated output is committed.
 
@@ -44,8 +44,8 @@ There is no single exclusion list. Each tool that walks the tree needs its own e
 
 - `.gitignore` — `/worktrees/*` with `!/worktrees/.gitkeep`.
 - `repo-config.yml` — `scan.exclude-directories` covers `worktrees` and `local-tmp`, matched at any depth.
-- `.prettierignore` — `worktrees`, measured to be load-bearing: without it a misformatted file inside a worktree is
-  reported; with it, silent. Prettier does not infer this from `.gitignore`.
+- `.oxfmtrc.json` — `ignorePatterns` names `worktrees/`. oxfmt also skips what `.gitignore` ignores: measured, a
+  misformatted file inside a worktree stays silent with or without the entry, which keeps the exclusion explicit.
 
 Adding a new tool that walks the tree means adding its exclusion in the same change. Verify by populating a worktree and
 confirming every gate reports exactly what it reported before.

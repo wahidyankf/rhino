@@ -38,7 +38,7 @@ if [ -n "$tier_findings" ]; then
 fi
 
 nested_findings=$(git -C "$repo_root" grep -n -E \
-  '\./hippo run .*-- (rtk )?npm (run|test)( |$)' -- \
+  '\./hippo run .*-- (rtk )?p?npm (run|test)( |$)' -- \
   . ':(exclude)plans/done/**' ':(exclude)scripts/check-hippo-consumer.sh' || true)
 if [ -n "$nested_findings" ]; then
   printf 'FAIL: HIPPO commands double-guard package scripts:\n%s\n' "$nested_findings" >&2

@@ -122,6 +122,11 @@ await expect("allow", "ls", { path: "docs" });
 await expect("allow", "bash", { command: "git status" });
 await expect("block", "bash", { command: "cat .env" });
 await expect("block", "bash", { command: "npm ci" });
+await expect("block", "bash", { command: "pnpm install" });
+// The carve-out for git status and ls-files reads no path only when nothing follows it; a pipe or xargs still reads one.
+await expect("block", "bash", { command: "git status | cat secrets/token" });
+await expect("block", "bash", { command: "git ls-files | xargs cat secrets/token" });
+await expect("block", "bash", { command: "git check-ignore -q x; cat secrets/token" });
 await expect("allow", "bash", { command: guarded });
 await expect("block", "powershell", { command: "cat .env" });
 await expect("block", "custom_reader", { path: ".env" });

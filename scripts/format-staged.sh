@@ -13,8 +13,12 @@ for file in "$@"; do
 		# Reformatting them would make a generated adapter stale immediately.
 		continue
 		;;
-	*.md | *.json | *.yml | *.yaml)
-		prettier --write "$file"
+	*.md | *.json | *.yml | *.yaml | *.js | *.mjs | *.cjs | *.ts | *.tsx | *.jsx)
+		# Paths under the .oxfmtrc.json ignorePatterns are skipped by oxfmt itself,
+		# so the generated adapter bytes, the byte-identical fixtures, and the lock
+		# file stay untouched. A staged path the ignore list names is a valid
+		# change, so the formatter must not fail the commit for it.
+		oxfmt --write --no-error-on-unmatched-pattern "$file"
 		;;
 	*) ;;
 	esac
