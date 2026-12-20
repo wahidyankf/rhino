@@ -117,6 +117,124 @@ export function physicalPath(target) {
   return path.resolve(realpathSync(parent), ...suffix);
 }
 /**
+ * What git reports for a directory outside every work tree: no repository, a stale or broken `.git` file, or a
+ * repository with no work tree, such as a bare one named `.git` in an ancestor.
+ */
+const NO_WORK_TREE = [
+  "fatal: not a git repository",
+  "fatal: gitfile does not point to a valid repository",
+  "fatal: invalid gitfile format",
+  "fatal: this operation must be run in a work tree",
+];
+/**
+ * @typedef {{ state: "root", root: string } | { state: "none" } | { state: "unknown" }} Probe
+ */
+/**
+ * Asks git for the work tree of a directory. `root` names the work tree. `none` means git ran and showed the directory
+ * to be outside every work tree: beside a stale `.git` file, below a bare repository named `.git`, or with no
+ * repository at all. `unknown` means git could not run, timed out, or refused the repository for another reason, such
+ * as its owner or its format, so it has not shown that.
+ * @param {string} directory
+ * @returns {Probe}
+ */
+function probeWorkTree(directory) {
+  const result = spawnSync("git", ["-C", directory, "rev-parse", "--show-toplevel"], {
+    encoding: "utf8",
+    env: { ...process.env, LC_ALL: "C" },
+    stdio: ["ignore", "pipe", "pipe"],
+    timeout: GIT_TIMEOUT_MS,
+  });
+  if (result.error !== undefined) {
+    return { state: "unknown" };
+  }
+  if (result.status === 0) {
+    const top = result.stdout.trim();
+    return top ? { root: realpathSync(top), state: "root" } : { state: "unknown" };
+  }
+  // Git puts the repository path in some refusals, so only the message that opens the output counts: a path that spells
+  // a no-work-tree message, even after a line break, must not pass for one.
+  const [firstLine = ""] = result.stderr.split("\n", 1);
+  return NO_WORK_TREE.some((message) => firstLine.startsWith(message)) ? { state: "none" } : { state: "unknown" };
+}
+/**
+ * The directory that holds the outermost `.git` segment of a path, or undefined when the path has none.
+ * @param {string} directory
+ * @returns {string | undefined}
+ */
+function gitDirectoryHolder(directory) {
+  const segments = directory.split(path.sep);
+  const index = segments.indexOf(".git");
+  if (index < 1) {
+    return;
+  }
+  return segments.slice(0, index).join(path.sep) || path.sep;
+}
+/**
+ * The nearest directory at or above the given one that holds a `.git` entry, or undefined when none does.
+ * @param {string} directory
+ * @returns {string | undefined}
+ */
+function nearestGitEntry(directory) {
+  for (let current = directory; ; current = path.dirname(current)) {
+    if (existsSync(path.join(current, ".git"))) {
+      return current;
+    }
+    if (path.dirname(current) === current) {
+      return;
+    }
+  }
+}
+/**
+ * @typedef {{ state: "root", root: string } | { state: "outside" } | { state: "unresolved" }} Checkout
+ */
+/**
+ * The checkout that holds a directory. `outside` means no checkout does, which git showed or which no `.git` entry
+ * contradicts. `unresolved` means a `.git` entry sits at or above the directory but git, or an ancestor's git, did not
+ * show where the checkout is: it could not run or refused a repository, so the call must be refused.
+ *
+ * Git stops looking upward at an invalid `.git` file, such as a pruned worktree directory's, and at a bare repository
+ * named `.git`, so a real checkout can enclose a directory that git calls outside every work tree. Git is asked again
+ * from the directory holding the nearest `.git` entry and each one above it, and the first work tree it names is the
+ * checkout.
+ * @param {string} directory
+ * @returns {Checkout}
+ */
+function resolveCheckout(directory) {
+  const entry = nearestGitEntry(directory);
+  const first = probeWorkTree(directory);
+  if (first.state === "root") {
+    return first;
+  }
+  if (first.state === "unknown") {
+    return entry === undefined ? { state: "outside" } : { state: "unresolved" };
+  }
+  // Inside a `.git` directory git names no work tree, so the directory holding that `.git` is asked instead, because
+  // the `.git` directory belongs to its checkout.
+  const holder = gitDirectoryHolder(directory);
+  if (holder !== undefined) {
+    const held = probeWorkTree(holder);
+    if (held.state !== "none") {
+      return held.state === "root" ? held : { state: "unresolved" };
+    }
+  }
+  if (entry === undefined) {
+    return { state: "outside" };
+  }
+  for (let current = entry; ; current = path.dirname(current)) {
+    const above = probeWorkTree(current);
+    if (above.state === "root") {
+      return above;
+    }
+    if (above.state === "unknown") {
+      return { state: "unresolved" };
+    }
+    if (path.dirname(current) === current) {
+      return { state: "outside" };
+    }
+  }
+}
+/**
+ * The checkout root of a path, or undefined outside every checkout or when git does not show it.
  * @param {string} target
  * @returns {string | undefined}
  */
@@ -128,13 +246,8 @@ export function repositoryRoot(target) {
   if (!statSync(directory).isDirectory()) {
     directory = path.dirname(directory);
   }
-  const result = spawnSync("git", ["-C", directory, "rev-parse", "--show-toplevel"], {
-    encoding: "utf8",
-    stdio: ["ignore", "pipe", "ignore"],
-    timeout: GIT_TIMEOUT_MS,
-  });
-  const top = result.stdout.trim();
-  return result.status === 0 && top ? realpathSync(top) : undefined;
+  const checkout = resolveCheckout(directory);
+  return checkout.state === "root" ? checkout.root : undefined;
 }
 /**
  * @param {unknown} arg
@@ -744,6 +857,11 @@ export async function route(payload, { scope = "global", harness, startupCwd = p
       return;
     }
     const owner = first.session_root;
+    // A call below a .git entry whose checkout git did not show is refused, rather than dropped as if it were outside
+    // every repository, unless git ran and showed that no work tree holds it, here or in any directory above it.
+    if (owner === undefined && resolveCheckout(first.session_cwd).state === "unresolved") {
+      return denial("Policy router could not identify the repository root; tool refused.");
+    }
     const selected = calls.filter((call) => {
       if (!call.repo_root) {
         return false;
@@ -789,6 +907,21 @@ async function main() {
     process.stdout.write(`${JSON.stringify(result)}\n`);
   }
 }
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+/**
+ * True when Node was asked to run this file. Node reports the path it was given without resolving symlinks, while
+ * import.meta.url is resolved, so the given path is resolved before the comparison.
+ * @returns {boolean}
+ */
+function isEntryPoint() {
+  if (!process.argv[1]) {
+    return false;
+  }
+  try {
+    return import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href;
+  } catch {
+    return false;
+  }
+}
+if (isEntryPoint()) {
   await main();
 }

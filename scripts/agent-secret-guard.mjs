@@ -187,7 +187,8 @@ function main() {
   /** @type {Dict | undefined} */
   let result;
   try {
-    const root = realpathSync(path.resolve(path.dirname(process.argv[1] ?? "."), ".."));
+    // The root is taken from this file's resolved path, so a symlink to it elsewhere still finds its own checkout.
+    const root = realpathSync(path.resolve(path.dirname(realpathSync(process.argv[1] ?? ".")), ".."));
     result = decide(
       JSON.parse(readFileSync(0, "utf8")),
       JSON.parse(readFileSync(path.resolve(root, ".agents/agent-policy.json"), "utf8")),
@@ -200,6 +201,21 @@ function main() {
     process.stdout.write(`${JSON.stringify(result)}\n`);
   }
 }
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+/**
+ * True when Node was asked to run this file. Node reports the path it was given without resolving symlinks, while
+ * import.meta.url is resolved, so the given path is resolved before the comparison.
+ * @returns {boolean}
+ */
+function isEntryPoint() {
+  if (!process.argv[1]) {
+    return false;
+  }
+  try {
+    return import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href;
+  } catch {
+    return false;
+  }
+}
+if (isEntryPoint()) {
   main();
 }

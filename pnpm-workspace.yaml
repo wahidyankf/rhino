@@ -10,5 +10,6 @@ strictDepBuilds: true
 # `pnpm run` refuses to start on a stale node_modules.
 verifyDepsBeforeRun: error
 overrides:
+  katex: 0.18.10
   # markdownlint-cli2 resolves re2js through its Markdown parser; the floor keeps it at or above the patched release.
   re2js: ^2.8.7
