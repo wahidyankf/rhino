@@ -41,7 +41,8 @@ node_bin="$(node -p process.execPath)"
 fixture_git() (
   set -e
   local name target fixture_root git_dir top last
-  for name in ${!GIT_@}; do unset "$name"; done
+  # A temporary function assignment can reveal an outer value after the first unset.
+  for name in ${!GIT_@}; do unset "$name"; unset "$name"; done
   export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GIT_CONFIG_NOSYSTEM=1
   for last in "$@"; do :; done
   if [ "$2" = init ]; then
@@ -76,6 +77,13 @@ JS
   fi
   "$@"
 ) || exit 1
+
+# Fixture verification reads ignore the caller's Git selectors, just like fixture writes.
+fixture_git_read() (
+  local name
+  for name in ${!GIT_@}; do unset "$name"; unset "$name"; done
+  GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GIT_CONFIG_NOSYSTEM=1 git "$@"
+)
 
 # repositoryRoot must not throw when git cannot run, as with an empty PATH: it reports no root, and the router
 # then refuses the call rather than crashing.
@@ -185,15 +193,31 @@ GIT_DIR="$odd_fixture/guard-other/.git" fixture_git git -C "$odd_fixture/guard-t
 GIT_DIR="$odd_fixture/guard-other/.git" fixture_git git -C "$odd_fixture/guard-target" \
   worktree add -q --detach "$odd_fixture/guard-linked" 2>/dev/null
 if [ ! -d "$odd_fixture/guard-new/.git" ] || [ ! -f "$odd_fixture/guard-linked/.git" ] ||
-  [ "$(git -C "$odd_fixture/guard-target" config fixture.guard)" != expected ] ||
+  ! observed="$(GIT_DIR="$odd_fixture/guard-other/.git" fixture_git_read -C "$odd_fixture/guard-target" config fixture.guard)" ||
+  [ "$observed" != expected ] ||
   ! cmp -s "$odd_fixture/guard-other/.git/config" "$odd_fixture/guard-other-config" ||
   [ -e "$odd_fixture/guard-other/.git/worktrees" ] ||
-  git -C "$odd_fixture/guard-other" config fixture.guard >/dev/null ||
-  git -C "$odd_fixture/guard-other" rev-parse --verify HEAD >/dev/null 2>&1; then
+  GIT_DIR="$odd_fixture/guard-target/.git" fixture_git_read -C "$odd_fixture/guard-other" config fixture.guard >/dev/null ||
+  GIT_DIR="$odd_fixture/guard-target/.git" fixture_git_read -C "$odd_fixture/guard-other" rev-parse --verify HEAD >/dev/null 2>&1; then
   echo "FAIL: inherited GIT_DIR redirected fixture mutation"
   failures=$((failures + 1))
 else
   echo "ok: inherited GIT_DIR cannot redirect fixture mutation"
+fi
+# Both an exported selector and a temporary function assignment must be cleared independently.
+if fixture_git git init -q --template= "$odd_fixture/guard-outer" &&
+  cp "$odd_fixture/guard-outer/.git/config" "$odd_fixture/guard-outer-config" && (
+  export "GIT_DIR=$odd_fixture/guard-outer/.git" || exit 1
+  GIT_DIR="$odd_fixture/guard-other/.git" fixture_git git -C "$odd_fixture/guard-target" config fixture.layered expected || exit 1
+  observed="$(GIT_DIR="$odd_fixture/guard-other/.git" fixture_git_read -C "$odd_fixture/guard-target" config fixture.layered)" || exit 1
+  [ "$observed" = expected ]
+) && cmp -s "$odd_fixture/guard-outer/.git/config" "$odd_fixture/guard-outer-config" &&
+  cmp -s "$odd_fixture/guard-other/.git/config" "$odd_fixture/guard-other-config" &&
+  [ ! -e "$odd_fixture/guard-outer/.git/refs/heads/main" ]; then
+  echo "ok: nested Git selectors cannot redirect fixture reads or writes"
+else
+  echo "FAIL: nested Git selectors redirected fixture reads or writes"
+  failures=$((failures + 1))
 fi
 mkdir -p "$odd_fixture/stale"
 printf 'gitdir: %s\n' "$odd_fixture/pruned/worktrees/gone" >"$odd_fixture/stale/.git"
