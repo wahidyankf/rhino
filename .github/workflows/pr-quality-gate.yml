@@ -214,6 +214,7 @@ jobs:
             --entry markdown-line-length --entry md-naming --entry heading-hierarchy \
             --entry convention-emoji \
             --entry js-toolchain --entry js-lint --entry js-typecheck \
+            --entry js-toolchain-tests --entry format-staged-tests \
             --entry js-audit --entry format-check \
             --base "${BASE_SHA}" --head "${HEAD_SHA}"
 
