@@ -41,13 +41,17 @@ includes the static behaviour check.
 | heading-hierarchy          | pull-request | global        | `md heading-hierarchy validate`          | none          |
 | convention-emoji           | pull-request | global        | `convention emoji validate`              | none          |
 | js-toolchain               | pull-request | global        | `node scripts/check-js-toolchain.mjs`    | none          |
+| js-toolchain-tests         | pull-request | global        | `check-js-toolchain.test.mjs` via node   | unit          |
+| format-staged-tests        | pull-request | global        | `bash scripts/format-staged.test.sh`     | integration   |
 | js-lint                    | pull-request | global        | `pnpm run lint`, strict oxlint           | none          |
 | js-typecheck               | pull-request | global        | `pnpm run typecheck`, `tsc` with checkJs | none          |
-| js-audit                   | pull-request | global        | `pnpm audit --audit-level=moderate`      | none          |
+| js-audit                   | pull-request | global        | `pnpm audit --audit-level=low`           | none          |
 | format-check               | pull-request | global        | `pnpm exec oxfmt --check .`              | none          |
 
-Each `go run ./cmd/rhino <command>` in the registry is shown here without its prefix. The commands are `repo-config`,
-`governance`, `harness`, `md`, and `convention`, and the registry holds the full argv.
+Script names in this table omit the `scripts/` prefix when their paths start there. The registry holds the full argv.
+The js-toolchain test uses `node --test`. Each `go run ./cmd/rhino <command>` in the registry is shown here without its
+prefix. The commands are `repo-config`, `governance`, `harness`, `md`, and `convention`, and the registry holds the full
+argv.
 
 ## Workflow-Only Checks
 
