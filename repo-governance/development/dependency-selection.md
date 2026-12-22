@@ -46,6 +46,28 @@ Each record states the four requirements above for a dependency this repository 
   brings `github.com/klauspost/compress` as an indirect, tool-only requirement. If NilAway is abandoned, changes
   licence, or ships an advisory, remove its quick-gate step and its `tool` line.
 
+### `js-yaml`
+
+- **Need.** `scripts/check-js-toolchain.mjs` reads the YAML of every workflow and composite action, so rule 4 can see
+  the order of each job's steps. Node's standard library has no YAML parser.
+- **Alternatives rejected.** A line matcher cannot see step boundaries in block YAML reliably, and a parser of our own
+  would be a wider surface with no tests. The lock file already held `js-yaml` 4.3.2 and 5.4.3 through other packages.
+  This adds 5.4.1, the version the catalog pins, as one exact `devDependencies` entry, so the checker matches its
+  catalog copy.
+- **Maintenance.** MIT licence, from the `nodeca/js-yaml` repository. Version 5.4.1 was published on 2026-08-26, is not
+  deprecated, and clears the seven-day floor. Advisories are checked by the `js-audit` gate.
+- **Owned consequence.** It is a contributor-tooling devDependency and never enters the Go release archive. If it is
+  abandoned, changes licence, or ships an advisory, pin a fixed version or replace the checker's parser, and update the
+  checker's catalog copy in the same change.
+
+## Required Tools
+
+These are tools a contributor or CI runner must provide. The repository does not lock them.
+
+- **`python3`** (Python 3, standard library only). The Node.js retirement helper, `scripts/retire-ci-node-npm.py`, and
+  its test, `scripts/test-ci-node-npm.py`, run it. The toolchain test runs that test. No Python package is installed, so
+  nothing enters a lock file. The workflows that retire Node.js tooling rely on the runner image's `python3`.
+
 ## Removal
 
 Removing a dependency needs no justification beyond the change passing. Prefer it.

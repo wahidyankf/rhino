@@ -95,6 +95,11 @@ jobs:
         with:
           version: 2026.12.6
 
+      # The image ships its own npm and npx, which no lock file covers. This step
+      # removes them before the frozen install runs (JavaScript Toolchain rule 4).
+      - name: Retire bundled npm from managed Node
+        run: python3 -I -B scripts/retire-ci-node-npm.py "$(command -v mise)"
+
       - run: pnpm install --frozen-lockfile --ignore-scripts
 
       - name: Install the pinned toolchain
@@ -137,6 +142,11 @@ jobs:
       - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
           version: 2026.12.6
+
+      # The image ships its own npm and npx, which no lock file covers. This step
+      # removes them before the frozen install runs (JavaScript Toolchain rule 4).
+      - name: Retire bundled npm from managed Node
+        run: python3 -I -B scripts/retire-ci-node-npm.py "$(command -v mise)"
 
       - run: pnpm install --frozen-lockfile --ignore-scripts
 
@@ -181,6 +191,11 @@ jobs:
       - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
           version: 2026.12.6
+
+      # The image ships its own npm and npx, which no lock file covers. This step
+      # removes them before the frozen install runs (JavaScript Toolchain rule 4).
+      - name: Retire bundled npm from managed Node
+        run: python3 -I -B scripts/retire-ci-node-npm.py "$(command -v mise)"
 
       - run: pnpm install --frozen-lockfile --ignore-scripts
 
@@ -227,8 +242,9 @@ jobs:
         with:
           fetch-depth: 0
 
-      # Narrower than the rest of the gate on purpose: an ordinary pull request
-      # pays nothing for a consumer boundary it did not touch.
+      # Narrower than the rest of the gate on purpose: the ShellCheck, wrapper, and
+      # policy steps run only for a consumer boundary change. Node.js provisioning
+      # does not, because rule 4 fixes its position (see the provisioning step).
       - name: Route on the pinned consumer boundary
         id: route
         env:
@@ -290,14 +306,18 @@ jobs:
         run: ./hippo run --class ephemeral --resource-tier light --disk-path . -- true
 
       # The policy check runs through its package script, so the job installs the
-      # pinned Node.js and pnpm and the locked dependencies first.
+      # pinned Node.js and pnpm and the locked dependencies first. Rule 4 of the
+      # JavaScript Toolchain Convention needs the retirement step directly after
+      # provisioning, and that step may carry no if: key, so provisioning runs on
+      # every pull request. The path routing still gates the steps below it.
       - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
-        if: steps.route.outputs.changed == 'true'
         with:
           version: 2026.12.6
 
-      - if: steps.route.outputs.changed == 'true'
-        run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Retire bundled npm from managed Node
+        run: python3 -I -B scripts/retire-ci-node-npm.py "$(command -v mise)"
+
+      - run: pnpm install --frozen-lockfile --ignore-scripts
 
       - name: Verify the HIPPO consumer policy
         if: steps.route.outputs.changed == 'true'

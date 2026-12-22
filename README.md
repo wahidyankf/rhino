@@ -127,7 +127,8 @@ the corpus wins.
 Working on RHINO itself, `mise install` provides the pinned Node.js and pnpm, and `pnpm install --frozen-lockfile`
 installs the Git hooks and generates your machine-local agent adapters; a pull or branch change refreshes them. A
 `git pull --rebase` over your own commits refreshes before it replays them, so run
-`bash scripts/generate-local-adapters.sh` afterwards if they change an agent.
+`bash scripts/generate-local-adapters.sh` afterwards if they change an agent. Python 3 must also be on `PATH`: the
+toolchain tests and the CI Node retirement helper run `python3`, with the standard library only.
 
 Every change must pass the pull-request gate. It replays the local hooks and runs the quick gate,
 `./scripts/test-quick.sh`, which holds the unit tests and the static behaviour check. It also runs the integration

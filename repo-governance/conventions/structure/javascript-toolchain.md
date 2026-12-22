@@ -43,4 +43,4 @@ Read every ordered module below. Together they hold the complete rules.
 - [Gate Inventory](../../development/quality/gate-inventory.md)
 
 [catalog-convention]:
-  https://github.com/wahidyankf/ose-rules/blob/eda892551f44e4a07ef7b661b52dc571e11862bd/repo-governance/conventions/structure/javascript-toolchain.md
+  https://github.com/wahidyankf/ose-rules/blob/9e4b5cb013409216c96cfdcbf47d19d2e66498c4/repo-governance/conventions/structure/javascript-toolchain.md

@@ -13,7 +13,7 @@ deletion for every actor, including the repository owner. There is no bypass.
   is ignored apart from its placeholder, so a worktree never enters history, and it is excluded from every scanner.
 - Initialize a new worktree from its own root, before any Git mutation or gate run, with
   `./hippo run --class transactional --resource-tier standard --disk-path . -- pnpm install --frozen-lockfile`, after
-  `mise install` has provided the pinned Node.js and pnpm. That activates its hooks and
+  `mise install` has provided the pinned Node.js and pnpm, with `python3` on `PATH`. That activates its hooks and
   [generates its agent adapters](coding-harness-contract/002-adapter-generation-hooks.md); a worktree whose hooks never
   ran pushes unverified work.
 - Sync before starting and before resuming: `git fetch origin`, then `git rebase origin/main`. Never auto-stash,
