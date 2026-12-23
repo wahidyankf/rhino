@@ -12,7 +12,8 @@ mise install
 ./hippo run --class transactional --resource-tier standard --disk-path . -- pnpm install --frozen-lockfile
 ```
 
-`mise install` provides the pinned Node.js and pnpm. `pnpm install` is what installs the hooks, and it
+`mise install` provides the pinned Node.js and pnpm, and `python3` must be on `PATH`. `pnpm install` is what installs
+the hooks, and it
 [generates the agent adapters](../../conventions/coding-harness-contract/002-adapter-generation-hooks.md). A worktree
 that skipped it pushes unverified work, and nothing local will say so.
 

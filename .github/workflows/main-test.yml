@@ -47,6 +47,11 @@ jobs:
         with:
           version: 2026.12.6
 
+      # The image ships its own npm and npx, which no lock file covers. This step
+      # removes them before the frozen install runs (JavaScript Toolchain rule 4).
+      - name: Retire bundled npm from managed Node
+        run: python3 -I -B scripts/retire-ci-node-npm.py "$(command -v mise)"
+
       - run: pnpm install --frozen-lockfile --ignore-scripts
 
       # The full gate: the quick suite, the public-safety wrapper's suite, and
