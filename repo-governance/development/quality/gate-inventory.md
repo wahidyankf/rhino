@@ -59,8 +59,9 @@ These run in the pull-request workflow, outside the registry, because their inpu
 
 - **Public safety job** (global): the branch name, and the pull-request title and body. Event text has no registry
   input.
-- **Pinned HIPPO bootstrap job** (changed files): the pinned bootstrap and the consumer policy. It runs only when the
-  consumer boundary or the workflow changes, so an ordinary pull request pays nothing for it.
+- **Pinned HIPPO bootstrap job** (every pull request, with path routing inside): Node.js provisioning, the retirement
+  step, and the frozen install run on every pull request, because rule 4 fixes the retirement's position. Only the
+  ShellCheck, wrapper, and policy steps run when the consumer boundary or the workflow changes.
 - **PR leak review** (not in CI): the judgement review that runs and passes before an agent push (C11).
 
 ## Exempt Layers and Infeasible Checks

@@ -55,7 +55,10 @@ Each record states the four requirements above for a dependency this repository 
   This adds 5.4.1, the version the catalog pins, as one exact `devDependencies` entry, so the checker matches its
   catalog copy.
 - **Maintenance.** MIT licence, from the `nodeca/js-yaml` repository. Version 5.4.1 was published on 2026-08-26, is not
-  deprecated, and clears the seven-day floor. Advisories are checked by the `js-audit` gate.
+  deprecated, and clears the seven-day floor. Releases are frequent: the 5.x line shipped 15 releases from 5.0.0 on
+  2026-06-20 to 5.6.1 on 2026-12-19. Defects are answered quickly: of the 62 closed issues the GitHub API returned on
+  2026-12-23, the median was closed 4.8 days after it opened, but four issues from 2016 to 2026 remain open. Advisories
+  are checked by the `js-audit` gate.
 - **Owned consequence.** It is a contributor-tooling devDependency and never enters the Go release archive. If it is
   abandoned, changes licence, or ships an advisory, pin a fixed version or replace the checker's parser, and update the
   checker's catalog copy in the same change.
