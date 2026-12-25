@@ -471,7 +471,8 @@ cmd_denies "pnpm workspace-root script with help runs the script" "pnpm -w build
 cmd_denies "pnpm workspace app with help runs a binary" "pnpm -w app --help"
 cmd_denies "pnpm short help after a flag runs the script" "pnpm --silent build -h"
 cmd_denies "npm exec help without the no-install spelling" "npm exec --help oxfmt"
-cmd_allows "pnpm help after a known verb is pnpm's own help" "pnpm build --help"
+cmd_denies "pnpm script name with help runs the script" "pnpm build --help"
+cmd_allows "pnpm install help is pnpm's own help" "pnpm install --help"
 cmd_allows "npm prefix value that reads like a verb" "npm --prefix install run build"
 cmd_allows "npm silent exec with the no-install spelling" "npm --silent exec --no -- oxfmt --check ."
 cmd_allows "cargo quiet metadata is not compute" "cargo -q metadata --format-version 1"
@@ -481,6 +482,43 @@ cmd_allows "nx verbose graph is not compute" "nx --verbose graph"
 cmd_allows "dotnet diagnostics before metadata" "dotnet -d --list-sdks"
 cmd_allows "pnpm silent run script" "pnpm --silent run build"
 cmd_allows "npm run with a quoted script name" "npm run \"build\""
+
+cmd_allows "pnpm quoted directory value before test" "pnpm -C \"\$dir\" test"
+cmd_allows "pnpm quoted glob filter value before run" "pnpm --filter \"./apps/*\" run build"
+cmd_allows "pnpm quoted bracket filter value before test" "pnpm --filter \"...[origin/main]\" test"
+cmd_allows "npm quoted prefix value before run" "npm --prefix \"\$dir\" run build"
+cmd_allows "grep with a launcher inside a quoted alternation" "grep -rnE \"npm|cargo\" \"\$REPO\""
+cmd_allows "rg with a launcher inside a quoted alternation" "rg -n \"npm|mix\" --glob \"*.md\""
+cmd_allows "rg with pnpm and cargo in a quoted alternation" "rg -n \"pnpm|cargo\" \"src\""
+cmd_denies "npm short prefix before install" "npm -C sub install"
+cmd_denies "npm depth value before install" "npm --depth 0 install"
+cmd_denies "npm before value before install" "npm --before 2020-01-01 install"
+cmd_denies "nx output style before run-many" "nx --output-style stream run-many -t build"
+cmd_denies "npm unbalanced quoted value before install" "npm -C \"a b\" install"
+cmd_denies "npm install with a carriage return" $'npm install\r'
+cmd_denies "npm ci with a carriage return and a newline" $'npm ci\r\n'
+cmd_denies "cargo build with a carriage return" $'cargo build\r'
+cmd_denies "dotnet build with a form feed" $'dotnet build\f'
+cmd_denies "nx build with help runs the target" "nx build --help"
+cmd_denies "cargo nextest with help runs a binary" "cargo nextest --help"
+
+cmd_denies "pnpm quoted option before test" "pnpm \"--silent\" test"
+cmd_denies "pnpm quoted value option name before test" "pnpm \"-C\" sub test"
+cmd_denies "pnpm quoted test verb" "pnpm \"test\""
+cmd_denies "pnpm test verb with a carriage return" $'pnpm test\r'
+cmd_denies "pnpm short flag then test with a carriage return" $'pnpm -r test\r'
+cmd_denies "npm exec admitted tool with a carriage return" $'npm exec --no -- oxfmt\r'
+cmd_denies "npx admitted tool with a carriage return" $'npx --no-install oxfmt\r'
+cmd_denies "cargo verb with a form feed" $'cargo\fbuild'
+cmd_allows "grep with a carriage return inside a quoted pattern" $'grep -rn "npm\r" src'
+
+cmd_allows "pnpm glued quoted glob filter before run" "pnpm --filter=\"./apps/*\" run build"
+cmd_allows "pnpm glued quoted expansion filter before test" "pnpm --filter=\"\$X\" test"
+cmd_allows "npm glued quoted workspace before test" "npm --workspace=\"\$WS\" test"
+cmd_allows "npm quoted option name is not pnpm" "npm \"--silent\" test"
+cmd_denies "npm quoted option before install" "npm \"--silent\" install"
+cmd_denies "npm quoted value option name before install" "npm \"-C\" \"\$dir\" install"
+cmd_denies "npm value option with quoted expansion before install" "npm -C \"\$dir\" install"
 
 # --- The deny text tells the agent what to do, and no longer repeats the retired claim -----------------
 stale_out="$(printf '%s' "$(bash_payload "npm ci")" | "$HOOK" 2>/dev/null)"

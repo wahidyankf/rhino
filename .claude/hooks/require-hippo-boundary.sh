@@ -97,37 +97,87 @@ unadmitted_tool() {
 # The verb of a launcher is the first word after its options. A word that takes a value consumes the next
 # word, so `pnpm -C apps install` and `npm --prefix sub install` are judged by the verb they really run. Each list
 # names only options the tool's own parser reads as taking a value: listing a boolean option would hide the verb.
-npm_value_options="--cache --cafile --globalconfig --userconfig --prefix --registry --loglevel --omit --include --location --script-shell --otp --tag --scope --node-options -w --workspace"
+npm_value_options="--cache --cafile --globalconfig --userconfig --prefix -C --registry --loglevel --omit --include --location --script-shell --otp --tag --scope --node-options --depth --before -w --workspace"
 pnpm_value_options="-C --dir -F --filter --filter-prod --reporter --loglevel --workspace-concurrency --store-dir --state-dir --cache-dir --lockfile-dir --modules-dir --virtual-store-dir --registry --env-file --npmrc-auth-file --userconfig --workspace-packages --test-pattern --changed-files-ignore-pattern --https-proxy --http-proxy --no-proxy"
 dotnet_value_options="--additionalprobingpath --additional-deps --depsfile --runtimeconfig --fx-version --roll-forward"
 cargo_value_options="--color --config -C -Z --explain"
+nx_value_options="--output-style"
 opaque_hint="Write its options and its verb as plain words. This guard cannot read what the shell makes of quotes, variables, braces, or globs."
 
-# A word the shell rewrites before the program sees it has no text this guard can trust: quotes and backslashes
-# change its characters, and a variable, brace, or glob can become any word at all.
-opaque_word() {
+# pnpm's verbs, read from its own command list, so the arm and the help exemption share one list. A package verb
+# changes dependencies or runs package code; a command verb is pnpm's own and runs nothing the package does not define.
+pnpm_package_verbs="install i install-test it add dlx x create update up upgrade fetch rebuild rb remove rm uninstall un uni ci clean-install ic install-clean pipeline recursive multi m deploy with store approve-builds approve permissions dedupe link ln unlink dislink patch patch-commit patch-remove edit pack pack-app publish stage version prune doctor init shim setup env runtime rt self-update"
+pnpm_command_verbs="adduser audit bin bugs c cache cat-file cat-index catalog change clean completion config deprecate dist-tag dist-tags docs find find-hash fund get help home ignored-builds import info issues la lane licences licenses list ll login logout ls outdated owner owners peers ping pkg prefix profile purge repo restart root run run-script s sbom se search set set-script show ss star stars start stop t tasks team test token tst undeprecate unpublish unstar v view whoami why"
+
+# Quotes balance when every quote opens and closes inside one shell word. An odd count means the word was split inside
+# a quoted string, so the words read here are not the words the program gets.
+balanced_word() {
+	local dq=${1//[!\"]/} sq=${1//[!\']/}
+	[ $((${#dq} % 2)) -eq 0 ] && [ $((${#sq} % 2)) -eq 0 ]
+}
+
+# The text a word has outside its quotes: what the shell splits, globs, or brace-expands.
+unquoted_text() {
+	printf '%s' "$1" | sed -E "s/\"[^\"]*\"//g; s/'[^']*'//g"
+}
+
+# A verb or an option is opaque when its quotes are unbalanced, when the shell could split or expand it outside quotes,
+# or when a variable or backtick inside it makes its text unknown.
+word_opaque() {
+	balanced_word "$1" || return 0
+	case "$(unquoted_text "$1")" in
+	*[\$\`{}*?\[]*) return 0 ;;
+	esac
 	case "$1" in
-	*[\"\'\\\$\{\}\*\?\[]*) return 0 ;;
+	*\$* | *\`*) return 0 ;;
 	esac
 	return 1
 }
 
-# Sets verb_at to the index of the verb. Returns 1 when there is no verb, and 2 when an option, an option's value,
-# or the verb is opaque. $1 lists the value-taking options; $2 is yes when a leading `+toolchain` word is an option.
+# A value is opaque only when the shell could split it into several words. A quoted value is one word, so it is skipped.
+value_opaque() {
+	balanced_word "$1" || return 0
+	case "$(unquoted_text "$1")" in
+	*[\$\`{}*?\[]*) return 0 ;;
+	esac
+	case "$1" in
+	*'$@'* | *'[@]'*) return 0 ;;
+	esac
+	return 1
+}
+
+# An option word is opaque only when the shell could split it outside quotes, or its quotes span spaces. A quoted
+# expansion inside a glued option (--filter="$x") cannot change which word is the option, so it is not refused.
+option_opaque() {
+	balanced_word "$1" || return 0
+	case "$(unquoted_text "$1")" in
+	*[\$\`{}*?\[]*) return 0 ;;
+	esac
+	return 1
+}
+
+# Sets verb_at to the index of the verb. Returns 1 when there is no verb, and 2 when a word the verb depends on is opaque.
+# $1 lists the value-taking options; $2 is yes when a leading +toolchain word is an option; $3 is yes unless the segment
+# starts inside quoted text, where only the plain verb is read.
 verb_index() {
-	local value_options="$1" plus_is_option="$2" index=1 word
-	shift 2
+	local value_options="$1" plus_is_option="$2" strict="$3" quoted_refuse="$4" index=1 raw bare
+	shift 4
 	local -a all=("$@")
 	verb_at=""
 	while [ "$index" -lt "${#all[@]}" ]; do
-		word="${all[$index]}"
-		if opaque_word "$word"; then return 2; fi
-		if [[ " $value_options " == *" $word "* ]]; then
-			if [ $((index + 1)) -lt "${#all[@]}" ] && opaque_word "${all[$((index + 1))]}"; then return 2; fi
+		raw="${all[$index]}"
+		bare="${raw//[\"\'\\]/}"
+		if [[ " $value_options " == *" $bare "* ]]; then
+			if [ "$strict" = yes ] && option_opaque "$raw"; then return 2; fi
+			if [ "$quoted_refuse" = yes ] && [[ $raw == [\"\']* ]]; then return 2; fi
+			if [ "$strict" = yes ] && [ $((index + 1)) -lt "${#all[@]}" ] && value_opaque "${all[$((index + 1))]}"; then return 2; fi
 			index=$((index + 2))
-		elif [[ $word == -* ]] || { [ "$plus_is_option" = yes ] && [[ $word == +* ]]; }; then
+		elif [[ $bare == -* ]] || { [ "$plus_is_option" = yes ] && [[ $bare == +* ]]; }; then
+			if [ "$strict" = yes ] && option_opaque "$raw"; then return 2; fi
+			if [ "$quoted_refuse" = yes ] && [[ $raw == [\"\']* ]]; then return 2; fi
 			index=$((index + 1))
 		else
+			if [ "$strict" = yes ] && word_opaque "$raw"; then return 2; fi
 			verb_at=$index
 			return 0
 		fi
@@ -135,18 +185,37 @@ verb_index() {
 	return 1
 }
 
-# Judges the launcher named in `first` by its verb. Returns 1 when there is no verb to judge. Denies a launcher whose
-# words the text cannot classify. A help flag after the verb is not an exemption: the verb may be a package script or a
-# binary, which runs.
+# Judges the launcher named in ${first} by its verb. Returns 1 when there is no verb to judge. Opaque words refuse only
+# in a segment that starts outside quoted text, because a segment split inside quotes is not a command.
 find_verb() {
 	local rc=0
-	verb_index "$1" "$2" "${words[@]}" || rc=$?
+	verb_index "$1" "$2" "$segment_strict" "${3:-no}" "${words[@]}" || rc=$?
 	case "$rc" in
 	0) ;;
 	1) return 1 ;;
 	*) deny "'$first' with an option or verb the shell rewrites" "$opaque_hint" ;;
 	esac
 	return 0
+}
+
+# A help flag after the verb exempts it only when the verb is that launcher's own built-in. A script or a binary named
+# after the launcher runs with the flag, so it gets no exemption.
+help_restricted() {
+	case "$1" in
+	npm | pnpm | nx | dotnet | cargo | mix) return 0 ;;
+	esac
+	return 1
+}
+builtin_verb() {
+	case "$1" in
+	npm) case "$2" in install | ci | exec) return 0 ;; esac ;;
+	pnpm) if [[ " $pnpm_package_verbs " == *" $2 "* ]]; then return 0; fi ;;
+	nx) case "$2" in run | run-many | affected | watch | release) return 0 ;; esac ;;
+	dotnet) case "$2" in build | publish | test | run | restore | format | watch | msbuild | pack) return 0 ;; esac ;;
+	cargo) case "$2" in build | test | run | check | bench | doc | install) return 0 ;; esac ;;
+	mix) case "$2" in compile | test | run | deps.get | deps.compile | format | release) return 0 ;; esac ;;
+	esac
+	return 1
 }
 
 # `pnpm exec` takes the same two admitted tools, by name, with no other program before them.
@@ -298,7 +367,21 @@ while IFS= read -r seg; do
 	rest="${rest#"${rest%%[![:space:]]*}"}"
 	second_raw="${rest%%[[:space:]]*}"
 	second="${second_raw//[\"\'\\]/}"
+	# A segment whose first word has unbalanced quotes starts inside quoted text, so only its plain verb is judged.
+	segment_strict=yes
+	if ! balanced_word "$first_raw"; then segment_strict=no; fi
 
+	# A control character is whitespace to the shell but not to the word split below, so a launcher segment that
+	# carries one cannot be read word by word. Such a segment is refused rather than guessed at.
+	case "$seg" in
+	*$'\r'* | *$'\v'* | *$'\f'*)
+		case "$first" in
+		npm | npx | pnpm | nx | dotnet | cargo | mix | xargs | find)
+			deny "'$first' with a control character in its words" "$opaque_hint"
+			;;
+		esac
+		;;
+	esac
 	# The words of this command, for the exemptions that read their arguments and for the launchers.
 	read -ra words <<<"$seg"
 
@@ -320,7 +403,10 @@ while IFS= read -r seg; do
 	third="${rest#"$second_raw"}"
 	third="${third#"${third%%[![:space:]]*}"}"
 	case "$third" in
-	--version | --help | -h | -V) continue ;;
+	--version | --help | -h | -V)
+		# A package manager's own help is exempt only for its built-in verbs; see builtin_verb.
+		if ! help_restricted "$first" || builtin_verb "$first" "$second"; then continue; fi
+		;;
 	esac
 
 	case "$first" in
@@ -335,7 +421,7 @@ while IFS= read -r seg; do
 		# reports `normal` — a failure that reads as a hang, not as a policy error, which is
 		# why this carve-out is load-bearing rather than a convenience.
 		find_verb "$npm_value_options" no || continue
-		verb="${words[$verb_at]}"
+		verb="${words[$verb_at]//[\"\'\\]/}"
 		case "$verb" in
 		exec)
 			# `npm exec --no -- <tool>` is the admitted spelling; every other exec takes the boundary.
@@ -354,24 +440,25 @@ while IFS= read -r seg; do
 		# it too, as `npm install` does. A word that is no pnpm command runs the package script of that name if one exists,
 		# else a binary from node_modules/.bin, so it is judged as an exec and denied unless it names an admitted tool.
 		# The built-in script runners, such as `run` and `test`, run package.json entries that carry their own boundary.
-		find_verb "$pnpm_value_options" no || continue
-		verb="${words[$verb_at]}"
+		find_verb "$pnpm_value_options" no yes || continue
+		verb="${words[$verb_at]//[\"\'\\]/}"
+		# A quoted verb is a word the guard cannot match to a pnpm command, so it is refused.
+		if [[ "${words[$verb_at]}" == *[\"\']* ]]; then deny "'pnpm $verb'" "$opaque_hint"; fi
 		case "$verb" in
 		exec) pnpm_exec_admitted "${words[@]:$((verb_at + 1))}" || deny "'pnpm exec'" ;;
-		install | i | install-test | it | add | dlx | x | create | update | up | upgrade | fetch | rebuild | rb | remove | rm | uninstall | un | uni | ci | clean-install | ic | install-clean | pipeline | recursive | multi | m | deploy | with | store | approve-builds | approve | permissions | dedupe | link | ln | unlink | dislink | patch | patch-commit | patch-remove | edit | pack | pack-app | publish | stage | version | prune | doctor | init | shim | setup | env | runtime | rt | self-update)
-			deny "'pnpm $verb'"
-			;;
-		access | adduser | audit | bin | bugs | c | cache | cat-file | cat-index | catalog | change | clean | completion | config | deprecate | dist-tag | dist-tags | docs | find | find-hash | fund | get | help | home | ignored-builds | import | info | issues | la | lane | licences | licenses | list | ll | login | logout | ls | outdated | owner | owners | peers | ping | pkg | prefix | profile | purge | repo | restart | root | run | run-script | s | sbom | se | search | set | set-script | show | ss | star | stars | start | stop | t | tasks | team | test | token | tst | undeprecate | unpublish | unstar | v | view | whoami | why) ;;
 		*)
-			pnpm_exec_admitted "${words[@]:$verb_at}" || deny "'pnpm $verb', a binary rather than a pnpm command" "Use 'pnpm run $verb' for a package script, or 'pnpm exec $verb' for an admitted tool."
+			if [[ " $pnpm_package_verbs " == *" $verb "* ]]; then deny "'pnpm $verb'"; fi
+			if [[ " $pnpm_command_verbs " != *" $verb "* ]]; then
+				pnpm_exec_admitted "${words[@]:$verb_at}" || deny "'pnpm $verb', a binary rather than a pnpm command" "Use 'pnpm run $verb' for a package script, or 'pnpm exec $verb' for an admitted tool."
+			fi
 			;;
 		esac
 		;;
 	nx)
 		# A bare `nx` through a PATH shim expands into the same task graph as `npm exec nx`,
 		# so it takes the boundary on its own name.
-		find_verb "" no || continue
-		verb="${words[$verb_at]}"
+		find_verb "$nx_value_options" no || continue
+		verb="${words[$verb_at]//[\"\'\\]/}"
 		case "$verb" in
 		run | run-many | affected | build | test | lint | watch | release | e2e) deny "'nx $verb'" ;;
 		esac
@@ -383,7 +470,7 @@ while IFS= read -r seg; do
 		# VBCSCompiler servers resident after the command returns, so an unadmitted run
 		# dirties the host for every admission that follows it.
 		find_verb "$dotnet_value_options" no || continue
-		verb="${words[$verb_at]}"
+		verb="${words[$verb_at]//[\"\'\\]/}"
 		case "$verb" in
 		build | publish | test | run | restore | format | watch | msbuild | pack) deny "'dotnet $verb'" ;;
 		esac
@@ -392,7 +479,7 @@ while IFS= read -r seg; do
 		# `xtask` is included because it is the entry point rhino actually uses; it delegates
 		# to a full workspace build. `metadata` and `tree` spawn nothing and are absent.
 		find_verb "$cargo_value_options" yes || continue
-		verb="${words[$verb_at]}"
+		verb="${words[$verb_at]//[\"\'\\]/}"
 		case "$verb" in
 		build | test | run | check | clippy | bench | doc | install | xtask | fmt | nextest) deny "'cargo $verb'" ;;
 		esac
@@ -401,7 +488,7 @@ while IFS= read -r seg; do
 		# `phx.server` and `run --no-halt` leave a server resident, which is why the service
 		# class exists; the rest spawn a compile graph or a test host.
 		find_verb "" no || continue
-		verb="${words[$verb_at]}"
+		verb="${words[$verb_at]//[\"\'\\]/}"
 		case "$verb" in
 		deps.get | deps.compile | compile | test | run | release | phx.server | dialyzer | credo | format) deny "'mix $verb'" ;;
 		ecto.*) deny "'mix $verb'" ;;
