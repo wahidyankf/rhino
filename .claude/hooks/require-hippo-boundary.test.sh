@@ -435,6 +435,127 @@ cmd_denies "quoted program behind rtk" 'rtk "npm" ci'
 cmd_denies "backslash-escaped program" '\npm ci'
 cmd_denies "quoted cargo program" '"cargo" test'
 
+# --- Leading options hide nothing: the verb is the first word that is neither an option nor its value ----
+cmd_denies "npm long flag before install" "npm --silent install"
+cmd_denies "npm short workspace flag before install" "npm -w app install"
+cmd_denies "npm prefix flag before install" "npm --prefix sub install"
+cmd_denies "npm global flag before install" "npm -g install lodash"
+cmd_denies "npm flag before exec without the no-install spelling" "npm --silent exec -- vitest"
+cmd_denies "npm loglevel value before ci" "npm --loglevel silent ci"
+cmd_denies "npm equals-form workspace before install" "npm --workspace=app install"
+cmd_denies "rtk npm flag before install" "rtk npm --silent install"
+cmd_denies "npm double dash before install" "npm -- install"
+cmd_denies "npm quoted option before install" 'npm "--silent" install'
+cmd_denies "npm option value with a space" 'npm --prefix "a b" install'
+cmd_denies "npm verb from a variable" "npm \$cmd"
+cmd_denies "npm verb from brace expansion" 'npm {install,x}'
+cmd_denies "npm verb from a glob" 'npm inst?ll'
+cmd_denies "cargo quiet flag before build" "cargo -q build"
+cmd_denies "cargo toolchain selector before build" "cargo +stable build"
+cmd_denies "cargo color value before test" "cargo --color never test"
+cmd_denies "cargo directory value before build" "cargo -C dir build"
+cmd_denies "mix color flag before test" "mix --no-color test"
+cmd_denies "mix quiet flag before compile" "mix -q compile"
+cmd_denies "nx skip-cache flag before run" "nx --skip-nx-cache run app:build"
+cmd_denies "nx verbose flag before run" "nx --verbose run app:build"
+cmd_denies "dotnet diagnostics flag before build" "dotnet -d build"
+cmd_denies "pnpm double dash before install" "pnpm -- install"
+cmd_denies "pnpm quoted verb" 'pnpm "install"'
+cmd_denies "pnpm option value with a space" 'pnpm --reporter "a b" install'
+cmd_allows "npm silent test" "npm --silent test"
+cmd_allows "npm workspace run script" "npm -w app run build"
+cmd_allows "npm silent view" "npm --silent view lodash"
+cmd_allows "npm prefix before a version flag" "npm --prefix sub --version"
+cmd_denies "npm workspace install with help still installs" "npm -w app install --help"
+cmd_denies "pnpm workspace-root script with help runs the script" "pnpm -w build --help"
+cmd_denies "pnpm workspace app with help runs a binary" "pnpm -w app --help"
+cmd_denies "pnpm short help after a flag runs the script" "pnpm --silent build -h"
+cmd_denies "npm exec help without the no-install spelling" "npm exec --help oxfmt"
+cmd_denies "pnpm script name with help runs the script" "pnpm build --help"
+cmd_allows "pnpm install help is pnpm's own help" "pnpm install --help"
+cmd_allows "npm prefix value that reads like a verb" "npm --prefix install run build"
+cmd_allows "npm silent exec with the no-install spelling" "npm --silent exec --no -- oxfmt --check ."
+cmd_allows "cargo quiet metadata is not compute" "cargo -q metadata --format-version 1"
+cmd_allows "cargo toolchain selector before version" "cargo +stable --version"
+cmd_allows "mix color flag before deps is not compute" "mix --no-color deps"
+cmd_allows "nx verbose graph is not compute" "nx --verbose graph"
+cmd_allows "dotnet diagnostics before metadata" "dotnet -d --list-sdks"
+cmd_allows "pnpm silent run script" "pnpm --silent run build"
+cmd_allows "npm run with a quoted script name" "npm run \"build\""
+
+cmd_allows "pnpm quoted directory value before test" "pnpm -C \"\$dir\" test"
+cmd_allows "pnpm quoted glob filter value before run" "pnpm --filter \"./apps/*\" run build"
+cmd_allows "pnpm quoted bracket filter value before test" "pnpm --filter \"...[origin/main]\" test"
+cmd_allows "npm quoted prefix value before run" "npm --prefix \"\$dir\" run build"
+cmd_allows "grep with a launcher inside a quoted alternation" "grep -rnE \"npm|cargo\" \"\$REPO\""
+cmd_allows "rg with a launcher inside a quoted alternation" "rg -n \"npm|mix\" --glob \"*.md\""
+cmd_allows "rg with pnpm and cargo in a quoted alternation" "rg -n \"pnpm|cargo\" \"src\""
+cmd_denies "npm short prefix before install" "npm -C sub install"
+cmd_denies "npm depth value before install" "npm --depth 0 install"
+cmd_denies "npm before value before install" "npm --before 2020-01-01 install"
+cmd_denies "nx output style before run-many" "nx --output-style stream run-many -t build"
+cmd_denies "npm unbalanced quoted value before install" "npm -C \"a b\" install"
+cmd_denies "npm install with a carriage return" $'npm install\r'
+cmd_denies "npm ci with a carriage return and a newline" $'npm ci\r\n'
+cmd_denies "cargo build with a carriage return" $'cargo build\r'
+cmd_denies "dotnet build with a form feed" $'dotnet build\f'
+cmd_denies "nx build with help runs the target" "nx build --help"
+cmd_denies "cargo nextest with help runs a binary" "cargo nextest --help"
+
+cmd_denies "pnpm quoted option before test" "pnpm \"--silent\" test"
+cmd_denies "pnpm quoted value option name before test" "pnpm \"-C\" sub test"
+cmd_denies "pnpm quoted test verb" "pnpm \"test\""
+cmd_denies "pnpm test verb with a carriage return" $'pnpm test\r'
+cmd_denies "pnpm short flag then test with a carriage return" $'pnpm -r test\r'
+cmd_denies "npm exec admitted tool with a carriage return" $'npm exec --no -- oxfmt\r'
+cmd_denies "npx admitted tool with a carriage return" $'npx --no-install oxfmt\r'
+cmd_denies "cargo verb with a form feed" $'cargo\fbuild'
+cmd_allows "grep with a carriage return inside a quoted pattern" $'grep -rn "npm\r" src'
+
+cmd_allows "pnpm glued quoted glob filter before run" "pnpm --filter=\"./apps/*\" run build"
+cmd_allows "pnpm glued quoted expansion filter before test" "pnpm --filter=\"\$X\" test"
+cmd_allows "npm glued quoted workspace before test" "npm --workspace=\"\$WS\" test"
+cmd_allows "npm quoted option name is not pnpm" "npm \"--silent\" test"
+cmd_denies "npm quoted option before install" "npm \"--silent\" install"
+cmd_denies "npm quoted value option name before install" "npm \"-C\" \"\$dir\" install"
+cmd_denies "npm value option with quoted expansion before install" "npm -C \"\$dir\" install"
+
+cmd_denies "npm proxy value option is unknown to the list" "npm --proxy http://127.0.0.1:8080 ci"
+cmd_denies "npm maxsockets value option is unknown to the list" "npm --maxsockets 5 install"
+cmd_denies "pnpm global dir value option is unknown to the list" "pnpm --global-dir run install"
+cmd_denies "dotnet short verbosity value before build" "dotnet -v q build"
+cmd_denies "dotnet long verbosity value before test" "dotnet --verbosity quiet test"
+cmd_denies "npm escaped space hides the verb in a value" "npm --prefix a\\ b install"
+cmd_denies "cargo escaped space hides the verb in a value" "cargo --color a\\ b test"
+cmd_denies "pnpm escaped space in a value before run" "pnpm -C a\\ run install"
+cmd_denies "npm backslash-newline continuation before install" $'npm \\
+install'
+cmd_denies "npm backslash-newline continuation after an option" $'npm --silent \\
+ ci'
+cmd_denies "npm i is the install alias" "npm i lodash"
+cmd_denies "npm in is an install alias" "npm in left-pad"
+cmd_denies "npm isntall is an install alias" "npm isntall x"
+cmd_denies "npm x runs exec without the no-install spelling" "npm x oxfmt"
+cmd_denies "cargo b is the build alias" "cargo b"
+cmd_denies "cargo t is the test alias" "cargo t"
+cmd_denies "cargo r is the run alias" "cargo r"
+cmd_denies "bare pnpm installs the project" "pnpm"
+cmd_denies "pnpm with a directory and no verb installs" "pnpm -C apps"
+cmd_denies "npm short unknown option takes a value before install" "npm -L global install x"
+cmd_denies "npm combined short cluster ends in a value letter" "npm -gw run install"
+cmd_denies "pnpm quoted option name before test" "pnpm -\"C\" sub test"
+cmd_denies "pnpm backslash before the verb" "pnpm \\test"
+cmd_denies "pnpm backslash before run" "pnpm \\run build"
+cmd_denies "pnpm backslash before exec" "pnpm \\exec oxfmt"
+cmd_denies "pnpm backslash before a short option" "pnpm \\-C sub test"
+cmd_denies "pnpm test verb with a non-breaking space" $'pnpm test\xc2\xa0'
+cmd_denies "npm install verb with an ideographic space" $'npm install\xe3\x80\x80'
+cmd_allows "pnpm recursive run script" "pnpm -r run build"
+cmd_allows "pnpm apostrophe inside a double-quoted value" "pnpm -C \"don't\" run build"
+cmd_allows "prose fragment after a quoted semicolon" "echo 'x;npm \$x'"
+cmd_allows "pnpm exec help is pnpm's own help" "pnpm exec --help"
+cmd_allows "cargo clippy help is cargo's own help" "cargo clippy --help"
+
 # --- The deny text tells the agent what to do, and no longer repeats the retired claim -----------------
 stale_out="$(printf '%s' "$(bash_payload "npm ci")" | "$HOOK" 2>/dev/null)"
 if printf '%s' "$stale_out" | jq -e '.hookSpecificOutput.permissionDecisionReason | (contains("already carry their own guard") | not) and contains("in a second boundary")' >/dev/null 2>&1; then

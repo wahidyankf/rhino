@@ -62,10 +62,10 @@ repo_root="$(git rev-parse --show-toplevel 2>/dev/null || true)"
 deny() {
 	# `permissionDecisionReason` is the only text the model reliably sees, so it carries the
 	# correction inline rather than pointing at a document the model then has to go read.
-	local what="$1" hint="${2:-}"
-	cat <<JSON
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Repo policy (resource-aware-development): $what must run inside one outer HIPPO boundary. Re-run it as: rtk ./hippo run --class <ephemeral|service|transactional> --resource-tier <light|standard|heavy> --disk-path . -- <command>. Pick ephemeral for restartable work, service for attached long-running work, and transactional only for authorized mutations that must not be interrupted. Use light for narrow checks, standard for ordinary work, and heavy only for full builds or suites. $hint Do NOT wrap 'npm run <script>' in a second boundary when the script already runs ./hippo run itself: double-guarding stalls the run at near-zero CPU while hippo status still reports normal. Prefer sequential per-project runs over a run-many fan-out: each target is itself a nested chain, so one fan-out expands into dozens of concurrent processes."}}
-JSON
+	# jq writes the JSON, so a quote or backslash in the command text cannot break the payload.
+	local what="$1" hint="${2:-}" reason
+	reason="Repo policy (resource-aware-development): $what must run inside one outer HIPPO boundary. Re-run it as: rtk ./hippo run --class <ephemeral|service|transactional> --resource-tier <light|standard|heavy> --disk-path . -- <command>. Pick ephemeral for restartable work, service for attached long-running work, and transactional only for authorized mutations that must not be interrupted. Use light for narrow checks, standard for ordinary work, and heavy only for full builds or suites. $hint Do NOT wrap 'npm run <script>' in a second boundary when the script already runs ./hippo run itself: double-guarding stalls the run at near-zero CPU while hippo status still reports normal. Prefer sequential per-project runs over a run-many fan-out: each target is itself a nested chain, so one fan-out expands into dozens of concurrent processes."
+	jq -nc --arg reason "$reason" '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: $reason}}'
 	exit 0
 }
 
@@ -94,29 +94,193 @@ unadmitted_tool() {
 	return 1
 }
 
-# pnpm takes global flags before its verb. A flag that takes a value consumes the next word, so that
-# `pnpm -C apps install` and `pnpm --filter ./apps add x` are judged by the verb they really run.
-pnpm_verb_index() {
-	local index=1 word
+# The verb of a launcher is the first word after its options. A word that takes a value consumes the next
+# word, so `pnpm -C apps install` and `npm --prefix sub install` are judged by the verb they really run. Each list
+# names only options the tool's own parser reads as taking a value: listing a boolean option would hide the verb.
+# Option arity. A listed value option consumes the next word and a listed boolean option consumes none. An option on
+# neither list may or may not take a value, so the words are read both ways and the launcher is denied when either
+# reading reaches a denied verb. The value lists are origin/main's own: a listed value option drops the boolean reading,
+# so an entry added here could relax the guard, and the lists are not grown.
+npm_value_options="--cache --cafile --globalconfig --userconfig --prefix -C --registry --loglevel --omit --include --location --script-shell --otp --tag --scope --node-options --depth --before -w --workspace"
+npm_bool_options="-g --global -s --silent -q --quiet --json --no-color --verbose --dry-run --ignore-scripts"
+pnpm_value_options="-C --dir -F --filter --filter-prod --reporter --loglevel --workspace-concurrency --store-dir --state-dir --cache-dir --lockfile-dir --modules-dir --virtual-store-dir --registry --env-file --npmrc-auth-file --userconfig --workspace-packages --test-pattern --changed-files-ignore-pattern --https-proxy --http-proxy --no-proxy"
+pnpm_bool_options="-r --recursive -w --workspace-root -y --yes --ignore-workspace --no-progress --stream --aggregate-output --use-stderr --parallel --fail-if-no-match --no-fail-if-no-match --include-workspace-root --no-include-workspace-root --sort --no-sort --reverse -h --help -v --version --silent"
+dotnet_value_options="--additionalprobingpath --additional-deps --depsfile --runtimeconfig --fx-version --roll-forward"
+dotnet_bool_options="-d --diagnostics -h --help"
+cargo_value_options="--color --config -C -Z --explain"
+cargo_bool_options="-q --quiet -v --verbose --frozen --locked --offline -h --help -V --version --list"
+nx_value_options="--output-style"
+nx_bool_options="--verbose --skip-nx-cache"
+mix_bool_options="--no-color"
+opaque_hint="Write its options and its verb as plain words. This guard cannot read what the shell makes of quotes, variables, braces, or globs."
+pnpm_package_verbs="install i install-test it add dlx x create update up upgrade fetch rebuild rb remove rm uninstall un uni ci clean-install ic install-clean pipeline recursive multi m deploy with store approve-builds approve permissions dedupe link ln unlink dislink patch patch-commit patch-remove edit pack pack-app publish stage version prune doctor init shim setup env runtime rt self-update"
+pnpm_command_verbs="adduser audit bin bugs c cache cat-file cat-index catalog change clean completion config deprecate dist-tag dist-tags docs find find-hash fund get help home ignored-builds import info issues la lane licences licenses list ll login logout ls outdated owner owners peers ping pkg prefix profile purge repo restart root run run-script s sbom se search set set-script show ss star stars start stop t tasks team test token tst undeprecate unpublish unstar v view whoami why"
+
+# A quoted word balances when each quote opens and closes in its own context, so an apostrophe inside double quotes
+# does not count as an open single quote.
+balanced_word() {
+	local text="$1" i ch sq=0 dq=0
+	for ((i = 0; i < ${#text}; i++)); do
+		ch="${text:i:1}"
+		if [ "$sq" -eq 1 ]; then
+			if [ "$ch" = "'" ]; then sq=0; fi
+		elif [ "$dq" -eq 1 ]; then
+			if [ "$ch" = '"' ]; then dq=0; fi
+		else
+			case "$ch" in
+			"'") sq=1 ;;
+			'"') dq=1 ;;
+			esac
+		fi
+	done
+	[ "$sq" -eq 0 ] && [ "$dq" -eq 0 ]
+}
+
+# The text a word has outside its quotes: what the shell splits, globs, or brace-expands.
+unquoted_text() {
+	printf '%s' "$1" | sed -E "s/\"[^\"]*\"//g; s/'[^']*'//g"
+}
+
+# A verb or an option is opaque when its quotes do not balance, when the shell could split or expand it outside
+# quotes, or when a variable or backtick inside it makes its text unknown.
+word_opaque() {
+	balanced_word "$1" || return 0
+	case "$(unquoted_text "$1")" in
+	*[\$\`{}*?\[]*) return 0 ;;
+	esac
+	case "$1" in
+	*\$* | *\`*) return 0 ;;
+	esac
+	return 1
+}
+
+# A value is opaque when the shell could split it into several words. A quoted value is one word, so it is skipped.
+value_opaque() {
+	balanced_word "$1" || return 0
+	case "$(unquoted_text "$1")" in
+	*[\$\`{}*?\[]*) return 0 ;;
+	esac
+	case "$1" in
+	*'$@'* | *'[@]'*) return 0 ;;
+	esac
+	return 1
+}
+
+# An option is opaque when the shell could split it outside quotes. A quoted expansion inside a glued option cannot
+# change which word is the option, so it is not refused.
+option_opaque() {
+	balanced_word "$1" || return 0
+	case "$(unquoted_text "$1")" in
+	*[\$\`{}*?\[]*) return 0 ;;
+	esac
+	return 1
+}
+
+# Whether a word holds a byte outside ASCII. The shell can read such a byte as whitespace that this guard does not.
+non_ascii() {
+	LC_ALL=C grep -q $'[\x80-\xff]' <<<"$1"
+}
+
+# A word with its quotes and backslashes removed, which is the text the shell passes to the program.
+bare_word() {
+	printf '%s' "${1//[\"\'\\]/}"
+}
+
+# Reads the words after the launcher and records each word that could be the verb, under every reading of the
+# options. $1 value options, $2 boolean options, $3 yes when + is an option, $4 yes to refuse quoted options, $5 strictness.
+# Sets verb_cands to the verb positions and verb_noverb to yes when a reading ends with no verb. Returns 2 when a word
+# is opaque to the guard.
+verb_index() {
+	local value_options="$1" bool_options="$2" plus_is_option="$3" quoted_refuse="$4" strict="$5"
+	shift 5
 	local -a all=("$@")
-	while [ "$index" -lt "${#all[@]}" ]; do
-		word="${all[$index]}"
-		case "$word" in
-		-C | --dir | -F | --filter | --filter-prod | --reporter | --loglevel | --workspace-concurrency | --store-dir | \
-		--state-dir | --cache-dir | --lockfile-dir | --modules-dir | --virtual-store-dir | --registry | --env-file | \
-		--npmrc-auth-file | --userconfig | --workspace-packages | --test-pattern | --changed-files-ignore-pattern | \
-		--https-proxy | --http-proxy | --no-proxy)
-			index=$((index + 2))
-			;;
-		-*) index=$((index + 1)) ;;
-		*)
-			printf '%s\n' "$index"
-			return 0
-			;;
+	local n="${#all[@]}" p raw bare dash seen=" "
+	local -a queue=(1)
+	verb_cands=()
+	verb_noverb=no
+	while [ "${#queue[@]}" -gt 0 ]; do
+		p="${queue[0]}"
+		queue=("${queue[@]:1}")
+		case "$seen" in *" $p "*) continue ;; esac
+		seen="$seen$p "
+		if [ "$p" -ge "$n" ]; then
+			verb_noverb=yes
+			continue
+		fi
+		raw="${all[$p]}"
+		bare="${raw//[\"\'\\]/}"
+		dash=no
+		case "$bare" in
+		-*) dash=yes ;;
+		+*) if [ "$plus_is_option" = yes ]; then dash=yes; fi ;;
+		esac
+		if [ "$strict" = yes ] && non_ascii "$raw"; then return 2; fi
+		if [ "$dash" = yes ] && [[ " $value_options " == *" $bare "* ]]; then
+			if [ "$quoted_refuse" = yes ] && [[ $raw == *[\"\']* ]]; then return 2; fi
+			if [ "$strict" = yes ] && option_opaque "$raw"; then return 2; fi
+			if [ $((p + 1)) -lt "$n" ] && [ "$strict" = yes ] && value_opaque "${all[$((p + 1))]}"; then return 2; fi
+			queue+=($((p + 2)))
+		elif [ "$dash" = yes ]; then
+			if [ "$quoted_refuse" = yes ] && [[ $raw == [\"\']* ]]; then return 2; fi
+			if [ "$strict" = yes ] && option_opaque "$raw"; then return 2; fi
+			queue+=($((p + 1)))
+			if [[ $bare == *=* ]] || [[ " $bool_options " == *" $bare "* ]]; then
+				:
+			else
+				if [ $((p + 1)) -lt "$n" ] && [ "$strict" = yes ] && value_opaque "${all[$((p + 1))]}"; then return 2; fi
+				queue+=($((p + 2)))
+			fi
+		else
+			if [ "$strict" = yes ] && word_opaque "$raw"; then return 2; fi
+			verb_cands+=("$p")
+		fi
+	done
+	return 0
+}
+
+# Judges the launcher's words under every reading. An opaque word is denied; otherwise the candidates are left in
+# verb_cands for the launcher's arm.
+find_verb() {
+	local rc=0
+	verb_index "$1" "$2" "$3" "$4" "$segment_strict" "${words[@]}" || rc=$?
+	if [ "$rc" -ne 0 ]; then deny "'$first' with an option or verb the shell rewrites" "$opaque_hint"; fi
+	return 0
+}
+
+# Whether the launcher's words ask for help or a version, which prints and runs nothing.
+has_help_word() {
+	local w
+	for w in "${words[@]}"; do
+		case "$(bare_word "$w")" in
+		-h | --help | -V | --version) return 0 ;;
 		esac
 	done
 	return 1
 }
+
+# A help flag after the verb exempts it only when the verb is that launcher's own built-in. A script or a binary named
+# after the launcher runs with the flag, so it gets no exemption.
+help_restricted() {
+	case "$1" in
+	npm | pnpm | nx | dotnet | cargo | mix) return 0 ;;
+	esac
+	return 1
+}
+builtin_verb() {
+	case "$1" in
+	npm) case "$2" in install | ci | exec) return 0 ;; esac ;;
+	pnpm)
+		case "$2" in exec) return 0 ;; esac
+		if [[ " $pnpm_package_verbs " == *" $2 "* ]]; then return 0; fi
+		;;
+	nx) case "$2" in run | run-many | affected | watch | release) return 0 ;; esac ;;
+	dotnet) case "$2" in build | publish | test | run | restore | format | watch | msbuild | pack) return 0 ;; esac ;;
+	cargo) case "$2" in build | test | run | check | bench | doc | install | clippy | fmt) return 0 ;; esac ;;
+	mix) case "$2" in compile | test | run | deps.get | deps.compile | format | release) return 0 ;; esac ;;
+	esac
+	return 1
+}
+
 # `pnpm exec` takes the same two admitted tools, by name, with no other program before them.
 pnpm_exec_admitted() {
 	case "${1:-}" in
@@ -233,6 +397,9 @@ fi
 # it in principle, and closing it by matching argument text would reintroduce the false positives
 # above. The launchers xargs and find -exec are the exception: they are judged by the program they run.
 segments="$(printf '%s' "$cmd" | sed -E 's/\$\(/\n/g; s/[|;&()`]/\n/g')"
+joined_cmd="${cmd//$'\\\n'/}"
+joined_segments="$(printf '%s' "$joined_cmd" | sed -E 's/\$\(/\n/g; s/[|;&()`]/\n/g')"
+all_segments="$segments"$'\n'"$joined_segments"
 
 while IFS= read -r seg; do
 	# Strip leading whitespace.
@@ -266,7 +433,30 @@ while IFS= read -r seg; do
 	rest="${rest#"${rest%%[![:space:]]*}"}"
 	second_raw="${rest%%[[:space:]]*}"
 	second="${second_raw//[\"\'\\]/}"
+	# A segment whose quotes do not balance starts or ends inside quoted text, so only its plain verb is judged.
+	segment_strict=yes
+	if ! balanced_word "$seg"; then segment_strict=no; fi
 
+	# A control character or a backslash is read by the shell differently from the word split below, so a launcher
+	# segment that carries one is refused rather than guessed at.
+	case "$seg" in
+	*$'\r'* | *$'\v'* | *$'\f'*)
+		case "$first" in
+		npm | npx | pnpm | nx | dotnet | cargo | mix | xargs | find)
+			deny "'$first' with a control character in its words" "$opaque_hint"
+			;;
+		esac
+		;;
+	esac
+	case "$seg" in
+	*\\*)
+		case "$first" in
+		npm | npx | pnpm | nx | dotnet | cargo | mix | xargs)
+			deny "'$first' with a backslash in its words" "$opaque_hint"
+			;;
+		esac
+		;;
+	esac
 	# The words of this command, for the exemptions that read their arguments and for the launchers.
 	read -ra words <<<"$seg"
 
@@ -288,7 +478,10 @@ while IFS= read -r seg; do
 	third="${rest#"$second_raw"}"
 	third="${third#"${third%%[![:space:]]*}"}"
 	case "$third" in
-	--version | --help | -h | -V) continue ;;
+	--version | --help | -h | -V)
+		# A package manager's own help is exempt only for its built-in verbs; see builtin_verb.
+		if ! help_restricted "$first" || builtin_verb "$first" "$second"; then continue; fi
+		;;
 	esac
 
 	case "$first" in
@@ -302,72 +495,98 @@ while IFS= read -r seg; do
 		# ancestor's lease. The run then stalls at near-zero CPU while `hippo status` still
 		# reports `normal` — a failure that reads as a hang, not as a policy error, which is
 		# why this carve-out is load-bearing rather than a convenience.
-		case "$second" in
-		exec)
-			# `npm exec --no -- <tool>` is the admitted spelling; every other exec takes the boundary.
-			unadmitted_tool --no yes "${words[@]:2}" || deny "'npm exec'"
-			;;
-		install | ci) deny "'npm $second'" ;;
-		esac
+		find_verb "$npm_value_options" "$npm_bool_options" no no
+		for verb_at in ${verb_cands[@]+"${verb_cands[@]}"}; do
+			verb="$(bare_word "${words[$verb_at]}")"
+			case "$verb" in
+			exec | x)
+				# `npm exec --no -- <tool>` is the admitted spelling; every other exec takes the boundary.
+				unadmitted_tool --no yes "${words[@]:$((verb_at + 1))}" || deny "'npm exec'"
+				;;
+			add | i | in | ins | inst | insta | instal | isnt | isnta | isntal | isntall | install | install-test | it | install-ci-test | cit | ci | clean-install | clean-install-test | ic | install-clean | isntall-clean)
+				deny "'npm $verb'"
+				;;
+			esac
+		done
 		;;
 	npx)
 		# npm exec under another name; takes the boundary identically, except the no-install spelling above.
 		unadmitted_tool --no-install no "${words[@]:1}" || deny "'npx'"
 		;;
 	pnpm)
-		# The verb is the first word after pnpm's global flags. `pnpm exec <tool>` takes the boundary unless it names an
-		# admitted tool. Verbs that add, fetch, install, change dependencies, or run package code or lifecycle scripts take
-		# it too, as `npm install` does. A word that is no pnpm command runs the package script of that name if one exists,
-		# else a binary from node_modules/.bin, so it is judged as an exec and denied unless it names an admitted tool.
-		# The built-in script runners, such as `run` and `test`, run package.json entries that carry their own boundary.
-		verb_index="$(pnpm_verb_index "${words[@]}")" || verb_index=""
-		verb=""
-		if [ -n "$verb_index" ]; then verb="${words[$verb_index]}"; fi
-		case "$verb" in
-		"") ;;
-		exec) pnpm_exec_admitted "${words[@]:$((verb_index + 1))}" || deny "'pnpm exec'" ;;
-		install | i | install-test | it | add | dlx | x | create | update | up | upgrade | fetch | rebuild | rb | remove | rm | uninstall | un | uni | ci | clean-install | ic | install-clean | pipeline | recursive | multi | m | deploy | with | store | approve-builds | approve | permissions | dedupe | link | ln | unlink | dislink | patch | patch-commit | patch-remove | edit | pack | pack-app | publish | stage | version | prune | doctor | init | shim | setup | env | runtime | rt | self-update)
-			deny "'pnpm $verb'"
-			;;
-		access | adduser | audit | bin | bugs | c | cache | cat-file | cat-index | catalog | change | clean | completion | config | deprecate | dist-tag | dist-tags | docs | find | find-hash | fund | get | help | home | ignored-builds | import | info | issues | la | lane | licences | licenses | list | ll | login | logout | ls | outdated | owner | owners | peers | ping | pkg | prefix | profile | purge | repo | restart | root | run | run-script | s | sbom | se | search | set | set-script | show | ss | star | stars | start | stop | t | tasks | team | test | token | tst | undeprecate | unpublish | unstar | v | view | whoami | why) ;;
-		*)
-			pnpm_exec_admitted "${words[@]:$verb_index}" || deny "'pnpm $verb', a binary rather than a pnpm command" "Use 'pnpm run $verb' for a package script, or 'pnpm exec $verb' for an admitted tool."
-			;;
-		esac
+		# The verb is the first word after pnpm's global flags, read under every reading of the options it does not list.
+		# `pnpm exec <tool>` takes the boundary unless it names an admitted tool. Verbs that add, fetch, install, change
+		# dependencies, or run package code or lifecycle scripts take it too, as `npm install` does. A word that is no pnpm
+		# command runs the package script of that name if one exists, else a binary from node_modules/.bin, so it is judged
+		# as an exec and denied unless it names an admitted tool. The built-in script runners, such as `run` and `test`, run
+		# package.json entries that carry their own boundary. A bare pnpm, with no verb, installs the project.
+		find_verb "$pnpm_value_options" "$pnpm_bool_options" no yes
+		if [ "$verb_noverb" = yes ] && ! has_help_word; then
+			deny "'pnpm' with no verb (its default is install)"
+		fi
+		for verb_at in ${verb_cands[@]+"${verb_cands[@]}"}; do
+			verb="$(bare_word "${words[$verb_at]}")"
+			case "${words[$verb_at]}" in
+			*[\"\'\\]*) deny "'pnpm $verb'" "$opaque_hint" ;;
+			esac
+			case "$verb" in
+			exec) pnpm_exec_admitted "${words[@]:$((verb_at + 1))}" || deny "'pnpm exec'" ;;
+			*)
+				if [[ " $pnpm_package_verbs " == *" $verb "* ]]; then deny "'pnpm $verb'"; fi
+				if [[ " $pnpm_command_verbs " != *" $verb "* ]]; then
+					pnpm_exec_admitted "${words[@]:$verb_at}" || deny "'pnpm $verb', a binary rather than a pnpm command" "Use 'pnpm run $verb' for a package script, or 'pnpm exec $verb' for an admitted tool."
+				fi
+				;;
+			esac
+		done
 		;;
 	nx)
 		# A bare `nx` through a PATH shim expands into the same task graph as `npm exec nx`,
 		# so it takes the boundary on its own name.
-		case "$second" in
-		run | run-many | affected | build | test | lint | watch | release | e2e) deny "'nx $second'" ;;
-		esac
+		find_verb "$nx_value_options" "$nx_bool_options" no no
+		for verb_at in ${verb_cands[@]+"${verb_cands[@]}"}; do
+			verb="$(bare_word "${words[$verb_at]}")"
+			case "$verb" in
+			run | run-many | affected | build | test | lint | watch | release | e2e) deny "'nx $verb'" ;;
+			esac
+		done
 		;;
 	dotnet)
-		# Only verbs that spawn a build graph, a test host, or a long-lived process. Metadata
-		# verbs (--list-sdks, --info, nuget locals --list) spawn none. This arm also covers
-		# the residue case: build/test/publish leave MSBuild node-reuse workers and Roslyn
-		# VBCSCompiler servers resident after the command returns, so an unadmitted run
-		# dirties the host for every admission that follows it.
-		case "$second" in
-		build | publish | test | run | restore | format | watch | msbuild | pack) deny "'dotnet $second'" ;;
-		esac
+		# Only verbs that spawn a build graph, a test host, or a long-lived process. Metadata verbs (--list-sdks, --info,
+		# nuget locals --list) spawn none. MSBuild node-reuse workers and Roslyn servers stay resident after build, test and
+		# publish, so an unadmitted run dirties the host for every admission that follows it.
+		find_verb "$dotnet_value_options" "$dotnet_bool_options" no no
+		for verb_at in ${verb_cands[@]+"${verb_cands[@]}"}; do
+			verb="$(bare_word "${words[$verb_at]}")"
+			case "$verb" in
+			build | publish | test | run | restore | format | watch | msbuild | pack) deny "'dotnet $verb'" ;;
+			esac
+		done
 		;;
 	cargo)
-		# `xtask` is included because it is the entry point rhino actually uses; it delegates
-		# to a full workspace build. `metadata` and `tree` spawn nothing and are absent.
-		case "$second" in
-		build | test | run | check | clippy | bench | doc | install | xtask | fmt | nextest) deny "'cargo $second'" ;;
-		esac
+		# `xtask` is included because it is the entry point rhino actually uses; it delegates to a full workspace build.
+		# `metadata` and `tree` spawn nothing and are absent. The one-letter aliases are cargo's own spellings of the same verbs.
+		find_verb "$cargo_value_options" "$cargo_bool_options" yes no
+		for verb_at in ${verb_cands[@]+"${verb_cands[@]}"}; do
+			verb="$(bare_word "${words[$verb_at]}")"
+			case "$verb" in
+			build | b | test | t | run | r | check | c | clippy | bench | doc | d | install | xtask | fmt | nextest) deny "'cargo $verb'" ;;
+			esac
+		done
 		;;
 	mix)
-		# `phx.server` and `run --no-halt` leave a server resident, which is why the service
-		# class exists; the rest spawn a compile graph or a test host.
-		case "$second" in
-		deps.get | deps.compile | compile | test | run | release | phx.server | dialyzer | credo | format) deny "'mix $second'" ;;
-		ecto.*) deny "'mix $second'" ;;
-		esac
+		# `phx.server` and `run --no-halt` leave a server resident, which is why the service class exists; the rest spawn a
+		# compile graph or a test host.
+		find_verb "" "$mix_bool_options" no no
+		for verb_at in ${verb_cands[@]+"${verb_cands[@]}"}; do
+			verb="$(bare_word "${words[$verb_at]}")"
+			case "$verb" in
+			deps.get | deps.compile | compile | test | run | release | phx.server | dialyzer | credo | format) deny "'mix $verb'" ;;
+			ecto.*) deny "'mix $verb'" ;;
+			esac
+		done
 		;;
 	esac
-done <<<"$segments"
+done <<<"$all_segments"
 
 exit 0
