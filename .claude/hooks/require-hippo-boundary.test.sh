@@ -435,6 +435,48 @@ cmd_denies "quoted program behind rtk" 'rtk "npm" ci'
 cmd_denies "backslash-escaped program" '\npm ci'
 cmd_denies "quoted cargo program" '"cargo" test'
 
+# --- Leading options hide nothing: the verb is the first word that is neither an option nor its value ----
+cmd_denies "npm long flag before install" "npm --silent install"
+cmd_denies "npm short workspace flag before install" "npm -w app install"
+cmd_denies "npm prefix flag before install" "npm --prefix sub install"
+cmd_denies "npm global flag before install" "npm -g install lodash"
+cmd_denies "npm flag before exec without the no-install spelling" "npm --silent exec -- vitest"
+cmd_denies "npm loglevel value before ci" "npm --loglevel silent ci"
+cmd_denies "npm equals-form workspace before install" "npm --workspace=app install"
+cmd_denies "rtk npm flag before install" "rtk npm --silent install"
+cmd_denies "npm double dash before install" "npm -- install"
+cmd_denies "npm quoted option before install" 'npm "--silent" install'
+cmd_denies "npm option value with a space" 'npm --prefix "a b" install'
+cmd_denies "npm verb from a variable" "npm \$cmd"
+cmd_denies "npm verb from brace expansion" 'npm {install,x}'
+cmd_denies "npm verb from a glob" 'npm inst?ll'
+cmd_denies "cargo quiet flag before build" "cargo -q build"
+cmd_denies "cargo toolchain selector before build" "cargo +stable build"
+cmd_denies "cargo color value before test" "cargo --color never test"
+cmd_denies "cargo directory value before build" "cargo -C dir build"
+cmd_denies "mix color flag before test" "mix --no-color test"
+cmd_denies "mix quiet flag before compile" "mix -q compile"
+cmd_denies "nx skip-cache flag before run" "nx --skip-nx-cache run app:build"
+cmd_denies "nx verbose flag before run" "nx --verbose run app:build"
+cmd_denies "dotnet diagnostics flag before build" "dotnet -d build"
+cmd_denies "pnpm double dash before install" "pnpm -- install"
+cmd_denies "pnpm quoted verb" 'pnpm "install"'
+cmd_denies "pnpm option value with a space" 'pnpm --reporter "a b" install'
+cmd_allows "npm silent test" "npm --silent test"
+cmd_allows "npm workspace run script" "npm -w app run build"
+cmd_allows "npm silent view" "npm --silent view lodash"
+cmd_allows "npm prefix before a version flag" "npm --prefix sub --version"
+cmd_allows "npm workspace install help" "npm -w app install --help"
+cmd_allows "npm prefix value that reads like a verb" "npm --prefix install run build"
+cmd_allows "npm silent exec with the no-install spelling" "npm --silent exec --no -- oxfmt --check ."
+cmd_allows "cargo quiet metadata is not compute" "cargo -q metadata --format-version 1"
+cmd_allows "cargo toolchain selector before version" "cargo +stable --version"
+cmd_allows "mix color flag before deps is not compute" "mix --no-color deps"
+cmd_allows "nx verbose graph is not compute" "nx --verbose graph"
+cmd_allows "dotnet diagnostics before metadata" "dotnet -d --list-sdks"
+cmd_allows "pnpm silent run script" "pnpm --silent run build"
+cmd_allows "npm run with a quoted script name" "npm run \"build\""
+
 # --- The deny text tells the agent what to do, and no longer repeats the retired claim -----------------
 stale_out="$(printf '%s' "$(bash_payload "npm ci")" | "$HOOK" 2>/dev/null)"
 if printf '%s' "$stale_out" | jq -e '.hookSpecificOutput.permissionDecisionReason | (contains("already carry their own guard") | not) and contains("in a second boundary")' >/dev/null 2>&1; then
