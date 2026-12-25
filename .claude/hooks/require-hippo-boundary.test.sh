@@ -556,6 +556,26 @@ cmd_allows "prose fragment after a quoted semicolon" "echo 'x;npm \$x'"
 cmd_allows "pnpm exec help is pnpm's own help" "pnpm exec --help"
 cmd_allows "cargo clippy help is cargo's own help" "cargo clippy --help"
 
+cmd_allows "rg search naming two launchers in quotes" "rg -n \"npm|pnpm\""
+cmd_allows "grep -E search naming three launchers in quotes" "grep -E \"npm|pnpm|yarn\" README.md"
+cmd_allows "git log grep naming two launchers in quotes" "git log --grep \"npm|pnpm\""
+cmd_allows "git commit message naming pnpm in a scope" "git commit -m \"chore(pnpm): bump\""
+cmd_allows "grep with escaped alternation in quotes" "grep -rn \"foo\\|npm\\|bar\" docs"
+cmd_allows "grep with a launcher in a quoted alternation over a quoted path" "grep -E \"npm|cargo\" \"\$REPO\""
+cmd_allows "grep with a parenthesised launcher in quotes" "grep -E \"a(npm)b\" x"
+cmd_allows "printf with a parenthesised pnpm in quotes" "printf \"%s\" \"(pnpm)\""
+cmd_allows "echo with npm and i in quotes" "echo \"npm i\""
+cmd_allows "git commit message naming npm in a scope" "git commit -m \"fix(npm): x\""
+cmd_denies "echo quoting a launcher after a pipe still runs the launcher text" "echo \"x|npm install\""
+cmd_denies "npm with an escaped space is one word that starts with npm" "npm\\ install"
+cmd_allows "pnpm version flag" "pnpm -v"
+cmd_allows "pnpm silent flag before run" "pnpm -s run build"
+cmd_allows "pnpm silent flag before test" "pnpm -s test"
+cmd_allows "pnpm recursive if-present flag before run" "pnpm -r --if-present run build"
+cmd_allows "pnpm run with a continued line" $'pnpm run test \\\n-- -t x'
+cmd_allows "npm view with a continued line" $'npm view lodash \\\nversion'
+cmd_allows "npm run with an escaped dot in an argument" "npm run test -- -t \"a\\.b\""
+
 # --- The deny text tells the agent what to do, and no longer repeats the retired claim -----------------
 stale_out="$(printf '%s' "$(bash_payload "npm ci")" | "$HOOK" 2>/dev/null)"
 if printf '%s' "$stale_out" | jq -e '.hookSpecificOutput.permissionDecisionReason | (contains("already carry their own guard") | not) and contains("in a second boundary")' >/dev/null 2>&1; then

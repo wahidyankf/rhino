@@ -104,7 +104,7 @@ unadmitted_tool() {
 npm_value_options="--cache --cafile --globalconfig --userconfig --prefix -C --registry --loglevel --omit --include --location --script-shell --otp --tag --scope --node-options --depth --before -w --workspace"
 npm_bool_options="-g --global -s --silent -q --quiet --json --no-color --verbose --dry-run --ignore-scripts"
 pnpm_value_options="-C --dir -F --filter --filter-prod --reporter --loglevel --workspace-concurrency --store-dir --state-dir --cache-dir --lockfile-dir --modules-dir --virtual-store-dir --registry --env-file --npmrc-auth-file --userconfig --workspace-packages --test-pattern --changed-files-ignore-pattern --https-proxy --http-proxy --no-proxy"
-pnpm_bool_options="-r --recursive -w --workspace-root -y --yes --ignore-workspace --no-progress --stream --aggregate-output --use-stderr --parallel --fail-if-no-match --no-fail-if-no-match --include-workspace-root --no-include-workspace-root --sort --no-sort --reverse -h --help -v --version --silent"
+pnpm_bool_options="-r --recursive -w --workspace-root -y --yes --ignore-workspace --no-progress --stream --aggregate-output --use-stderr --parallel --fail-if-no-match --no-fail-if-no-match --include-workspace-root --no-include-workspace-root --sort --no-sort --reverse -h --help -v --version --silent -s --if-present"
 dotnet_value_options="--additionalprobingpath --additional-deps --depsfile --runtimeconfig --fx-version --roll-forward"
 dotnet_bool_options="-d --diagnostics -h --help"
 cargo_value_options="--color --config -C -Z --explain"
@@ -119,21 +119,25 @@ pnpm_command_verbs="adduser audit bin bugs c cache cat-file cat-index catalog ch
 # A quoted word balances when each quote opens and closes in its own context, so an apostrophe inside double quotes
 # does not count as an open single quote.
 balanced_word() {
-	local text="$1" i ch sq=0 dq=0
-	for ((i = 0; i < ${#text}; i++)); do
-		ch="${text:i:1}"
-		if [ "$sq" -eq 1 ]; then
-			if [ "$ch" = "'" ]; then sq=0; fi
-		elif [ "$dq" -eq 1 ]; then
-			if [ "$ch" = '"' ]; then dq=0; fi
-		else
-			case "$ch" in
-			"'") sq=1 ;;
-			'"') dq=1 ;;
-			esac
-		fi
-	done
-	[ "$sq" -eq 0 ] && [ "$dq" -eq 0 ]
+	printf '%s' "$1" | LC_ALL=C awk '
+	BEGIN { sq = 0; dq = 0 }
+	{
+		n = split($0, ch, "")
+		for (i = 1; i <= n; i++) {
+			c = ch[i]
+			if (sq) {
+				if (c == "\047") sq = 0
+			} else if (c == "\\") {
+				i++
+			} else if (c == "\047" && !dq) {
+				sq = 1
+			} else if (c == "\"") {
+				dq = !dq
+			}
+		}
+	}
+	END { exit (sq || dq) }
+	'
 }
 
 # The text a word has outside its quotes: what the shell splits, globs, or brace-expands.
@@ -145,6 +149,9 @@ unquoted_text() {
 # quotes, or when a variable or backtick inside it makes its text unknown.
 word_opaque() {
 	balanced_word "$1" || return 0
+	case "$1" in
+	*\\*) return 0 ;;
+	esac
 	case "$(unquoted_text "$1")" in
 	*[\$\`{}*?\[]*) return 0 ;;
 	esac
@@ -157,6 +164,9 @@ word_opaque() {
 # A value is opaque when the shell could split it into several words. A quoted value is one word, so it is skipped.
 value_opaque() {
 	balanced_word "$1" || return 0
+	case "$1" in
+	*\\*) return 0 ;;
+	esac
 	case "$(unquoted_text "$1")" in
 	*[\$\`{}*?\[]*) return 0 ;;
 	esac
@@ -170,6 +180,9 @@ value_opaque() {
 # change which word is the option, so it is not refused.
 option_opaque() {
 	balanced_word "$1" || return 0
+	case "$1" in
+	*\\*) return 0 ;;
+	esac
 	case "$(unquoted_text "$1")" in
 	*[\$\`{}*?\[]*) return 0 ;;
 	esac
@@ -252,7 +265,7 @@ has_help_word() {
 	local w
 	for w in "${words[@]}"; do
 		case "$(bare_word "$w")" in
-		-h | --help | -V | --version) return 0 ;;
+		-h | --help | -V | --version | -v) return 0 ;;
 		esac
 	done
 	return 1
@@ -396,11 +409,212 @@ fi
 # the same intermediary gap the enforcement disposition already records; text matching cannot close
 # it in principle, and closing it by matching argument text would reintroduce the false positives
 # above. The launchers xargs and find -exec are the exception: they are judged by the program they run.
-segments="$(printf '%s' "$cmd" | sed -E 's/\$\(/\n/g; s/[|;&()`]/\n/g')"
-joined_cmd="${cmd//$'\\\n'/}"
-joined_segments="$(printf '%s' "$joined_cmd" | sed -E 's/\$\(/\n/g; s/[|;&()`]/\n/g')"
-all_segments="$segments"$'\n'"$joined_segments"
+pnpm_verb_index() {
+	local index=1 word
+	local -a all=("$@")
+	while [ "$index" -lt "${#all[@]}" ]; do
+		word="${all[$index]}"
+		case "$word" in
+		-C | --dir | -F | --filter | --filter-prod | --reporter | --loglevel | --workspace-concurrency | --store-dir | \
+			--state-dir | --cache-dir | --lockfile-dir | --modules-dir | --virtual-store-dir | --registry | --env-file | \
+			--npmrc-auth-file | --userconfig | --workspace-packages | --test-pattern | --changed-files-ignore-pattern | \
+			--https-proxy | --http-proxy | --no-proxy)
+			index=$((index + 2))
+			;;
+		-*) index=$((index + 1)) ;;
+		*)
+			printf '%s\n' "$index"
+			return 0
+			;;
+		esac
+	done
+	return 1
+}
 
+split_quote_aware() {
+	LC_ALL=C awk '
+	BEGIN { sq = 0; dq = 0; m = 0 }
+	{
+		n = split($0, ch, "")
+		joined = 0
+		for (i = 1; i <= n; i++) {
+			c = ch[i]
+			if (sq) {
+				if (c == "\047") sq = 0
+				buf[++m] = c
+			} else if (c == "\\") {
+				if (i == n) {
+					joined = 1
+					continue
+				}
+				buf[++m] = c
+				buf[++m] = ch[i + 1]
+				i++
+			} else if (c == "\047" && !dq) {
+				sq = 1
+				buf[++m] = c
+			} else if (c == "\"") {
+				dq = !dq
+				buf[++m] = c
+			} else if (c == "`" || (c == "$" && ch[i + 1] == "(")) {
+				buf[++m] = "\n"
+				i += (c == "$")
+			} else if (!dq && (c == "|" || c == ";" || c == "&" || c == "(" || c == ")")) {
+				buf[++m] = "\n"
+			} else {
+				buf[++m] = c
+			}
+		}
+		if (!joined) buf[++m] = "\n"
+	}
+	END { for (k = 1; k <= m; k++) printf "%s", buf[k] }
+	'
+}
+
+segments="$(printf '%s' "$cmd" | sed -E 's/\$\(/\n/g; s/[|;&()`]/\n/g')"
+
+# Judged on origin/main's own split, with quotes ignored, and origin/main's own decisions, kept verbatim. A
+# denial here is one origin/main gives, so nothing it denies can become allowed. Launchers inside quoted text are
+# judged here too, which is why this view is only one of the two.
+while IFS= read -r seg; do
+	# Strip leading whitespace.
+	seg="${seg#"${seg%%[![:space:]]*}"}"
+	[ -z "$seg" ] && continue
+
+	# Strip prefixes that wrap a command without being one: environment assignments, the shell keywords that
+	# introduce a command, and the pass-through launchers. `rtk` matters most here — every command in these
+	# repositories is typed through it, so without this the first word is always `rtk` and nothing ever matches.
+	# A launcher followed by an option hides the program behind that option (`env -i`, `nice -n 5`), so it is
+	# refused rather than guessed at.
+	wrapper=""
+	while [[ "$seg" =~ ^([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*|([^[:space:]]*/)?(rtk|sudo|time|env|nice|command|exec|builtin)|if|then|else|elif|do|while|until|!|\{)[[:space:]]+ ]]; do
+		prefix="${BASH_REMATCH[1]}"
+		seg="${seg#"${BASH_REMATCH[0]}"}"
+		seg="${seg#"${seg%%[![:space:]]*}"}"
+		case "${prefix##*/}" in
+		rtk | sudo | time | env | nice | command | exec | builtin)
+			if [[ "$seg" == -* ]]; then wrapper="${prefix##*/}"; fi
+			;;
+		esac
+	done
+	if [ -n "$wrapper" ]; then deny "'$wrapper' with an option" "$wrapper_hint"; fi
+	[ -z "$seg" ] && continue
+
+	# Quotes and backslashes do not change the program the shell runs, so they are removed before the match.
+	first_raw="${seg%%[[:space:]]*}"
+	first_bare="${first_raw//[\"\'\\]/}"
+	first="${first_bare##*/}" # a PATH-qualified call is the same program
+	rest="${seg#"$first_raw"}"
+	rest="${rest#"${rest%%[![:space:]]*}"}"
+	second_raw="${rest%%[[:space:]]*}"
+	second="${second_raw//[\"\'\\]/}"
+
+	# The words of this command, for the exemptions that read their arguments and for the launchers.
+	read -ra words <<<"$seg"
+
+	# Launchers are judged before the trivial-invocation carve-out below. A metadata-looking tail can still be the
+	# argument list that a launcher hands to a program it runs.
+	if [ "$first" = xargs ]; then
+		xargs_safe "${words[@]:1}" || deny "'xargs' (its program cannot be classified)" "$launcher_hint"
+	fi
+	find_exec_safe "${words[@]}" || deny "'find -exec' (its program cannot be classified)" "$launcher_hint"
+
+	# Trivial-invocation carve-out, per segment. A metadata query spawns no build graph, no
+	# server and no test host. `-v` is excluded deliberately: it means verbosity, not version,
+	# in most of these tools.
+	case "$second" in
+	--version | --help | -h | -V) continue ;;
+	esac
+	# ...and the same for `<tool> <subcommand> --help`, but only when the flag is the last word,
+	# so `nx run app:build --help-ish-arg extra` is still a real invocation.
+	third="${rest#"$second_raw"}"
+	third="${third#"${third%%[![:space:]]*}"}"
+	case "$third" in
+	--version | --help | -h | -V) continue ;;
+	esac
+
+	case "$first" in
+	npm)
+		# Named explicitly by the rule: "npm install and npm exec are not scripts and do
+		# take the outer boundary".
+		#
+		# `npm run <script>` is deliberately absent: every compute-bearing package.json
+		# script in these repositories already invokes ./hippo run itself or delegates to
+		# one that does, so an outer boundary makes the inner call wait on its own
+		# ancestor's lease. The run then stalls at near-zero CPU while `hippo status` still
+		# reports `normal` — a failure that reads as a hang, not as a policy error, which is
+		# why this carve-out is load-bearing rather than a convenience.
+		case "$second" in
+		exec)
+			# `npm exec --no -- <tool>` is the admitted spelling; every other exec takes the boundary.
+			unadmitted_tool --no yes "${words[@]:2}" || deny "'npm exec'"
+			;;
+		install | ci) deny "'npm $second'" ;;
+		esac
+		;;
+	npx)
+		# npm exec under another name; takes the boundary identically, except the no-install spelling above.
+		unadmitted_tool --no-install no "${words[@]:1}" || deny "'npx'"
+		;;
+	pnpm)
+		# The verb is the first word after pnpm's global flags. `pnpm exec <tool>` takes the boundary unless it names an
+		# admitted tool. Verbs that add, fetch, install, change dependencies, or run package code or lifecycle scripts take
+		# it too, as `npm install` does. A word that is no pnpm command runs the package script of that name if one exists,
+		# else a binary from node_modules/.bin, so it is judged as an exec and denied unless it names an admitted tool.
+		# The built-in script runners, such as `run` and `test`, run package.json entries that carry their own boundary.
+		verb_index="$(pnpm_verb_index "${words[@]}")" || verb_index=""
+		verb=""
+		if [ -n "$verb_index" ]; then verb="${words[$verb_index]}"; fi
+		case "$verb" in
+		"") ;;
+		exec) pnpm_exec_admitted "${words[@]:$((verb_index + 1))}" || deny "'pnpm exec'" ;;
+		install | i | install-test | it | add | dlx | x | create | update | up | upgrade | fetch | rebuild | rb | remove | rm | uninstall | un | uni | ci | clean-install | ic | install-clean | pipeline | recursive | multi | m | deploy | with | store | approve-builds | approve | permissions | dedupe | link | ln | unlink | dislink | patch | patch-commit | patch-remove | edit | pack | pack-app | publish | stage | version | prune | doctor | init | shim | setup | env | runtime | rt | self-update)
+			deny "'pnpm $verb'"
+			;;
+		access | adduser | audit | bin | bugs | c | cache | cat-file | cat-index | catalog | change | clean | completion | config | deprecate | dist-tag | dist-tags | docs | find | find-hash | fund | get | help | home | ignored-builds | import | info | issues | la | lane | licences | licenses | list | ll | login | logout | ls | outdated | owner | owners | peers | ping | pkg | prefix | profile | purge | repo | restart | root | run | run-script | s | sbom | se | search | set | set-script | show | ss | star | stars | start | stop | t | tasks | team | test | token | tst | undeprecate | unpublish | unstar | v | view | whoami | why) ;;
+		*)
+			pnpm_exec_admitted "${words[@]:$verb_index}" || deny "'pnpm $verb', a binary rather than a pnpm command" "Use 'pnpm run $verb' for a package script, or 'pnpm exec $verb' for an admitted tool."
+			;;
+		esac
+		;;
+	nx)
+		# A bare `nx` through a PATH shim expands into the same task graph as `npm exec nx`,
+		# so it takes the boundary on its own name.
+		case "$second" in
+		run | run-many | affected | build | test | lint | watch | release | e2e) deny "'nx $second'" ;;
+		esac
+		;;
+	dotnet)
+		# Only verbs that spawn a build graph, a test host, or a long-lived process. Metadata
+		# verbs (--list-sdks, --info, nuget locals --list) spawn none. This arm also covers
+		# the residue case: build/test/publish leave MSBuild node-reuse workers and Roslyn
+		# VBCSCompiler servers resident after the command returns, so an unadmitted run
+		# dirties the host for every admission that follows it.
+		case "$second" in
+		build | publish | test | run | restore | format | watch | msbuild | pack) deny "'dotnet $second'" ;;
+		esac
+		;;
+	cargo)
+		# `xtask` is included because it is the entry point rhino actually uses; it delegates
+		# to a full workspace build. `metadata` and `tree` spawn nothing and are absent.
+		case "$second" in
+		build | test | run | check | clippy | bench | doc | install | xtask | fmt | nextest) deny "'cargo $second'" ;;
+		esac
+		;;
+	mix)
+		# `phx.server` and `run --no-halt` leave a server resident, which is why the service
+		# class exists; the rest spawn a compile graph or a test host.
+		case "$second" in
+		deps.get | deps.compile | compile | test | run | release | phx.server | dialyzer | credo | format) deny "'mix $second'" ;;
+		ecto.*) deny "'mix $second'" ;;
+		esac
+		;;
+	esac
+done <<<"$segments"
+
+# The same command split the way the shell splits it: quoted text is not split, and a backslash-newline joins
+# two lines. This view carries the defect checks for real commands.
+quote_segments="$(printf '%s' "$cmd" | split_quote_aware)"
 while IFS= read -r seg; do
 	# Strip leading whitespace.
 	seg="${seg#"${seg%%[![:space:]]*}"}"
@@ -435,24 +649,19 @@ while IFS= read -r seg; do
 	second="${second_raw//[\"\'\\]/}"
 	# A segment whose quotes do not balance starts or ends inside quoted text, so only its plain verb is judged.
 	segment_strict=yes
-	if ! balanced_word "$seg"; then segment_strict=no; fi
+	case "$first" in
+	npm | npx | pnpm | nx | dotnet | cargo | mix)
+		if ! balanced_word "$seg"; then segment_strict=no; fi
+		;;
+	esac
 
-	# A control character or a backslash is read by the shell differently from the word split below, so a launcher
-	# segment that carries one is refused rather than guessed at.
+	# A control character is read by the shell differently from the word split below, so a launcher segment that
+	# carries one is refused rather than guessed at.
 	case "$seg" in
 	*$'\r'* | *$'\v'* | *$'\f'*)
 		case "$first" in
 		npm | npx | pnpm | nx | dotnet | cargo | mix | xargs | find)
 			deny "'$first' with a control character in its words" "$opaque_hint"
-			;;
-		esac
-		;;
-	esac
-	case "$seg" in
-	*\\*)
-		case "$first" in
-		npm | npx | pnpm | nx | dotnet | cargo | mix | xargs)
-			deny "'$first' with a backslash in its words" "$opaque_hint"
 			;;
 		esac
 		;;
@@ -587,6 +796,5 @@ while IFS= read -r seg; do
 		done
 		;;
 	esac
-done <<<"$all_segments"
-
+done <<<"$quote_segments"
 exit 0
