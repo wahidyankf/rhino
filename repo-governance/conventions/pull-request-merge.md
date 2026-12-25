@@ -30,10 +30,11 @@ All five must hold at the moment of merge:
 ## What Safety Means Here
 
 A pull request is safe when two of those hold: no commit in it leaks anything, and the `Quality gate` check passes on
-its exact head. Nothing else stands between a change and the trunk. The ruleset requires no approving review, because
-the sole maintainer cannot approve their own pull request and requiring one would block every merge. No human reads
-every line before merge, and these preconditions stand in for the reviewer. The other three are integration hygiene, not
-the safety claim.
+its exact head. The `code-owner-review` rule requires an approval from a code owner for every merge into `main` except
+one by the code owner's account, which it exempts because the sole maintainer cannot approve their own pull request.
+Apart from that approval, nothing else stands between a change and the trunk. The owner's own pull requests therefore
+carry no human approval, so no human reads every line before merge, and these preconditions stand in for the reviewer.
+The other three are integration hygiene, not the safety claim.
 
 This is why the testing practices carry weight rather than ceremony. Whatever the gate does not exercise, nothing
 checks. [Test-driven development](../development/test-driven-development.md), the
