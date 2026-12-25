@@ -135,8 +135,9 @@ verb_index() {
 	return 1
 }
 
-# Judges the launcher named in `first` by its verb. Returns 1 when there is nothing to judge: no verb, or a verb
-# followed by a help flag, which prints help and runs nothing. Denies a launcher whose words the text cannot classify.
+# Judges the launcher named in `first` by its verb. Returns 1 when there is no verb to judge. Denies a launcher whose
+# words the text cannot classify. A help flag after the verb is not an exemption: the verb may be a package script or a
+# binary, which runs.
 find_verb() {
 	local rc=0
 	verb_index "$1" "$2" "${words[@]}" || rc=$?
@@ -144,9 +145,6 @@ find_verb() {
 	0) ;;
 	1) return 1 ;;
 	*) deny "'$first' with an option or verb the shell rewrites" "$opaque_hint" ;;
-	esac
-	case "${words[$((verb_at + 1))]:-}" in
-	--help | -h) return 1 ;;
 	esac
 	return 0
 }
