@@ -16,10 +16,5 @@
     "verbatimModuleSyntax": true,
     "isolatedModules": true
   },
-  "include": [
-    "scripts/**/*",
-    ".opencode/plugins/**/*",
-    ".pi/extensions/**/*",
-    "commitlint.config.mjs"
-  ]
+  "include": ["scripts/**/*", "commitlint.config.mjs"]
 }

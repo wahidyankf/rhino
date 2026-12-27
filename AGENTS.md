@@ -1,86 +1,76 @@
-# RHINO Rules
+# RHINO Contributor and Agent Guide
 
-RHINO validates repository hygiene. Rules live in [`repo-governance/`](repo-governance/README.md). Related repositories:
-[`ose-projects`](docs/README.md#project-context).
+RHINO checks that a repository matches the policy it declares. The `rhino` binary is the product. This guide tells
+people and agents how to change RHINO safely. Start with the [README](README.md) to learn what the product does.
 
-Use clear, simple, natural English that non-native speakers understand, including replies. Follow
-[Language](repo-governance/conventions/language.md) for writing.
+Write clear, simple, natural English that non-native speakers can follow, including in replies.
 
-## The Product
+This repository is public. Write no private names, host names, addresses, or home paths in any file, and never commit
+credentials.
 
-- Ship no repository-specific defaults, repository, harness, or organization names in product code;
-  [vision](repo-governance/vision/README.md) draws the policy/behaviour line.
-- Exit codes, `version --json`, commands, flags, and configuration keys are
-  [a public contract](repo-governance/development/public-contract.md); moving is major-version work (minor while 0.x).
-- Tree validators are read-only, network-free, path-contained, and start no process except read-only Git queries; the
-  vision names boundaries, exceptions.
+## Product Rules
 
-## Specifications
+- Ship no repository-specific defaults. Do not put repository, organization, tree, or threshold names in product code.
+  Every policy value comes from `repo-config.yml`.
+- Exit codes, `version --json`, commands, flags, and configuration keys are a public contract. Changing one is a
+  major-version change, or a minor change while the version is `0.x`.
+- Validators are read-only, network-free, and path-contained. They start no process except read-only Git queries.
+- Keep the [command reference](docs/reference/cli.md), the [exit codes](docs/reference/exit-codes.md), and the JSON
+  output true to the binary. Documentation follows [Diátaxis](docs/README.md).
 
-- `specs/` is canonical. Assess [behaviours and architecture](repo-governance/development/specification-maintenance.md)
-  before changes; record verified no-ops.
-- Gherkin first, prove the [red for the stated reason](repo-governance/development/test-driven-development.md), then
-  implement. Write scenarios and bindings under [BDD](repo-governance/development/behaviour-driven-development.md); keep
-  [the C4 model](repo-governance/development/architecture-specifications.md) true.
-- Every scenario binds at unit, integration, and end-to-end level; only the last two may be exempt, with a reason;
-  [review changed Gherkin](repo-governance/workflows/quality/gherkin-implementation-review.md).
+## Specifications and Tests
 
-## Testing
+- `specs/` is canonical. Before a change, read the affected files in `specs/behaviours/` and `specs/architecture.md`.
+  Record a verified no-op when nothing changes.
+- Work test-first. Write the Gherkin scenario, see the test fail for the stated reason, then implement. Keep the C4
+  model in `specs/architecture.md` true.
+- Bind every scenario at unit, integration, and end-to-end level. Only the integration and end-to-end levels may be
+  exempt, and each exemption needs a reason.
+- Each test target has one meaning. `test:quick` runs the unit tests and static checks. `test:integration` runs the
+  integration suites. `test:e2e` runs the end-to-end suites. `test:behaviour:coverage` checks behaviour coverage.
+  `./scripts/test.sh` is the full gate that CI runs.
+- Keep unit coverage at 99% or more over every production package. Add no exclusions.
 
-- Targets `test:quick`, `test:integration`, `test:e2e`, `test:behaviour:coverage`: one meaning each. `./scripts/test.sh`
-  is the full gate, which CI runs.
-- Coverage: 99% over every production package, from the unit run; no exclusions.
-- Guard local compute with [`./hippo`](repo-governance/development/resource-aware-development.md), never bypassed: `124`
-  read its reason, `125` replan or drain, `2` fix the call. Route
-  [HIPPO and FERRET defects](repo-governance/development/upstream-tool-defects.md) to owners.
+## Compute Under HIPPO
+
+- Run heavy commands through `./hippo` with an explicit `--resource-tier`, for example
+  `./hippo run --class ephemeral --resource-tier standard --disk-path . -- <command>`. Pick the smallest tier that fits.
+  Never bypass the guard.
+- Exit `124`: read the reason on stderr. Exit `125`: replan the work or drain the queue. Exit `2`: fix the call. The
+  [resource rule](docs/reference/resource-aware-development.md) has the details.
+- A target that already runs under the guard, such as `pnpm run check:complete`, is not wrapped again.
+- Report HIPPO and FERRET defects to their owners. Do not work around them in RHINO.
 
 ## Change Discipline
 
-- [Understand, reuse, minimize, verify](repo-governance/principles/minimal-sufficiency.md). Record
-  [new dependencies](repo-governance/development/dependency-selection.md).
-- Keep `README.md`, `docs/`, and `CHANGELOG.md`
-  [true to the binary](repo-governance/workflows/quality/docs-propagation.md) under
-  [Diátaxis](repo-governance/conventions/documentation-architecture.md). Follow
-  [code clarity](repo-governance/development/code-clarity.md).
-- Never directly access [production data](repo-governance/conventions/production-data-access.md), even to read; hand a
-  human the query.
-- Dispatch every change to code or declarative configuration to the fitting `swe-*` agent, except a harness without
-  subagents or a tool repin with no `swe-releaser`, per [SWE Delegation](repo-governance/conventions/swe-delegation.md).
-- Cap [delegated agents](repo-governance/development/delegated-agent-concurrency.md) at three. Track
-  [granular items](repo-governance/conventions/task-tracking.md) and a written progress record; preserve rules through
-  [compaction](repo-governance/principles/governance-continuity.md),
-  [ask last](repo-governance/conventions/last-resort-questions.md), and name files in
-  [lowercase kebab-case](repo-governance/conventions/file-naming.md).
-- Plans are working records under [`plans/`](plans/README.md), never architecture; follow the
-  [plans convention](repo-governance/conventions/plans.md).
-- [Quality gates](repo-governance/development/workflow/quality-gate-contract.md) need explicit request or a listed
-  caller; the [execution check](repo-governance/workflows/plan/plan-execution-check.md) blocks archival.
+- Apply minimal sufficiency: understand the code, reuse what exists, change the least, and verify. Record each new
+  dependency and why you need it.
+- Keep `README.md`, `docs/`, and `CHANGELOG.md` true to the binary, in the same change that alters them.
+- Never access production data directly, even to read. Give a person the query to run instead.
+- Secrets are never committed or printed.
+- Never commit prohibited data, `*.local.yml` files, or generated agent adapters.
 
 ## Version Control
 
-- `main` refuses direct pushes. Work only at `{repository location}/worktrees/<name>/`, never a sibling `*-worktrees/`
-  path, and integrate by [pull request](repo-governance/workflows/maintenance/worktree-to-pull-request.md) under
-  [the integration path](repo-governance/conventions/integration-path.md), one
-  [delivery unit](repo-governance/conventions/pull-request-boundaries.md) each, with an accurate
-  [body](repo-governance/conventions/pull-request-body.md) and
-  [merge preconditions](repo-governance/conventions/pull-request-merge.md).
-- Make [thematic commits](repo-governance/conventions/thematic-commits.md) when
-  [authorized](repo-governance/conventions/commit-authorization.md). Never commit prohibited
-  [data](repo-governance/conventions/public-repository-data-safety.md); [public safety](scripts/public-safety/README.md)
-  gates every surface first without bypass; before each push and merge, the delivery harness refuses unless a fresh
-  [leak review](repo-governance/workflows/quality/pr-leak-review.md) of the exact head passes. Fix
-  [hook failures](repo-governance/conventions/push-hook-verification.md) at the cause. Keep
-  [working tree](repo-governance/conventions/working-tree.md) clean and
-  [poll GitHub](repo-governance/conventions/github-polling.md) every three minutes.
-- Cut releases only through [release cut](repo-governance/workflows/maintenance/release-cut.md); never replace a tag.
+- Commit or push only when the owner asked for it or an approved plan step says so. Permission for one change or one
+  repository does not cover another.
+- `main` refuses direct pushes. Work in a task worktree at `{repository location}/worktrees/<name>/`, and integrate it
+  through a pull request.
+- Never discard uncommitted work, delete a branch or stash you did not create, force push, or rewrite pushed history
+  without the owner's approval for that one command.
+- Each pull request holds one delivery unit and is opened as a draft. Its body says what changed, why, and how it was
+  proved.
+- Before each push and each merge, an independent leak review of the exact head must pass. Run it from a maintainer
+  command center, never from the checkout under review. A review of an older head does not count.
+- Merge only when all of these hold: the `Quality gate` check is green on the current head, the branch is current with
+  `main`, every review conversation is resolved, and the leak review passed for that head.
+- A suspected exposure stops the merge: contain it, rotate the credential, and never treat an earlier clean review as
+  enough.
+- Public-safety scans run on every surface and have no bypass. Screen pull request and release text with
+  `scripts/public-safety/public-safety.sh` before you post it.
+- Fix a failing hook at its cause. Never skip a hook with `--no-verify`.
 
-## Harnesses
+## Releases
 
-- Before looking for another repository or machine, read this machine's
-  [agent context](repo-governance/conventions/agent-context.md). Never commit a `*.local.yml` file or an agent adapter.
-- Claude Code, Codex, OpenCode, Command Code, Muse, and Pi share rules under
-  [the contract](repo-governance/conventions/coding-harness-contract.md);
-  [change](repo-governance/workflows/quality/harness-propagation.md) and
-  [verify](repo-governance/workflows/quality/harness-parity-verification.md) it through its workflows.
-- [Rule](repo-governance/conventions/rules.md) changes automatically run
-  [propagation](repo-governance/workflows/quality/rules-propagation.md); grooming needs explicit request.
+- Cut a release only by following [How to cut a release](docs/how-to/cut-a-release.md).
+- Never replace a published tag. Fix a bad release with a new patch version.

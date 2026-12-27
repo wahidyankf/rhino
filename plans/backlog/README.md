@@ -14,8 +14,7 @@ one of those is an idea wearing a plan's clothes and belongs in [`../ideas/`](..
 reading order. Never both shapes, and never a pre-created empty companion. An `evidence/` folder is added only when
 delivery actually produces committed evidence.
 
-The full contract is the [plans convention](../../repo-governance/conventions/plans.md) and its
-[modules](../../repo-governance/conventions/plans/README.md).
+The full contract is the plans convention and its modules.
 
 ## Starting One
 

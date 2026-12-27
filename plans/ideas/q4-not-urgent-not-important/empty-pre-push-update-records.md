@@ -147,8 +147,8 @@ Precedent inside RHINO, which is the other side of the tension:
 - #80 fixed `rhino --root . gate run --surface pre-push --push-updates-stdin`, which never read standard input and
   refused with "received no pre-push update record". The refusal is what exposed that defect. Had an empty stream
   passed, every push through that form would have published unscreened.
-- The [public contract](../../../repo-governance/development/public-contract.md) holds that "an unread tree and a clean
-  tree are not the same claim", which is why a check that cannot run reports `2`.
+- The public contract holds that "an unread tree and a clean tree are not the same claim", which is why a check that
+  cannot run reports `2`.
 
 ## Proposed direction
 
@@ -180,8 +180,7 @@ purpose.
   record RHINO has read; an empty stream proves nothing about the caller.
 - Whether any common hook manager hands the hook an empty stream for a push that does publish commits. If one does, the
   first direction lets that push through unscreened.
-- Whether changing the exit from `2` to `0` for this input needs a minor or a major version under the
-  [public contract](../../../repo-governance/development/public-contract.md).
+- Whether changing the exit from `2` to `0` for this input needs a minor or a major version under the public contract.
 
 ## Workaround
 

@@ -111,7 +111,7 @@ decided.
 ## Risks and open questions
 
 - Whether a new finding on existing configuration counts as a breaking change for a consumer whose configuration already
-  holds a stale exception, under the [public contract](../../../repo-governance/development/public-contract.md).
+  holds a stale exception, under the public contract.
 - Whether the check belongs in `governance vendor validate` alone, or also in `repo-config validate`, which would then
   have to read the tree.
 

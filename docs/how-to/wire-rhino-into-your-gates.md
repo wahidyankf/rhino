@@ -73,7 +73,7 @@ or waits on standard input, and each child's standard input is empty. The comman
 combination with exit `2`.
 
 The complete placement of one repository's gates, with each check's scope and test level, is in
-[the gate inventory](../../repo-governance/development/quality/gate-inventory.md) of RHINO itself.
+[the gate inventory](../reference/gate-inventory.md) of RHINO itself.
 
 ## 3. Select regular Git destinations
 

@@ -125,10 +125,8 @@ the corpus wins.
 ## Testing and releases
 
 Working on RHINO itself, `mise install` provides the pinned Node.js and pnpm, and `pnpm install --frozen-lockfile`
-installs the Git hooks and generates your machine-local agent adapters; a pull or branch change refreshes them. A
-`git pull --rebase` over your own commits refreshes before it replays them, so run
-`bash scripts/generate-local-adapters.sh` afterwards if they change an agent. Python 3 must also be on `PATH`: the
-toolchain tests and the CI Node retirement helper run `python3`, with the standard library only.
+installs the Git hooks. Python 3 must also be on `PATH`: the toolchain tests and the CI Node retirement helper run
+`python3`, with the standard library only.
 
 Every change must pass the pull-request gate. It replays the local hooks and runs the quick gate,
 `./scripts/test-quick.sh`, which holds the unit tests and the static behaviour check. It also runs the integration
@@ -136,8 +134,8 @@ target, `./scripts/test-integration.sh`, which runs the tagged integration suite
 `tests/bdd`, where every scenario in the specifications runs against the built binary. The daily Scheduled workflow runs
 the quick gate and the end-to-end target, `go test ./tests/e2e/...`. Each push to `main` runs the full gate,
 `./scripts/test.sh`, on Linux and macOS in the Main Test workflow. A release tag builds only from a commit whose Main
-Test run passed. The steps are in the [release cut](./repo-governance/workflows/maintenance/release-cut.md), and every
-release's notes follow the [release notes standard](./repo-governance/workflows/maintenance/release-notes.md).
+Test run passed. The steps, including the standard for release notes, are in
+[How to cut a release](docs/how-to/cut-a-release.md).
 
 ## Project status
 

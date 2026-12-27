@@ -20,6 +20,10 @@ If you are still learning what RHINO does, start with the [tutorials](../tutoria
   the vault entries a repository declares, from your own unlocked session.
 - [How to adopt machine-local context and models](./adopt-machine-local-context-and-models.md) — keep each person's
   models and agent context out of Git, and stop tracking generated agent adapters.
+- [How to cut a release](./cut-a-release.md) — verify a commit, build the four archives, tag it, and write the release
+  notes.
+- [How to choose a resource tier](./choose-a-resource-tier.md) — pick the smallest HIPPO tier that fits a local compute
+  run.
 - [How to run work under the HIPPO guard](./run-work-under-the-hippo-guard.md) — run local compute under HIPPO
   admission, read exits 124 and 125, and know the HIPPO v0.13.0 opt-in keys.
 

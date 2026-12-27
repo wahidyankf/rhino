@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Enforce the 120-character Markdown line length across the whole tree.
 # The rule, its exemptions, and why tables count are in
-# repo-governance/conventions/markdown-line-length.md; .markdownlint-cli2.jsonc
+# the Markdown line-length convention; .markdownlint-cli2.jsonc
 # enables MD013 alone so this gate judges nothing else.
 set -euo pipefail
 

@@ -204,12 +204,9 @@ timestamp.
       Record terminal status, including `no-change` for governance when existing rules suffice. Acceptance: AC-RF-01,
       AC-RF-07.
   > 2026-10-15: Rules placement returned `no-change`: this opt-in product capability adds no contributor obligation.
-  > Existing [public-contract rules](../../../repo-governance/development/public-contract.md),
-  > [software-quality enforcement](../../../repo-governance/development/software-quality-enforcement.md),
-  > [specification maintenance](../../../repo-governance/development/specification-maintenance.md), and
-  > [architecture specifications](../../../repo-governance/development/architecture-specifications.md) cover its
-  > compatibility, read-only boundaries, and spec relationships. No governance or harness edit is required. The full
-  > placement proof is in `local-tmp/regular-file-gate-inputs/t0-rules-placement.md`.
+  > Existing public-contract rules, software-quality enforcement, specification maintenance, and architecture
+  > specifications cover its compatibility, read-only boundaries, and spec relationships. No governance or harness edit
+  > is required. The full placement proof is in `local-tmp/regular-file-gate-inputs/t0-rules-placement.md`.
 - [x] [AI] T1-RED — Write configuration acceptance/refusal Gherkin first in `specs/behaviours/regular-files.feature`;
       add its README map entry and unit/integration/E2E bindings; tests first in `src/v0_4/config.rs` and
       `tests/v0_4_schema.rs`; commands: `S cargo test --lib regular_files`, `S cargo test --test unit`,

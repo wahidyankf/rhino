@@ -5,7 +5,7 @@ governance catalog. One assertion per obligation, each with the invocation that 
 satisfies it, the source it rests on, and its verification status.
 
 This repository has adopted that convention as
-[the command-line interface convention](../../../repo-governance/conventions/command-line-interface.md), which states the
+the command-line interface convention, which states the
 obligations these assertions check.
 
 ## Directory Map
