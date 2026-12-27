@@ -4,9 +4,7 @@
 governance catalog. One assertion per obligation, each with the invocation that exercises it, the observation that
 satisfies it, the source it rests on, and its verification status.
 
-This repository has adopted that convention as
-the command-line interface convention, which states the
-obligations these assertions check.
+This repository has adopted that convention, and these assertions check its obligations.
 
 ## Directory Map
 
