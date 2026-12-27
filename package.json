@@ -8,7 +8,7 @@
     "node": "^24.24.0"
   },
   "scripts": {
-    "prepare": "husky && bash scripts/generate-local-adapters.sh",
+    "prepare": "husky",
     "format": "oxfmt --write .",
     "lint": "./hippo run --class ephemeral --resource-tier light --disk-path . -- oxlint -c .oxlintrc.json --deny-warnings --type-aware .",
     "typecheck": "./hippo run --class ephemeral --resource-tier light --disk-path . -- tsc -p tsconfig.json",

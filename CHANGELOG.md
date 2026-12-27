@@ -263,7 +263,7 @@ behaviour suite now runs against the built binary, and CI runs the same checks a
 - The Main Test workflow runs the full gate on `ubuntu-24.04` and `macos-15` after each push to `main`, builds the
   Linux archives, and requires a macOS rebuild to match their checksums byte for byte.
 - The release workflow refuses a tag whose commit has no passing Main Test run.
-- The [release notes standard](repo-governance/workflows/maintenance/release-notes.md): five required sections, a
+- The [release notes standard](https://github.com/wahidyankf/rhino/blob/01fe5c64342463b38099d2d9d2e8b30455b61c6f/repo-governance/workflows/maintenance/release-notes.md): five required sections, a
   verification block, and a full-changelog link.
 - `tests/bdd`, a behaviour suite that runs all 265 scenarios in `specs/behaviours` against the built binary. Its run
   fails on a skipped or unbound scenario, and `scripts/test.sh` runs it under `-race`.

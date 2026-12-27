@@ -60,8 +60,7 @@ splits every other destination at `#` before resolving it.
 
 - [Findings](../../../docs/reference/findings.md#internal-links): "Fragment-only links (`#section`) and links carrying a
   scheme (`https:`, `mailto:`) are skipped rather than reported". A fragment after a path is not mentioned.
-- [Markdown links](../../../repo-governance/conventions/markdown-links.md): "Fragments and query strings do not change
-  the target-file check."
+- Markdown links: "Fragments and query strings do not change the target-file check."
 
 The behaviour matches both pages. The gap is between them and the command's one-line description, and between the
 command and what a consumer needs from it.
@@ -117,9 +116,8 @@ default behaviour of the existing command.
 
 - Which slug algorithms to support, and whether a consumer names one. GitHub's rules differ from other renderers'.
 - Whether an explicit `<a id="...">` or `{#id}` attribute counts as a target, and how far HTML is parsed for it.
-- Whether a new finding kind under an opt-in key is a minor change under the
-  [public contract](../../../repo-governance/development/public-contract.md). It appears to be, since no existing output
-  changes.
+- Whether a new finding kind under an opt-in key is a minor change under the public contract. It appears to be, since no
+  existing output changes.
 
 ## Workaround
 

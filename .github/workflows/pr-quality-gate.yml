@@ -15,7 +15,7 @@ name: PR Quality Gate
 # copies a registry gate's command. The other jobs hold only what the registry cannot
 # carry: the pull-request title and body and the branch name (public safety),
 # and the pinned HIPPO bootstrap with its path routing, which is documented as
-# a workflow-only check in the gate inventory.
+# a workflow-only check in docs/reference/gate-inventory.md.
 #
 # Compute runs under HIPPO, as AGENTS.md requires for every local compute path:
 # each registry gate that runs a suite carries its own HIPPO guard, and the RHINO
@@ -219,12 +219,11 @@ jobs:
           export PATH="${GITHUB_WORKSPACE}/node_modules/.bin:${PATH}"
           "${RUNNER_TEMP}/rhino" gate run --surface pull-request \
             --entry public-safety-tree --entry public-safety-range --entry public-safety-message \
-            --entry remote-dispatch-refusal --entry remote-dispatch-tests \
             --entry commit-message --entry commit-history \
             --entry format-staged --entry staged-environment \
             --entry public-safety-tests --entry repo-config \
-            --entry word-budget --entry directory-map --entry quality-gates \
-            --entry harness-adapters --entry check-hippo-consumer-tests \
+            --entry word-budget --entry directory-map \
+            --entry check-hippo-consumer-tests --entry tracked-paths-tests \
             --entry internal-link --entry mermaid \
             --entry markdown-line-length --entry md-naming --entry heading-hierarchy \
             --entry convention-emoji \

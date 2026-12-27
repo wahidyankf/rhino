@@ -119,9 +119,8 @@ Out of scope: making `true` recurse, which is what `every-directory` is for.
 
 ## Risks and open questions
 
-- Aligning `true` stops it from requiring links to non-Markdown files. Under the
-  [public contract](../../../repo-governance/development/public-contract.md), dropping findings a consumer may rely on
-  could count as a behaviour change.
+- Aligning `true` stops it from requiring links to non-Markdown files. Under the public contract, dropping findings a
+  consumer may rely on could count as a behaviour change.
 - Whether `true` should instead be described as a legacy mode, with `every-directory` the recommended setting.
 
 ## Workaround

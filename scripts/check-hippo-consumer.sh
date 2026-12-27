@@ -18,7 +18,7 @@ has_phrase() {
   tr -s '[:space:]' ' ' <"$1" | grep -Fq -- "$2"
 }
 
-resource_rule="$repo_root/repo-governance/development/resource-aware-development.md"
+resource_rule="$repo_root/docs/reference/resource-aware-development.md"
 has_phrase "$resource_rule" '`124`'
 has_phrase "$resource_rule" 'never-started'
 has_phrase "$resource_rule" '`125`'

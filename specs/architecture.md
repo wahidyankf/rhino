@@ -34,7 +34,7 @@ refusal, not a silent pass.
 ## Level 2: Containers
 
 ```mermaid
-flowchart LR
+flowchart TD
     accTitle: Runtime containers
     classDef default fill:#CA9161,stroke:#000000,color:#000000,stroke-width:2px
     accDescr: The rhino command wires adapters around use cases, release tooling and the corpus stay outside.

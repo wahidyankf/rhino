@@ -19,7 +19,7 @@ trap 'rm -rf "$scratch"' EXIT
 # Build a minimal consuming repository whose resource rule is the given text.
 make_fixture() {
 	local root="$1" rule="$2"
-	mkdir -p "$root/scripts" "$root/repo-governance/development" || exit 1
+	mkdir -p "$root/scripts" "$root/docs/reference" || exit 1
 	cp "$SCRIPT" "$root/scripts/check-hippo-consumer.sh" || exit 1
 	printf '{"schemaVersion":1,"source":"rhino"}\n' >"$root/hippo.identity.json"
 	printf '{"schemaVersion":3,"coordination":{"tiers":{"heavy":{},"light":{},"standard":{}}}}\n' \
@@ -27,7 +27,7 @@ make_fixture() {
 	printf 'version=v0.13.4\ncommit=%s\n' "$(printf '0%.0s' {1..40})" >"$root/hippo.lock"
 	printf '#!/bin/sh\n# HIPPO_DEFAULT_IDENTITY\n# --path-format=absolute --git-common-dir\n' >"$root/hippo"
 	printf '%s\n' '{repository location}/worktrees/<name>/' >"$root/AGENTS.md"
-	printf '%s\n' "$rule" >"$root/repo-governance/development/resource-aware-development.md"
+	printf '%s\n' "$rule" >"$root/docs/reference/resource-aware-development.md"
 	GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null git init -q "$root" 2>/dev/null || exit 1
 }
 
