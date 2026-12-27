@@ -16,7 +16,7 @@ Run this from the **primary checkout on local `main`**, never from a `worktrees/
 - The working tree is clean.
 - `./scripts/test.sh` passes on that exact commit, and the Main Test run for it has passed on both operating systems.
   The release workflow refuses a tag without that run.
-- `CHANGELOG.md` describes this version, and a the documentation has been checked against the built binary before the
+- `CHANGELOG.md` describes this version, and the documentation has been checked against the built binary before the
   release-prep pull request. A documented contract the binary breaks is fixed in code before the tag.
 
 ## Size Rehearsal
