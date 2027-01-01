@@ -21,9 +21,14 @@ Run this from the **primary checkout on local `main`**, never from a `worktrees/
 
 ## Size Rehearsal
 
-When a candidate exceeds a platform size ceiling, collect all four native measurements before changing any budget. Run
-the manual `Release Size Rehearsal` workflow for a default-branch candidate. For an unmerged **draft** candidate, a
-maintainer applies the `release-size-rehearsal` label; remove and reapply it to request a fresh head. The run builds
+When a candidate exceeds a platform size ceiling, collect all four native measurements before changing any budget.
+Dispatch the manual `Release Size Rehearsal` workflow on the branch that holds the candidate, merged or not:
+
+```sh
+gh workflow run release-size-rehearsal.yml --ref <branch>
+```
+
+The run measures the head of that branch at the time of the dispatch, so dispatch it again after a new head. It builds
 each archive with the release archiver and cannot publish a tag or asset. Download its aggregate artifact and record the
 byte counts with the toolchain and commit. A partial matrix is evidence of nothing: do not change a ceiling until the
 aggregate names all four release targets and a review explains the material change. Rehearsal never replaces the normal

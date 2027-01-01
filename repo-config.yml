@@ -53,14 +53,16 @@ environment:
     allowed: [".env.example", ".serena/project.yml", ".serena/README.md"]
 policies:
   markdown:
+    # The document checks cover every tracked Markdown file.
+    frontmatter:
+      surfaces:
+        - { glob: "**/*.md", require: [], forbid: [updated, created] }
     heading-hierarchy:
       surfaces:
-        - glob: "docs/**/*.md"
+        - glob: "**/*.md"
       single-h1: true
       max-level-jump: 1
-    internal-link:
-      exclude-sources:
-        - "plans/done/**"
+    internal-link: {}
     mermaid:
       authoring-rule: rendered
       node-label-graphemes: 32
@@ -76,11 +78,22 @@ policies:
           "**/local-tmp/**",
           "**/worktrees/**",
         ]
+    # every-directory indexes each Markdown file of the documentation trees.
+    # The code trees index their direct children.
+    readme-index:
+      trees:
+        - { path: cmd, require-direct-children: true }
+        - { path: docs, require-direct-children: every-directory }
+        - { path: internal, require-direct-children: every-directory }
+        - { path: schemas, require-direct-children: every-directory }
+        - { path: scripts, require-direct-children: true }
+        - { path: specs, require-direct-children: every-directory }
+        - { path: tests, require-direct-children: true }
+    # The three exempt names are conventions that tools and GitHub read.
     naming:
       surfaces:
-        - { glob: "docs/**/*.md", style: kebab-case }
-        - { glob: "plans/**/*.md", style: kebab-case }
-      exempt: ["**/README.md"]
+        - { glob: "**/*.md", style: kebab-case }
+      exempt: ["**/README.md", "AGENTS.md", "CHANGELOG.md"]
   governance:
     word-budget:
       count: letters-and-digits
@@ -90,7 +103,6 @@ policies:
     directory-map:
       trees:
         - { path: docs }
-        - { path: plans }
         - { path: specs }
   conventions:
     emoji:
@@ -492,6 +504,58 @@ gates:
               reason: "C6: a check outside the local hooks' allowed lists runs at pull-request only.",
             },
         }
+    - id: frontmatter
+      type: check
+      command:
+        executable: go
+        args:
+          - { literal: run }
+          - { literal: ./cmd/rhino }
+          - { literal: md }
+          - { literal: frontmatter }
+          - { literal: validate }
+      run-on:
+        pull-request:
+          reason: "C6: a check outside the local hooks' allowed lists runs at pull-request only."
+    - id: readme-index
+      type: check
+      command:
+        executable: go
+        args:
+          - { literal: run }
+          - { literal: ./cmd/rhino }
+          - { literal: md }
+          - { literal: readme-index }
+          - { literal: validate }
+      run-on:
+        pull-request:
+          reason: "C6: a check outside the local hooks' allowed lists runs at pull-request only."
+    - id: gate-wiring
+      type: check
+      command:
+        executable: go
+        args:
+          - { literal: run }
+          - { literal: ./cmd/rhino }
+          - { literal: gate }
+          - { literal: wiring }
+          - { literal: validate }
+      run-on:
+        pull-request:
+          reason: "C6: a check outside the local hooks' allowed lists runs at pull-request only."
+    - id: behaviour-coverage
+      type: check
+      command:
+        executable: go
+        args:
+          - { literal: run }
+          - { literal: ./cmd/rhino }
+          - { literal: behaviour }
+          - { literal: coverage }
+          - { literal: validate }
+      run-on:
+        pull-request:
+          reason: "The binding check runs on every pull request in its own job; the quick gate also runs it last."
     - id: convention-emoji
       type: check
       command:

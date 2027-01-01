@@ -62,7 +62,7 @@ credentials.
   proved.
 - Before each push and each merge, an independent leak review of the exact head must pass. Run it from a maintainer
   command center, never from the checkout under review. A review of an older head does not count.
-- Merge only when all of these hold: the `Quality gate` check is green on the current head, the branch is current with
+- Merge only when all of these hold: the `quality-gate` check is green on the current head, the branch is current with
   `main`, every review conversation is resolved, and the leak review passed for that head.
 - A suspected exposure stops the merge: contain it, rotate the credential, and never treat an earlier clean review as
   enough.

@@ -30,7 +30,7 @@ has_phrase "${repo_root}/AGENTS.md" '{repository location}/worktrees/<name>/'
 
 tier_findings=$(git -C "${repo_root}" grep -n -E \
 	'\./hippo run --class (ephemeral|service|transactional)' -- \
-	. ':(exclude)plans/done/**' ':(exclude)scripts/check-hippo-consumer.sh' |
+	. ':(exclude)scripts/check-hippo-consumer.sh' |
 	grep -v -- '--resource-tier' || true)
 if [[ -n "${tier_findings}" ]]; then
 	printf 'FAIL: HIPPO commands missing --resource-tier:\n%s\n' "${tier_findings}" >&2
@@ -39,7 +39,7 @@ fi
 
 nested_findings=$(git -C "${repo_root}" grep -n -E \
 	'\./hippo run .*-- (rtk )?p?npm (run|test)( |$)' -- \
-	. ':(exclude)plans/done/**' ':(exclude)scripts/check-hippo-consumer.sh' || true)
+	. ':(exclude)scripts/check-hippo-consumer.sh' || true)
 if [[ -n "${nested_findings}" ]]; then
 	printf 'FAIL: HIPPO commands double-guard package scripts:\n%s\n' "${nested_findings}" >&2
 	exit 1

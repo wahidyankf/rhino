@@ -15,7 +15,7 @@ run() {
 	assert_exit 0 "${rc}" "exit code for --print-pin" || return 1
 	assert_contains "trufflehog 3.97.1" "${out}" "pin report" || return 1
 
-	# The four approved rows, copied from the plan's verified baseline. A digest
+	# The four approved rows, copied from the verified baseline. A digest
 	# that drifts from this table means the pin moved without the table moving.
 	assert_contains "darwin_amd64 1515710bb16be5653ca9986c27ecd1a0e7536fc6e53ad46f7100992692f6a05f" "${out}" "pin table" || return 1
 	assert_contains "darwin_arm64 1af86cf30c1cc5c1735ec6af9292b399ec9bed3ff1b30be13fcbfd4a30ab449a" "${out}" "pin table" || return 1

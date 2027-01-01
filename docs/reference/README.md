@@ -13,7 +13,7 @@ Where a page here and [`specs/behaviours/`](../../specs/behaviours/README.md) di
 - [Findings](./findings.md) — stable grouped-v2 validation finding kinds.
 - [JSON output](./json-output.md) — validation result envelopes and command-specific status documents.
 - [Configuration](./configuration.md) — the grouped v2 contract and stable predecessor handling.
-- [Gate inventory](./gate-inventory.md) — every check the repository runs, with its scope, surface, and test level.
+- [Gate inventory](./gate-inventory.md) — every check the repository runs, with its scope, surface, and test location.
 - [Resource-aware development](./resource-aware-development.md) — the rule for local compute under HIPPO, and its exit
   codes.
 - [Grouped v2 Configuration](./v0-4-configuration.md) — the grouped contract, the keys of the groups it covers, the

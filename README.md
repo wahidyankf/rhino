@@ -137,6 +137,10 @@ the quick gate and the end-to-end target, `go test ./tests/e2e/...`. Each push t
 Test run passed. The steps, including the standard for release notes, are in
 [How to cut a release](docs/how-to/cut-a-release.md).
 
+The pull-request gate also checks every tracked Markdown file for front matter, heading levels, internal links,
+diagrams, file names, and README indexes, and it runs the behaviour coverage check in its own job. The
+[gate inventory](./docs/reference/gate-inventory.md) lists every check.
+
 ## Project status
 
 RHINO is a pre-1.0 product released in the `0.x` line, where a breaking change moves the minor version; the

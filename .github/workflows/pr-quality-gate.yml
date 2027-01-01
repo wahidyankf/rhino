@@ -9,8 +9,8 @@ name: PR Quality Gate
 # would eventually be missed. Everything the retired workflow ran is here.
 #
 # The gates themselves come only from the registry in `repo-config.yml`. The
-# pull-request surface is split into parallel per-level jobs, and each names
-# its registry entries with `--entry`; together they cover every declared
+# pull-request surface is split into parallel jobs, and each names its
+# registry entries with `--entry`; together they cover every declared
 # pull-request gate, and the hooks replay the same declaration (C1). No job
 # copies a registry gate's command. The other jobs hold only what the registry cannot
 # carry: the pull-request title and body and the branch name (public safety),
@@ -22,8 +22,8 @@ name: PR Quality Gate
 # build below is wrapped the same way.
 #
 # Every action reference names a full commit SHA, with the release tag it was
-# resolved from in a trailing comment. The version of each runtime and tool is recorded
-# with its source in phase-2-rhino-workflow-versions.md.
+# resolved from in a trailing comment. `.mise.toml`, `go.mod`, and
+# `package.json` pin the version of each runtime and tool.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
@@ -71,9 +71,9 @@ jobs:
           ./scripts/public-safety/public-safety.sh --surface pull-request \
             --text "${PR_TITLE}" --text "${PR_BODY}"
 
-  # The pull-request surface runs as three parallel jobs, one per level. Each
-  # job names its registry entries with `--entry`, so no job copies a gate's
-  # command, and every pull-request entry runs in exactly one of them.
+  # The pull-request surface runs as parallel jobs. Each job names its registry
+  # entries with `--entry`, so no job copies a gate's command, and every
+  # pull-request entry runs in exactly one of them.
   test-quick:
     name: Test quick
     runs-on: ubuntu-24.04
@@ -175,6 +175,39 @@ jobs:
           "${RUNNER_TEMP}/rhino" gate run --surface pull-request --entry test-integration \
             --base "${BASE_SHA}" --head "${HEAD_SHA}"
 
+  # The behaviour binding check runs on every pull request in its own job, so a
+  # missing or stale binding is reported by name. The quick gate runs the same
+  # check last, as test:quick requires.
+  behaviour-coverage:
+    name: Behaviour coverage
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+
+      - name: Install the pinned toolchain
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Build RHINO
+        run: |
+          ./hippo run --class ephemeral --resource-tier standard --disk-path . -- \
+            go build -o "${RUNNER_TEMP}/rhino" ./cmd/rhino
+
+      - name: Run the behaviour coverage check
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -eu
+          "${RUNNER_TEMP}/rhino" gate run --surface pull-request --entry behaviour-coverage \
+            --base "${BASE_SHA}" --head "${HEAD_SHA}"
+
   # Every other pull-request entry: the document and repository checks, the
   # commit-message and history checks, the leak screens, and the verify-clean
   # replay of each formatter. node_modules/.bin goes first on PATH, as the local
@@ -239,6 +272,7 @@ jobs:
             --entry js-toolchain-tests --entry format-staged-tests \
             --entry tool-versions --entry tool-versions-tests \
             --entry js-audit --entry format-check \
+            --entry frontmatter --entry readme-index --entry gate-wiring \
             --base "${BASE_SHA}" --head "${HEAD_SHA}"
 
   consumer-bootstrap:
@@ -296,15 +330,17 @@ jobs:
         run: pnpm run check:hippo-consumer
 
   quality-gate:
-    name: Quality gate
+    name: quality-gate
     # The single required status check. Individual jobs may legitimately skip,
     # and a skipped required check never reports at all, so merge protection
-    # points at this aggregate rather than at each job.
+    # points at this aggregate rather than at each job. The aggregate checks only
+    # the jobs in `needs`, so add each new job to this list too.
     needs:
       [
         public-safety,
         test-quick,
         test-integration,
+        behaviour-coverage,
         pull-request-checks,
         consumer-bootstrap,
       ]
