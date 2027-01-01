@@ -13,3 +13,5 @@ overrides:
   katex: 0.18.10
   # markdownlint-cli2 resolves re2js through its Markdown parser; the floor keeps it at or above the patched release.
   re2js: ^2.8.7
+  # commitlint resolves js-yaml through cosmiconfig; every copy below 4.3.3 moves to the patched release for GHSA-2xrw-5p2q-h55j.
+  "js-yaml@<4.3.3": 4.3.3
