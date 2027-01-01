@@ -1,0 +1,16 @@
+rules:
+  - id: sh-tls-verification-disabled
+    languages: [regex]
+    severity: ERROR
+    message: >-
+      TLS certificate verification is turned off, so any server can answer for the real one. Keep it on.
+    metadata:
+      cwe: "CWE-295: Improper Certificate Validation"
+    # Shell files, the extensionless entrypoints, and the shell of workflow steps. A comment line never matches.
+    paths:
+      include:
+        - "*.sh"
+        - "hippo"
+        - ".husky/*"
+        - ".github/workflows/*.yml"
+    pattern-regex: '(?m)^(?![ \t]*#)[^\n]*(?:\bcurl\b[^\n|;&]*[ \t](?:--insecure\b|-[A-Za-z]*k[A-Za-z]*(?=[ \t]|$))|\bwget\b[^\n|;&]*--no-check-certificate\b|\bGIT_SSL_NO_VERIFY=|\bhttp\.sslVerify[ =]false\b)'

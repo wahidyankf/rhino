@@ -1,0 +1,16 @@
+rules:
+  - id: sh-download-piped-to-shell
+    languages: [regex]
+    severity: ERROR
+    message: >-
+      A download piped to a shell runs whatever the server sends. Download it, verify its digest, then run it.
+    metadata:
+      cwe: "CWE-494: Download of Code Without Integrity Check"
+    # Shell files, the extensionless entrypoints, and the shell of workflow steps. A comment line never matches.
+    paths:
+      include:
+        - "*.sh"
+        - "hippo"
+        - ".husky/*"
+        - ".github/workflows/*.yml"
+    pattern-regex: '(?m)^(?![ \t]*#)[^\n]*\b(?:curl|wget)\b(?:[^\n]|\\\n)*\|[ \t]*(?:\\\n[ \t]*)?(?:sudo[ \t]+|env[ \t]+)*(?:/(?:usr/)?bin/)?(?:ba|da|z|k)?sh\b'

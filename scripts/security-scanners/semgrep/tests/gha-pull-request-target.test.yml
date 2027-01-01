@@ -1,0 +1,8 @@
+# Rule test input. The first trigger is the unsafe one on purpose.
+on:
+  # ruleid: gha-pull-request-target
+  pull_request_target:
+    types: [opened]
+  # ok: gha-pull-request-target
+  pull_request:
+    types: [opened]

@@ -1,0 +1,16 @@
+rules:
+  - id: sh-umask-zero
+    languages: [regex]
+    severity: ERROR
+    message: >-
+      A zero umask masks no permission bits, so new files are writable by every user.
+    metadata:
+      cwe: "CWE-732: Incorrect Permission Assignment for Critical Resource"
+    # Shell files, the extensionless entrypoints, and the shell of workflow steps. A comment line never matches.
+    paths:
+      include:
+        - "*.sh"
+        - "hippo"
+        - ".husky/*"
+        - ".github/workflows/*.yml"
+    pattern-regex: '(?m)^(?![ \t]*#)[^\n]*\bumask[ \t]+0{1,4}(?![0-7])'

@@ -16,5 +16,6 @@
     "verbatimModuleSyntax": true,
     "isolatedModules": true
   },
-  "include": ["scripts/**/*", "commitlint.config.mjs"]
+  "include": ["scripts/**/*", "commitlint.config.mjs"],
+  "exclude": ["scripts/security-scanners/semgrep/tests"]
 }

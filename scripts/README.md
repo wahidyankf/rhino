@@ -24,10 +24,12 @@ or `.test.mjs` tests the script of the same name.
 - [format-staged.sh](format-staged.sh) — formats exactly the paths that Rhino selects.
 - [format-staged.test.sh](format-staged.test.sh) — tests staged formatting.
 - [hippo-wrapper.test.sh](hippo-wrapper.test.sh) — drives the pinned `./hippo` wrapper offline with a stand-in release.
+- [pip-audit.sh](pip-audit.sh) — audits the locked Python tools for known advisories.
 - [public-safety/](public-safety/) — the outbound screen for published text, names, and content, with its own tests.
 - [release-archive/](release-archive/) — a Go program that writes one reproducible release archive.
 - [retire-ci-node-npm.mjs](retire-ci-node-npm.mjs) — removes the bundled npm from the CI Node.js before the install.
 - [retire-ci-node-npm.test.mjs](retire-ci-node-npm.test.mjs) — tests the npm retirement script.
+- [security-scanners/](security-scanners/) — the local Semgrep rules of the static scan, with their tests.
 - [shell-files.sh](shell-files.sh) — prints the one list of shell files that the formatter and the analyser share.
 - [shell-lint.sh](shell-lint.sh) — runs the pinned ShellCheck with every optional check enabled.
 - [shellcheck.sh](shellcheck.sh) — the pinned ShellCheck wrapper that every analysis goes through.

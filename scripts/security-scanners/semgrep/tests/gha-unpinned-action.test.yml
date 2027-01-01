@@ -1,0 +1,10 @@
+# Rule test input. The first two steps name a movable reference on purpose.
+steps:
+  # ruleid: gha-unpinned-action
+  - uses: actions/checkout@v6
+  # ruleid: gha-unpinned-action
+  - uses: actions/checkout@main
+  # ok: gha-unpinned-action
+  - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+  # ok: gha-unpinned-action
+  - uses: ./.github/actions/local

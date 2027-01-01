@@ -1,0 +1,16 @@
+rules:
+  - id: sh-eval
+    languages: [regex]
+    severity: ERROR
+    message: >-
+      eval runs its arguments as shell text, so any value in them can become a command. Call the command directly.
+    metadata:
+      cwe: "CWE-95: Improper Neutralization of Directives in Dynamically Evaluated Code"
+    # Shell files, the extensionless entrypoints, and the shell of workflow steps. A comment line never matches.
+    paths:
+      include:
+        - "*.sh"
+        - "hippo"
+        - ".husky/*"
+        - ".github/workflows/*.yml"
+    pattern-regex: '(?m)^(?![ \t]*#)(?:[^\n]*?(?:[;&|({!]|\b(?:then|do|else|if|while|run:))[ \t]*|[ \t]*)eval[ \t]+\S'

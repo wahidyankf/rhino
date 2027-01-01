@@ -13,7 +13,11 @@ the commits behind any release, see its
 
 ### Changed
 
-- Release binaries are built with Go 1.27.5 instead of Go 1.26.1. No command, flag, output, or exit code changes.
+- The Go directive is now 1.27.5 instead of 1.26.1, so building RHINO from source needs Go 1.27.5. Release binaries are
+  built with it. No command, flag, output, or exit code changes.
+- Contributors now lint with golangci-lint 2.16.0 and scan with govulncheck 1.11.0, both pinned in `go.mod`.
+- The YAML library is now `go.yaml.in/yaml/v3`. No command output changes.
+- The repository's public-safety scan now blocks when Git cannot list the files to screen.
 
 ## [v0.20.0] — 2026-12-03
 

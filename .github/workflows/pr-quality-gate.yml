@@ -209,8 +209,8 @@ jobs:
             --base "${BASE_SHA}" --head "${HEAD_SHA}"
 
   # Every other pull-request entry: the document and repository checks, the
-  # commit-message and history checks, the leak screens, and the verify-clean
-  # replay of each formatter. node_modules/.bin goes first on PATH, as the local
+  # commit-message and history checks, the leak screens, the vulnerability,
+  # dependency, and static scans, and the verify-clean replay of each formatter. node_modules/.bin goes first on PATH, as the local
   # hooks put it there, so the formatter the job calls is the pinned one.
   pull-request-checks:
     name: Pull-request checks
@@ -250,6 +250,11 @@ jobs:
           ./hippo run --class ephemeral --resource-tier standard --disk-path . -- \
             go build -o "${RUNNER_TEMP}/rhino" ./cmd/rhino
 
+      # The locked Python tools (pip-audit, Semgrep) come from uv.lock; uv and
+      # Python are the versions .mise.toml pins.
+      - name: Sync the locked Python tools
+        run: uv sync --locked
+
       - name: Run the pull-request checks
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -273,6 +278,8 @@ jobs:
             --entry tool-versions --entry tool-versions-tests \
             --entry js-audit --entry format-check \
             --entry frontmatter --entry readme-index --entry gate-wiring \
+            --entry vuln-scan --entry pip-audit --entry semgrep \
+            --entry semgrep-rule-tests \
             --base "${BASE_SHA}" --head "${HEAD_SHA}"
 
   consumer-bootstrap:

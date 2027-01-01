@@ -1,0 +1,9 @@
+# Rule test input. The first job asks for every write scope on purpose.
+jobs:
+  broad:
+    # ruleid: gha-write-all-permissions
+    permissions: write-all
+  narrow:
+    # ok: gha-write-all-permissions
+    permissions:
+      contents: read

@@ -1,5 +1,7 @@
 /local-tmp
 /node_modules
+# The virtual environment that `uv sync` builds from uv.lock for the locked Python tools.
+/.venv/
 /dist
 lcov.info
 /coverage

@@ -10,6 +10,7 @@ scan:
   exclude-directories:
     - .git
     - node_modules
+    - .venv
     - local-tmp
     - worktrees
 
@@ -75,6 +76,7 @@ policies:
         [
           "**/.git/**",
           "**/node_modules/**",
+          "**/.venv/**",
           "**/local-tmp/**",
           "**/worktrees/**",
         ]
@@ -667,6 +669,61 @@ gates:
       run-on:
         pull-request:
           reason: "C6: a check outside the local hooks' allowed lists runs at pull-request only."
+    - id: vuln-scan
+      type: check
+      command:
+        executable: go
+        args:
+          - { literal: tool }
+          - { literal: govulncheck }
+          - { literal: ./... }
+      run-on:
+        pull-request:
+          reason: "C6: a known vulnerability in a called dependency is refused before merge, not only after it."
+    - id: pip-audit
+      type: check
+      command:
+        executable: sh
+        args:
+          - { literal: scripts/pip-audit.sh }
+      run-on:
+        pull-request:
+          reason: "Blocking dependency audit of every locked Python tool pin against the advisory database."
+    - id: semgrep
+      type: check
+      command:
+        executable: uv
+        args:
+          - { literal: run }
+          - { literal: --locked }
+          - { literal: semgrep }
+          - { literal: scan }
+          - { literal: --config }
+          - { literal: scripts/security-scanners/semgrep/rules }
+          - { literal: --error }
+          - { literal: --metrics=off }
+          - { literal: --disable-version-check }
+          - { literal: . }
+      run-on:
+        pull-request:
+          reason: "Static scan of the JavaScript, shell, and workflow sources with the local rules; any finding fails the gate."
+    - id: semgrep-rule-tests
+      type: check
+      command:
+        executable: uv
+        args:
+          - { literal: run }
+          - { literal: --locked }
+          - { literal: semgrep }
+          - { literal: --test }
+          - { literal: --metrics=off }
+          - { literal: --disable-version-check }
+          - { literal: --config }
+          - { literal: scripts/security-scanners/semgrep/rules }
+          - { literal: scripts/security-scanners/semgrep/tests }
+      run-on:
+        pull-request:
+          reason: "Each Semgrep rule matches its ruleid lines and none of its ok lines."
 
 extensions:
   # Owner: the stack packs convention.

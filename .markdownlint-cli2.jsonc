@@ -19,6 +19,7 @@
     // Command Code personal learning data
     ".commandcode/taste/**",
     "**/node_modules/**",
+    "**/.venv/**",
     "target/**",
     "dist/**",
     "local-tmp/**",

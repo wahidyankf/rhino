@@ -31,6 +31,13 @@ credentials.
   `./scripts/test.sh` is the full gate that CI runs.
 - Keep unit coverage at 99% or more over every production package. Add no exclusions.
 
+## Build Commands
+
+- Install the locked tooling and hooks with `pnpm install --frozen-lockfile`, and the scan tools with
+  `uv sync --locked`.
+- Build the binary with
+  `./hippo run --class ephemeral --resource-tier standard --disk-path . -- go build -o dist/rhino ./cmd/rhino`.
+
 ## Compute Under HIPPO
 
 - Run heavy commands through `./hippo` with an explicit `--resource-tier`, for example
@@ -64,6 +71,11 @@ credentials.
   command center, never from the checkout under review. A review of an older head does not count.
 - Merge only when all of these hold: the `quality-gate` check is green on the current head, the branch is current with
   `main`, every review conversation is resolved, and the leak review passed for that head.
+- An agent-authored pull request merges only after it has been ready for review for at least 30 minutes. Only the owner
+  waives this, for one named pull request.
+- Pipeline outage: a run that is missing, cancelled, or failing because the CI service itself is down is not a pass.
+  Check the service status, record what you saw, wait, and rerun; never bypass `quality-gate`. A failure that persists
+  across unrelated changes is a defect to fix, not an outage.
 - A suspected exposure stops the merge: contain it, rotate the credential, and never treat an earlier clean review as
   enough.
 - Public-safety scans run on every surface and have no bypass. Screen pull request and release text with

@@ -56,6 +56,10 @@ test suite, the command is the test. The tests of a `rhino` validator are beside
 | js-typecheck               | pr      | JavaScript       | `pnpm run typecheck`             | none                    |
 | js-audit                   | pr      | Node lockfile    | `pnpm audit --audit-level=low`   | none                    |
 | format-check               | pr      | all sources      | `format-check.sh`                | none                    |
+| vuln-scan                  | pr      | called Go code   | `go tool govulncheck ./...`      | none                    |
+| pip-audit                  | pr      | Python lock      | `pip-audit.sh`                   | none                    |
+| semgrep                    | pr      | JS, shell, CI    | `uv run semgrep scan`            | `semgrep-rule-tests`    |
+| semgrep-rule-tests         | pr      | Semgrep rules    | `uv run semgrep --test`          | is the test suite       |
 
 ## Pull-Request Jobs
 
@@ -79,6 +83,44 @@ These run in the pull-request workflow, outside the registry, because their inpu
   wrapper and policy steps run when the consumer boundary or the workflow changes.
 - **Leak review** (not in CI): an independent judgement review of the exact head. It must pass before each push and
   merge, and it runs from a maintainer command center.
+
+- **Main Test** (every push to `main`): `./scripts/test.sh` runs `go tool govulncheck ./...` again, against the advisory
+  database of that day.
+
+## Dependency Scans
+
+The repository owner owns every scan. A finding blocks the merge. Fix it by upgrading the dependency or by pinning a
+patched release with an override. A waiver is allowed only when it records the finding, the reason, and a revisit date
+in [security-waivers.md](./security-waivers.md).
+
+| Gate      | Owner            | Failure handling                                                       |
+| --------- | ---------------- | ---------------------------------------------------------------------- |
+| js-audit  | repository owner | Blocks merge. Upgrade, override, or record a dated waiver.             |
+| vuln-scan | repository owner | Blocks merge. A failure on `main` needs a fix before the next release. |
+| pip-audit | repository owner | Blocks merge. Upgrade, override, or record a dated waiver.             |
+
+## Security Rules
+
+| Rule or check                            | Mark           | How or why                                 |
+| ---------------------------------------- | -------------- | ------------------------------------------ |
+| Exact dependency pins and lockfiles      | adopted        | Go, pnpm, and uv are exact and locked.     |
+| Seven-day release age                    | adopted        | pnpm refuses newer ones; uv has a cutoff.  |
+| Go vulnerability scan                    | adopted        | `vuln-scan` runs `govulncheck`.            |
+| Node advisory audit, all severities      | adopted        | `js-audit`.                                |
+| Python advisory audit                    | adopted        | `pip-audit` over the locked tools.         |
+| Go static security scan                  | adopted        | `gosec`, in `quick` through golangci-lint. |
+| JavaScript static security scan          | adapted        | Local Semgrep rules; no registry.          |
+| Shell static security scan               | adapted        | Local Semgrep rules; no registry.          |
+| Workflow static security scan            | adapted        | Local Semgrep rules; no registry.          |
+| Shell static analysis                    | adopted        | `shell-lint` runs every ShellCheck check.  |
+| Secret and leak scan at push and PR      | adopted        | The public-safety gates.                   |
+| Protected `main` with one required check | adopted        | `quality-gate`.                            |
+| Access-control code scan                 | not applicable | A local CLI with no accounts or server.    |
+
+The Semgrep rules cover injection through `eval`, `Function`, `vm`, child processes, and workflow expressions, unsafe
+deserialisation, hard-coded secrets, unsafe downloads, and world-writable file modes. They do not cover access control.
+
+Load testing: not applicable yet, planned with k6.
 
 ## Exempt Layers and Infeasible Checks
 
