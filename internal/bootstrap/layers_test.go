@@ -101,7 +101,7 @@ func allowedLayers(owner layer) []layer {
 // repo-config.yml and grapheme segmentation.
 func allowedModules(owner layer) []string {
 	if owner == layerApplication {
-		return []string{"github.com/rivo/uniseg", "gopkg.in/yaml.v3"}
+		return []string{"github.com/rivo/uniseg", "go.yaml.in/yaml/v3"}
 	}
 	return nil
 }
@@ -328,8 +328,8 @@ func TestBreachesAcceptTheLayoutTheRuleAllows(t *testing.T) {
 	t.Parallel()
 	allowed := map[string]string{
 		"internal/domain/errors.go":         "package domain\nimport (\n\t\"fmt\"\n\t\"time\"\n)\nvar _ = fmt.Sprint\nvar _ time.Duration\n",
-		"internal/application/x.go":         "package application\nimport (\n\t\"gopkg.in/yaml.v3\"\n\t\"github.com/rivo/uniseg\"\n\t\"github.com/wahidyankf/rhino/internal/domain\"\n\t\"github.com/wahidyankf/rhino/internal/application/config\"\n)\n",
-		"internal/application/config/c.go":  "package config\nimport \"gopkg.in/yaml.v3\"\n",
+		"internal/application/x.go":         "package application\nimport (\n\t\"go.yaml.in/yaml/v3\"\n\t\"github.com/rivo/uniseg\"\n\t\"github.com/wahidyankf/rhino/internal/domain\"\n\t\"github.com/wahidyankf/rhino/internal/application/config\"\n)\n",
+		"internal/application/config/c.go":  "package config\nimport \"go.yaml.in/yaml/v3\"\n",
 		"internal/adapters/cli/app.go":      "package cli\nimport (\n\t\"os\"\n\t\"github.com/wahidyankf/rhino/internal/application\"\n)\n",
 		"internal/adapters/runtime/disk.go": "package runtime\nimport (\n\t\"os/exec\"\n\t\"time\"\n\t\"github.com/wahidyankf/rhino/internal/domain\"\n)\nvar _ = time.Now\n",
 		"internal/bootstrap/bootstrap.go":   "package bootstrap\nimport (\n\t\"github.com/wahidyankf/rhino/internal/adapters/cli\"\n\t\"github.com/wahidyankf/rhino/internal/adapters/runtime\"\n)\n",
