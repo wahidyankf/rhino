@@ -65,7 +65,7 @@ readonly SHAPE_CLASSES=" maintainer-path internal-host private-address private-t
 here=$(cd -- "$(dirname -- "$0")" && pwd)
 
 surface=""
-shapes_file="$here/shapes.txt"
+shapes_file="${here}/shapes.txt"
 declare -a input_labels=()
 declare -a input_files=()
 
@@ -78,7 +78,7 @@ emit_finding() {
 	#
 	# Findings land in a file rather than a counter. Some producers run inside a
 	# command substitution, and a subshell's increment would be lost on return.
-	printf '[public-safety] finding %s %s:%s\n' "$1" "$2" "$3" >>"$FINDINGS_FILE"
+	printf '[public-safety] finding %s %s:%s\n' "$1" "$2" "$3" >>"${FINDINGS_FILE}"
 }
 
 scan_error() {
@@ -102,7 +102,7 @@ platform() {
 	# machine. It can only ever narrow what runs: a platform outside the matrix
 	# is refused, and one inside it still has to match its approved digest.
 	if [[ -n "${PUBLIC_SAFETY_PLATFORM:-}" ]]; then
-		printf '%s' "$PUBLIC_SAFETY_PLATFORM"
+		printf '%s' "${PUBLIC_SAFETY_PLATFORM}"
 		return 0
 	fi
 	local os arch
@@ -116,7 +116,7 @@ platform() {
 	arm64 | aarch64) arch=arm64 ;;
 	*) return 1 ;;
 	esac
-	printf '%s_%s' "$os" "$arch"
+	printf '%s_%s' "${os}" "${arch}"
 }
 
 # ------------------------------------------------------------------------------
@@ -125,9 +125,10 @@ platform() {
 # ------------------------------------------------------------------------------
 
 if [[ "${1:-}" == "--print-pin" ]]; then
-	printf 'trufflehog %s\n' "$TRUFFLEHOG_VERSION"
-	for plat in $PLATFORMS; do
-		printf '%s %s\n' "$plat" "$(trufflehog_digest "$plat")"
+	printf 'trufflehog %s\n' "${TRUFFLEHOG_VERSION}"
+	for plat in ${PLATFORMS}; do
+		digest=$(trufflehog_digest "${plat}") || scan_error "no approved digest is recorded for a pinned platform"
+		printf '%s %s\n' "${plat}" "${digest}"
 	done
 	exit 0
 fi
@@ -137,7 +138,7 @@ if [[ "${1:-}" == "--print-platform" ]]; then
 		printf 'unsupported platform\n' >&2
 		exit 2
 	}
-	printf '%s\n' "$plat"
+	printf '%s\n' "${plat}"
 	exit 0
 fi
 
@@ -152,9 +153,9 @@ STAGE_DIR=""
 # Invoked by the trap below, which ShellCheck does not read as a call.
 # shellcheck disable=SC2329
 cleanup() {
-	rm -rf "$WORK"
-	if [[ -n "$STAGE_DIR" ]]; then
-		rm -rf "$STAGE_DIR"
+	rm -rf "${WORK}"
+	if [[ -n "${STAGE_DIR}" ]]; then
+		rm -rf "${STAGE_DIR}"
 	fi
 }
 # Bash runs a trap for a signal only after the foreground command it interrupted
@@ -166,8 +167,8 @@ interrupted() { scan_error "interrupted before the scan completed"; }
 trap cleanup EXIT
 trap interrupted INT TERM
 
-FINDINGS_FILE="$WORK/findings.txt"
-: >"$FINDINGS_FILE"
+FINDINGS_FILE="${WORK}/findings.txt"
+: >"${FINDINGS_FILE}"
 
 # ------------------------------------------------------------------------------
 # Arguments
@@ -189,9 +190,9 @@ while [[ $# -gt 0 ]]; do
 	--text)
 		[[ $# -ge 2 ]] || scan_error "--text needs a value"
 		text_count=$((text_count + 1))
-		printf '%s\n' "$2" >"$WORK/text-$text_count"
-		input_labels+=("<${surface:-input}-text-$text_count>")
-		input_files+=("$WORK/text-$text_count")
+		printf '%s\n' "$2" >"${WORK}/text-${text_count}"
+		input_labels+=("<${surface:-input}-text-${text_count}>")
+		input_files+=("${WORK}/text-${text_count}")
 		shift 2
 		;;
 	--file)
@@ -205,8 +206,8 @@ while [[ $# -gt 0 ]]; do
 	esac
 done
 
-[[ -n "$surface" ]] || scan_error "--surface is required"
-[[ "$SURFACES" == *" $surface "* ]] || scan_error "unsupported surface"
+[[ -n "${surface}" ]] || scan_error "--surface is required"
+[[ "${SURFACES}" == *" ${surface} "* ]] || scan_error "unsupported surface"
 
 # Two surfaces know how to find their own inputs, so a hook can name the surface
 # and nothing else. Explicit inputs win: a caller that said what to screen is
@@ -214,21 +215,25 @@ done
 derived=0
 if [[ ${#input_files[@]} -eq 0 ]]; then
 	derived=1
-	case "$surface" in
+	case "${surface}" in
 	baseline)
+		# The listing is captured first: a Git that cannot list would otherwise read as a tree with nothing to screen.
+		listing=$(git ls-files 2>/dev/null) || scan_error "cannot list the tracked files"
 		while IFS= read -r tracked; do
-			[[ -r "$tracked" ]] || continue
-			input_labels+=("$tracked")
-			input_files+=("$tracked")
-		done < <(git ls-files 2>/dev/null)
+			[[ -r "${tracked}" ]] || continue
+			input_labels+=("${tracked}")
+			input_files+=("${tracked}")
+		done <<<"${listing}"
 		;;
 	diff)
+		listing=$(git diff --cached --name-only --diff-filter=ACMR 2>/dev/null) || scan_error "cannot list the staged files"
 		while IFS= read -r staged; do
-			[[ -r "$staged" ]] || continue
-			input_labels+=("$staged")
-			input_files+=("$staged")
-		done < <(git diff --cached --name-only --diff-filter=ACMR 2>/dev/null)
+			[[ -r "${staged}" ]] || continue
+			input_labels+=("${staged}")
+			input_files+=("${staged}")
+		done <<<"${listing}"
 		;;
+	*) ;;
 	esac
 fi
 
@@ -237,9 +242,9 @@ fi
 # that forgot to hand anything over. A derived surface with an empty set is
 # different: it looked, and there is nothing outbound to look at.
 if [[ ${#input_files[@]} -eq 0 ]]; then
-	[[ "$derived" -eq 1 && ("$surface" == baseline || "$surface" == diff) ]] ||
+	[[ "${derived}" -eq 1 && ("${surface}" == baseline || "${surface}" == diff) ]] ||
 		scan_error "no outbound input was given"
-	printf '[public-safety] %s: clean, nothing outbound\n' "$surface"
+	printf '[public-safety] %s: clean, nothing outbound\n' "${surface}"
 	exit 0
 fi
 
@@ -253,48 +258,48 @@ fi
 reject_credential_shaped_pattern() {
 	local value=$1 lineno=$2
 
-	if printf '%s' "$value" |
+	if printf '%s' "${value}" |
 		grep -qE '(ghp_|gho_|ghu_|ghs_|ghr_|github_pat_|xox[baprs]-|AKIA|ASIA|AIza|glpat-|dop_v1_|-----BEGIN)'; then
-		scan_error "malformed shape set at line $lineno: the pattern carries a known credential prefix"
+		scan_error "malformed shape set at line ${lineno}: the pattern carries a known credential prefix"
 	fi
-	if printf '%s' "$value" | grep -qE '^[a-zA-Z][a-zA-Z0-9+.-]*://[^[:space:]/@]+:[^[:space:]/@]+@'; then
-		scan_error "malformed shape set at line $lineno: the pattern looks like a connection string"
+	if printf '%s' "${value}" | grep -qE '^[a-zA-Z][a-zA-Z0-9+.-]*://[^[:space:]/@]+:[^[:space:]/@]+@'; then
+		scan_error "malformed shape set at line ${lineno}: the pattern looks like a connection string"
 	fi
 }
 
-[[ -e "$shapes_file" ]] || scan_error "shape set is absent: publication is ineligible"
-[[ -r "$shapes_file" ]] || scan_error "shape set is unreadable: publication is ineligible"
+[[ -e "${shapes_file}" ]] || scan_error "shape set is absent: publication is ineligible"
+[[ -r "${shapes_file}" ]] || scan_error "shape set is unreadable: publication is ineligible"
 
-normalized="$WORK/shapes.tsv"
-: >"$normalized"
+normalized="${WORK}/shapes.tsv"
+: >"${normalized}"
 
 lineno=0
-while IFS= read -r raw || [[ -n "$raw" ]]; do
+while IFS= read -r raw || [[ -n "${raw}" ]]; do
 	lineno=$((lineno + 1))
 	[[ -z "${raw//[[:space:]]/}" ]] && continue
 	[[ "${raw#"${raw%%[![:space:]]*}"}" == \#* ]] && continue
 
 	# Class, kind, then the rest of the line: a pattern may contain spaces, and
 	# splitting it on them would silently truncate it.
-	read -r cls kind value <<<"$raw"
+	read -r cls kind value <<<"${raw}"
 	[[ -n "${cls:-}" && -n "${kind:-}" && -n "${value:-}" ]] ||
-		scan_error "malformed shape set at line $lineno: a class, a kind, and a pattern are required"
+		scan_error "malformed shape set at line ${lineno}: a class, a kind, and a pattern are required"
 
 	# Kind before class, because a literal row is the more specific fault and
 	# naming the class first would hide why the row cannot be here at all.
-	[[ "$kind" == regex ]] ||
-		scan_error "malformed shape set at line $lineno: a public repository's shape set states shapes only, and a literal row is the private term itself"
-	[[ "$SHAPE_CLASSES" == *" $cls "* ]] || scan_error "malformed shape set at line $lineno: unknown class"
+	[[ "${kind}" == regex ]] ||
+		scan_error "malformed shape set at line ${lineno}: a public repository's shape set states shapes only, and a literal row is the private term itself"
+	[[ "${SHAPE_CLASSES}" == *" ${cls} "* ]] || scan_error "malformed shape set at line ${lineno}: unknown class"
 
-	printf '' | grep -qE -- "$value" 2>/dev/null
-	[[ $? -le 1 ]] || scan_error "malformed shape set at line $lineno: the pattern is not a usable regular expression"
+	printf '' | grep -qE -- "${value}" 2>/dev/null
+	[[ $? -le 1 ]] || scan_error "malformed shape set at line ${lineno}: the pattern is not a usable regular expression"
 
-	reject_credential_shaped_pattern "$value" "$lineno"
+	reject_credential_shaped_pattern "${value}" "${lineno}"
 
-	printf '%s\t%s\n' "$cls" "$value" >>"$normalized"
-done <"$shapes_file"
+	printf '%s\t%s\n' "${cls}" "${value}" >>"${normalized}"
+done <"${shapes_file}"
 
-[[ -s "$normalized" ]] ||
+[[ -s "${normalized}" ]] ||
 	scan_error "shape set is empty: an empty set cannot be distinguished from a set that found nothing, so publication is ineligible"
 
 # ------------------------------------------------------------------------------
@@ -305,25 +310,25 @@ done <"$shapes_file"
 screen_path() {
 	local candidate=$1 cls value
 	while IFS=$'\t' read -r cls value; do
-		if printf '%s' "$candidate" | grep -qE -- "$value"; then
+		if printf '%s' "${candidate}" | grep -qE -- "${value}"; then
 			printf '<blocked-path>'
 			return
 		fi
-	done <"$normalized"
-	printf '%s' "$candidate"
+	done <"${normalized}"
+	printf '%s' "${candidate}"
 }
 
 screen_shapes() {
 	# screen_shapes <label> <file>
 	local label=$1 file=$2 cls value hits path
-	path=$(screen_path "$label")
+	path=$(screen_path "${label}")
 	while IFS=$'\t' read -r cls value; do
-		hits=$(grep -nE -- "$value" "$file" 2>/dev/null | cut -d: -f1)
-		[[ -z "$hits" ]] && continue
+		hits=$(grep -nE -- "${value}" "${file}" 2>/dev/null | cut -d: -f1)
+		[[ -z "${hits}" ]] && continue
 		while IFS= read -r n; do
-			[[ -n "$n" ]] && emit_finding "$cls" "$path" "$n"
-		done <<<"$hits"
-	done <"$normalized"
+			[[ -n "${n}" ]] && emit_finding "${cls}" "${path}" "${n}"
+		done <<<"${hits}"
+	done <"${normalized}"
 }
 
 # ------------------------------------------------------------------------------
@@ -337,17 +342,18 @@ verify_cached_scanner() {
 	# A cache entry is verified rather than trusted. The tarball digest is checked
 	# once, at download; the stamp carries that verification forward, so a binary
 	# that drifted from it drifted after it was approved.
-	local bin=$1 stamp=$2 actual
-	[[ -x "$bin" ]] ||
+	local bin=$1 stamp=$2 actual recorded
+	[[ -x "${bin}" ]] ||
 		scan_error "the scanner cache entry holds no executable scanner: remove the scanner cache directory and run again"
 	# Fail closed rather than re-download. A hook may run with no network, and a
 	# wrapper that reached for one when its cache looked wrong would be least
 	# available exactly when it is most needed. The path is not printed: a cache
 	# under a home directory is itself a maintainer path.
-	[[ -r "$stamp" ]] ||
+	[[ -r "${stamp}" ]] ||
 		scan_error "the cached scanner carries no record of what was extracted: remove the scanner cache directory and run again"
-	actual=$(digest_of "$bin") || scan_error "cannot digest the cached scanner"
-	[[ "$actual" == "$(cat "$stamp")" ]] ||
+	actual=$(digest_of "${bin}") || scan_error "cannot digest the cached scanner"
+	recorded=$(cat "${stamp}") || scan_error "cannot read the record of what was extracted"
+	[[ "${actual}" == "${recorded}" ]] ||
 		scan_error "the cached scanner does not match what was extracted: refusing to run it"
 }
 
@@ -357,50 +363,50 @@ resolve_scanner() {
 	# runtime before any repository material is read, so substituting a scanner
 	# can make this wrapper refuse and cannot make it pass.
 	if [[ -n "${PUBLIC_SAFETY_SCANNER:-}" ]]; then
-		[[ -x "$PUBLIC_SAFETY_SCANNER" ]] || scan_error "the named scanner is not executable"
-		TRUFFLEHOG_BIN="$PUBLIC_SAFETY_SCANNER"
+		[[ -x "${PUBLIC_SAFETY_SCANNER}" ]] || scan_error "the named scanner is not executable"
+		TRUFFLEHOG_BIN="${PUBLIC_SAFETY_SCANNER}"
 		return 0
 	fi
 
 	local plat want cache parent dir tarball actual stamp stage stagebase
 	plat=$(platform) || scan_error "unsupported platform: refusing to scan"
-	want=$(trufflehog_digest "$plat") || scan_error "unsupported platform: no approved digest"
+	want=$(trufflehog_digest "${plat}") || scan_error "unsupported platform: no approved digest"
 
-	cache="${PUBLIC_SAFETY_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/ose-public-safety}"
-	parent="$cache/trufflehog/$TRUFFLEHOG_VERSION"
-	dir="$parent/$plat"
-	TRUFFLEHOG_BIN="$dir/trufflehog"
-	stamp="$dir/trufflehog.sha256"
+	cache="${PUBLIC_SAFETY_CACHE:-${XDG_CACHE_HOME:-${HOME}/.cache}/ose-public-safety}"
+	parent="${cache}/trufflehog/${TRUFFLEHOG_VERSION}"
+	dir="${parent}/${plat}"
+	TRUFFLEHOG_BIN="${dir}/trufflehog"
+	stamp="${dir}/trufflehog.sha256"
 
-	if [[ -x "$TRUFFLEHOG_BIN" ]]; then
-		verify_cached_scanner "$TRUFFLEHOG_BIN" "$stamp"
+	if [[ -x "${TRUFFLEHOG_BIN}" ]]; then
+		verify_cached_scanner "${TRUFFLEHOG_BIN}" "${stamp}"
 		return 0
 	fi
 
-	mkdir -p "$parent" || scan_error "cannot create the scanner cache"
-	tarball="$WORK/trufflehog.tar.gz"
+	mkdir -p "${parent}" || scan_error "cannot create the scanner cache"
+	tarball="${WORK}/trufflehog.tar.gz"
 
 	# The only network access in this script, and only when the exact pinned
 	# version is absent from the cache.
-	curl -sSfL --max-time 180 -o "$tarball" \
+	curl -sSfL --max-time 180 -o "${tarball}" \
 		"https://github.com/trufflesecurity/trufflehog/releases/download/v${TRUFFLEHOG_VERSION}/trufflehog_${TRUFFLEHOG_VERSION}_${plat}.tar.gz" ||
 		scan_error "cannot download the pinned scanner"
 
-	actual=$(digest_of "$tarball") || scan_error "cannot digest the downloaded scanner"
-	[[ "$actual" == "$want" ]] || scan_error "scanner digest mismatch: refusing to extract"
+	actual=$(digest_of "${tarball}") || scan_error "cannot digest the downloaded scanner"
+	[[ "${actual}" == "${want}" ]] || scan_error "scanner digest mismatch: refusing to extract"
 
 	# Extract and stamp inside a fresh staging directory beside the final one, then
 	# publish the whole directory at once. Nothing is visible at $dir until it is
 	# complete, so no run can see a scanner without its stamp, and a run that dies
 	# part-way leaves only a staging directory, which no run reads as a cache entry.
-	stage=$(mktemp -d "$parent/.stage.XXXXXX") || scan_error "cannot create a staging directory for the scanner"
-	STAGE_DIR="$stage"
+	stage=$(mktemp -d "${parent}/.stage.XXXXXX") || scan_error "cannot create a staging directory for the scanner"
+	STAGE_DIR="${stage}"
 	stagebase=${stage##*/}
-	tar -xzf "$tarball" -C "$stage" trufflehog || scan_error "cannot extract the pinned scanner"
-	chmod +x "$stage/trufflehog" || scan_error "cannot make the scanner executable"
-	[[ -x "$stage/trufflehog" ]] || scan_error "the scanner is not executable after extraction"
-	digest_of "$stage/trufflehog" >"$stage/trufflehog.sha256" || scan_error "cannot record what was extracted"
-	verify_cached_scanner "$stage/trufflehog" "$stage/trufflehog.sha256"
+	tar -xzf "${tarball}" -C "${stage}" trufflehog || scan_error "cannot extract the pinned scanner"
+	chmod +x "${stage}/trufflehog" || scan_error "cannot make the scanner executable"
+	[[ -x "${stage}/trufflehog" ]] || scan_error "the scanner is not executable after extraction"
+	digest_of "${stage}/trufflehog" >"${stage}/trufflehog.sha256" || scan_error "cannot record what was extracted"
+	verify_cached_scanner "${stage}/trufflehog" "${stage}/trufflehog.sha256"
 
 	# Publish. rename(2) of a directory onto a name that does not exist is atomic on
 	# Linux and macOS: the name appears with the whole staged entry already inside
@@ -408,24 +414,24 @@ resolve_scanner() {
 	# A loser of the race finds $dir already present. `rmdir` first clears an empty
 	# $dir left by an earlier run; a published entry always holds two files, so
 	# this cannot remove a winner's entry.
-	rmdir "$dir" 2>/dev/null
-	if [[ ! -e "$dir" ]]; then
+	rmdir "${dir}" 2>/dev/null
+	if [[ ! -e "${dir}" ]]; then
 		# `mv` renames when its target is absent. If another run published $dir after
 		# the test above, `mv` moves the staging directory inside that entry instead.
 		# That is detected below and discarded, so the winner's entry is left intact.
-		mv -- "$stage" "$dir" 2>/dev/null || scan_error "cannot publish the scanner cache entry"
+		mv -- "${stage}" "${dir}" 2>/dev/null || scan_error "cannot publish the scanner cache entry"
 		STAGE_DIR=""
-		if [[ ! -e "$dir/$stagebase" ]]; then
+		if [[ ! -e "${dir}/${stagebase}" ]]; then
 			return 0
 		fi
 		rm -rf -- "${dir:?}/${stagebase:?}"
 	else
 		# The winner's entry is complete when it appears, so this run discards its own
 		# staging directory and uses the entry as it stands.
-		rm -rf -- "$stage"
+		rm -rf -- "${stage}"
 		STAGE_DIR=""
 	fi
-	verify_cached_scanner "$TRUFFLEHOG_BIN" "$stamp"
+	verify_cached_scanner "${TRUFFLEHOG_BIN}" "${stamp}"
 }
 
 # The label a staged input was made from. The canary stages nothing, so a path
@@ -433,10 +439,10 @@ resolve_scanner() {
 named() {
 	local candidate=$1 index
 	index=${candidate##*/input-}
-	if [[ "$index" =~ ^[0-9]+$ ]]; then
-		printf '%s' "${input_labels[$index]:-$candidate}"
+	if [[ "${index}" =~ ^[0-9]+$ ]]; then
+		printf '%s' "${input_labels[${index}]:-${candidate}}"
 	else
-		printf '%s' "$candidate"
+		printf '%s' "${candidate}"
 	fi
 }
 
@@ -445,34 +451,34 @@ named() {
 credential_scan() {
 	# credential_scan <directory>
 	local dir=$1 raw_err rc records detector path n
-	raw_err="$WORK/scanner.err"
+	raw_err="${WORK}/scanner.err"
 
-	records=$("$TRUFFLEHOG_BIN" filesystem "$dir" \
+	records=$("${TRUFFLEHOG_BIN}" filesystem "${dir}" \
 		--json --no-verification --no-update --fail --fail-on-scan-errors \
-		2>"$raw_err" |
+		2>"${raw_err}" |
 		jq -r -c 'select(type == "object" and has("DetectorName"))
 		          | [ .DetectorName,
 		              (.SourceMetadata.Data.Filesystem.file // "<unknown>"),
 		              (.SourceMetadata.Data.Filesystem.line // 0) ]
-		          | @tsv' 2>"$WORK/jq.err")
+		          | @tsv' 2>"${WORK}/jq.err")
 	rc=$?
 
 	# stderr is read for classification and discarded without display.
-	if [[ -s "$WORK/jq.err" ]]; then
-		: >"$WORK/jq.err"
+	if [[ -s "${WORK}/jq.err" ]]; then
+		: >"${WORK}/jq.err"
 		scan_error "scanner output did not match the expected record shape"
 	fi
-	: >"$raw_err"
+	: >"${raw_err}"
 
 	# 0 = nothing found, 183 = findings (the --fail contract). Anything else is
 	# a scan error, which blocks.
-	if [[ "$rc" -ne 0 && "$rc" -ne 183 ]]; then
+	if [[ "${rc}" -ne 0 && "${rc}" -ne 183 ]]; then
 		scan_error "the credential scan did not complete"
 	fi
 
 	# A run that exits on findings and emits no record it can name is a protocol
 	# nobody declared, not a clean scan.
-	if [[ "$rc" -eq 183 && -z "${records//[[:space:]]/}" ]]; then
+	if [[ "${rc}" -eq 183 && -z "${records//[[:space:]]/}" ]]; then
 		scan_error "the scanner reported findings it did not describe"
 	fi
 
@@ -482,9 +488,10 @@ credential_scan() {
 		# temporary directory. Say what the caller called it instead: a
 		# diagnostic naming a path nobody recognises tells them nothing, and the
 		# temporary path is a machine detail this repository does not publish.
-		path=$(named "$path")
-		emit_finding "$detector" "$(screen_path "$path")" "${n:-0}"
-	done <<<"$records"
+		path=$(named "${path}")
+		path=$(screen_path "${path}")
+		emit_finding "${detector}" "${path}" "${n:-0}"
+	done <<<"${records}"
 }
 
 # ------------------------------------------------------------------------------
@@ -494,48 +501,48 @@ credential_scan() {
 run_canary() {
 	local dir value payload out captured detected real_findings scan_rc
 
-	dir=$(mktemp -d "$WORK/canary.XXXXXX") || scan_error "cannot create the canary directory"
+	dir=$(mktemp -d "${WORK}/canary.XXXXXX") || scan_error "cannot create the canary directory"
 
 	# Locally fabricated and unissued. The pinned GithubV2 detector accepts
 	# this shape without a checksum; --no-verification prevents authentication.
 	# Fragments keep the complete marker out of committed sources. Real runtime
 	# detection below proves it survives the scanner's false-positive filters.
 	payload=$(printf '%s%s%s%s' '7mQ2vN9rA' '5xK8bT3wC' '6dR1zH4pF' '0sJ7uL2eV')
-	value=$(printf '%s%s%s' 'ghp' '_' "$payload")
-	printf '%s\n' "$value" >"$dir/canary.txt" || scan_error "cannot write the inert canary"
+	value=$(printf '%s%s%s' 'ghp' '_' "${payload}")
+	printf '%s\n' "${value}" >"${dir}/canary.txt" || scan_error "cannot write the inert canary"
 
 	# The canary keeps its own ledger so a proof never becomes a real finding.
-	real_findings="$FINDINGS_FILE"
-	FINDINGS_FILE="$WORK/canary-findings.txt"
-	: >"$FINDINGS_FILE"
+	real_findings="${FINDINGS_FILE}"
+	FINDINGS_FILE="${WORK}/canary-findings.txt"
+	: >"${FINDINGS_FILE}"
 
 	# `scan_error` inside a command substitution exits only the subshell, so the
 	# substitution's own status is what says whether the canary scan survived.
-	out=$(credential_scan "$dir" 2>&1)
+	out=$(credential_scan "${dir}" 2>&1)
 	scan_rc=$?
-	detected=$(wc -l <"$FINDINGS_FILE" | tr -d ' ')
+	detected=$(wc -l <"${FINDINGS_FILE}" | tr -d ' ')
 
-	if [[ "$scan_rc" -ne 0 ]]; then
-		: >"$FINDINGS_FILE"
-		rm -rf "$dir"
-		FINDINGS_FILE="$real_findings"
+	if [[ "${scan_rc}" -ne 0 ]]; then
+		: >"${FINDINGS_FILE}"
+		rm -rf "${dir}"
+		FINDINGS_FILE="${real_findings}"
 		scan_error "the canary scan could not complete: the scanner cannot be trusted"
 	fi
 
-	captured="$out$(cat "$FINDINGS_FILE")"
-	if [[ "$captured" == *"$value"* || "$captured" == *"$payload"* ]]; then
-		: >"$FINDINGS_FILE"
-		rm -rf "$dir"
-		FINDINGS_FILE="$real_findings"
+	captured="${out}$(cat "${FINDINGS_FILE}")"
+	if [[ "${captured}" == *"${value}"* || "${captured}" == *"${payload}"* ]]; then
+		: >"${FINDINGS_FILE}"
+		rm -rf "${dir}"
+		FINDINGS_FILE="${real_findings}"
 		scan_error "the canary value reached the output: the sanitizer cannot be trusted"
 	fi
 
-	: >"$FINDINGS_FILE"
-	FINDINGS_FILE="$real_findings"
-	rm -rf "$dir"
+	: >"${FINDINGS_FILE}"
+	FINDINGS_FILE="${real_findings}"
+	rm -rf "${dir}"
 
-	[[ "$detected" -ge 1 ]] || scan_error "the canary produced no detection: the scanner cannot be trusted"
-	[[ -d "$dir" ]] && scan_error "the canary directory survived"
+	[[ "${detected}" -ge 1 ]] || scan_error "the canary produced no detection: the scanner cannot be trusted"
+	[[ -d "${dir}" ]] && scan_error "the canary directory survived"
 	return 0
 }
 
@@ -549,28 +556,28 @@ run_canary
 for i in "${!input_files[@]}"; do
 	# The name is outbound too: a path can carry a private identifier that its
 	# contents never mention.
-	printf '%s\n' "${input_labels[$i]}" >"$WORK/name-$i"
-	screen_shapes "${input_labels[$i]}" "$WORK/name-$i"
-	screen_shapes "${input_labels[$i]}" "${input_files[$i]}"
+	printf '%s\n' "${input_labels[${i}]}" >"${WORK}/name-${i}"
+	screen_shapes "${input_labels[${i}]}" "${WORK}/name-${i}"
+	screen_shapes "${input_labels[${i}]}" "${input_files[${i}]}"
 done
 
 # Every typed input is copied under one directory so the credential scan sees
 # text and files alike, under names that carry no private material.
-scan_dir="$WORK/inputs"
-mkdir -p "$scan_dir"
+scan_dir="${WORK}/inputs"
+mkdir -p "${scan_dir}"
 for i in "${!input_files[@]}"; do
-	cp "${input_files[$i]}" "$scan_dir/input-$i" 2>/dev/null ||
+	cp "${input_files[${i}]}" "${scan_dir}/input-${i}" 2>/dev/null ||
 		scan_error "cannot stage an outbound input for scanning"
 done
-credential_scan "$scan_dir"
+credential_scan "${scan_dir}"
 
-sort -u "$FINDINGS_FILE" >"$WORK/findings-unique.txt" && mv "$WORK/findings-unique.txt" "$FINDINGS_FILE"
-findings=$(wc -l <"$FINDINGS_FILE" | tr -d ' ')
-if [[ "$findings" -gt 0 ]]; then
-	cat "$FINDINGS_FILE"
-	printf '[public-safety] %s: blocked, %s finding(s); publication must not proceed\n' "$surface" "$findings" >&2
+sort -u "${FINDINGS_FILE}" >"${WORK}/findings-unique.txt" && mv "${WORK}/findings-unique.txt" "${FINDINGS_FILE}"
+findings=$(wc -l <"${FINDINGS_FILE}" | tr -d ' ')
+if [[ "${findings}" -gt 0 ]]; then
+	cat "${FINDINGS_FILE}"
+	printf '[public-safety] %s: blocked, %s finding(s); publication must not proceed\n' "${surface}" "${findings}" >&2
 	exit 1
 fi
 
-printf '[public-safety] %s: clean\n' "$surface"
+printf '[public-safety] %s: clean\n' "${surface}"
 exit 0

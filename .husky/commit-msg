@@ -1,9 +1,10 @@
+# shellcheck shell=sh
 # A hook is a sequence, and without this a gate that failed would print its
 # finding and let the commit through -- the failure mode a gate cannot have.
 set -e
 
 root=$(git rev-parse --show-toplevel)
-export PATH="$root/node_modules/.bin:$PATH"
+export PATH="${root}/node_modules/.bin:${PATH}"
 
 # What runs here, and in what order, is declared in `repo-config.yml`. Rhino
 # resolves Git's canonical message file and projects its text only to the gates

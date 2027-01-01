@@ -4,4 +4,4 @@
 set -euo pipefail
 
 : "${RHINO_GATE_MESSAGE:?RHINO_GATE_MESSAGE is required}"
-printf '%s\n' "$RHINO_GATE_MESSAGE" | pnpm exec commitlint
+printf '%s\n' "${RHINO_GATE_MESSAGE}" | pnpm exec commitlint

@@ -30,18 +30,18 @@
 set -uo pipefail
 
 here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
-root=$(git -C "$here" rev-parse --show-toplevel 2>/dev/null) || {
+root=$(git -C "${here}" rev-parse --show-toplevel 2>/dev/null) || {
 	printf '[public-safety] blocked scan-error not inside a Git repository\n' >&2
 	exit 2
 }
-leaf="$here/public-safety.sh"
-[[ -x "$leaf" ]] || {
+leaf="${here}/public-safety.sh"
+[[ -x "${leaf}" ]] || {
 	printf '[public-safety] blocked scan-error the leaf wrapper is missing or not executable\n' >&2
 	exit 2
 }
 
 surface="${RHINO_GATE_SURFACE:-}"
-case "$surface" in
+case "${surface}" in
 pre-commit | pre-push | pull-request) ;;
 "")
 	printf '[public-safety] blocked scan-error RHINO_GATE_SURFACE is unset\n' >&2
@@ -62,14 +62,14 @@ if [[ -n "${PUBLIC_SAFETY_BASE:-}" || -n "${PUBLIC_SAFETY_HEAD:-}" ]]; then
 		printf '[public-safety] blocked scan-error a range needs both PUBLIC_SAFETY_BASE and PUBLIC_SAFETY_HEAD\n' >&2
 		exit 2
 	}
-	[[ "$surface" != pre-commit ]] || {
+	[[ "${surface}" != pre-commit ]] || {
 		printf '[public-safety] blocked scan-error pre-commit screens the index, not a range\n' >&2
 		exit 2
 	}
 	range=1
 fi
 
-cd "$root" || exit 2
+cd "${root}" || exit 2
 
 current_ref() {
 	git symbolic-ref --quiet --short HEAD 2>/dev/null || git rev-parse --short HEAD
@@ -120,70 +120,70 @@ screen_range() {
 	# contributes only what it resolved beyond the automatic merge.
 	local base=$1 head=$2 commits messages commit parent empty_tree status old new out work rc
 	local -a diff_cmd statuses inputs=()
-	[[ "$base" =~ ^[0-9a-fA-F]{7,64}$ && "$head" =~ ^[0-9a-fA-F]{7,64}$ ]] ||
+	[[ "${base}" =~ ^[0-9a-fA-F]{7,64}$ && "${head}" =~ ^[0-9a-fA-F]{7,64}$ ]] ||
 		range_error "range input is not a commit ID"
-	commits=$(git rev-list --reverse "$base..$head") || range_error "cannot list the range's commits"
+	commits=$(git rev-list --reverse "${base}..${head}") || range_error "cannot list the range's commits"
 	empty_tree=$(git hash-object -t tree /dev/null) || range_error "cannot resolve the empty tree"
-	messages=$(git log --format=%B "$base..$head") || range_error "cannot read the range's messages"
+	messages=$(git log --format=%B "${base}..${head}") || range_error "cannot read the range's messages"
 
 	# Messages are outbound text in their own right, whichever hook wrote them.
 	# A rebase or an amend can produce a commit no commit-msg hook ever saw.
-	"$leaf" --surface commit --text "$messages" || return $?
+	"${leaf}" --surface commit --text "${messages}" || return $?
 
 	work=$(mktemp -d "${TMPDIR:-/tmp}/rhino-public-safety-range.XXXXXX") ||
 		range_error "cannot create a staging directory"
 	# Removed on every exit path, including a scan error from a subshell.
 	# shellcheck disable=SC2064  # the path is fixed now, on purpose
-	trap "rm -rf '$work'" EXIT
+	trap "rm -rf '${work}'" EXIT
 
-	for commit in $commits; do
-		if git rev-parse --quiet --verify "$commit^2" >/dev/null; then
-			diff_cmd=(show --format= --remerge-diff "$commit")
+	for commit in ${commits}; do
+		if git rev-parse --quiet --verify "${commit}^2" >/dev/null; then
+			diff_cmd=(show --format= --remerge-diff "${commit}")
 		else
-			parent=$(git rev-parse --quiet --verify "$commit^1") || parent=$empty_tree
-			diff_cmd=(diff "$parent" "$commit")
+			parent=$(git rev-parse --quiet --verify "${commit}^1") || parent=${empty_tree}
+			diff_cmd=(diff "${parent}" "${commit}")
 		fi
-		git "${diff_cmd[@]}" -M --name-status -z --diff-filter=ACMR >"$work/changed" ||
+		git "${diff_cmd[@]}" -M --name-status -z --diff-filter=ACMR >"${work}/changed" ||
 			range_error "cannot list a commit's changes"
 		while IFS= read -r -d '' status; do
 			IFS= read -r -d '' old || range_error "a commit's change list is truncated"
-			new=$old
-			if [[ "$status" == R* ]]; then
+			new=${old}
+			if [[ "${status}" == R* ]]; then
 				IFS= read -r -d '' new || range_error "a commit's change list is truncated"
 			fi
-			out="$work/history/${commit:0:12}/$new"
-			mkdir -p "$(dirname -- "$out")" || range_error "cannot stage a commit's additions"
+			out="${work}/history/${commit:0:12}/${new}"
+			mkdir -p "$(dirname -- "${out}")" || range_error "cannot stage a commit's additions"
 			git "${diff_cmd[@]}" -M -U0 --no-color --no-ext-diff --no-textconv \
-				-- ":(literal)$old" ":(literal)$new" | added_lines >"$out"
+				-- ":(literal)${old}" ":(literal)${new}" | added_lines >"${out}"
 			statuses=("${PIPESTATUS[@]}")
 			[[ ${statuses[0]} -eq 0 ]] || range_error "cannot read a commit's additions"
 			if [[ ${statuses[1]} -eq 3 ]]; then
-				git cat-file blob "$commit:$new" >"$out" || range_error "cannot read a binary addition"
+				git cat-file blob "${commit}:${new}" >"${out}" || range_error "cannot read a binary addition"
 			elif [[ ${statuses[1]} -ne 0 ]]; then
 				range_error "cannot stage a commit's additions"
 			fi
 			# An empty addition is still a name this commit publishes.
-			inputs+=(--file "${commit:0:12}/$new")
-		done <"$work/changed"
+			inputs+=(--file "${commit:0:12}/${new}")
+		done <"${work}/changed"
 	done
 
 	# A range that adds no file has nothing more to screen. Calling the leaf
 	# with no inputs would be asking it to guess.
 	[[ ${#inputs[@]} -eq 0 ]] && return 0
-	(cd "$work/history" && "$leaf" --surface diff "${inputs[@]}")
+	(cd "${work}/history" && "${leaf}" --surface diff "${inputs[@]}")
 	rc=$?
-	return $rc
+	return "${rc}"
 }
 
-if [[ "$range" -eq 1 ]]; then
+if [[ "${range}" -eq 1 ]]; then
 	# The tree gate already screens the tree and the branch name on these same
 	# surfaces. This one screens what the range itself publishes into history.
-	screen_range "$PUBLIC_SAFETY_BASE" "$PUBLIC_SAFETY_HEAD" || exit $?
-	printf '[public-safety] %s range: clean\n' "$surface"
+	screen_range "${PUBLIC_SAFETY_BASE}" "${PUBLIC_SAFETY_HEAD}" || exit $?
+	printf '[public-safety] %s range: clean\n' "${surface}"
 	exit 0
 fi
 
-case "$surface" in
+case "${surface}" in
 pre-commit)
 	# The staged surface is what this commit adds -- content and names alike --
 	# screened before a formatter rewrites it. The leaf derives the staged list
@@ -194,7 +194,7 @@ pre-commit)
 	# it would buy nothing that is not already paid before anything leaves the
 	# machine, and a gate that slow on the most frequent surface teaches people
 	# to skip it.
-	"$leaf" --surface diff || exit $?
+	"${leaf}" --surface diff || exit $?
 	;;
 
 pre-push)
@@ -202,17 +202,19 @@ pre-push)
 	# whole tracked tree and the branch name that is about to appear on a hosted
 	# service are screened here. The range gate screens each pushed commit, and
 	# typed commit-message gates own the message being written.
-	"$leaf" --surface baseline || exit $?
-	"$leaf" --surface ref --text "$(current_ref)" || exit $?
+	"${leaf}" --surface baseline || exit $?
+	ref=$(current_ref) || range_error "cannot name the current branch"
+	"${leaf}" --surface ref --text "${ref}" || exit $?
 	;;
 
 pull-request)
 	# A hosted runner publishes its logs, so its checked-out review tree is
 	# outbound again on this distinct lifecycle surface. The workflow receives the
 	# actual branch name, title, and body from GitHub and screens them separately.
-	"$leaf" --surface baseline || exit $?
+	"${leaf}" --surface baseline || exit $?
 	;;
+*) ;;
 esac
 
-printf '[public-safety] %s: clean\n' "$surface"
+printf '[public-safety] %s: clean\n' "${surface}"
 exit 0

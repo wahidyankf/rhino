@@ -93,6 +93,13 @@ Feature: Public output is screened before it leaves the repository
       Then it exits 0
       And a surface outside the set is a scan error rather than a default
 
+  Rule: A surface that cannot be listed is not clean
+
+    Scenario: A listing failure blocks
+      Given a surface that derives its inputs from Git, and a Git that cannot list them
+      When the wrapper runs
+      Then it exits 2 and reports the surface as blocked rather than clean
+
   Rule: History is outbound, not only the final tree
 
     Scenario: A pushed range is screened commit by commit
