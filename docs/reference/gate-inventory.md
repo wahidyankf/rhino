@@ -19,6 +19,9 @@ behaviour check.
 | format-staged              | pull-request | changed files | `format-staged.sh`, verify-clean replay  | none          |
 | staged-environment         | pre-commit   | global        | `check-tracked-paths.sh` over the index  | integration   |
 | staged-environment         | pull-request | global        | `check-tracked-paths.sh`, replayed       | integration   |
+| shell-lint                 | pull-request | global        | `shell-lint.sh`, every ShellCheck check  | none          |
+| shellcheck-pin-tests       | pull-request | global        | `sh scripts/shellcheck.test.sh`          | unit          |
+| hippo-wrapper-tests        | pull-request | global        | `sh scripts/hippo-wrapper.test.sh`       | integration   |
 | quick                      | pull-request | global        | `./scripts/test-quick.sh` under HIPPO    | unit + static |
 | quick                      | scheduled    | global        | `./scripts/test-quick.sh`, unfiltered    | unit + static |
 | test-integration           | pull-request | project       | `pnpm run test:integration`              | integration   |
@@ -37,11 +40,13 @@ behaviour check.
 | convention-emoji           | pull-request | global        | `convention emoji validate`              | none          |
 | js-toolchain               | pull-request | global        | `node scripts/check-js-toolchain.mjs`    | none          |
 | js-toolchain-tests         | pull-request | global        | `check-js-toolchain.test.mjs` via node   | unit          |
+| tool-versions              | pull-request | global        | `node scripts/check-tool-versions.mjs`   | none          |
+| tool-versions-tests        | pull-request | global        | its `.test.mjs` file, 99% coverage floor | unit          |
 | format-staged-tests        | pull-request | global        | `bash scripts/format-staged.test.sh`     | integration   |
 | js-lint                    | pull-request | global        | `pnpm run lint`, strict oxlint           | none          |
 | js-typecheck               | pull-request | global        | `pnpm run typecheck`, `tsc` with checkJs | none          |
 | js-audit                   | pull-request | global        | `pnpm audit --audit-level=low`           | none          |
-| format-check               | pull-request | global        | `pnpm exec oxfmt --check .`              | none          |
+| format-check               | pull-request | global        | `format-check.sh`, shfmt and oxfmt       | none          |
 
 Script names in this table omit the `scripts/` prefix when their paths start there. The registry holds the full argv.
 The js-toolchain test uses `node --test`. Each `go run ./cmd/rhino <command>` in the registry is shown here without its
@@ -55,7 +60,7 @@ These run in the pull-request workflow, outside the registry, because their inpu
   input.
 - **Pinned HIPPO bootstrap job** (every pull request, with path routing inside): Node.js provisioning, the retirement
   step, and the frozen install run on every pull request, because rule 4 fixes the retirement's position. Only the
-  ShellCheck, wrapper, and policy steps run when the consumer boundary or the workflow changes.
+  wrapper and policy steps run when the consumer boundary or the workflow changes.
 - **Leak review** (not in CI): an independent judgement review of the exact head. It must pass before each push and
   merge, and it runs from a maintainer command center.
 

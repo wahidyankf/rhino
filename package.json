@@ -5,7 +5,7 @@
   "type": "module",
   "packageManager": "pnpm@12.29.0",
   "engines": {
-    "node": "^24.24.0"
+    "node": "24.24.0"
   },
   "scripts": {
     "prepare": "husky",
@@ -20,12 +20,12 @@
     "test:behaviour:coverage": "./hippo run --class ephemeral --resource-tier light --disk-path . -- go run ./cmd/rhino behaviour coverage validate"
   },
   "devDependencies": {
-    "@commitlint/cli": "^19.8.1",
-    "@commitlint/config-conventional": "^19.8.1",
+    "@commitlint/cli": "19.8.1",
+    "@commitlint/config-conventional": "19.8.1",
     "@types/node": "24.19.2",
-    "husky": "^9.1.7",
+    "husky": "9.1.7",
     "js-yaml": "5.4.1",
-    "markdownlint-cli2": "^0.24.0",
+    "markdownlint-cli2": "0.24.0",
     "oxfmt": "0.82.0",
     "oxlint": "1.97.0",
     "oxlint-tsgolint": "7.0.2009",

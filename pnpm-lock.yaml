@@ -183,7 +183,7 @@ settings:
 
 overrides:
   katex: 0.18.10
-  re2js: ^2.8.7
+  re2js: 2.9.1
   js-yaml@<4.3.3: 4.3.3
 
 importers:
@@ -191,22 +191,22 @@ importers:
   .:
     devDependencies:
       '@commitlint/cli':
-        specifier: ^19.8.1
+        specifier: 19.8.1
         version: 19.8.1(@types/node@24.19.2)(typescript@7.0.2)
       '@commitlint/config-conventional':
-        specifier: ^19.8.1
+        specifier: 19.8.1
         version: 19.8.1
       '@types/node':
         specifier: 24.19.2
         version: 24.19.2
       husky:
-        specifier: ^9.1.7
+        specifier: 9.1.7
         version: 9.1.7
       js-yaml:
         specifier: 5.4.1
         version: 5.4.1
       markdownlint-cli2:
-        specifier: ^0.24.0
+        specifier: 0.24.0
         version: 0.24.0
       oxfmt:
         specifier: 0.82.0

@@ -124,9 +124,9 @@ the corpus wins.
 
 ## Testing and releases
 
-Working on RHINO itself, `mise install` provides the pinned Node.js and pnpm, and `pnpm install --frozen-lockfile`
-installs the Git hooks. Python 3 must also be on `PATH`: the toolchain tests and the CI Node retirement helper run
-`python3`, with the standard library only.
+Working on RHINO itself, `mise install` provides the pinned Node.js, pnpm, Python, uv, and jq, and
+`pnpm install --frozen-lockfile` installs the Git hooks. The `tool-versions` gate fails when `python3`, `uv`, or `jq`
+differ from the pins in [.mise.toml](./.mise.toml).
 
 Every change must pass the pull-request gate. It replays the local hooks and runs the quick gate,
 `./scripts/test-quick.sh`, which holds the unit tests and the static behaviour check. It also runs the integration

@@ -240,6 +240,33 @@ gates:
           reason: "A forced add of a secret or machine-local file is refused before it enters history."
         pull-request:
           reason: "C8: the pull-request surface replays every hook check."
+    - id: shell-lint
+      type: check
+      command:
+        executable: sh
+        args:
+          - { literal: scripts/shell-lint.sh }
+      run-on:
+        pull-request:
+          reason: "C6: the pinned ShellCheck runs every check at style severity at pull-request."
+    - id: shellcheck-pin-tests
+      type: check
+      command:
+        executable: sh
+        args:
+          - { literal: scripts/shellcheck.test.sh }
+      run-on:
+        pull-request:
+          reason: "The regression test of the pinned ShellCheck wrapper and the shell-lint gate runs at pull-request."
+    - id: hippo-wrapper-tests
+      type: check
+      command:
+        executable: sh
+        args:
+          - { literal: scripts/hippo-wrapper.test.sh }
+      run-on:
+        pull-request:
+          reason: "The offline regression test of the pinned HIPPO wrapper runs at pull-request."
     - id: quick
       type: check
       command:
@@ -505,6 +532,29 @@ gates:
       run-on:
         pull-request:
           reason: "C6: a check outside the local hooks' allowed lists runs at pull-request only."
+    - id: tool-versions
+      type: check
+      command:
+        executable: node
+        args:
+          - { literal: scripts/check-tool-versions.mjs }
+      run-on:
+        pull-request:
+          reason: "C6: a check outside the local hooks' allowed lists runs at pull-request only."
+    - id: tool-versions-tests
+      type: check
+      command:
+        executable: node
+        args:
+          - { literal: --test }
+          - { literal: --experimental-test-coverage }
+          - { literal: --test-coverage-include=scripts/check-tool-versions.mjs }
+          - { literal: --test-coverage-lines=99 }
+          - { literal: --test-coverage-branches=99 }
+          - { literal: scripts/check-tool-versions.test.mjs }
+      run-on:
+        pull-request:
+          reason: "The tool-versions checker's tests run at pull-request, where mise installs the pinned tools."
     - id: format-staged-tests
       type: check
       command:
@@ -547,12 +597,9 @@ gates:
     - id: format-check
       type: check
       command:
-        executable: pnpm
+        executable: sh
         args:
-          - { literal: exec }
-          - { literal: oxfmt }
-          - { literal: --check }
-          - { literal: . }
+          - { literal: scripts/format-check.sh }
       run-on:
         pull-request:
           reason: "C6: a check outside the local hooks' allowed lists runs at pull-request only."

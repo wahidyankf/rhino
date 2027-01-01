@@ -48,14 +48,12 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha }}
 
-      # This is the repository's own wrapper, and it is the one gate here that
-      # runs before every other job's output exists. Its bootstrap verifies the
-      # pinned scanner against an approved digest and proves detection and
-      # non-disclosure with a credential generated on the runner, so a scanner
-      # that silently stopped working fails the job rather than passing it.
-      - name: Screen the tracked baseline
-        run: ./scripts/public-safety/public-safety.sh --surface baseline
-
+      # The tracked tree is screened by the public-safety-tree gate in the
+      # pull-request checks job, so this job screens only event text. The
+      # wrapper's bootstrap verifies the pinned scanner against an approved
+      # digest and proves detection and non-disclosure with a credential
+      # generated on the runner, so a scanner that silently stopped working
+      # fails the job rather than passing it.
       - name: Screen the branch name
         env:
           HEAD_REF: ${{ github.event.pull_request.head.ref }}
@@ -98,7 +96,10 @@ jobs:
       # The image ships its own npm and npx, which no lock file covers. This step
       # removes them before the frozen install runs (JavaScript Toolchain rule 4).
       - name: Retire bundled npm from managed Node
-        run: python3 -I -B scripts/retire-ci-node-npm.py "$(command -v mise)"
+        # NODE_OPTIONS is cleared, so no preloaded code runs before the script.
+        env:
+          NODE_OPTIONS: ""
+        run: node scripts/retire-ci-node-npm.mjs "$(command -v mise)"
 
       - run: pnpm install --frozen-lockfile --ignore-scripts
 
@@ -146,7 +147,10 @@ jobs:
       # The image ships its own npm and npx, which no lock file covers. This step
       # removes them before the frozen install runs (JavaScript Toolchain rule 4).
       - name: Retire bundled npm from managed Node
-        run: python3 -I -B scripts/retire-ci-node-npm.py "$(command -v mise)"
+        # NODE_OPTIONS is cleared, so no preloaded code runs before the script.
+        env:
+          NODE_OPTIONS: ""
+        run: node scripts/retire-ci-node-npm.mjs "$(command -v mise)"
 
       - run: pnpm install --frozen-lockfile --ignore-scripts
 
@@ -195,7 +199,10 @@ jobs:
       # The image ships its own npm and npx, which no lock file covers. This step
       # removes them before the frozen install runs (JavaScript Toolchain rule 4).
       - name: Retire bundled npm from managed Node
-        run: python3 -I -B scripts/retire-ci-node-npm.py "$(command -v mise)"
+        # NODE_OPTIONS is cleared, so no preloaded code runs before the script.
+        env:
+          NODE_OPTIONS: ""
+        run: node scripts/retire-ci-node-npm.mjs "$(command -v mise)"
 
       - run: pnpm install --frozen-lockfile --ignore-scripts
 
@@ -220,6 +227,7 @@ jobs:
           "${RUNNER_TEMP}/rhino" gate run --surface pull-request \
             --entry public-safety-tree --entry public-safety-range --entry public-safety-message \
             --entry commit-message --entry commit-history \
+            --entry shell-lint --entry shellcheck-pin-tests --entry hippo-wrapper-tests \
             --entry format-staged --entry staged-environment \
             --entry public-safety-tests --entry repo-config \
             --entry word-budget --entry directory-map \
@@ -229,6 +237,7 @@ jobs:
             --entry convention-emoji \
             --entry js-toolchain --entry js-lint --entry js-typecheck \
             --entry js-toolchain-tests --entry format-staged-tests \
+            --entry tool-versions --entry tool-versions-tests \
             --entry js-audit --entry format-check \
             --base "${BASE_SHA}" --head "${HEAD_SHA}"
 
@@ -241,9 +250,10 @@ jobs:
         with:
           fetch-depth: 0
 
-      # Narrower than the rest of the gate on purpose: the ShellCheck, wrapper, and
-      # policy steps run only for a consumer boundary change. Node.js provisioning
-      # does not, because rule 4 fixes its position (see the provisioning step).
+      # Narrower than the rest of the gate on purpose: the wrapper and policy
+      # steps run only for a consumer boundary change. Node.js provisioning does
+      # not, because rule 4 fixes its position (see the provisioning step). The
+      # shell-lint gate analyses the wrappers on every pull request.
       - name: Route on the pinned consumer boundary
         id: route
         env:
@@ -260,46 +270,6 @@ jobs:
             echo "changed=false" >> "${GITHUB_OUTPUT}"
           fi
 
-      # Pinned to the version this workstation runs. The runner image ships an
-      # older ShellCheck that still emits SC2015 for `A && B || C`, an idiom
-      # this wrapper uses correctly at lines 177 and 270 -- a gate that fails on
-      # linter drift rather than on the code would train its readers to ignore
-      # it. Checksum-verified, because an unverified download in a gate is a
-      # supply chain this repository did not choose.
-      - name: Install the pinned ShellCheck
-        if: steps.route.outputs.changed == 'true'
-        env:
-          SHELLCHECK_VERSION: "0.11.0"
-          SHELLCHECK_LINUX_X86_64_SHA512: "25df28923d7d89cfdb9fa8aeef762a887f2bd4ebfbcd43ae71068c60e9458d66250b0f8d6fd66b4bc03723e6cdd47983c547e3ab4f3ea2cbc4bc4028842cc7b9"
-        run: |
-          set -eu
-          archive="${RUNNER_TEMP}/shellcheck.tar.xz"
-          curl --fail --location --silent --show-error \
-            "https://github.com/koalaman/shellcheck/releases/download/v${SHELLCHECK_VERSION}/shellcheck-v${SHELLCHECK_VERSION}.linux.x86_64.tar.xz" \
-            --output "${archive}"
-          printf '%s  %s\n' "${SHELLCHECK_LINUX_X86_64_SHA512}" "${archive}" | sha512sum --check --strict
-          tar --extract --xz --file "${archive}" --directory "${RUNNER_TEMP}" \
-            "shellcheck-v${SHELLCHECK_VERSION}/shellcheck"
-          # A dedicated directory, not RUNNER_TEMP itself: prepending the whole
-          # scratch directory to PATH would make every file dropped there by any
-          # step resolvable as a command.
-          mkdir -p "${RUNNER_TEMP}/pinned-bin"
-          install -m 0755 "${RUNNER_TEMP}/shellcheck-v${SHELLCHECK_VERSION}/shellcheck" \
-            "${RUNNER_TEMP}/pinned-bin/shellcheck"
-          printf '%s\n' "${RUNNER_TEMP}/pinned-bin" >> "${GITHUB_PATH}"
-
-      # This wrapper is repository-owned rather than a vendored upstream file,
-      # and no other gate reads it. It is also the only surface here that runs
-      # on a clean machine, which is the condition a local hook cannot observe.
-      - name: Lint the wrappers
-        if: steps.route.outputs.changed == 'true'
-        run: |
-          shellcheck --version
-          shellcheck hippo
-          shellcheck scripts/public-safety/public-safety.sh
-          shellcheck scripts/public-safety/tests/run.sh
-          shellcheck --shell=bash scripts/public-safety/tests/cases/*.sh
-
       - name: Verify the pinned bootstrap resolves and verifies
         if: steps.route.outputs.changed == 'true'
         run: ./hippo run --class ephemeral --resource-tier light --disk-path . -- true
@@ -314,7 +284,10 @@ jobs:
           version: 2026.12.6
 
       - name: Retire bundled npm from managed Node
-        run: python3 -I -B scripts/retire-ci-node-npm.py "$(command -v mise)"
+        # NODE_OPTIONS is cleared, so no preloaded code runs before the script.
+        env:
+          NODE_OPTIONS: ""
+        run: node scripts/retire-ci-node-npm.mjs "$(command -v mise)"
 
       - run: pnpm install --frozen-lockfile --ignore-scripts
 
