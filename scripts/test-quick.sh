@@ -16,13 +16,26 @@ cd "$root"
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY \
 	GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_COMMON_DIR GIT_NAMESPACE GIT_PREFIX
 
-if [ -n "$(gofmt -l cmd internal)" ]; then
-	echo "unformatted Go files:" >&2
-	gofmt -l cmd internal >&2
+# Formatting covers every Go source root. gofmt and goimports must both report
+# nothing; goimports groups the module's own imports as local.
+go_roots="cmd internal scripts tests"
+if [ -n "$(gofmt -l ${go_roots})" ]; then
+	echo "unformatted Go files (gofmt):" >&2
+	gofmt -l ${go_roots} >&2
+	exit 1
+fi
+if [ -n "$(go tool goimports -local github.com/wahidyankf/rhino -l ${go_roots})" ]; then
+	echo "unformatted Go files (goimports):" >&2
+	go tool goimports -local github.com/wahidyankf/rhino -l ${go_roots} >&2
 	exit 1
 fi
 
-go vet ./...
+# Typecheck is a gate. The module must build, and vet and compile every test
+# package under the integration build tag, so a type error in an integration
+# file fails here rather than at the integration suite.
+go build ./...
+go vet -tags=integration ./...
+go test -run '^$' -tags=integration ./...
 
 # Lint is a gate. The pinned golangci-lint (go.mod tool directive) fails on
 # any finding, so warning severity and above fail this gate. Its forbidigo and
