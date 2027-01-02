@@ -1,0 +1,48 @@
+=== agreeing (text)
+$ rhino gate wiring validate
+exit: 0
+stdout:
+|[gate-wiring] checked 2 surfaces, no findings
+|[gate-wiring] scanned .github/workflows/check.yml
+|[gate-wiring] scanned .husky/pre-commit
+stderr:
+
+=== agreeing (json)
+$ rhino gate wiring validate --output json
+exit: 0
+stdout:
+|{"schemaVersion":1,"command":"gate-wiring","exitCode":0,"subject":"surface","inspected":2,"scanned":[".github/workflows/check.yml",".husky/pre-commit"],"notes":[],"violations":[]}
+stderr:
+
+=== disagreeing (text)
+$ rhino gate wiring validate
+exit: 1
+stdout:
+|[gate-wiring] checked 2 surfaces, 4 findings
+|[gate-wiring] scanned .husky/pre-push
+stderr:
+|[gate-wiring] .husky/pre-commit W04 gates.wiring.hooks.directory: surface `pre-commit` holds entries, and no hook file of that name exists
+|[gate-wiring] repo-config.yml:13 W01 gates.entries.passes.run-on.pre-commit: surface `pre-commit` holds entries, and no hook or workflow step calls `gate run --surface pre-commit`
+|[gate-wiring] repo-config.yml:13 W01 gates.entries.passes.run-on.pull-request: surface `pull-request` holds entries, and no hook or workflow step calls `gate run --surface pull-request`
+|[gate-wiring] repo-config.yml:13 W03 gates.entries.passes.run-on.pull-request: the pull-request surface holds entries, and no workflow step calls `gate run --surface pull-request`
+
+=== disagreeing (json)
+$ rhino gate wiring validate --output json
+exit: 1
+stdout:
+|{"schemaVersion":1,"command":"gate-wiring","exitCode":1,"subject":"surface","inspected":2,"scanned":[".husky/pre-push"],"notes":[],"violations":[{"kind":"W04","path":".husky/pre-commit","message":"surface `pre-commit` holds entries, and no hook file of that name exists","field":"gates.wiring.hooks.directory"},{"kind":"W01","path":"repo-config.yml","message":"surface `pre-commit` holds entries, and no hook or workflow step calls `gate run --surface pre-commit`","line":13,"field":"gates.entries.passes.run-on.pre-commit"},{"kind":"W01","path":"repo-config.yml","message":"surface `pull-request` holds entries, and no hook or workflow step calls `gate run --surface pull-request`","line":13,"field":"gates.entries.passes.run-on.pull-request"},{"kind":"W03","path":"repo-config.yml","message":"the pull-request surface holds entries, and no workflow step calls `gate run --surface pull-request`","line":13,"field":"gates.entries.passes.run-on.pull-request"}]}
+stderr:
+
+=== undeclared (text)
+$ rhino gate wiring validate
+exit: 2
+stdout:
+stderr:
+|rhino: [gate-wiring] gates.wiring is not declared, and RHINO holds no default for it
+
+=== undeclared (json)
+$ rhino gate wiring validate --output json
+exit: 2
+stdout:
+stderr:
+|{"schemaVersion":1,"error":{"code":"rhino.config.undeclared","message":"[gate-wiring] gates.wiring is not declared, and RHINO holds no default for it"}}

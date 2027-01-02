@@ -1,0 +1,55 @@
+=== clean (text)
+$ rhino repo-config validate
+exit: 0
+stdout:
+|[repo-config] checked 1 configuration file, no findings
+stderr:
+
+=== clean (json)
+$ rhino repo-config validate --output json
+exit: 0
+stdout:
+|{"schemaVersion":1,"command":"repo-config","exitCode":0,"subject":"configuration file","inspected":1,"scanned":[],"notes":[],"violations":[]}
+stderr:
+
+=== unknown top-level key (text)
+$ rhino repo-config validate
+exit: 2
+stdout:
+stderr:
+|rhino: [repo-config] repo-config.yml: unknown core key `surprise`
+
+=== unknown top-level key (json)
+$ rhino repo-config validate --output json
+exit: 2
+stdout:
+stderr:
+|{"schemaVersion":1,"error":{"code":"rhino.config.unusable","message":"[repo-config] repo-config.yml: unknown core key `surprise`"}}
+
+=== unreadable yaml (text)
+$ rhino repo-config validate
+exit: 2
+stdout:
+stderr:
+|rhino: [repo-config] repo-config.yml: yaml: line 2: did not find expected node content
+
+=== unreadable yaml (json)
+$ rhino repo-config validate --output json
+exit: 2
+stdout:
+stderr:
+|{"schemaVersion":1,"error":{"code":"rhino.config.unusable","message":"[repo-config] repo-config.yml: yaml: line 2: did not find expected node content"}}
+
+=== no configuration file (text)
+$ rhino repo-config validate
+exit: 2
+stdout:
+stderr:
+|rhino: [repo-config] repo-config.yml: no configuration file at line 1: RHINO holds no defaults, so every value it enforces has to be declared here
+
+=== no configuration file (json)
+$ rhino repo-config validate --output json
+exit: 2
+stdout:
+stderr:
+|{"schemaVersion":1,"error":{"code":"rhino.config.unusable","message":"[repo-config] repo-config.yml: no configuration file at line 1: RHINO holds no defaults, so every value it enforces has to be declared here"}}

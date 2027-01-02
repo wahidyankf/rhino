@@ -10,25 +10,27 @@ package application
 
 import (
 	"github.com/wahidyankf/rhino/internal/application/config"
-	"github.com/wahidyankf/rhino/internal/domain"
+	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
-func wordBudgetValidate(document *config.Document, tree Tree, format Format) Outcome {
+// CheckWordBudget reports the governed files that are longer than their
+// declared word budget.
+func CheckWordBudget(document *config.Document, tree Tree) *Report {
 	mapping, ok := document.PolicyGroup(groupGovernance, validatorWordBudget)
 	if !ok {
-		return undeclaredPolicy(validatorWordBudget, subjectFile, "policies.governance.word-budget", format)
+		return undeclaredReport(validatorWordBudget, subjectFile, "policies.governance.word-budget")
 	}
 	if raw, present := mapping[keySurfaces]; !present || raw == nil {
-		return wordBudgetRefused(format, domain.ConfigUnusable,
+		return wordBudgetRefused(repository.ConfigUnusable,
 			"word-budget.surfaces names no budget surfaces")
 	}
 	budget, err := decodeWordBudget(mapping)
 	if err != nil {
-		return wordBudgetRefused(format, domain.ConfigUnusable, err.Error())
+		return wordBudgetRefused(repository.ConfigUnusable, err.Error())
 	}
 	skipped, err := document.ScanExcludeDirectories()
 	if err != nil {
-		return wordBudgetRefused(format, domain.ConfigUnusable, err.Error())
+		return wordBudgetRefused(repository.ConfigUnusable, err.Error())
 	}
 	globs := make([]string, 0, len(budget.surfaces))
 	for _, surface := range budget.surfaces {
@@ -36,15 +38,15 @@ func wordBudgetValidate(document *config.Document, tree Tree, format Format) Out
 	}
 	files, refusal := surfaceFiles(tree, globs, skipped)
 	if refusal != nil {
-		return wordBudgetRefused(format, refusal.code, refusal.reason)
+		return wordBudgetRefused(refusal.code, refusal.reason)
 	}
 	report := NewReport(validatorWordBudget, subjectFile)
 	for _, file := range files {
 		if unreadable := budget.check(tree, file, report); unreadable != "" {
-			return wordBudgetRefused(format, domain.FileUnreadable, unreadable)
+			return wordBudgetRefused(repository.FileUnreadable, unreadable)
 		}
 	}
-	return report.Render(format)
+	return report
 }
 
 // check counts one reached Markdown file that has a declared limit against
@@ -74,9 +76,10 @@ func (b *wordBudget) check(tree Tree, file reachedFile, report *Report) string {
 	return ""
 }
 
-func wordBudgetRefused(format Format, code domain.ErrorCode, reason string) Outcome {
+// wordBudgetRefused is a word budget run that did not happen.
+func wordBudgetRefused(code repository.ErrorCode, reason string) *Report {
 	report := NewReport(validatorWordBudget, subjectFile)
 	report.Refusal = &reason
 	report.RefusalCode = code
-	return report.Render(format)
+	return report
 }

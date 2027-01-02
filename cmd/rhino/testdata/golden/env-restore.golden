@@ -1,0 +1,69 @@
+=== restores (text)
+$ rhino env restore --dir backup
+exit: 0
+stdout:
+|[environment-restore] restored declared targets
+stderr:
+
+=== restores (json)
+$ rhino env restore --dir backup --output json
+exit: 0
+stdout:
+|{"command":"environment-restore","count":1,"schemaVersion":1,"status":"completed","targets":["config/app.settings"]}
+stderr:
+
+=== target exists (text)
+$ rhino env restore --dir backup
+exit: 2
+stdout:
+stderr:
+|rhino: environment target `config/app.settings` already exists; use --force
+
+=== target exists (json)
+$ rhino env restore --dir backup --output json
+exit: 2
+stdout:
+stderr:
+|{"schemaVersion":1,"error":{"code":"rhino.file.exists","message":"environment target `config/app.settings` already exists; use --force"}}
+
+=== forced (text)
+$ rhino env restore --dir backup --force
+exit: 0
+stdout:
+|[environment-restore] restored declared targets
+stderr:
+
+=== forced (json)
+$ rhino env restore --dir backup --force --output json
+exit: 0
+stdout:
+|{"command":"environment-restore","count":1,"schemaVersion":1,"status":"completed","targets":["config/app.settings"]}
+stderr:
+
+=== no backup (text)
+$ rhino env restore --dir backup
+exit: 2
+stdout:
+stderr:
+|rhino: environment backup `backup/config/app.settings` is missing
+
+=== no backup (json)
+$ rhino env restore --dir backup --output json
+exit: 2
+stdout:
+stderr:
+|{"schemaVersion":1,"error":{"code":"rhino.file.missing","message":"environment backup `backup/config/app.settings` is missing"}}
+
+=== undeclared (text)
+$ rhino env restore --dir backup
+exit: 2
+stdout:
+stderr:
+|rhino: environment section is not declared
+
+=== undeclared (json)
+$ rhino env restore --dir backup --output json
+exit: 2
+stdout:
+stderr:
+|{"schemaVersion":1,"error":{"code":"rhino.config.undeclared","message":"environment section is not declared"}}

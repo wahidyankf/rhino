@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/rhino/internal/application"
+	"github.com/wahidyankf/rhino/internal/bdd/world"
 )
 
 // TestToolchainRefusesAMalformedEntryOrProvision proves each malformed toolchain
@@ -88,7 +88,7 @@ func TestToolchainValidateWithoutARunnerProbesNothing(t *testing.T) {
 	t.Parallel()
 
 	tree := toolchainTree(toolchainEntry)
-	outcome := application.Execute(tree, args("toolchain", "validate"), nil)
+	outcome := world.Execute(tree, args("toolchain", "validate"), nil, world.Ports{})
 	if outcome.ExitCode != 1 || !strings.Contains(outcome.Stderr, "formatter: unavailable") {
 		t.Fatalf("missing runner did not report the required tool unavailable: %+v", outcome)
 	}

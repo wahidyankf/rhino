@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/wahidyankf/rhino/internal/bdd/world"
+
 	"github.com/wahidyankf/rhino/internal/application"
 )
 
@@ -497,7 +499,7 @@ func TestEnvironmentVaultRules(t *testing.T) {
 			if vaultCase.wrap != nil {
 				tree = vaultCase.wrap(fields)
 			}
-			outcome := application.Execute(tree, []string{"env", "validate"}, nil)
+			outcome := world.Execute(tree, []string{"env", "validate"}, nil, world.Ports{})
 			if outcome.ExitCode != vaultCase.exit {
 				t.Fatalf("exit = %d, want %d; stdout %q stderr %q", outcome.ExitCode, vaultCase.exit, outcome.Stdout, outcome.Stderr)
 			}

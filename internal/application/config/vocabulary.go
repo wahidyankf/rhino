@@ -1,14 +1,16 @@
 package config
 
+import repository "github.com/wahidyankf/rhino/internal/repository/domain"
+
 // The closed lifecycle surfaces, in the oracle's order.
 const (
-	SurfacePreCommit   = "pre-commit"
-	SurfaceCommitMsg   = "commit-msg"
-	SurfacePrePush     = "pre-push"
-	SurfacePullRequest = "pull-request"
-	SurfaceMain        = "main"
-	SurfaceScheduled   = "scheduled"
-	SurfaceManual      = "manual"
+	SurfacePreCommit   = repository.SurfacePreCommit
+	SurfaceCommitMsg   = repository.SurfaceCommitMsg
+	SurfacePrePush     = repository.SurfacePrePush
+	SurfacePullRequest = repository.SurfacePullRequest
+	SurfaceMain        = repository.SurfaceMain
+	SurfaceScheduled   = repository.SurfaceScheduled
+	SurfaceManual      = repository.SurfaceManual
 )
 
 // The gate input kinds, and the generic sources that supply them.

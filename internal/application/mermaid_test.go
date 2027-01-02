@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/rhino/internal/application"
+	"github.com/wahidyankf/rhino/internal/bdd/world"
 )
 
 func mermaidTree(config string, files map[string]string) *memoryTree {
@@ -30,7 +30,7 @@ func TestExecuteMermaidCleanRenderedDiagram(t *testing.T) {
 	tree := mermaidTree(mermaidRendered, map[string]string{
 		"docs/a.md": "```mermaid\nflowchart LR\naccTitle: short\naccDescr: short\nA[x] --> B[y]\nclassDef good fill:#FFFFFF,stroke:#000000,color:#000000\n```\n",
 	})
-	outcome := application.Execute(tree, args("md", "mermaid", "validate"), nil)
+	outcome := world.Execute(tree, args("md", "mermaid", "validate"), nil, world.Ports{})
 	if outcome.ExitCode != 0 {
 		t.Fatalf("expected clean: %+v", outcome)
 	}
@@ -48,7 +48,7 @@ func TestExecuteMermaidFindings(t *testing.T) {
 			t.Parallel()
 
 			tree := mermaidTree(testCase.config, testCase.files)
-			outcome := application.Execute(tree, args("md", "mermaid", "validate"), nil)
+			outcome := world.Execute(tree, args("md", "mermaid", "validate"), nil, world.Ports{})
 			if outcome.ExitCode != testCase.exitCode {
 				t.Fatalf("exit %d want %d: %+v", outcome.ExitCode, testCase.exitCode, outcome)
 			}
@@ -296,7 +296,7 @@ func TestExecuteMermaidParserHelpers(t *testing.T) {
 				fileArgs = args("md", "mermaid", "validate", "--file", "plain.txt")
 			}
 			tree := mermaidTree(testCase.config, testCase.files)
-			outcome := application.Execute(tree, fileArgs, nil)
+			outcome := world.Execute(tree, fileArgs, nil, world.Ports{})
 			if outcome.ExitCode != testCase.exitCode {
 				t.Fatalf("exit %d want %d: %+v", outcome.ExitCode, testCase.exitCode, outcome)
 			}
@@ -539,8 +539,7 @@ func TestExecuteMermaidDecodeRefusals(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			outcome := application.Execute(mermaidTree(testCase.config, nil),
-				args("md", "mermaid", "validate"), nil)
+			outcome := world.Execute(mermaidTree(testCase.config, nil), args("md", "mermaid", "validate"), nil, world.Ports{})
 			if outcome.ExitCode != 2 {
 				t.Fatalf("expected refusal: %+v", outcome)
 			}
@@ -559,7 +558,7 @@ func TestExecuteMermaidPlainTextCountsUnknown(t *testing.T) {
 	tree := mermaidTree(mermaidBase+"      authoring-rule: plain-text\n", map[string]string{
 		"docs/a.md": "```mermaid\nsequenceDiagram\nA->>B: hi\n```\n\n```mermaid\nmindmap\n  root\n```\n",
 	})
-	outcome := application.Execute(tree, args("md", "mermaid", "validate"), nil)
+	outcome := world.Execute(tree, args("md", "mermaid", "validate"), nil, world.Ports{})
 	if outcome.ExitCode != 1 {
 		t.Fatalf("expected findings: %+v", outcome)
 	}
@@ -576,7 +575,7 @@ func TestExecuteMermaidCountsDiagramsNotFiles(t *testing.T) {
 		"plain.txt": "```mermaid\nflowchart LR\nC[long node]\n```\n",
 		"docs/b.md": "# prose\n",
 	})
-	outcome := application.Execute(tree, args("md", "mermaid", "validate"), nil)
+	outcome := world.Execute(tree, args("md", "mermaid", "validate"), nil, world.Ports{})
 	if outcome.ExitCode != 0 {
 		t.Fatalf("expected clean: %+v", outcome)
 	}
@@ -594,7 +593,7 @@ func TestExecuteMermaidKindsInJSON(t *testing.T) {
 	tree := mermaidTree(mermaidRendered, map[string]string{
 		"docs/a.md": "```mermaid\nflowchart LR\nA[long node] --> B[y]\n```\n",
 	})
-	outcome := application.Execute(tree, args("md", "mermaid", "validate", "--output", "json"), nil)
+	outcome := world.Execute(tree, args("md", "mermaid", "validate", "--output", "json"), nil, world.Ports{})
 	if outcome.ExitCode != 1 {
 		t.Fatalf("expected findings: %+v", outcome)
 	}
@@ -607,9 +606,9 @@ func TestExecuteMermaidKindsInJSON(t *testing.T) {
 			t.Fatalf("stdout misses %q: %+v", want, outcome)
 		}
 	}
-	plain := application.Execute(mermaidTree(mermaidBase+"      authoring-rule: plain-text\n", map[string]string{
+	plain := world.Execute(mermaidTree(mermaidBase+"      authoring-rule: plain-text\n", map[string]string{
 		"docs/a.md": "```mermaid\nflowchart LR\nA[x]\n```\n",
-	}), args("md", "mermaid", "validate", "--output", "json"), nil)
+	}), args("md", "mermaid", "validate", "--output", "json"), nil, world.Ports{})
 	if plain.ExitCode != 1 || !strings.Contains(plain.Stdout, "\"kind\":\"diagram-authoring-rule\"") {
 		t.Fatalf("authoring kind missing: %+v", plain)
 	}
@@ -620,12 +619,12 @@ func TestExecuteMermaidUnreadableFiles(t *testing.T) {
 
 	tree := mermaidTree(mermaidBase, map[string]string{"docs/a.md": "```mermaid\nflowchart LR\nA[x]\n```\n"})
 	tree.unreadable["docs/a.md"] = true
-	if outcome := application.Execute(tree, args("md", "mermaid", "validate"), nil); outcome.ExitCode != 2 {
+	if outcome := world.Execute(tree, args("md", "mermaid", "validate"), nil, world.Ports{}); outcome.ExitCode != 2 {
 		t.Fatalf("unreadable source did not refuse: %+v", outcome)
 	}
 	binary := mermaidTree(mermaidBase, map[string]string{"docs/a.md": "bytes"})
 	binary.binary["docs/a.md"] = true
-	if outcome := application.Execute(binary, args("md", "mermaid", "validate"), nil); outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "holds no text") {
+	if outcome := world.Execute(binary, args("md", "mermaid", "validate"), nil, world.Ports{}); outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "holds no text") {
 		t.Fatalf("binary source did not refuse: %+v", outcome)
 	}
 }
@@ -638,38 +637,32 @@ func TestExecuteMermaidSelection(t *testing.T) {
 		"docs/a.md": "```mermaid\nflowchart LR\nA[long node]\n```\n",
 		"docs/b.md": "```mermaid\nflowchart LR\nB[x]\n```\n",
 	}
-	narrowed := application.Execute(mermaidTree(mermaidBase, files),
-		args("md", "mermaid", "validate", "--file", "docs/a.md"), nil)
+	narrowed := world.Execute(mermaidTree(mermaidBase, files), args("md", "mermaid", "validate", "--file", "docs/a.md"), nil, world.Ports{})
 	if narrowed.ExitCode != 1 || !strings.Contains(narrowed.Stderr, "docs/a.md") {
 		t.Fatalf("selection was not narrowed: %+v", narrowed)
 	}
 	if strings.Contains(narrowed.Stderr, "docs/b.md") {
 		t.Fatalf("unselected file was read: %+v", narrowed)
 	}
-	skipped := application.Execute(mermaidTree(mermaidBase+"      exclude: [\"docs/a.md\"]\n", files),
-		args("md", "mermaid", "validate", "--file", "docs/a.md"), nil)
+	skipped := world.Execute(mermaidTree(mermaidBase+"      exclude: [\"docs/a.md\"]\n", files), args("md", "mermaid", "validate", "--file", "docs/a.md"), nil, world.Ports{})
 	if skipped.ExitCode != 0 {
 		t.Fatalf("excluded selection did not skip: %+v", skipped)
 	}
 	stdin := "```mermaid\nflowchart LR\nA[long node]\n```\n"
-	typed := application.Execute(mermaidTree(mermaidBase, nil),
-		args("md", "mermaid", "validate", "--file", "-"), &stdin)
+	typed := world.Execute(mermaidTree(mermaidBase, nil), args("md", "mermaid", "validate", "--file", "-"), &stdin, world.Ports{})
 	if typed.ExitCode != 1 || !strings.Contains(typed.Stderr, "-:3") {
 		t.Fatalf("stdin diagram was not inspected: %+v", typed)
 	}
-	missing := application.Execute(mermaidTree(mermaidBase, files),
-		args("md", "mermaid", "validate", "--file", "docs/gone.md"), nil)
+	missing := world.Execute(mermaidTree(mermaidBase, files), args("md", "mermaid", "validate", "--file", "docs/gone.md"), nil, world.Ports{})
 	if missing.ExitCode != 2 || !strings.Contains(missing.Stderr, "does not exist") {
 		t.Fatalf("missing selection did not refuse: %+v", missing)
 	}
 	linked := mermaidTree(mermaidBase, files)
 	linked.links["docs/a.md"] = true
-	if outcome := application.Execute(linked,
-		args("md", "mermaid", "validate", "--file", "docs/a.md"), nil); outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "symbolic link") {
+	if outcome := world.Execute(linked, args("md", "mermaid", "validate", "--file", "docs/a.md"), nil, world.Ports{}); outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "symbolic link") {
 		t.Fatalf("linked selection did not refuse: %+v", outcome)
 	}
-	if outcome := application.Execute(mermaidTree(mermaidBase, files),
-		args("md", "mermaid", "validate", "--file", "-"), nil); outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "cannot be read") {
+	if outcome := world.Execute(mermaidTree(mermaidBase, files), args("md", "mermaid", "validate", "--file", "-"), nil, world.Ports{}); outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "cannot be read") {
 		t.Fatalf("missing stdin did not refuse: %+v", outcome)
 	}
 }
@@ -686,7 +679,7 @@ func TestExecuteMermaidRefusals(t *testing.T) {
 				tree := mermaidTree(testCase.config, map[string]string{
 					"docs/a.md": "```mermaid\nflowchart LR\naccTitle: t\naccDescr: d\nA[x]\nclassDef shy fill:#000000,stroke:#000000,color:#FFFFFF\n```\n",
 				})
-				outcome := application.Execute(tree, args("md", "mermaid", "validate"), nil)
+				outcome := world.Execute(tree, args("md", "mermaid", "validate"), nil, world.Ports{})
 				if outcome.ExitCode != 1 {
 					t.Fatalf("expected findings: %+v", outcome)
 				}
@@ -697,8 +690,7 @@ func TestExecuteMermaidRefusals(t *testing.T) {
 				}
 				return
 			}
-			outcome := application.Execute(mermaidTree(testCase.config, nil),
-				args("md", "mermaid", "validate"), nil)
+			outcome := world.Execute(mermaidTree(testCase.config, nil), args("md", "mermaid", "validate"), nil, world.Ports{})
 			if outcome.ExitCode != 2 {
 				t.Fatalf("expected refusal: %+v", outcome)
 			}

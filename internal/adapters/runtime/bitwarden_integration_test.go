@@ -12,7 +12,7 @@ import (
 
 	"github.com/wahidyankf/rhino/internal/adapters/runtime"
 	"github.com/wahidyankf/rhino/internal/application"
-	"github.com/wahidyankf/rhino/internal/domain"
+	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 	"github.com/wahidyankf/rhino/tests/bdd/vault/fakebw"
 )
 
@@ -22,7 +22,7 @@ func TestBitwardenVaultRefusesWithoutASessionKey(t *testing.T) {
 	t.Setenv("BW_SESSION", "")
 	t.Setenv("PATH", t.TempDir())
 	fault := runtime.BitwardenVault{}.Status(fixtureServerURL)
-	if fault == nil || fault.Code != domain.VaultUnavailable || !strings.Contains(fault.Reason, "BW_SESSION") {
+	if fault == nil || fault.Code != repository.VaultUnavailable || !strings.Contains(fault.Reason, "BW_SESSION") {
 		t.Fatalf("fault = %+v, want unavailable naming the session", fault)
 	}
 }
@@ -33,7 +33,7 @@ func TestBitwardenVaultExitsWithTheChildStatusWhenBwIsNotOnPath(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 	t.Setenv("BW_SESSION", "fixture-session-key")
 	fault := runtime.BitwardenVault{}.Status(fixtureServerURL)
-	if fault == nil || fault.Code != domain.VaultUnavailable || fault.Exit != 127 {
+	if fault == nil || fault.Code != repository.VaultUnavailable || fault.Exit != 127 {
 		t.Fatalf("fault = %+v, want unavailable with exit 127", fault)
 	}
 }
@@ -48,7 +48,7 @@ func TestBitwardenVaultExitsWithTheChildStatusWhenBwCannotBeExecuted(t *testing.
 	t.Setenv("PATH", dir)
 	t.Setenv("BW_SESSION", "fixture-session-key")
 	fault := runtime.BitwardenVault{}.Status(fixtureServerURL)
-	if fault == nil || fault.Code != domain.VaultUnavailable || fault.Exit != 126 {
+	if fault == nil || fault.Code != repository.VaultUnavailable || fault.Exit != 126 {
 		t.Fatalf("fault = %+v, want unavailable with exit 126", fault)
 	}
 }
@@ -70,10 +70,10 @@ func TestBitwardenVaultRefusesWhenBwIsNotOnPath(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 	t.Setenv("BW_SESSION", "fixture-session-key")
 	vault := runtime.BitwardenVault{}
-	if fault := vault.Status(fixtureServerURL); fault == nil || fault.Code != domain.VaultUnavailable {
+	if fault := vault.Status(fixtureServerURL); fault == nil || fault.Code != repository.VaultUnavailable {
 		t.Fatalf("status fault = %+v", fault)
 	}
-	if _, fault := vault.Find("example/fixture/web/local/alpha-key"); fault == nil || fault.Code != domain.VaultUnavailable {
+	if _, fault := vault.Find("example/fixture/web/local/alpha-key"); fault == nil || fault.Code != repository.VaultUnavailable {
 		t.Fatalf("find fault = %+v", fault)
 	}
 }
@@ -98,7 +98,7 @@ func TestBitwardenVaultPassesOnlyAllowlistedVariables(t *testing.T) {
 		t.Fatalf("status = %+v; BW_RESPONSE reached bw", fault)
 	}
 	fault := provider.UpdateLogin(application.VaultItem{ID: "item-missing"}, "marker-new")
-	if fault == nil || fault.Code != domain.VaultUnavailable {
+	if fault == nil || fault.Code != repository.VaultUnavailable {
 		t.Fatalf("update of a missing item = %+v; BW_CLEANEXIT reached bw", fault)
 	}
 	calls, err := fakebw.ReadLog(logPath)
@@ -135,7 +135,7 @@ func TestBitwardenVaultRefusesAnAnswerItDoesNotUnderstand(t *testing.T) {
 	t.Setenv("PATH", dir)
 	t.Setenv("BW_SESSION", "fixture-session-key")
 	fault := runtime.BitwardenVault{}.Status(fixtureServerURL)
-	if fault == nil || fault.Code != domain.VaultRefused || strings.Contains(fault.Reason, "marker") {
+	if fault == nil || fault.Code != repository.VaultRefused || strings.Contains(fault.Reason, "marker") {
 		t.Fatalf("fault = %+v, want refused without the answer", fault)
 	}
 }
@@ -152,7 +152,7 @@ func TestBitwardenVaultReportsAFailedCallWithoutItsOutput(t *testing.T) {
 	t.Setenv("PATH", dir)
 	t.Setenv("BW_SESSION", "fixture-session-key")
 	_, fault := runtime.BitwardenVault{}.Find("example/fixture/web/local/alpha-key")
-	if fault == nil || fault.Code != domain.VaultUnavailable || strings.Contains(fault.Reason, "marker") {
+	if fault == nil || fault.Code != repository.VaultUnavailable || strings.Contains(fault.Reason, "marker") {
 		t.Fatalf("fault = %+v, want unavailable without the error text", fault)
 	}
 }
@@ -203,7 +203,7 @@ func TestBitwardenVaultStatusHoldsTheDeclaredServerAndSession(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			fakeVault(t, c.configure)
 			fault := runtime.BitwardenVault{}.Status(fixtureServerURL)
-			if fault == nil || fault.Code != domain.VaultUnavailable || !strings.Contains(fault.Reason, c.want) {
+			if fault == nil || fault.Code != repository.VaultUnavailable || !strings.Contains(fault.Reason, c.want) {
 				t.Fatalf("fault = %+v, want unavailable with %q", fault, c.want)
 			}
 		})
@@ -304,11 +304,11 @@ func TestBitwardenVaultRefusesWhatItCannotStage(t *testing.T) {
 	logPath := fakeVault(t, nil)
 	vault := runtime.BitwardenVault{}
 	for _, name := range []string{"", "a/b", `a\b`, ".", ".."} {
-		if _, fault := vault.AddAttachment("item-1", name, []byte("x")); fault == nil || fault.Code != domain.VaultRefused {
+		if _, fault := vault.AddAttachment("item-1", name, []byte("x")); fault == nil || fault.Code != repository.VaultRefused {
 			t.Fatalf("attachment name %q = %+v, want refused", name, fault)
 		}
 	}
-	if _, fault := vault.AddAttachment("item-missing", "service.json.g0001", []byte("x")); fault == nil || fault.Code != domain.VaultUnavailable {
+	if _, fault := vault.AddAttachment("item-missing", "service.json.g0001", []byte("x")); fault == nil || fault.Code != repository.VaultUnavailable {
 		t.Fatalf("attachment to a missing item = %+v", fault)
 	}
 	if calls, err := fakebw.ReadLog(logPath); err != nil || len(calls) != 1 {

@@ -1,0 +1,44 @@
+=== clean (text)
+$ rhino md naming validate
+exit: 0
+stdout:
+|[naming] checked 1 file, no findings
+|[naming] scanned good-name.md
+stderr:
+
+=== clean (json)
+$ rhino md naming validate --output json
+exit: 0
+stdout:
+|{"schemaVersion":1,"command":"naming","exitCode":0,"subject":"file","inspected":1,"scanned":["good-name.md"],"notes":[],"violations":[]}
+stderr:
+
+=== findings (text)
+$ rhino md naming validate
+exit: 1
+stdout:
+|[naming] checked 1 file, 1 finding
+|[naming] scanned Bad_Name.md
+stderr:
+|[naming] Bad_Name.md: is not named in the declared kebab-case style
+
+=== findings (json)
+$ rhino md naming validate --output json
+exit: 1
+stdout:
+|{"schemaVersion":1,"command":"naming","exitCode":1,"subject":"file","inspected":1,"scanned":["Bad_Name.md"],"notes":[],"violations":[{"kind":"invalid-md-name","path":"Bad_Name.md","message":"is not named in the declared kebab-case style"}]}
+stderr:
+
+=== undeclared (text)
+$ rhino md naming validate
+exit: 2
+stdout:
+stderr:
+|rhino: [naming] policies.markdown.naming is not declared, and RHINO holds no default for it
+
+=== undeclared (json)
+$ rhino md naming validate --output json
+exit: 2
+stdout:
+stderr:
+|{"schemaVersion":1,"error":{"code":"rhino.config.undeclared","message":"[naming] policies.markdown.naming is not declared, and RHINO holds no default for it"}}

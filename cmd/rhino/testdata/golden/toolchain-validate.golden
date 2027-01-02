@@ -1,0 +1,55 @@
+=== satisfied (text)
+$ rhino toolchain validate
+exit: 0
+stdout:
+|[toolchain-validate] checked 1 declared toolchains, no findings
+stderr:
+
+=== satisfied (json)
+$ rhino toolchain validate --output json
+exit: 0
+stdout:
+|{"command":"toolchain-validate","exitCode":0,"inspected":1,"schemaVersion":1}
+stderr:
+
+=== wrong version (text)
+$ rhino toolchain validate
+exit: 1
+stdout:
+stderr:
+|[toolchain-validate] formatter: version-mismatch
+
+=== wrong version (json)
+$ rhino toolchain validate --output json
+exit: 1
+stdout:
+|{"command":"toolchain-validate","exitCode":1,"findings":[{"rule":"version-mismatch","toolchain":"formatter"}],"schemaVersion":1}
+stderr:
+
+=== tool absent (text)
+$ rhino toolchain validate
+exit: 1
+stdout:
+stderr:
+|[toolchain-validate] formatter: unavailable
+
+=== tool absent (json)
+$ rhino toolchain validate --output json
+exit: 1
+stdout:
+|{"command":"toolchain-validate","exitCode":1,"findings":[{"rule":"unavailable","toolchain":"formatter"}],"schemaVersion":1}
+stderr:
+
+=== undeclared (text)
+$ rhino toolchain validate
+exit: 2
+stdout:
+stderr:
+|rhino: toolchains section is not declared
+
+=== undeclared (json)
+$ rhino toolchain validate --output json
+exit: 2
+stdout:
+stderr:
+|{"schemaVersion":1,"error":{"code":"rhino.config.undeclared","message":"toolchains section is not declared"}}

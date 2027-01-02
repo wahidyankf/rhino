@@ -4,14 +4,12 @@ package application
 
 import (
 	"fmt"
-	"slices"
 	"strings"
-	"time"
 	"unicode"
 	"unicode/utf8"
 
 	"github.com/wahidyankf/rhino/internal/application/config"
-	"github.com/wahidyankf/rhino/internal/domain"
+	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
 // frontmatterSurface is one declared surface: a glob plus the schema it
@@ -31,32 +29,34 @@ type frontmatterEntry struct {
 	value string
 }
 
-func frontmatterValidate(document *config.Document, tree Tree, format Format) Outcome {
+// CheckFrontmatter reports the governed files whose front matter breaks its
+// surface's schema.
+func CheckFrontmatter(document *config.Document, tree Tree) *Report {
 	mapping, ok := document.PolicyGroup("markdown", validatorFrontmatter)
 	if !ok {
-		return undeclaredPolicy(validatorFrontmatter, subjectFile, "policies.markdown.frontmatter", format)
+		return undeclaredReport(validatorFrontmatter, subjectFile, "policies.markdown.frontmatter")
 	}
 	surfaces, refusal := decodeFrontmatter(mapping)
 	if refusal != nil {
-		return frontmatterRefused(format, domain.ConfigUnusable, refusal.Error())
+		return frontmatterRefused(repository.ConfigUnusable, refusal.Error())
 	}
 	globs := frontmatterGlobs(surfaces)
 	if err := compileGlobs(globs); err != nil {
-		return frontmatterRefused(format, domain.ConfigUnusable, "md-frontmatter.surfaces: "+err.Error())
+		return frontmatterRefused(repository.ConfigUnusable, "md-frontmatter.surfaces: "+err.Error())
 	}
 	shared, err := document.ScanExcludeDirectories()
 	if err != nil {
-		return frontmatterRefused(format, domain.ConfigUnusable, err.Error())
+		return frontmatterRefused(repository.ConfigUnusable, err.Error())
 	}
 	files, surfaceErr := surfaceFiles(tree, globs, shared)
 	if surfaceErr != nil {
-		return frontmatterRefused(format, surfaceErr.code, surfaceErr.reason)
+		return frontmatterRefused(surfaceErr.code, surfaceErr.reason)
 	}
 	report := NewReport(validatorFrontmatter, subjectFile)
 	for _, file := range files {
 		text, governed, unreadable := governedText(tree, file, globs)
 		if unreadable != "" {
-			return frontmatterRefused(format, domain.FileUnreadable, unreadable)
+			return frontmatterRefused(repository.FileUnreadable, unreadable)
 		}
 		if governed < 0 {
 			continue
@@ -65,7 +65,7 @@ func frontmatterValidate(document *config.Document, tree Tree, format Format) Ou
 		report.Inspected++
 		inspectFrontmatter(file.path, text, surfaces[governed], report)
 	}
-	return report.Render(format)
+	return report
 }
 
 // compileGlobs refuses the first glob that does not compile against a probe
@@ -360,52 +360,10 @@ func unquoted(value string) string {
 	return value
 }
 
-// isISODate reports YYYY-MM-DD dates the calendar actually has. The calendar
-// check is the point: a well-shaped 2026-02-30 is the failure a pattern match
-// cannot see.
-func isISODate(value string) bool {
-	year, rest, found := strings.Cut(value, "-")
-	month, day, foundDay := strings.Cut(rest, "-")
-	if !found || !foundDay || !isISODateShape(year, month, day) {
-		return false
-	}
-	monthNumber, dayNumber := digits(month), digits(day)
-	return monthNumber >= 1 && monthNumber <= 12 && dayNumber >= 1 && dayNumber <= daysIn(digits(year), monthNumber)
-}
-
-// isISODateShape reports whether the parts are four, two and two decimal
-// digits.
-func isISODateShape(year, month, day string) bool {
-	if len(year) != 4 || len(month) != 2 || len(day) != 2 {
-		return false
-	}
-	return strings.IndexFunc(year+month+day, func(character rune) bool { return character < '0' || character > '9' }) < 0
-}
-
-func digits(value string) int {
-	number := 0
-	for i := range len(value) {
-		number = number*decimalBase + int(value[i]-'0')
-	}
-	return number
-}
-
-// daysIn reports how many days a month of the Gregorian calendar has: day zero
-// of the next month is the last day of this one.
-func daysIn(year, month int) int {
-	return time.Date(year, time.Month(month)+1, 0, 0, 0, 0, 0, time.UTC).Day()
-}
-
-// decimalBase is the base of the digit runs the validators read.
-const decimalBase = 10
-
-func contains(values []string, want string) bool {
-	return slices.Contains(values, want)
-}
-
-func frontmatterRefused(format Format, code domain.ErrorCode, reason string) Outcome {
+// frontmatterRefused is a front matter run that did not happen.
+func frontmatterRefused(code repository.ErrorCode, reason string) *Report {
 	report := NewReport(validatorFrontmatter, subjectFile)
 	report.Refusal = &reason
 	report.RefusalCode = code
-	return report.Render(format)
+	return report
 }

@@ -14,6 +14,7 @@ Where a page here and [`specs/behaviours/`](../../specs/behaviours/README.md) di
 - [JSON output](./json-output.md) — validation result envelopes and command-specific status documents.
 - [Configuration](./configuration.md) — the grouped v2 contract and stable predecessor handling.
 - [Gate inventory](./gate-inventory.md) — every check the repository runs, with its scope, surface, and test location.
+- [Shell files](./shell-files.md) — why each tracked shell file stays, or the batch that ports it.
 - [Stack adoption](./stack-adoption.md) — the pinned tool versions and each deviation from the shared baseline.
 - [Security waivers and overrides](./security-waivers.md) — accepted advisories, dependency overrides, and suppressions.
 - [Resource-aware development](./resource-aware-development.md) — the rule for local compute under HIPPO, and its exit

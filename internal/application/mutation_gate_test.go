@@ -5,6 +5,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/wahidyankf/rhino/internal/bdd/world"
+	platformcli "github.com/wahidyankf/rhino/internal/platform/cli"
+
 	"github.com/wahidyankf/rhino/internal/application"
 )
 
@@ -40,9 +43,8 @@ func mutationTree() *memoryTree {
 	return tree
 }
 
-func runMutationGate(tree *memoryTree, mutations application.MutationRunner, launcher *stubLauncher, flags ...string) application.Outcome {
-	return application.ExecuteWithMutations(tree, args(append([]string{"gate", "run"}, flags...)...), nil,
-		launcher, nil, nil, nil, nil, mutations)
+func runMutationGate(tree *memoryTree, mutations application.MutationRunner, launcher *stubLauncher, flags ...string) platformcli.Outcome {
+	return world.Execute(tree, args(append([]string{"gate", "run"}, flags...)...), nil, world.Ports{Launcher: launcher, Mutations: mutations})
 }
 
 // TestMutationGateAppliesToTheIndexOnPreCommit proves a pre-commit mutation
@@ -183,15 +185,14 @@ func TestMutationGateWithoutABoundaryRefusesBeforeAnyWrite(t *testing.T) {
 
 	tree := mutationTree()
 	launcher := &stubLauncher{}
-	outcome := application.ExecuteWithLauncher(tree, args("gate", "run", "--surface", "pre-commit"), nil, launcher)
+	outcome := world.Execute(tree, args("gate", "run", "--surface", "pre-commit"), nil, world.Ports{Launcher: launcher})
 	if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "no index mutation boundary") {
 		t.Fatalf("unwired boundary not refused: %+v", outcome)
 	}
 	if len(launcher.seen) != 0 {
 		t.Fatalf("child started without a boundary: %v", launcher.seen)
 	}
-	replay := application.ExecuteWithLauncher(tree,
-		args("gate", "run", "--surface", "pull-request", "--base", "aaaaaaa", "--head", "bbbbbbb"), nil, launcher)
+	replay := world.Execute(tree, args("gate", "run", "--surface", "pull-request", "--base", "aaaaaaa", "--head", "bbbbbbb"), nil, world.Ports{Launcher: launcher})
 	if replay.ExitCode != 2 || !strings.Contains(replay.Stderr, "no disposable pull-request replay boundary") {
 		t.Fatalf("unwired replay not refused: %+v", replay)
 	}

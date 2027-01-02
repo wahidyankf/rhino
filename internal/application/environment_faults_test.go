@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/rhino/internal/application"
+	"github.com/wahidyankf/rhino/internal/bdd/world"
 )
 
 // TestEnvironmentCleanJSONNamesTheCommand proves a clean validation in JSON
@@ -42,7 +42,7 @@ func TestEnvironmentRestoreRefusesAnEscapingOrUnwritableRequest(t *testing.T) {
 
 		tree := envConfig("environment:\n  examples:\n    - source: .env.example\n      target: .env.fixture\n")
 		tree.files["saved/.env.fixture"] = "SYNTHETIC=restored\n"
-		outcome := application.Execute(tree, args("env", "restore", "--dir", "saved"), nil)
+		outcome := world.Execute(tree, args("env", "restore", "--dir", "saved"), nil, world.Ports{})
 		if outcome.ExitCode == 0 || !strings.Contains(outcome.Stderr, "no environment write boundary") {
 			t.Fatalf("restore without a store not refused: %+v", outcome)
 		}

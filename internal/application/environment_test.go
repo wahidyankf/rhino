@@ -4,8 +4,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/wahidyankf/rhino/internal/bdd/world"
+	platformcli "github.com/wahidyankf/rhino/internal/platform/cli"
+
 	"github.com/wahidyankf/rhino/internal/application"
-	"github.com/wahidyankf/rhino/internal/domain"
+	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
 // envTree is a memory tree with link-aware reads and an optional Git index
@@ -188,12 +191,12 @@ func envConfig(body string) *envTree {
 	return tree
 }
 
-func runEnv(tree *envTree, store *memoryEnvStore, words ...string) application.Outcome {
+func runEnv(tree *envTree, store *memoryEnvStore, words ...string) platformcli.Outcome {
 	var s application.EnvironmentStore
 	if store != nil {
 		s = store
 	}
-	return application.ExecuteWithStores(tree, args(words...), nil, nil, s)
+	return world.Execute(tree, args(words...), nil, world.Ports{Environment: s})
 }
 
 //nolint:cyclop // Each branch is an independent assertion that fails the test, so the test has no control flow of its own.
@@ -241,17 +244,17 @@ func TestEnvironmentInitRefusesUnusablePolicy(t *testing.T) {
 		name   string
 		config string
 		setup  func(*envTree)
-		code   domain.ErrorCode
+		code   repository.ErrorCode
 		want   string
 	}{
-		{"absent section", "", nil, domain.ConfigUndeclared, "environment section is not declared"},
-		{"empty examples", "environment: {}\n", nil, domain.ConfigUndeclared, "declares no example targets"},
-		{"escaping source", "environment:\n  examples:\n    - source: ../outside\n      target: .env.generated\n", nil, domain.PathEscapesRoot, "leaves the repository root"},
-		{"same source and target", "environment:\n  examples:\n    - source: .env.example\n      target: .env.example\n", func(tr *envTree) { tr.files[".env.example"] = "x\n" }, domain.ConfigUnusable, "source and target are the same"},
-		{"duplicate target", "environment:\n  examples:\n    - source: a.example\n      target: .env.generated\n    - source: b.example\n      target: .env.generated\n", func(tr *envTree) { tr.files["a.example"] = "a\n"; tr.files["b.example"] = "b\n" }, domain.ConfigUnusable, "declared more than once"},
-		{"missing source", "environment:\n  examples:\n    - source: missing.example\n      target: .env.generated\n", nil, domain.FileMissing, "is missing"},
-		{"unreadable source", "environment:\n  examples:\n    - source: .env.example\n      target: .env.generated\n", func(tr *envTree) { tr.files[".env.example"] = "x\n"; tr.unread[".env.example"] = true }, domain.FileUnreadable, "is unreadable"},
-		{"link source", "environment:\n  examples:\n    - source: .env.example\n      target: .env.generated\n", func(tr *envTree) { tr.files[".env.example"] = "x\n"; tr.links[".env.example"] = true }, domain.FileUnreadable, "is unreadable"},
+		{"absent section", "", nil, repository.ConfigUndeclared, "environment section is not declared"},
+		{"empty examples", "environment: {}\n", nil, repository.ConfigUndeclared, "declares no example targets"},
+		{"escaping source", "environment:\n  examples:\n    - source: ../outside\n      target: .env.generated\n", nil, repository.PathEscapesRoot, "leaves the repository root"},
+		{"same source and target", "environment:\n  examples:\n    - source: .env.example\n      target: .env.example\n", func(tr *envTree) { tr.files[".env.example"] = "x\n" }, repository.ConfigUnusable, "source and target are the same"},
+		{"duplicate target", "environment:\n  examples:\n    - source: a.example\n      target: .env.generated\n    - source: b.example\n      target: .env.generated\n", func(tr *envTree) { tr.files["a.example"] = "a\n"; tr.files["b.example"] = "b\n" }, repository.ConfigUnusable, "declared more than once"},
+		{"missing source", "environment:\n  examples:\n    - source: missing.example\n      target: .env.generated\n", nil, repository.FileMissing, "is missing"},
+		{"unreadable source", "environment:\n  examples:\n    - source: .env.example\n      target: .env.generated\n", func(tr *envTree) { tr.files[".env.example"] = "x\n"; tr.unread[".env.example"] = true }, repository.FileUnreadable, "is unreadable"},
+		{"link source", "environment:\n  examples:\n    - source: .env.example\n      target: .env.generated\n", func(tr *envTree) { tr.files[".env.example"] = "x\n"; tr.links[".env.example"] = true }, repository.FileUnreadable, "is unreadable"},
 	} {
 		tree := envConfig(testCase.config)
 		if testCase.setup != nil {
@@ -407,26 +410,26 @@ func TestEnvironmentRefusesWithoutAWriteBoundary(t *testing.T) {
 	tree := envConfig("environment:\n  examples:\n    - source: .env.example\n      target: .env.generated\n")
 	tree.files[".env.example"] = "EXAMPLE_KEY=placeholder\n"
 
-	planned := application.Execute(tree, args("env", "init"), nil)
+	planned := world.Execute(tree, args("env", "init"), nil, world.Ports{})
 	if planned.ExitCode != 0 {
 		t.Fatalf("plan needs no boundary: %+v", planned)
 	}
-	if outcome := application.Execute(tree, args("env", "init", "--apply"), nil); outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "no environment write boundary") {
+	if outcome := world.Execute(tree, args("env", "init", "--apply"), nil, world.Ports{}); outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "no environment write boundary") {
 		t.Fatalf("unwired init did not refuse: %+v", outcome)
 	}
 
 	backed := envConfig("environment:\n  examples:\n    - source: .env.example\n      target: .env.saved\n")
 	backed.files[".env.saved"] = "SAVED_KEY=placeholder\n"
-	if outcome := application.Execute(backed, args("env", "backup", "--dir", "saved"), nil); outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "no environment write boundary") {
+	if outcome := world.Execute(backed, args("env", "backup", "--dir", "saved"), nil, world.Ports{}); outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "no environment write boundary") {
 		t.Fatalf("unwired backup did not refuse: %+v", outcome)
 	}
 
 	empty := envConfig("environment: {}\n")
-	if outcome := application.Execute(empty, args("env", "backup", "--dir", "saved"), nil); outcome.ExitCode != 0 {
+	if outcome := world.Execute(empty, args("env", "backup", "--dir", "saved"), nil, world.Ports{}); outcome.ExitCode != 0 {
 		t.Fatalf("empty backup needs no boundary: %+v", outcome)
 	}
 
-	if outcome := application.Execute(tree, args("env", "validate"), nil); outcome.ExitCode != 0 {
+	if outcome := world.Execute(tree, args("env", "validate"), nil, world.Ports{}); outcome.ExitCode != 0 {
 		t.Fatalf("validate needs no boundary: %+v", outcome)
 	}
 }
@@ -559,7 +562,7 @@ func TestEnvironmentValidateRefusesUnreadableDetectorSources(t *testing.T) {
 	}
 	plain := newMemoryTree("/root")
 	plain.files["repo-config.yml"] = "schema: rhino/repo-config/v2\nenvironment:\n  staged:\n    forbidden: [sec*]\n"
-	if outcome := application.Execute(plain, args("env", "validate"), nil); outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "no Git index snapshot boundary") {
+	if outcome := world.Execute(plain, args("env", "validate"), nil, world.Ports{}); outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "no Git index snapshot boundary") {
 		t.Fatalf("index-less tree: %+v", outcome)
 	}
 }

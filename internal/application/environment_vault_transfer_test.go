@@ -4,13 +4,15 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"runtime"
 	"sort"
 	"strings"
 	"testing"
 
+	"github.com/wahidyankf/rhino/internal/bdd/world"
+	platformcli "github.com/wahidyankf/rhino/internal/platform/cli"
+
 	"github.com/wahidyankf/rhino/internal/application"
-	"github.com/wahidyankf/rhino/internal/domain"
+	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 	"github.com/wahidyankf/rhino/tests/bdd/vault/fakebw"
 )
 
@@ -141,9 +143,8 @@ func (f *faultyVault) DeleteAttachment(itemID, attachmentID string) *application
 }
 
 // runTransfer runs one env command with the given ports.
-func runTransfer(tree *memoryTree, vault application.SecretVault, files application.VaultFileStore, args ...string) application.Outcome {
-	return application.ExecuteWithVault(tree, args, nil, nil, nil, nil, nil, nil, nil,
-		application.VaultPorts{Vault: vault, Files: files}, runtime.GOOS)
+func runTransfer(tree *memoryTree, vault application.SecretVault, files application.VaultFileStore, args ...string) platformcli.Outcome {
+	return world.Execute(tree, args, nil, world.Ports{Vault: vault, VaultFiles: files})
 }
 
 // addLogin stores a login item with password under name.
@@ -171,7 +172,7 @@ func sortedKeysOf(values map[string]string) []string {
 
 // expectRefusal asserts exit 2 and a non-empty refusal. A JSON refusal also
 // names its closed code, which a text refusal does not print by design.
-func expectRefusal(t *testing.T, outcome application.Outcome, code domain.ErrorCode) {
+func expectRefusal(t *testing.T, outcome platformcli.Outcome, code repository.ErrorCode) {
 	t.Helper()
 	if outcome.ExitCode != 2 {
 		t.Fatalf("exit = %d, want 2; stdout %q stderr %q", outcome.ExitCode, outcome.Stdout, outcome.Stderr)
@@ -202,7 +203,7 @@ func TestEnvironmentVaultRefusesBeforeAnyVaultCall(t *testing.T) {
 			} else {
 				ports = application.VaultPorts{Vault: vault, Files: &recordingStore{tree: tree}}
 			}
-			outcome := application.ExecuteWithVault(tree, item.args, nil, nil, nil, nil, nil, nil, nil, ports, runtime.GOOS)
+			outcome := world.Execute(tree, item.args, nil, world.Ports{Vault: ports.Vault, VaultFiles: ports.Files})
 			expectRefusal(t, outcome, item.code)
 		})
 	}
@@ -214,7 +215,7 @@ type environmentVaultRefusesBeforeAnyVaultCallCase struct {
 	config string
 	ports  func(*memorySecretVault) application.VaultPorts
 	args   []string
-	code   domain.ErrorCode
+	code   repository.ErrorCode
 }
 
 // environmentVaultRefusesBeforeAnyVaultCallCases returns the cases TestEnvironmentVaultRefusesBeforeAnyVaultCall runs.
@@ -224,46 +225,46 @@ func environmentVaultRefusesBeforeAnyVaultCallCases() []environmentVaultRefusesB
 			name:   "no vault declared",
 			config: "schema: rhino/repo-config/v2\n",
 			args:   []string{"env", "pull", "--output", "json"},
-			code:   domain.ConfigUndeclared,
+			code:   repository.ConfigUndeclared,
 		},
 		{
 			name:   "vault is not a mapping",
 			config: "schema: rhino/repo-config/v2\nenvironment:\n  vault: 5\n",
 			args:   []string{"env", "pull", "--output", "json"},
-			code:   domain.ConfigUnusable,
+			code:   repository.ConfigUnusable,
 		},
 		{
 			name:   "manifest breaks a rule",
 			config: strings.Replace(fixtureConfig(fixtureEnvEntry), "provider: bitwarden", "provider: other", 1),
 			args:   []string{"env", "pull", "--output", "json"},
-			code:   domain.ConfigUnusable,
+			code:   repository.ConfigUnusable,
 		},
 		{
 			name: "field override this build does not read",
 			config: fixtureConfig("      - path: config/app.env\n        class: vault\n        form: env\n        app: web\n" +
 				"        env: local\n        keys:\n          - key: ALPHA_KEY\n            field: notes\n"),
 			args: []string{"env", "pull", "--output", "json"},
-			code: domain.ConfigUnusable,
+			code: repository.ConfigUnusable,
 		},
 		{
 			name:   "entry names no declared vault entry",
 			config: fixtureConfig(fixtureEnvEntry),
 			args:   []string{"env", "diff", "--entry", "config/other.env", "--output", "json"},
-			code:   domain.ConfigUndeclared,
+			code:   repository.ConfigUndeclared,
 		},
 		{
 			name: "entry names a derived entry",
 			config: fixtureConfig(fixtureEnvEntry,
 				"      - path: config/derived.env\n        class: derived\n        reason: built by a tool\n        by: tool\n"),
 			args: []string{"env", "diff", "--entry", "config/derived.env", "--output", "json"},
-			code: domain.ConfigUndeclared,
+			code: repository.ConfigUndeclared,
 		},
 		{
 			name:   "no vault provider is wired",
 			config: fixtureConfig(fixtureEnvEntry),
 			ports:  func(*memorySecretVault) application.VaultPorts { return application.VaultPorts{} },
 			args:   []string{"env", "push", "--output", "json"},
-			code:   domain.VaultUnavailable,
+			code:   repository.VaultUnavailable,
 		},
 		{
 			name:   "pull without a local file store",
@@ -272,7 +273,7 @@ func environmentVaultRefusesBeforeAnyVaultCallCases() []environmentVaultRefusesB
 				return application.VaultPorts{Vault: v}
 			},
 			args: []string{"env", "pull", "--output", "json"},
-			code: domain.FileUnwritable,
+			code: repository.FileUnwritable,
 		},
 	}
 }
@@ -291,11 +292,11 @@ func TestEnvironmentVaultRefusesAnUnusableSession(t *testing.T) {
 			tree := transferTree(fixtureConfig(fixtureEnvEntry))
 			tree.files["config/app.env"] = "ALPHA_KEY=marker-local\n"
 			vault := newFaultyVault(inner, map[string]*application.VaultFault{
-				"Status": {Code: domain.VaultUnavailable, Reason: "the vault is not unlocked"},
+				"Status": {Code: repository.VaultUnavailable, Reason: "the vault is not unlocked"},
 			})
 			store := &recordingStore{tree: tree}
 			outcome := runTransfer(tree, vault, store, "env", command, "--output", "json")
-			expectRefusal(t, outcome, domain.VaultUnavailable)
+			expectRefusal(t, outcome, repository.VaultUnavailable)
 			if len(store.writes) != 0 || vault.calls["Find"] != 0 || vault.calls["CreateLogin"] != 0 {
 				t.Fatalf("a refused session still reached the vault or the disk: writes=%d calls=%v",
 					len(store.writes), vault.calls)
@@ -335,7 +336,7 @@ func pullALocalLinkOnThePathRefusesTheRun(t *testing.T) {
 	tree := transferTree(fixtureConfig(fixtureEnvEntry))
 	tree.escapes["config/app.env"] = true
 	outcome := runTransfer(tree, vault, &recordingStore{tree: tree}, "env", "pull")
-	expectRefusal(t, outcome, domain.PathEscapesRoot)
+	expectRefusal(t, outcome, repository.PathEscapesRoot)
 }
 
 // pullALocalFileThatHoldsNoTextRefusesTheRun checks that a local file that holds no text refuses the run.
@@ -348,7 +349,7 @@ func pullALocalFileThatHoldsNoTextRefusesTheRun(t *testing.T) {
 	tree := transferTree(fixtureConfig(fixtureEnvEntry))
 	tree.binary["config/app.env"] = true
 	outcome := runTransfer(tree, vault, &recordingStore{tree: tree}, "env", "pull")
-	expectRefusal(t, outcome, domain.FileUnreadable)
+	expectRefusal(t, outcome, repository.FileUnreadable)
 }
 
 // pullAnUnreadableLocalFileRefusesTheRun checks that an unreadable local file refuses the run.
@@ -361,7 +362,7 @@ func pullAnUnreadableLocalFileRefusesTheRun(t *testing.T) {
 	tree := transferTree(fixtureConfig(fixtureEnvEntry))
 	tree.unreadable["config/app.env"] = true
 	outcome := runTransfer(tree, vault, &recordingStore{tree: tree}, "env", "pull")
-	expectRefusal(t, outcome, domain.FileUnreadable)
+	expectRefusal(t, outcome, repository.FileUnreadable)
 }
 
 // pullANoteMissingFromTheVaultIsAFindingAndTheCleanEntryIsWritten checks that a note missing from the vault is a finding, and the clean entry is written.
@@ -417,10 +418,10 @@ func pullAFailedAttachmentDownloadRefusesTheRun(t *testing.T) {
 	addNote(v, map[string]string{"service.json.g0001": "x"})
 	tree := transferTree(fixtureConfig(fixtureFileEntry))
 	vault := newFaultyVault(inner, map[string]*application.VaultFault{
-		"ReadAttachment": {Code: domain.VaultUnavailable, Reason: "the vault provider did not complete the call"},
+		"ReadAttachment": {Code: repository.VaultUnavailable, Reason: "the vault provider did not complete the call"},
 	})
 	outcome := runTransfer(tree, vault, &recordingStore{tree: tree}, "env", "pull")
-	expectRefusal(t, outcome, domain.VaultUnavailable)
+	expectRefusal(t, outcome, repository.VaultUnavailable)
 }
 
 // pullAFailedItemLookupRefusesTheRun checks that a failed item lookup refuses the run.
@@ -430,10 +431,10 @@ func pullAFailedItemLookupRefusesTheRun(t *testing.T) {
 	_, inner := fixtureVault()
 	tree := transferTree(fixtureConfig(fixtureEnvEntry))
 	vault := newFaultyVault(inner, map[string]*application.VaultFault{
-		"Find": {Code: domain.VaultRefused, Reason: "the vault provider answered something this build does not understand"},
+		"Find": {Code: repository.VaultRefused, Reason: "the vault provider answered something this build does not understand"},
 	})
 	outcome := runTransfer(tree, vault, &recordingStore{tree: tree}, "env", "pull")
-	expectRefusal(t, outcome, domain.VaultRefused)
+	expectRefusal(t, outcome, repository.VaultRefused)
 }
 
 // pullAValueWithALineBreakRefusesTheRun checks that a value with a line break refuses the run.
@@ -445,7 +446,7 @@ func pullAValueWithALineBreakRefusesTheRun(t *testing.T) {
 	addLogin(v, "example/fixture/web/local/beta-key", "marker-beta")
 	tree := transferTree(fixtureConfig(fixtureEnvEntry))
 	outcome := runTransfer(tree, vault, &recordingStore{tree: tree}, "env", "pull")
-	expectRefusal(t, outcome, domain.VaultRefused)
+	expectRefusal(t, outcome, repository.VaultRefused)
 	if strings.Contains(outcome.Stderr, "marker") {
 		t.Fatalf("refusal printed a value: %q", outcome.Stderr)
 	}
@@ -478,7 +479,7 @@ func pullAWriteTheStoreRefusesIsReportedAndExits2(t *testing.T) {
 	addLogin(v, "example/fixture/web/local/beta-key", "marker-beta")
 	tree := transferTree(fixtureConfig(fixtureEnvEntry))
 	outcome := runTransfer(tree, vault, &recordingStore{tree: tree, err: errors.New("disk full")}, "env", "pull")
-	expectRefusal(t, outcome, domain.FileUnwritable)
+	expectRefusal(t, outcome, repository.FileUnwritable)
 }
 
 // pullAFileThatAlreadyMatchesWritesNothingAndIsIdentical checks that a file that already matches writes nothing and is identical.
@@ -579,7 +580,7 @@ func environmentVaultPushSeedsAndReportsAnUnparseableLocalFileRefusesBefore(t *t
 	tree := transferTree(fixtureConfig(fixtureEnvEntry))
 	tree.files["config/app.env"] = "ALPHA_KEY=marker-alpha\nthis is not a line\n"
 	outcome := runTransfer(tree, vault, &recordingStore{tree: tree}, "env", "push")
-	expectRefusal(t, outcome, domain.FileUnreadable)
+	expectRefusal(t, outcome, repository.FileUnreadable)
 	if !strings.Contains(outcome.Stderr, "line 2") || strings.Contains(outcome.Stderr, "this is not") {
 		t.Fatalf("refusal must name the line number only: %q", outcome.Stderr)
 	}
@@ -711,7 +712,7 @@ func environmentVaultPushSeedsAndReportsANoteWhoseUploadDoesNotVerifyKeepsT(t *t
 	tree := transferTree(fixtureConfig(fixtureFileEntry))
 	tree.files["config/service.json"] = "marker-new"
 	outcome := runTransfer(tree, vault, &recordingStore{tree: tree}, "env", "push", "--overwrite")
-	expectRefusal(t, outcome, domain.VaultRefused)
+	expectRefusal(t, outcome, repository.VaultRefused)
 	value.Corrupt = false
 	attachments := value.Views("example/fixture/api/local/service-config")[0].Attachments
 	if len(attachments) != 1 || attachments["service.json.g0001"] != "marker-old" {
@@ -723,7 +724,7 @@ func environmentVaultPushSeedsAndReportsANoteWhoseUploadDoesNotVerifyKeepsT(t *t
 func environmentVaultPushSeedsAndReportsProviderFaultsOnEachChangeRefuseThe(t *testing.T) {
 	t.Parallel()
 
-	unavailable := &application.VaultFault{Code: domain.VaultUnavailable, Reason: "the vault provider did not complete the call"}
+	unavailable := &application.VaultFault{Code: repository.VaultUnavailable, Reason: "the vault provider did not complete the call"}
 	cases := environmentVaultPushSeedsAndReportsCases()
 	for _, item := range cases {
 		t.Run(item.name, func(t *testing.T) {
@@ -735,7 +736,7 @@ func environmentVaultPushSeedsAndReportsProviderFaultsOnEachChangeRefuseThe(t *t
 			maps.Copy(tree.files, item.localFiles)
 			vault := newFaultyVault(inner, map[string]*application.VaultFault{item.fail: unavailable})
 			outcome := runTransfer(tree, vault, &recordingStore{tree: tree}, "env", "push", "--overwrite")
-			expectRefusal(t, outcome, domain.VaultUnavailable)
+			expectRefusal(t, outcome, repository.VaultUnavailable)
 		})
 	}
 }
@@ -751,10 +752,10 @@ func environmentVaultPushSeedsAndReportsAFailedDeleteOfThePreviousGeneratio(t *t
 	tree := transferTree(fixtureConfig(fixtureFileEntry))
 	tree.files["config/service.json"] = "marker-third"
 	vault := newFaultyVault(inner, map[string]*application.VaultFault{
-		"DeleteAttachment": {Code: domain.VaultUnavailable, Reason: "the vault provider did not complete the call"},
+		"DeleteAttachment": {Code: repository.VaultUnavailable, Reason: "the vault provider did not complete the call"},
 	})
 	outcome := runTransfer(tree, vault, &recordingStore{tree: tree}, "env", "push", "--overwrite")
-	expectRefusal(t, outcome, domain.VaultUnavailable)
+	expectRefusal(t, outcome, repository.VaultUnavailable)
 }
 
 // environmentVaultPushSeedsAndReportsAFailedItemLookupRefusesTheRun checks that a failed item lookup refuses the run.
@@ -765,10 +766,10 @@ func environmentVaultPushSeedsAndReportsAFailedItemLookupRefusesTheRun(t *testin
 	tree := transferTree(fixtureConfig(fixtureEnvEntry))
 	tree.files["config/app.env"] = "ALPHA_KEY=a\nBETA_KEY=b\n"
 	vault := newFaultyVault(inner, map[string]*application.VaultFault{
-		"Find": {Code: domain.VaultRefused, Reason: "the vault provider answered something this build does not understand"},
+		"Find": {Code: repository.VaultRefused, Reason: "the vault provider answered something this build does not understand"},
 	})
 	outcome := runTransfer(tree, vault, &recordingStore{tree: tree}, "env", "push")
-	expectRefusal(t, outcome, domain.VaultRefused)
+	expectRefusal(t, outcome, repository.VaultRefused)
 }
 
 // environmentVaultPushSeedsAndReportsAFileNoteThatCannotBeReadBackRefuse checks that a file note that cannot be read back refuses the run.
@@ -780,10 +781,10 @@ func environmentVaultPushSeedsAndReportsAFileNoteThatCannotBeReadBackRefuse(t *t
 	tree := transferTree(fixtureConfig(fixtureFileEntry))
 	tree.files["config/service.json"] = "marker-new"
 	vault := newFaultyVault(inner, map[string]*application.VaultFault{
-		"ReadAttachment": {Code: domain.VaultUnavailable, Reason: "the vault provider did not complete the call"},
+		"ReadAttachment": {Code: repository.VaultUnavailable, Reason: "the vault provider did not complete the call"},
 	})
 	outcome := runTransfer(tree, vault, &recordingStore{tree: tree}, "env", "push", "--overwrite")
-	expectRefusal(t, outcome, domain.VaultUnavailable)
+	expectRefusal(t, outcome, repository.VaultUnavailable)
 }
 
 // environmentVaultPushSeedsAndReportsAFileNoteHeldTwiceIsAmbiguous checks that a file note held twice is ambiguous.
@@ -878,7 +879,7 @@ func environmentVaultDiffReportsByNameAnUnparseableLocalFileRefuses(t *testing.T
 	tree := transferTree(fixtureConfig(fixtureEnvEntry))
 	tree.files["config/app.env"] = "ALPHA_KEY='unterminated\n"
 	outcome := runTransfer(tree, vault, &recordingStore{tree: tree}, "env", "diff")
-	expectRefusal(t, outcome, domain.FileUnreadable)
+	expectRefusal(t, outcome, repository.FileUnreadable)
 }
 
 // environmentVaultDiffReportsByNameUndeclaredKeysAMissingLocalKeyAndDiff checks that undeclared keys, a missing local key, and differences are each named.
@@ -1007,10 +1008,10 @@ func environmentVaultDiffReportsByNameAFileEntryReadThatFailsRefusesTheRun(t *te
 	tree := transferTree(fixtureConfig(fixtureFileEntry))
 	tree.files["config/service.json"] = "a"
 	vault := newFaultyVault(inner, map[string]*application.VaultFault{
-		"ReadAttachment": {Code: domain.VaultUnavailable, Reason: "the vault provider did not complete the call"},
+		"ReadAttachment": {Code: repository.VaultUnavailable, Reason: "the vault provider did not complete the call"},
 	})
 	outcome := runTransfer(tree, vault, &recordingStore{tree: tree}, "env", "diff")
-	expectRefusal(t, outcome, domain.VaultUnavailable)
+	expectRefusal(t, outcome, repository.VaultUnavailable)
 }
 
 // environmentVaultDiffReportsByNameADiffOfOneSelectedEntryLeavesTheOther checks that a diff of one selected entry leaves the others unchecked.
@@ -1052,8 +1053,8 @@ func environmentVaultDiffReportsByNameAFailedLookupRefusesADiffWithItsCode(t *te
 	tree := transferTree(fixtureConfig(fixtureEnvEntry))
 	tree.files["config/app.env"] = "ALPHA_KEY=a\nBETA_KEY=b\n"
 	vault := newFaultyVault(inner, map[string]*application.VaultFault{
-		"Find": {Code: domain.VaultRefused, Reason: "the vault provider answered something this build does not understand"},
+		"Find": {Code: repository.VaultRefused, Reason: "the vault provider answered something this build does not understand"},
 	})
 	outcome := runTransfer(tree, vault, &recordingStore{tree: tree}, "env", "diff")
-	expectRefusal(t, outcome, domain.VaultRefused)
+	expectRefusal(t, outcome, repository.VaultRefused)
 }

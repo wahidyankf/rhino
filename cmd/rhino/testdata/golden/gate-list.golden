@@ -1,0 +1,33 @@
+=== declared (text)
+$ rhino gate list
+exit: 0
+stdout:
+|[gate] pre-commit: passes
+|[gate] commit-msg: no gates
+|[gate] pre-push: no gates
+|[gate] pull-request: passes
+|[gate] main: no gates
+|[gate] scheduled: no gates
+|[gate] manual: passes, fails, speaks, absent, inert, killed
+stderr:
+
+=== declared (json)
+$ rhino gate list --output json
+exit: 0
+stdout:
+|{"schemaVersion":1,"command":["gate","list"],"result":"clean","surfaces":[{"surface":"pre-commit","gates":["passes"]},{"surface":"commit-msg","gates":[]},{"surface":"pre-push","gates":[]},{"surface":"pull-request","gates":["passes"]},{"surface":"main","gates":[]},{"surface":"scheduled","gates":[]},{"surface":"manual","gates":["passes","fails","speaks","absent","inert","killed"]}]}
+stderr:
+
+=== undeclared (text)
+$ rhino gate list
+exit: 2
+stdout:
+stderr:
+|rhino: [gate-list] gates section is not declared, and RHINO holds no default for it
+
+=== undeclared (json)
+$ rhino gate list --output json
+exit: 2
+stdout:
+stderr:
+|{"schemaVersion":1,"error":{"code":"rhino.config.undeclared","message":"[gate-list] gates section is not declared, and RHINO holds no default for it"}}

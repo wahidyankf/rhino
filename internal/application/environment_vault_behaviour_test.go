@@ -5,12 +5,13 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
-	"runtime"
 	"sort"
 	"testing"
 
+	"github.com/wahidyankf/rhino/internal/bdd/world"
+
 	"github.com/wahidyankf/rhino/internal/application"
-	"github.com/wahidyankf/rhino/internal/domain"
+	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 	"github.com/wahidyankf/rhino/tests/bdd/vault"
 	"github.com/wahidyankf/rhino/tests/bdd/vault/fakebw"
 )
@@ -98,7 +99,7 @@ func (d *unitVaultDriver) Validate(_ context.Context, asJSON bool) (vault.Result
 		args = append(args, "--output", "json")
 	}
 	d.tree.asked = nil
-	outcome := application.Execute(d.tree, args, nil)
+	outcome := world.Execute(d.tree, args, nil, world.Ports{})
 	return vault.Result{
 		ExitCode: outcome.ExitCode, Stdout: outcome.Stdout, Stderr: outcome.Stderr,
 		Processes: d.tree.asked,
@@ -165,7 +166,7 @@ func (d *unitVaultDriver) Command(_ context.Context, arguments []string) (vault.
 		Vault: &memorySecretVault{vault: d.vault, noKey: d.noKey, executable: d.executable, calls: &d.calls},
 		Files: memoryFileStore{tree: d.tree},
 	}
-	outcome := application.ExecuteWithVault(d.tree, arguments, nil, nil, nil, nil, nil, nil, nil, ports, runtime.GOOS)
+	outcome := world.Execute(d.tree, arguments, nil, world.Ports{Vault: ports.Vault, VaultFiles: ports.Files})
 	return vault.Result{
 		ExitCode: outcome.ExitCode, Stdout: outcome.Stdout, Stderr: outcome.Stderr,
 		LocalBefore: localBefore, LocalAfter: d.localDigest(),
@@ -228,15 +229,15 @@ func (m *memorySecretVault) Status(server string) *application.VaultFault {
 	}
 	switch {
 	case m.noKey:
-		return &application.VaultFault{Code: domain.VaultUnavailable, Reason: "no session key"}
+		return &application.VaultFault{Code: repository.VaultUnavailable, Reason: "no session key"}
 	case m.executable == vault.ExecutableMissing:
-		return &application.VaultFault{Code: domain.VaultUnavailable, Reason: "the bw executable is not on PATH", Exit: 127}
+		return &application.VaultFault{Code: repository.VaultUnavailable, Reason: "the bw executable is not on PATH", Exit: 127}
 	case m.executable == vault.ExecutableNotRunnable:
-		return &application.VaultFault{Code: domain.VaultUnavailable, Reason: "the bw executable cannot be executed", Exit: 126}
+		return &application.VaultFault{Code: repository.VaultUnavailable, Reason: "the bw executable cannot be executed", Exit: 126}
 	case m.vault.Status != "unlocked":
-		return &application.VaultFault{Code: domain.VaultUnavailable, Reason: "the vault is not unlocked"}
+		return &application.VaultFault{Code: repository.VaultUnavailable, Reason: "the vault is not unlocked"}
 	case m.vault.ServerURL != server:
-		return &application.VaultFault{Code: domain.VaultUnavailable, Reason: "another server"}
+		return &application.VaultFault{Code: repository.VaultUnavailable, Reason: "another server"}
 	}
 	return nil
 }
@@ -260,11 +261,11 @@ func (m *memorySecretVault) UpdateLogin(item application.VaultItem, password str
 	m.record("edit-login")
 	current, ok := m.vault.Get(item.ID)
 	if !ok {
-		return &application.VaultFault{Code: domain.VaultUnavailable, Reason: "item not found"}
+		return &application.VaultFault{Code: repository.VaultUnavailable, Reason: "item not found"}
 	}
 	current.Login = &fakebw.Login{Password: &password}
 	if !m.vault.Edit(current) {
-		return &application.VaultFault{Code: domain.VaultUnavailable, Reason: "item not found"}
+		return &application.VaultFault{Code: repository.VaultUnavailable, Reason: "item not found"}
 	}
 	return nil
 }
@@ -278,7 +279,7 @@ func (m *memorySecretVault) AddAttachment(itemID, fileName string, contents []by
 	m.record("create-attachment")
 	item, ok := m.vault.AddAttachment(itemID, fileName, contents)
 	if !ok {
-		return application.VaultAttachment{}, &application.VaultFault{Code: domain.VaultUnavailable, Reason: "item not found"}
+		return application.VaultAttachment{}, &application.VaultFault{Code: repository.VaultUnavailable, Reason: "item not found"}
 	}
 	var named application.VaultAttachment
 	for _, attachment := range item.Attachments {
@@ -293,7 +294,7 @@ func (m *memorySecretVault) ReadAttachment(itemID, attachmentID string) ([]byte,
 	m.record("get-attachment")
 	data, ok := m.vault.ReadAttachment(itemID, attachmentID)
 	if !ok {
-		return nil, &application.VaultFault{Code: domain.VaultRefused, Reason: "attachment not found"}
+		return nil, &application.VaultFault{Code: repository.VaultRefused, Reason: "attachment not found"}
 	}
 	return data, nil
 }
@@ -301,7 +302,7 @@ func (m *memorySecretVault) ReadAttachment(itemID, attachmentID string) ([]byte,
 func (m *memorySecretVault) DeleteAttachment(itemID, attachmentID string) *application.VaultFault {
 	m.record("delete-attachment")
 	if !m.vault.DeleteAttachment(itemID, attachmentID) {
-		return &application.VaultFault{Code: domain.VaultUnavailable, Reason: "attachment not found"}
+		return &application.VaultFault{Code: repository.VaultUnavailable, Reason: "attachment not found"}
 	}
 	return nil
 }

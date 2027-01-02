@@ -17,6 +17,7 @@ version: "2"
 run:
   build-tags:
     - integration
+    - online
   tests: true
   modules-download-mode: readonly
   relative-path-mode: gomod
@@ -141,7 +142,7 @@ linters:
         - ^github\.com/wahidyankf/rhino/internal/application\.GateLaunch$
         - ^github\.com/wahidyankf/rhino/internal/application\.MutationLaunch$
         - ^github\.com/wahidyankf/rhino/internal/application\.ToolchainLaunch$
-        - ^github\.com/wahidyankf/rhino/internal/application\.TreeLink$
+        - ^github\.com/wahidyankf/rhino/internal/repository/domain\.TreeLink$
     forbidigo:
       analyze-types: true
       forbid:
@@ -234,9 +235,11 @@ linters:
           - err113
           - mnd
           - wrapcheck
-      # core-clock judges only the domain and application; adapters and the
-      # composition root read the real clock.
-      - path-except: (^|/)internal/(domain|application)/
+      # core-clock judges only the domain and application, those of every
+      # context included; adapters, platform, and the composition root read the
+      # real clock. internal/gates_integration_test.go holds this pattern to
+      # the layout.
+      - path-except: (^|/)internal/([^/]+/)?(domain|application)/
         linters:
           - forbidigo
         text: core-clock

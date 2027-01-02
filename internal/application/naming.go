@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	"github.com/wahidyankf/rhino/internal/application/config"
-	"github.com/wahidyankf/rhino/internal/domain"
+	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
 // Finding kinds the naming validator reports.
@@ -44,37 +44,38 @@ type namingSurface struct {
 	hasSep    bool
 }
 
-func namingValidate(document *config.Document, tree Tree, format Format) Outcome {
+// CheckNaming reports the Markdown files whose name breaks the declared style.
+func CheckNaming(document *config.Document, tree Tree) *Report {
 	mapping, ok := document.PolicyGroup("markdown", validatorNaming)
 	if !ok {
-		return undeclaredPolicy(validatorNaming, subjectFile, "policies.markdown.naming", format)
+		return undeclaredReport(validatorNaming, subjectFile, "policies.markdown.naming")
 	}
 	surfaces, exempt, refusal := decodeNaming(mapping)
 	if refusal != nil {
-		return namingRefused(format, domain.ConfigUnusable, refusal.Error())
+		return namingRefused(repository.ConfigUnusable, refusal.Error())
 	}
 	globs := surfaceGlobs(surfaces)
 	if err := compileGlobs(globs); err != nil {
-		return namingRefused(format, domain.ConfigUnusable, namingSurfacesKey+": "+err.Error())
+		return namingRefused(repository.ConfigUnusable, namingSurfacesKey+": "+err.Error())
 	}
 	if err := compileGlobs(exempt); err != nil {
-		return namingRefused(format, domain.ConfigUnusable, namingExemptKey+": "+err.Error())
+		return namingRefused(repository.ConfigUnusable, namingExemptKey+": "+err.Error())
 	}
 	shared, scanErr := document.ScanExcludeDirectories()
 	if scanErr != nil {
-		return namingRefused(format, domain.ConfigUnusable, scanErr.Error())
+		return namingRefused(repository.ConfigUnusable, scanErr.Error())
 	}
 	files, surfaceErr := surfaceFiles(tree, globs, shared)
 	if surfaceErr != nil {
-		return namingRefused(format, surfaceErr.code, surfaceErr.reason)
+		return namingRefused(surfaceErr.code, surfaceErr.reason)
 	}
 	report := NewReport(validatorNaming, subjectFile)
 	for _, file := range files {
 		if err := inspectNaming(file.path, surfaces, exempt, report); err != nil {
-			return namingRefused(format, domain.ConfigUnusable, namingSurfacesKey+": "+err.Error())
+			return namingRefused(repository.ConfigUnusable, namingSurfacesKey+": "+err.Error())
 		}
 	}
-	return report.Render(format)
+	return report
 }
 
 // inspectNaming checks one reached Markdown file's name. A fragment shape is
@@ -192,20 +193,6 @@ func matchesAny(patterns []string, path string) bool {
 		}
 	}
 	return false
-}
-
-// isMarkdown reports whether a path names a Markdown file, whatever case
-// its extension shouts in.
-func isMarkdown(path string) bool {
-	base := path
-	if index := strings.LastIndex(base, "/"); index >= 0 {
-		base = base[index+1:]
-	}
-	dot := strings.LastIndex(base, ".")
-	if dot < 0 {
-		return false
-	}
-	return strings.EqualFold(base[dot+1:], "md")
 }
 
 // namingFragment reports the closed mechanical shapes of half a document:
@@ -366,9 +353,10 @@ func literalRoot(glob string) string {
 	return strings.Join(segments, "/")
 }
 
-func namingRefused(format Format, code domain.ErrorCode, reason string) Outcome {
+// namingRefused is a naming run that did not happen.
+func namingRefused(code repository.ErrorCode, reason string) *Report {
 	report := NewReport(validatorNaming, subjectFile)
 	report.Refusal = &reason
 	report.RefusalCode = code
-	return report.Render(format)
+	return report
 }

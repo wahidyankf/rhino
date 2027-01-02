@@ -1,0 +1,43 @@
+=== clean (text)
+$ rhino env validate
+exit: 0
+stdout:
+|[environment-validate] checked 5 declared files, no findings
+stderr:
+
+=== clean (json)
+$ rhino env validate --output json
+exit: 0
+stdout:
+|{"command":"environment-validate","exitCode":0,"inspected":5,"schemaVersion":1}
+stderr:
+
+=== findings (text)
+$ rhino env validate
+exit: 1
+stdout:
+stderr:
+|[environment-validate] config/app.example: declared-but-unread (SERVICE_NAME)
+|[environment-validate] main.go: read-but-undeclared (OTHER_NAME)
+|[environment-validate] secret.txt: staged-environment-file
+
+=== findings (json)
+$ rhino env validate --output json
+exit: 1
+stdout:
+|{"command":"environment-validate","exitCode":1,"findings":[{"key":"SERVICE_NAME","path":"config/app.example","rule":"declared-but-unread"},{"key":"OTHER_NAME","path":"main.go","rule":"read-but-undeclared"},{"key":null,"path":"secret.txt","rule":"staged-environment-file"}],"schemaVersion":1}
+stderr:
+
+=== undeclared (text)
+$ rhino env validate
+exit: 2
+stdout:
+stderr:
+|rhino: environment section is not declared
+
+=== undeclared (json)
+$ rhino env validate --output json
+exit: 2
+stdout:
+stderr:
+|{"schemaVersion":1,"error":{"code":"rhino.config.undeclared","message":"environment section is not declared"}}

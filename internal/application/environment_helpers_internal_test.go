@@ -10,18 +10,18 @@ import "testing"
 func TestCompareEnvironmentFindingsOrdersByRuleThenPathThenKey(t *testing.T) {
 	t.Parallel()
 
-	base := environmentFinding{rule: "a", path: "p", key: "k"}
+	base := EnvironmentFinding{Rule: "a", Path: "p", Key: "k"}
 	cases := []struct {
 		name        string
-		left, right environmentFinding
+		left, right EnvironmentFinding
 		want        int
 	}{
-		{"an earlier rule sorts first", environmentFinding{rule: "a"}, environmentFinding{rule: "b"}, -1},
-		{"a later rule sorts last", environmentFinding{rule: "b"}, environmentFinding{rule: "a"}, 1},
-		{"an earlier path sorts first", environmentFinding{rule: "a", path: "a"}, environmentFinding{rule: "a", path: "b"}, -1},
-		{"a later path sorts last", environmentFinding{rule: "a", path: "b"}, environmentFinding{rule: "a", path: "a"}, 1},
-		{"an earlier key sorts first", environmentFinding{rule: "a", path: "p", key: "a"}, environmentFinding{rule: "a", path: "p", key: "b"}, -1},
-		{"a later key sorts last", environmentFinding{rule: "a", path: "p", key: "b"}, environmentFinding{rule: "a", path: "p", key: "a"}, 1},
+		{"an earlier rule sorts first", EnvironmentFinding{Rule: "a"}, EnvironmentFinding{Rule: "b"}, -1},
+		{"a later rule sorts last", EnvironmentFinding{Rule: "b"}, EnvironmentFinding{Rule: "a"}, 1},
+		{"an earlier path sorts first", EnvironmentFinding{Rule: "a", Path: "a"}, EnvironmentFinding{Rule: "a", Path: "b"}, -1},
+		{"a later path sorts last", EnvironmentFinding{Rule: "a", Path: "b"}, EnvironmentFinding{Rule: "a", Path: "a"}, 1},
+		{"an earlier key sorts first", EnvironmentFinding{Rule: "a", Path: "p", Key: "a"}, EnvironmentFinding{Rule: "a", Path: "p", Key: "b"}, -1},
+		{"a later key sorts last", EnvironmentFinding{Rule: "a", Path: "p", Key: "b"}, EnvironmentFinding{Rule: "a", Path: "p", Key: "a"}, 1},
 		{"equal findings compare equal", base, base, 0},
 	}
 	for _, tc := range cases {

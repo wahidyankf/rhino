@@ -57,14 +57,14 @@ one on 2027-04-02, or earlier when the parent dependency moves past the affected
 ### gosec in Production and Tool Code
 
 Each `//nolint:gosec` comment keeps its reason beside the line it covers. Paths without a directory are in
-`internal/adapters/runtime/`.
+`internal/adapters/runtime/`, and paths under `outbound/` are in `internal/repository/adapters/outbound/`.
 
 | Location                               | Reason                                         | Dated      |
 | -------------------------------------- | ---------------------------------------------- | ---------- |
 | `adapters.go`                          | The caller passes a 30-second bound            | 2026-12-12 |
-| `localfile.go`, path read              | Reading the declared local file is the command | 2026-12-12 |
-| `localfile.go`, user ID                | A user ID is 32 bits on every platform         | 2026-12-12 |
-| `localfile_seam_internal_test.go`      | A user ID is 32 bits on every platform         | 2026-12-12 |
+| `outbound/localfile.go`, path read     | Reading the declared local file is the command | 2026-12-12 |
+| `outbound/localfile.go`, user ID       | A user ID is 32 bits on every platform         | 2026-12-12 |
+| `outbound/localfile_seam_*_test.go`    | A user ID is 32 bits on every platform         | 2026-12-12 |
 | `toolchain.go`                         | Only a timeout beyond 292 years could wrap     | 2026-12-12 |
 | `scripts/release-archive/main.go`, in  | The build passes the name on the command line  | 2026-12-12 |
 | `scripts/release-archive/main.go`, out | A published archive is readable by all         | 2026-12-12 |

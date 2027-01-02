@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/wahidyankf/rhino/internal/bdd/world"
+
 	"github.com/wahidyankf/rhino/internal/application"
 )
 
@@ -44,7 +46,7 @@ func TestFrontmatterRefusesABrokenSurfaceDeclaration(t *testing.T) {
 			tree.files["repo-config.yml"] = testCase.config
 			tree.files["notes/a.md"] = "---\ntitle: a\n---\n"
 			tree.treeLinks = testCase.links
-			outcome := application.Execute(tree, args("md", "frontmatter", "validate"), nil)
+			outcome := world.Execute(tree, args("md", "frontmatter", "validate"), nil, world.Ports{})
 			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, testCase.reason) {
 				t.Fatalf("expected refusal naming %q: %+v", testCase.reason, outcome)
 			}
@@ -59,7 +61,7 @@ func TestFrontmatterSkipsAFileThatVanishedAfterListing(t *testing.T) {
 
 	tree := frontmatterTree(frontmatterConfig, map[string]string{"notes/gone.md": "---\n---\n"})
 	tree.vanished["notes/gone.md"] = true
-	outcome := application.Execute(tree, args("md", "frontmatter", "validate"), nil)
+	outcome := world.Execute(tree, args("md", "frontmatter", "validate"), nil, world.Ports{})
 	if outcome.ExitCode != 0 {
 		t.Fatalf("a vanished file refused or was accused: %+v", outcome)
 	}
@@ -93,7 +95,7 @@ func TestFrontmatterIsoDatesFollowTheCalendar(t *testing.T) {
 
 			text := "---\ntitle: a\nstatus: draft\n\ndate: " + testCase.date + "\n---\n"
 			tree := frontmatterTree(frontmatterConfig, map[string]string{"notes/a.md": text})
-			outcome := application.Execute(tree, args("md", "frontmatter", "validate"), nil)
+			outcome := world.Execute(tree, args("md", "frontmatter", "validate"), nil, world.Ports{})
 			if outcome.ExitCode != testCase.exitCode {
 				t.Fatalf("date %q: expected exit %d: %+v", testCase.date, testCase.exitCode, outcome)
 			}

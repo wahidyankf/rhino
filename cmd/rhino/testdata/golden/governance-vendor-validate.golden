@@ -1,0 +1,44 @@
+=== clean (text)
+$ rhino governance vendor validate
+exit: 0
+stdout:
+|[vendor] checked 1 file, no findings
+|[vendor] scanned rules/one.md
+stderr:
+
+=== clean (json)
+$ rhino governance vendor validate --output json
+exit: 0
+stdout:
+|{"schemaVersion":1,"command":"vendor","exitCode":0,"subject":"file","inspected":1,"scanned":["rules/one.md"],"notes":[],"violations":[]}
+stderr:
+
+=== finding (text)
+$ rhino governance vendor validate
+exit: 1
+stdout:
+|[vendor] checked 1 file, 1 finding
+|[vendor] scanned rules/one.md
+stderr:
+|[vendor] rules/one.md: a configured vendor term appears outside its exact exception (term=ExampleVendor)
+
+=== finding (json)
+$ rhino governance vendor validate --output json
+exit: 1
+stdout:
+|{"schemaVersion":1,"command":"vendor","exitCode":1,"subject":"file","inspected":1,"scanned":["rules/one.md"],"notes":[],"violations":[{"kind":"forbidden-vendor-term","path":"rules/one.md","message":"a configured vendor term appears outside its exact exception","term":"ExampleVendor"}]}
+stderr:
+
+=== undeclared (text)
+$ rhino governance vendor validate
+exit: 2
+stdout:
+stderr:
+|rhino: [vendor] policies.governance.vendor is not declared, and RHINO holds no default for it
+
+=== undeclared (json)
+$ rhino governance vendor validate --output json
+exit: 2
+stdout:
+stderr:
+|{"schemaVersion":1,"error":{"code":"rhino.config.undeclared","message":"[vendor] policies.governance.vendor is not declared, and RHINO holds no default for it"}}

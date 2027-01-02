@@ -8,7 +8,7 @@
 
 package application
 
-import "github.com/wahidyankf/rhino/internal/domain"
+import repository "github.com/wahidyankf/rhino/internal/repository/domain"
 
 // SecretVault is the provider boundary env pull, push, and diff hold. Every
 // method answers names, IDs, and values only to the vault commands; no answer
@@ -58,7 +58,7 @@ type VaultAttachment struct {
 // status the refusal ends with when the Bitwarden executable could not run: 127
 // when it was not found, 126 when it cannot be executed. Zero means 2.
 type VaultFault struct {
-	Code   domain.ErrorCode
+	Code   repository.ErrorCode
 	Reason string
 	Exit   int
 }

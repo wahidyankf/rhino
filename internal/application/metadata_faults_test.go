@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/wahidyankf/rhino/internal/bdd/world"
+
 	"github.com/wahidyankf/rhino/internal/application"
 )
 
@@ -43,7 +45,7 @@ func TestMetadataReadsLayoutAndQuotingInFrontMatter(t *testing.T) {
 			tree := newMemoryTree("/root")
 			tree.files["repo-config.yml"] = metadataAgentConfig
 			tree.files["agents/example.md"] = metadataFrontMatter(testCase.body)
-			outcome := application.Execute(tree, args("metadata", "validate"), nil)
+			outcome := world.Execute(tree, args("metadata", "validate"), nil, world.Ports{})
 			if outcome.ExitCode != 0 {
 				t.Fatalf("valid layout refused: %+v", outcome)
 			}
@@ -81,7 +83,7 @@ func TestMetadataRejectsANameWithNoPathIdentity(t *testing.T) {
 			tree.files["repo-config.yml"] = testCase.config
 			tree.files[testCase.file] = metadataFrontMatter("name: root-entry\ndescription: A portable description that is long enough here.\n" +
 				"when_to_use: >-\n  Use this entry when its declared task is the current task.\n")
-			outcome := application.Execute(tree, args("metadata", "validate"), nil)
+			outcome := world.Execute(tree, args("metadata", "validate"), nil, world.Ports{})
 			if outcome.ExitCode != 1 || !strings.Contains(outcome.Stdout+outcome.Stderr, "name is not the identity its path already states") {
 				t.Fatalf("a name with no path identity was not reported: %+v", outcome)
 			}
@@ -98,7 +100,7 @@ func TestMetadataSkipsASurfaceFileThatVanishedAfterListing(t *testing.T) {
 	tree.files["repo-config.yml"] = metadataAgentConfig
 	tree.files["agents/gone.md"] = metadataFrontMatter("name: gone\n")
 	tree.vanished["agents/gone.md"] = true
-	outcome := application.Execute(tree, args("metadata", "validate"), nil)
+	outcome := world.Execute(tree, args("metadata", "validate"), nil, world.Ports{})
 	if outcome.ExitCode != 0 {
 		t.Fatalf("a vanished file refused or was accused: %+v", outcome)
 	}
@@ -112,7 +114,7 @@ func TestMetadataRefusesASurfaceThatReachesAnEscapingLink(t *testing.T) {
 	tree := newMemoryTree("/root")
 	tree.files["repo-config.yml"] = "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    metadata:\n      surfaces:\n        - glob: \"linked/**/*.md\"\n          schema: governance\n"
 	tree.treeLinks = []application.TreeLink{{Path: "linked", Kind: application.LinkOutside, Target: ""}}
-	outcome := application.Execute(tree, args("metadata", "validate"), nil)
+	outcome := world.Execute(tree, args("metadata", "validate"), nil, world.Ports{})
 	if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, "linked") {
 		t.Fatalf("escaping surface link not refused: %+v", outcome)
 	}

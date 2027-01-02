@@ -5,8 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/rhino/internal/application"
-	"github.com/wahidyankf/rhino/internal/domain"
+	"github.com/wahidyankf/rhino/internal/bdd/world"
+
+	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
 // wiringWorkflowWith is a pull-request workflow whose one job runs the given steps.
@@ -226,8 +227,8 @@ func TestGateWiringRefusesUnreadableFiles(t *testing.T) {
 			if result.exit != 2 || !strings.Contains(result.message, testCase.message) {
 				t.Fatalf("exit %d message %q; want exit 2 naming %q", result.exit, result.message, testCase.message)
 			}
-			if result.code != domain.FileUnreadable.String() {
-				t.Fatalf("code %q; want %q", result.code, domain.FileUnreadable.String())
+			if result.code != repository.FileUnreadable.String() {
+				t.Fatalf("code %q; want %q", result.code, repository.FileUnreadable.String())
 			}
 		})
 	}
@@ -307,7 +308,7 @@ func TestGateWiringTextSortsFindings(t *testing.T) {
 		".husky/pre-push":   "exec echo nothing\n",
 		".husky/pre-rebase": "exec go run ./cmd/rhino gate run --surface main\n",
 	}))
-	outcome := application.Execute(tree, []string{"gate", "wiring", "validate"}, nil)
+	outcome := world.Execute(tree, []string{"gate", "wiring", "validate"}, nil, world.Ports{})
 	if outcome.ExitCode != 1 {
 		t.Fatalf("exit %d; want 1\nstderr: %s", outcome.ExitCode, outcome.Stderr)
 	}

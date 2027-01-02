@@ -3,6 +3,10 @@ package bdd
 import (
 	"context"
 	"fmt"
+	"io/fs"
+	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/cucumber/godog"
@@ -18,10 +22,42 @@ type corpus struct {
 	steps     []string
 }
 
+// hasOwnRunner names the features that a suite of their own executes. They
+// describe repository tooling, not the rhino binary.
+func hasOwnRunner(name string) bool {
+	return slices.Contains([]string{"public-safety.feature"}, name)
+}
+
+// featureFiles lists the .feature files beneath path that this suite runs.
+func featureFiles(path string) ([]string, error) {
+	var files []string
+	err := filepath.WalkDir(path, func(file string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if !entry.IsDir() && strings.HasSuffix(entry.Name(), ".feature") && !hasOwnRunner(entry.Name()) {
+			files = append(files, file)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list the behaviour corpus: %w", err)
+	}
+	return files, nil
+}
+
 // loadCorpus parses every feature file beneath path, expanding outlines into
 // one pickle per example row, so the scenario count is the count that runs.
 func loadCorpus(path string) (corpus, error) {
-	features, err := (godog.TestSuite{Options: &godog.Options{Paths: []string{path}, Strict: true}}).RetrieveFeatures()
+	files, err := featureFiles(path)
+	if err != nil {
+		return corpus{}, fmt.Errorf("parse behaviour corpus: %w", err)
+	}
+	// No file listed would make godog read its own default directory.
+	if len(files) == 0 {
+		return corpus{}, nil
+	}
+	features, err := (godog.TestSuite{Options: &godog.Options{Paths: files, Strict: true}}).RetrieveFeatures()
 	if err != nil {
 		return corpus{}, fmt.Errorf("parse behaviour corpus: %w", err)
 	}
@@ -60,6 +96,10 @@ func corpusScenarioCount(t *testing.T, path string) int {
 func RunCorpus(t *testing.T, path, binary, fakeBW string) {
 	t.Helper()
 	expected := corpusScenarioCount(t, path)
+	files, err := featureFiles(path)
+	if err != nil {
+		t.Fatal(err)
+	}
 	parent := t.TempDir()
 	executed := 0
 
@@ -89,7 +129,7 @@ func RunCorpus(t *testing.T, path, binary, fakeBW string) {
 		ScenarioInitializer: initialize,
 		Options: &godog.Options{
 			Format:   "progress",
-			Paths:    []string{path},
+			Paths:    files,
 			Strict:   true,
 			NoColors: true,
 			TestingT: t,

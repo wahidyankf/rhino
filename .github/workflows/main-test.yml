@@ -57,7 +57,7 @@ jobs:
 
       - run: pnpm install --frozen-lockfile --ignore-scripts
 
-      # The full gate: the quick suite, the public-safety wrapper's suite, and
+      # The full gate: the quick suite, the behaviour and end-to-end suites, and
       # the vulnerability scan. See scripts/test.sh for what each step proves.
       - run: ./scripts/test.sh
 
@@ -75,7 +75,7 @@ jobs:
 
       # The Linux inventory is the reference the macOS rebuild must reproduce.
       - name: Build all supported assets
-        run: ./scripts/build-release.sh v0.0.0 "$GITHUB_SHA" dist
+        run: go run ./scripts/build-release v0.0.0 "$GITHUB_SHA" dist
 
       - name: The asset set is complete
         run: |
@@ -114,7 +114,7 @@ jobs:
           cache: false
 
       - name: Build all supported assets
-        run: ./scripts/build-release.sh v0.0.0 "$GITHUB_SHA" dist
+        run: go run ./scripts/build-release v0.0.0 "$GITHUB_SHA" dist
 
       - name: Require the Linux checksum inventory
         env:

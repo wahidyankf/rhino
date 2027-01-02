@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/wahidyankf/rhino/internal/application/config"
-	"github.com/wahidyankf/rhino/internal/domain"
+	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
 // emojiBlock is one code-point range the emoji prohibition covers. The
@@ -37,31 +37,32 @@ func isEmoji(character rune) bool {
 	return false
 }
 
-func emojiValidate(document *config.Document, tree Tree, format Format) Outcome {
+// CheckEmoji reports the emoji code points on the prohibited surfaces.
+func CheckEmoji(document *config.Document, tree Tree) *Report {
 	mapping, found := document.PolicyGroup("conventions", validatorEmoji)
 	if !found {
-		return undeclaredPolicy(validatorEmoji, subjectFile, "policies.conventions.emoji", format)
+		return undeclaredReport(validatorEmoji, subjectFile, "policies.conventions.emoji")
 	}
 	globs, found := emojiGlobs(mapping)
 	if !found {
-		return emojiRefused(format, domain.ConfigUnusable,
+		return emojiRefused(repository.ConfigUnusable,
 			"convention-emoji.prohibited names no glob")
 	}
 	// The prohibited surfaces select from the shared corpus, the way the
 	// oracle's surface walk drops shared-excluded directories first.
 	shared, scanErr := document.ScanExcludeDirectories()
 	if scanErr != nil {
-		return emojiRefused(format, domain.ConfigUnusable, scanErr.Error())
+		return emojiRefused(repository.ConfigUnusable, scanErr.Error())
 	}
 	selected, err := Select(scanFiles(tree.Files(), shared), "convention-emoji.prohibited", globs)
 	if err != nil {
-		return emojiRefused(format, domain.ConfigUnusable, err.Error())
+		return emojiRefused(repository.ConfigUnusable, err.Error())
 	}
 	report := NewReport(validatorEmoji, subjectFile)
 	for _, path := range selected {
 		text, missing, refusal := readSelected(tree, path, path)
 		if refusal != "" {
-			return emojiRefused(format, domain.FileUnreadable, refusal)
+			return emojiRefused(repository.FileUnreadable, refusal)
 		}
 		if missing {
 			continue
@@ -70,7 +71,7 @@ func emojiValidate(document *config.Document, tree Tree, format Format) Outcome 
 		report.Inspected++
 		report.Findings = append(report.Findings, emojiFindings(path, text)...)
 	}
-	return report.Render(format)
+	return report
 }
 
 // emojiGlobs reads the prohibited globs, or reports false when one is not a
@@ -114,9 +115,10 @@ func emojiFindings(path, text string) []Finding {
 	return findings
 }
 
-func emojiRefused(format Format, code domain.ErrorCode, reason string) Outcome {
+// emojiRefused is an emoji run that did not happen.
+func emojiRefused(code repository.ErrorCode, reason string) *Report {
 	report := NewReport(validatorEmoji, subjectFile)
 	report.Refusal = &reason
 	report.RefusalCode = code
-	return report.Render(format)
+	return report
 }

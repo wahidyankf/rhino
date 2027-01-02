@@ -1,0 +1,13 @@
+=== identity (text)
+$ rhino version
+exit: 0
+stdout:
+|<version>
+stderr:
+
+=== identity (json)
+$ rhino version --output json
+exit: 0
+stdout:
+|{"schemaVersion":1,"version":"<version>","commit":"<commit>"}
+stderr:

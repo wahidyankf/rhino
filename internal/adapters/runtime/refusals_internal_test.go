@@ -58,7 +58,7 @@ func TestBitwardenRefusesAnswersItCannotDecode(t *testing.T) {
 	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
-			m := repository(&callLog{}, nil)
+			m := memRepository(&callLog{}, nil)
 			commands := &fakeCommands{log: &callLog{}, respond: bwOverride(m, "unlocked", testCase.key, testCase.out, testCase.err)}
 			useDoubles(t, m, commands, fakeEnv{"BW_SESSION": "s", "PATH": "/usr/bin"})
 			if fault := testCase.run(BitwardenVault{}); fault == nil {
@@ -70,7 +70,7 @@ func TestBitwardenRefusesAnswersItCannotDecode(t *testing.T) {
 
 //nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestBitwardenNamesANoteAndFindsAnExecutableBehindAnEmptyPathEntry(t *testing.T) {
-	memFS := repository(&callLog{}, nil)
+	memFS := memRepository(&callLog{}, nil)
 	useDoubles(t, memFS, &fakeCommands{log: &callLog{}, respond: bwAnswers(memFS, "unlocked")}, fakeEnv{"BW_SESSION": "s", "PATH": "/usr/bin"})
 	items, fault := (BitwardenVault{}).Find("app-other")
 	if fault != nil || len(items) != 1 || items[0].Kind != "note" {
@@ -109,7 +109,7 @@ func listedEntry(name string, dir bool) fs.DirEntry {
 
 //nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestTreeListingsKeepWhatTheWalkCanRead(t *testing.T) {
-	double := walkingFS{memFS: repository(&callLog{}, nil), walk: func(visit fs.WalkDirFunc) error {
+	double := walkingFS{memFS: memRepository(&callLog{}, nil), walk: func(visit fs.WalkDirFunc) error {
 		if err := visit("/repo/locked", listedEntry("locked", true), errInjected); err != nil {
 			return err
 		}
@@ -126,13 +126,13 @@ func TestTreeListingsKeepWhatTheWalkCanRead(t *testing.T) {
 
 //nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestTreeListingsFailLoudlyWhenTheWalkBreaksItsInvariant(t *testing.T) {
-	broken := walkingFS{memFS: repository(&callLog{}, nil), walk: func(fs.WalkDirFunc) error { return errInjected }}
+	broken := walkingFS{memFS: memRepository(&callLog{}, nil), walk: func(fs.WalkDirFunc) error { return errInjected }}
 	useDoubles(t, broken, nil, nil)
 	expectPanic(t, "listing the tree broke", func() { (&DiskTree{Dir: "/repo"}).Files() })
 	expectPanic(t, "listing the links broke", func() { (&DiskTree{Dir: "/repo"}).Links() })
 
 	// A walk that produces a path a relative root cannot relate fails the same way.
-	relative := walkingFS{memFS: repository(&callLog{}, nil), walk: func(visit fs.WalkDirFunc) error {
+	relative := walkingFS{memFS: memRepository(&callLog{}, nil), walk: func(visit fs.WalkDirFunc) error {
 		return visit("/elsewhere/a.txt", listedEntry("a.txt", false), nil)
 	}}
 	useDoubles(t, relative, nil, nil)
@@ -155,7 +155,7 @@ func expectPanic(t *testing.T, want string, run func()) {
 //nolint:paralleltest,errorlint // The test swaps package-level seams a parallel test would observe, and pins that the failure comes back as the same value.
 func TestStagedFileRemovalJoinsOnlyAFailureThatLeavesTheFileBehind(t *testing.T) {
 	failure := errors.New("the write failed")
-	useDoubles(t, repository(&callLog{}, map[string]string{"stage": "x"}), nil, nil)
+	useDoubles(t, memRepository(&callLog{}, map[string]string{"stage": "x"}), nil, nil)
 	if err := finishStagedFile(failure, "/repo/stage"); err != failure {
 		t.Fatalf("a removed staging file = %v, want the failure unchanged", err)
 	}
@@ -163,7 +163,7 @@ func TestStagedFileRemovalJoinsOnlyAFailureThatLeavesTheFileBehind(t *testing.T)
 		t.Fatalf("an absent staging file = %v, want the failure unchanged", err)
 	}
 
-	useDoubles(t, repository(&callLog{failOps: map[string]bool{"Remove": true}}, map[string]string{"stage": "x"}), nil, nil)
+	useDoubles(t, memRepository(&callLog{failOps: map[string]bool{"Remove": true}}, map[string]string{"stage": "x"}), nil, nil)
 	err := finishStagedFile(failure, "/repo/stage")
 	if !errors.Is(err, failure) || !errors.Is(err, errInjected) || !strings.Contains(err.Error(), "cannot remove staging file") {
 		t.Fatalf("a failed removal = %v, want both the failure and the removal reported", err)

@@ -1,0 +1,46 @@
+=== clean (text)
+$ rhino governance traceability validate
+exit: 0
+stdout:
+|[traceability] checked 2 artifacts, no findings
+|[traceability] scanned docs/how.md
+|[traceability] scanned docs/why.md
+stderr:
+
+=== clean (json)
+$ rhino governance traceability validate --output json
+exit: 0
+stdout:
+|{"schemaVersion":1,"command":"traceability","exitCode":0,"subject":"artifact","inspected":2,"scanned":["docs/how.md","docs/why.md"],"notes":[],"violations":[]}
+stderr:
+
+=== findings (text)
+$ rhino governance traceability validate
+exit: 1
+stdout:
+|[traceability] checked 1 artifact, 2 findings
+|[traceability] scanned docs/how.md
+stderr:
+|[traceability] docs/how.md: the declared artifact relationship has no matching local link (target=docs/why.md)
+|[traceability] docs/why.md: the declared traceability artifact is absent
+
+=== findings (json)
+$ rhino governance traceability validate --output json
+exit: 1
+stdout:
+|{"schemaVersion":1,"command":"traceability","exitCode":1,"subject":"artifact","inspected":1,"scanned":["docs/how.md"],"notes":[],"violations":[{"kind":"missing-traceability-relationship","path":"docs/how.md","message":"the declared artifact relationship has no matching local link","target":"docs/why.md"},{"kind":"missing-traceability-artifact","path":"docs/why.md","message":"the declared traceability artifact is absent"}]}
+stderr:
+
+=== undeclared (text)
+$ rhino governance traceability validate
+exit: 2
+stdout:
+stderr:
+|rhino: [traceability] policies.governance.traceability is not declared, and RHINO holds no default for it
+
+=== undeclared (json)
+$ rhino governance traceability validate --output json
+exit: 2
+stdout:
+stderr:
+|{"schemaVersion":1,"error":{"code":"rhino.config.undeclared","message":"[traceability] policies.governance.traceability is not declared, and RHINO holds no default for it"}}

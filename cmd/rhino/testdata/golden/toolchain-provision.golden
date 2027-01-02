@@ -1,0 +1,69 @@
+=== plan (text)
+$ rhino toolchain provision
+exit: 0
+stdout:
+|[toolchain-provision] planned 1 declared toolchains; pass --apply to run
+stderr:
+
+=== plan (json)
+$ rhino toolchain provision --output json
+exit: 0
+stdout:
+|{"command":"toolchain-provision","count":1,"schemaVersion":1,"status":"planned","toolchains":["formatter"]}
+stderr:
+
+=== apply (text)
+$ rhino toolchain provision --apply
+exit: 0
+stdout:
+|[toolchain-provision] completed 1 declared toolchains
+stderr:
+
+=== apply (json)
+$ rhino toolchain provision --apply --output json
+exit: 0
+stdout:
+|{"command":"toolchain-provision","count":1,"schemaVersion":1,"status":"completed"}
+stderr:
+
+=== installer fails (text)
+$ rhino toolchain provision --apply
+exit: 2
+stdout:
+stderr:
+|rhino: toolchain `formatter` provision failed with status 1
+
+=== installer fails (json)
+$ rhino toolchain provision --apply --output json
+exit: 2
+stdout:
+stderr:
+|{"schemaVersion":1,"error":{"code":"rhino.toolchain.failed","message":"toolchain `formatter` provision failed with status 1"}}
+
+=== installer absent (text)
+$ rhino toolchain provision --apply
+exit: 127
+stdout:
+stderr:
+|rhino: toolchain `formatter` could not start: could not start declared toolchain: exec: "golden-absent-tool": executable file not found in $PATH
+
+=== installer absent (json)
+$ rhino toolchain provision --apply --output json
+exit: 127
+stdout:
+stderr:
+|{"schemaVersion":1,"error":{"code":"rhino.toolchain.failed","message":"toolchain `formatter` could not start: could not start declared toolchain: exec: \"golden-absent-tool\": executable file not found in $PATH"}}
+
+=== undeclared (text)
+$ rhino toolchain provision
+exit: 2
+stdout:
+stderr:
+|rhino: toolchains section is not declared
+
+=== undeclared (json)
+$ rhino toolchain provision --output json
+exit: 2
+stdout:
+stderr:
+|{"schemaVersion":1,"error":{"code":"rhino.config.undeclared","message":"toolchains section is not declared"}}

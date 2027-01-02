@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	"github.com/wahidyankf/rhino/internal/application"
-	"github.com/wahidyankf/rhino/internal/domain"
+	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 	"github.com/wahidyankf/rhino/tests/bdd/vault/fakebw"
 )
 
@@ -20,7 +20,7 @@ func TestEnvironmentVaultRefusesALoginWithNoPassword(t *testing.T) {
 	tree := transferTree(fixtureConfig(fixtureEnvEntry))
 	store := &recordingStore{tree: tree}
 	outcome := runTransfer(tree, inner, store, "env", "pull")
-	expectRefusal(t, outcome, domain.VaultRefused)
+	expectRefusal(t, outcome, repository.VaultRefused)
 	if len(store.writes) != 0 {
 		t.Fatalf("a refused pull wrote %d files", len(store.writes))
 	}
@@ -37,12 +37,12 @@ func TestEnvironmentVaultNeverPullsAnOlderGenerationForANewestOneThatWillNotRead
 		"service.json.g0001": "marker-service-one",
 		"service.json.g0002": "marker-service-two",
 	})
-	unreadable := &application.VaultFault{Code: domain.VaultUnavailable, Reason: "the attachment cannot be read"}
+	unreadable := &application.VaultFault{Code: repository.VaultUnavailable, Reason: "the attachment cannot be read"}
 	tree := transferTree(fixtureConfig(fixtureFileEntry))
 	store := &recordingStore{tree: tree}
 	outcome := runTransfer(tree, newFaultyVault(inner, map[string]*application.VaultFault{"ReadAttachment": unreadable}),
 		store, "env", "pull")
-	expectRefusal(t, outcome, domain.VaultUnavailable)
+	expectRefusal(t, outcome, repository.VaultUnavailable)
 	if len(store.writes) != 0 {
 		t.Fatalf("a refused pull wrote %d files", len(store.writes))
 	}

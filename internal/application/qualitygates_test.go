@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/rhino/internal/application"
+	"github.com/wahidyankf/rhino/internal/bdd/world"
 )
 
 const qualityGateBase = `schema: rhino/repo-config/v2
@@ -60,7 +60,7 @@ func TestExecuteQualityGatesFindings(t *testing.T) {
 				tree.files["repo-config.yml"] = testCase.config
 			}
 			testCase.setup(tree)
-			outcome := application.Execute(tree, args("governance", "quality-gates", "validate", "--output", "json"), nil)
+			outcome := world.Execute(tree, args("governance", "quality-gates", "validate", "--output", "json"), nil, world.Ports{})
 			if outcome.ExitCode != testCase.exitCode {
 				t.Fatalf("expected exit %d: %+v", testCase.exitCode, outcome)
 			}
@@ -274,7 +274,7 @@ func TestExecuteQualityGatesCycleBounds(t *testing.T) {
 
 			tree := conformingQualityTree()
 			tree.files["flows/quality/plan-quality-gate.md"] = "## Entry\n\n## Inputs\n\n" + testCase.row + "\n\n## Verdict\n\n`PASS`\n"
-			outcome := application.Execute(tree, args("governance", "quality-gates", "validate", "--output", "json"), nil)
+			outcome := world.Execute(tree, args("governance", "quality-gates", "validate", "--output", "json"), nil, world.Ports{})
 			if bounded := !strings.Contains(outcome.Stdout+outcome.Stderr, "unbounded-gate-cycles"); bounded != testCase.bounded {
 				t.Fatalf("row %q: bounded=%v, output:\n%s\n%s", testCase.row, bounded, outcome.Stdout, outcome.Stderr)
 			}
@@ -299,22 +299,22 @@ func TestExecuteQualityGatesSplitMeasuredAgainstGoverningBudget(t *testing.T) {
 		tree.files["flows/plan/run/001-one.md"] = "four five"
 		return tree
 	}
-	fits := application.Execute(withBudgetTree(base(), "flows/**/*.md", 5), args("governance", "quality-gates", "validate", "--output", "json"), nil)
+	fits := world.Execute(withBudgetTree(base(), "flows/**/*.md", 5), args("governance", "quality-gates", "validate", "--output", "json"), nil, world.Ports{})
 	if !strings.Contains(fits.Stdout, `"words":5,"limit":5`) {
 		t.Fatalf("fitting split not reported:\n%s\n%s", fits.Stdout, fits.Stderr)
 	}
-	over := application.Execute(withBudgetTree(base(), "flows/**/*.md", 4), args("governance", "quality-gates", "validate"), nil)
+	over := world.Execute(withBudgetTree(base(), "flows/**/*.md", 4), args("governance", "quality-gates", "validate"), nil, world.Ports{})
 	if strings.Contains(over.Stdout+over.Stderr, "unnecessary-workflow-split") {
 		t.Fatalf("over-budget split accused:\n%s\n%s", over.Stdout, over.Stderr)
 	}
-	ungoverned := application.Execute(withBudgetTree(base(), "docs/**/*.md", 50), args("governance", "quality-gates", "validate"), nil)
+	ungoverned := world.Execute(withBudgetTree(base(), "docs/**/*.md", 50), args("governance", "quality-gates", "validate"), nil, world.Ports{})
 	if strings.Contains(ungoverned.Stdout+ungoverned.Stderr, "unnecessary-workflow-split") {
 		t.Fatalf("ungoverned split accused:\n%s\n%s", ungoverned.Stdout, ungoverned.Stderr)
 	}
 	unsplit := conformingQualityTree()
 	unsplit.files["flows/plan/empty.md"] = "one"
 	unsplit.files["flows/plan/empty/README.md"] = "# Empty\n"
-	emptyOutcome := application.Execute(withBudgetTree(unsplit, "flows/**/*.md", 50), args("governance", "quality-gates", "validate"), nil)
+	emptyOutcome := world.Execute(withBudgetTree(unsplit, "flows/**/*.md", 50), args("governance", "quality-gates", "validate"), nil, world.Ports{})
 	if strings.Contains(emptyOutcome.Stdout+emptyOutcome.Stderr, `unnecessary-workflow-split","path":"flows/plan/empty.md`) {
 		t.Fatalf("module-less directory accused:\n%s\n%s", emptyOutcome.Stdout, emptyOutcome.Stderr)
 	}
@@ -361,7 +361,7 @@ func TestExecuteQualityGatesDeclarationRefusals(t *testing.T) {
 			t.Parallel()
 
 			tree := qualityTree(testCase.config, map[string]string{})
-			outcome := application.Execute(tree, args("governance", "quality-gates", "validate"), nil)
+			outcome := world.Execute(tree, args("governance", "quality-gates", "validate"), nil, world.Ports{})
 			if outcome.ExitCode != 2 {
 				t.Fatalf("expected exit 2: %+v", outcome)
 			}
@@ -405,7 +405,7 @@ func TestExecuteQualityGatesMalformedShapes(t *testing.T) {
 			t.Parallel()
 
 			tree := qualityTree(testCase.config, map[string]string{})
-			outcome := application.Execute(tree, args("governance", "quality-gates", "validate"), nil)
+			outcome := world.Execute(tree, args("governance", "quality-gates", "validate"), nil, world.Ports{})
 			if outcome.ExitCode != 2 {
 				t.Fatalf("expected exit 2: %+v", outcome)
 			}
@@ -436,7 +436,7 @@ func executeQualityGatesWordBudgetShapesAnUnknownWordBudgetKeyIsRefused(t *testi
 	t.Parallel()
 
 	tree := qualityTree(qualityGateBase+"    word-budget:\n      count: whitespace-separated\n      unknown: 1\n", map[string]string{})
-	outcome := application.Execute(tree, args("governance", "quality-gates", "validate"), nil)
+	outcome := world.Execute(tree, args("governance", "quality-gates", "validate"), nil, world.Ports{})
 	if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "names unknown key `unknown`") {
 		t.Fatalf("unexpected outcome: %+v", outcome)
 	}
@@ -447,7 +447,7 @@ func executeQualityGatesWordBudgetShapesAnUnknownWordRuleIsRefused(t *testing.T)
 	t.Parallel()
 
 	tree := qualityTree(qualityGateBase+"    word-budget:\n      count: words\n", map[string]string{})
-	outcome := application.Execute(tree, args("governance", "quality-gates", "validate"), nil)
+	outcome := world.Execute(tree, args("governance", "quality-gates", "validate"), nil, world.Ports{})
 	if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "word-budget.count names no word rule") {
 		t.Fatalf("unexpected outcome: %+v", outcome)
 	}
@@ -459,7 +459,7 @@ func executeQualityGatesWordBudgetShapesAnUnknownSurfaceKeyIsRefused(t *testing.
 
 	config := qualityGateBase + "    word-budget:\n      count: whitespace-separated\n      surfaces:\n        - glob: \"flows/**/*.md\"\n          fail: 5\n          ceiling: 5\n"
 	tree := qualityTree(config, map[string]string{})
-	outcome := application.Execute(tree, args("governance", "quality-gates", "validate"), nil)
+	outcome := world.Execute(tree, args("governance", "quality-gates", "validate"), nil, world.Ports{})
 	if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "name unknown key `ceiling`") {
 		t.Fatalf("unexpected outcome: %+v", outcome)
 	}
@@ -471,7 +471,7 @@ func executeQualityGatesWordBudgetShapesANonIntegerSurfaceLimitIsRefused(t *test
 
 	config := qualityGateBase + "    word-budget:\n      count: whitespace-separated\n      surfaces:\n        - glob: \"flows/**/*.md\"\n          fail: many\n"
 	tree := qualityTree(config, map[string]string{})
-	outcome := application.Execute(tree, args("governance", "quality-gates", "validate"), nil)
+	outcome := world.Execute(tree, args("governance", "quality-gates", "validate"), nil, world.Ports{})
 	if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "word-budget.surfaces names no budget surfaces") {
 		t.Fatalf("unexpected outcome: %+v", outcome)
 	}
@@ -483,7 +483,7 @@ func executeQualityGatesWordBudgetShapesAnUnusableSurfaceGlobIsRefused(t *testin
 
 	config := qualityGateBase + "    word-budget:\n      count: whitespace-separated\n      surfaces:\n        - glob: \"[\"\n          fail: 5\n"
 	tree := qualityTree(config, map[string]string{})
-	outcome := application.Execute(tree, args("governance", "quality-gates", "validate"), nil)
+	outcome := world.Execute(tree, args("governance", "quality-gates", "validate"), nil, world.Ports{})
 	if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "governance-word-budget.surfaces") {
 		t.Fatalf("unexpected outcome: %+v", outcome)
 	}
@@ -508,13 +508,13 @@ func executeQualityGatesWordBudgetShapesTheLastMatchingSurfaceGovernsTheEnt(t *t
 	}
 	narrowTree := base()
 	narrowTree.files["repo-config.yml"] = qualityGateBase + narrow
-	narrowOutcome := application.Execute(narrowTree, args("governance", "quality-gates", "validate", "--output", "json"), nil)
+	narrowOutcome := world.Execute(narrowTree, args("governance", "quality-gates", "validate", "--output", "json"), nil, world.Ports{})
 	if strings.Contains(narrowOutcome.Stdout, "unnecessary-workflow-split") {
 		t.Fatalf("narrow surface should govern without a finding:\n%s", narrowOutcome.Stdout)
 	}
 	wideTree := base()
 	wideTree.files["repo-config.yml"] = qualityGateBase + wide
-	wideOutcome := application.Execute(wideTree, args("governance", "quality-gates", "validate", "--output", "json"), nil)
+	wideOutcome := world.Execute(wideTree, args("governance", "quality-gates", "validate", "--output", "json"), nil, world.Ports{})
 	if !strings.Contains(wideOutcome.Stdout, `"words":5,"limit":100`) {
 		t.Fatalf("wide surface did not govern:\n%s", wideOutcome.Stdout)
 	}
@@ -530,7 +530,7 @@ func executeQualityGatesWordBudgetShapesLettersAndDigitsCountWhatAReaderCou(t *t
 	tree.files["flows/plan/run.md"] = "http://example.test/x"
 	tree.files["flows/plan/run/README.md"] = "- [One](001-one.md)\n"
 	tree.files["flows/plan/run/001-one.md"] = "a"
-	outcome := application.Execute(tree, args("governance", "quality-gates", "validate", "--output", "json"), nil)
+	outcome := world.Execute(tree, args("governance", "quality-gates", "validate", "--output", "json"), nil, world.Ports{})
 	if !strings.Contains(outcome.Stdout, `"words":5,"limit":5`) {
 		t.Fatalf("letters-and-digits count disagrees:\n%s", outcome.Stdout)
 	}
@@ -542,7 +542,7 @@ func executeQualityGatesWordBudgetShapesATreeBehindTheAgentDirectoryLinkIsR(t *t
 
 	tree := conformingQualityTree()
 	tree.links["agents"] = true
-	outcome := application.Execute(tree, args("governance", "quality-gates", "validate"), nil)
+	outcome := world.Execute(tree, args("governance", "quality-gates", "validate"), nil, world.Ports{})
 	if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "agents: passes through a symbolic link") {
 		t.Fatalf("unexpected outcome: %+v", outcome)
 	}
@@ -554,7 +554,7 @@ func executeQualityGatesWordBudgetShapesAnUnreadablePropagationRefusesTheRu(t *t
 
 	tree := conformingQualityTree()
 	tree.unreadable["flows/quality/plan-propagation.md"] = true
-	outcome := application.Execute(tree, args("governance", "quality-gates", "validate"), nil)
+	outcome := world.Execute(tree, args("governance", "quality-gates", "validate"), nil, world.Ports{})
 	if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "plan-propagation.md") {
 		t.Fatalf("unexpected outcome: %+v", outcome)
 	}
@@ -569,7 +569,7 @@ func executeQualityGatesWordBudgetShapesAnUnreadableModuleIndexRefusesTheRu(t *t
 	tree.files["flows/plan/run/README.md"] = "- [One](001-one.md)\n"
 	tree.files["flows/plan/run/001-one.md"] = "# One\n"
 	tree.unreadable["flows/plan/run/README.md"] = true
-	outcome := application.Execute(tree, args("governance", "quality-gates", "validate"), nil)
+	outcome := world.Execute(tree, args("governance", "quality-gates", "validate"), nil, world.Ports{})
 	if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "flows/plan/run/README.md") {
 		t.Fatalf("unexpected outcome: %+v", outcome)
 	}
@@ -581,9 +581,7 @@ func TestExecuteQualityGatesSplitGateCountedOnce(t *testing.T) {
 	tree := conformingQualityTree()
 	tree.files["flows/quality/plan-quality-gate/README.md"] = "- [One](001-one.md)\n"
 	tree.files["flows/quality/plan-quality-gate/001-one.md"] = "four five\n"
-	outcome := application.Execute(
-		withBudgetTree(tree, "flows/**/*.md", 500),
-		args("governance", "quality-gates", "validate", "--output", "json"), nil)
+	outcome := world.Execute(withBudgetTree(tree, "flows/**/*.md", 500), args("governance", "quality-gates", "validate", "--output", "json"), nil, world.Ports{})
 	var report struct {
 		Inspected int      `json:"inspected"`
 		Scanned   []string `json:"scanned"`
@@ -619,7 +617,7 @@ func executeQualityGatesRefusalsAnUndeclaredPolicyFailsClosed(t *testing.T) {
 	t.Parallel()
 
 	tree := qualityTree("schema: rhino/repo-config/v2\n", map[string]string{})
-	outcome := application.Execute(tree, args("governance", "quality-gates", "validate"), nil)
+	outcome := world.Execute(tree, args("governance", "quality-gates", "validate"), nil, world.Ports{})
 	if outcome.ExitCode != 2 {
 		t.Fatalf("expected exit 2: %+v", outcome)
 	}
@@ -634,7 +632,7 @@ func executeQualityGatesRefusalsADeclaredRootBehindALinkRefusesTheRun(t *testing
 
 	tree := conformingQualityTree()
 	tree.links["flows"] = true
-	outcome := application.Execute(tree, args("governance", "quality-gates", "validate"), nil)
+	outcome := world.Execute(tree, args("governance", "quality-gates", "validate"), nil, world.Ports{})
 	if outcome.ExitCode != 2 {
 		t.Fatalf("expected exit 2: %+v", outcome)
 	}
@@ -654,7 +652,7 @@ func executeQualityGatesRefusalsAFileThatCannotBeReadRefusesTheRun(t *testing.T)
 	} {
 		tree := conformingQualityTree()
 		mark(tree)
-		outcome := application.Execute(tree, args("governance", "quality-gates", "validate"), nil)
+		outcome := world.Execute(tree, args("governance", "quality-gates", "validate"), nil, world.Ports{})
 		if outcome.ExitCode != 2 {
 			t.Fatalf("%s: expected exit 2: %+v", name, outcome)
 		}
@@ -670,7 +668,7 @@ func executeQualityGatesRefusalsAConfiguredCycleCeilingOutside1To3IsRefused(t *t
 
 	config := strings.Replace(qualityGateBase, "      gates: [{family: plan}]\n", "      gates: [{family: plan}]\n      defaults:\n        max-cycles: 9\n", 1)
 	tree := qualityTree(config, map[string]string{})
-	outcome := application.Execute(tree, args("governance", "quality-gates", "validate"), nil)
+	outcome := world.Execute(tree, args("governance", "quality-gates", "validate"), nil, world.Ports{})
 	if outcome.ExitCode != 2 {
 		t.Fatalf("expected exit 2: %+v", outcome)
 	}
@@ -685,7 +683,7 @@ func executeQualityGatesRefusalsADeclarationTheCheckCannotApplyIsRefused(t *test
 
 	config := strings.Replace(qualityGateBase, "      root: flows\n", "      root: ../flows\n", 1)
 	tree := qualityTree(config, map[string]string{})
-	outcome := application.Execute(tree, args("governance", "quality-gates", "validate"), nil)
+	outcome := world.Execute(tree, args("governance", "quality-gates", "validate"), nil, world.Ports{})
 	if outcome.ExitCode != 2 {
 		t.Fatalf("expected exit 2: %+v", outcome)
 	}
@@ -702,8 +700,8 @@ func executeQualityGatesRefusalsDiagnosticsCarryTheirRuleAndRepeatByteForBy(t *t
 	t.Parallel()
 
 	tree := qualityTree(qualityGateBase, map[string]string{"flows/extra.md": "# Extra\n"})
-	first := application.Execute(tree, args("governance", "quality-gates", "validate", "--output", "json"), nil)
-	second := application.Execute(tree, args("governance", "quality-gates", "validate", "--output", "json"), nil)
+	first := world.Execute(tree, args("governance", "quality-gates", "validate", "--output", "json"), nil, world.Ports{})
+	second := world.Execute(tree, args("governance", "quality-gates", "validate", "--output", "json"), nil, world.Ports{})
 	if first.Stdout != second.Stdout || first.ExitCode != second.ExitCode {
 		t.Fatalf("nondeterministic report:\n%+v\n%+v", first, second)
 	}
@@ -724,7 +722,7 @@ func TestExecuteQualityGatesCustomJudgeAndRepairer(t *testing.T) {
 		"flows/quality/plan-propagation.md":  qualityPropagationFile,
 		"agents/developer.md":                "# Developer\n",
 	})
-	outcome := application.Execute(half, args("governance", "quality-gates", "validate", "--output", "json"), nil)
+	outcome := world.Execute(half, args("governance", "quality-gates", "validate", "--output", "json"), nil, world.Ports{})
 	if outcome.ExitCode != 1 {
 		t.Fatalf("expected exit 1: %+v", outcome)
 	}
@@ -740,7 +738,7 @@ func TestExecuteQualityGatesCustomJudgeAndRepairer(t *testing.T) {
 		}
 	}
 	half.files["agents/plan-tester.md"] = "# Tester\n"
-	clean := application.Execute(half, args("governance", "quality-gates", "validate", "--output", "json"), nil)
+	clean := world.Execute(half, args("governance", "quality-gates", "validate", "--output", "json"), nil, world.Ports{})
 	if clean.ExitCode != 0 {
 		t.Fatalf("expected exit 0: %+v", clean)
 	}

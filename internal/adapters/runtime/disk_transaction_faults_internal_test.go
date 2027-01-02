@@ -16,7 +16,7 @@ func TestEnvironmentTransactionReportsWhatItCannotUndo(t *testing.T) {
 	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	t.Run("a staging directory that cannot be removed", func(t *testing.T) {
 		log := &callLog{failOps: map[string]bool{"RemoveAll": true}}
-		useDoubles(t, repository(log, map[string]string{}), nil, nil)
+		useDoubles(t, memRepository(log, map[string]string{}), nil, nil)
 		err := (DiskEnvironmentStore{}).Create("/repo", []application.EnvironmentFile{envTarget("config/.env", "X=1")})
 		if err == nil || !strings.Contains(err.Error(), "cannot remove staging directory") {
 			t.Fatalf("Create = %v, want the staging removal reported", err)
@@ -26,7 +26,7 @@ func TestEnvironmentTransactionReportsWhatItCannotUndo(t *testing.T) {
 	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	t.Run("a create rollback that cannot remove what it installed", func(t *testing.T) {
 		log := &callLog{failOps: map[string]bool{"Remove": true}}
-		useDoubles(t, repository(log, map[string]string{"keep": "old"}), nil, nil)
+		useDoubles(t, memRepository(log, map[string]string{"keep": "old"}), nil, nil)
 		err := (DiskEnvironmentStore{}).Create("/repo", []application.EnvironmentFile{
 			envTarget("a", "1"), envTarget("keep", "new"),
 		})
@@ -38,7 +38,7 @@ func TestEnvironmentTransactionReportsWhatItCannotUndo(t *testing.T) {
 	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	t.Run("a restore rollback that cannot remove what it restored", func(t *testing.T) {
 		log := &callLog{failOps: map[string]bool{"Remove": true}}
-		useDoubles(t, repository(log, map[string]string{"keep": "old"}), nil, nil)
+		useDoubles(t, memRepository(log, map[string]string{"keep": "old"}), nil, nil)
 		err := (DiskEnvironmentStore{}).Restore("/repo", []application.EnvironmentRestoreFile{
 			{Path: "a", Contents: "A"}, {Path: "keep", Contents: "new", Replace: false},
 		})
@@ -56,7 +56,7 @@ func TestAdapterTransactionReportsWhatItCannotUndo(t *testing.T) {
 	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	t.Run("a staging directory that cannot be removed", func(t *testing.T) {
 		log := &callLog{failOps: map[string]bool{"RemoveAll": true}}
-		useDoubles(t, repository(log, map[string]string{"README.md": "r"}), nil, nil)
+		useDoubles(t, memRepository(log, map[string]string{"README.md": "r"}), nil, nil)
 		err := (DiskAdapterStore{}).Replace("/repo", adapterTransaction())
 		if err == nil || !strings.Contains(err.Error(), "cannot remove staging directory") {
 			t.Fatalf("Replace = %v, want the staging removal reported", err)
@@ -66,7 +66,7 @@ func TestAdapterTransactionReportsWhatItCannotUndo(t *testing.T) {
 	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	t.Run("a rollback that cannot remove what it installed", func(t *testing.T) {
 		prior := func(log *callLog) *memFS {
-			return repository(log, map[string]string{"config/agents/old.md": "old", "AGENTS.md": "prior"})
+			return memRepository(log, map[string]string{"config/agents/old.md": "old", "AGENTS.md": "prior"})
 		}
 		clean := &callLog{}
 		useDoubles(t, prior(clean), nil, nil)

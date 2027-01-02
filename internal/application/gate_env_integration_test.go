@@ -10,8 +10,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/wahidyankf/rhino/internal/bdd/world"
+
 	"github.com/wahidyankf/rhino/internal/adapters/runtime"
-	"github.com/wahidyankf/rhino/internal/application"
 )
 
 // TestGateRunForwardsSurfaceAndEnvironmentEndToEnd runs a real script gate
@@ -41,10 +42,7 @@ func TestGateRunForwardsSurfaceAndEnvironmentEndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	tree := &runtime.DiskTree{Dir: root}
-	outcome := application.ExecuteWithHarness(
-		tree, args("gate", "run", "--surface", "pre-commit"), nil,
-		runtime.OSLauncher{}, nil, nil, nil, nil,
-	)
+	outcome := world.Execute(tree, args("gate", "run", "--surface", "pre-commit"), nil, world.Ports{Launcher: runtime.OSLauncher{}})
 	if outcome.ExitCode != 0 || !strings.Contains(outcome.Stdout, "[gate] check passed") {
 		t.Fatalf("script gate did not pass with the gate environment: %+v", outcome)
 	}

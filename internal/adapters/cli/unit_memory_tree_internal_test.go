@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/wahidyankf/rhino/internal/application"
+	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
 // The in-memory repository the unit corpus runs against. It implements the
@@ -682,7 +683,7 @@ func (t *memTree) ReadPrimaryLocalFile(name string) ([]byte, error) {
 	if !found || git.kind != memFile {
 		return nil, application.ErrLocalFileMissing
 	}
-	primary, found := application.LinkedPrimaryRoot(t.dir, git.content, t.regularText)
+	primary, found := repository.LinkedPrimaryRoot(t.dir, git.content, t.regularText)
 	if !found {
 		return nil, application.ErrLocalFileMissing
 	}

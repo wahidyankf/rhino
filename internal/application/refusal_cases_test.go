@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/rhino/internal/application"
+	"github.com/wahidyankf/rhino/internal/bdd/world"
 )
 
 // refusalCase is one configuration a validator refuses, with the text its
@@ -24,7 +24,7 @@ func runRefusalCases(t *testing.T, cases []refusalCase, tree func(config string,
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			outcome := application.Execute(tree(testCase.config, nil), args(argv...), nil)
+			outcome := world.Execute(tree(testCase.config, nil), args(argv...), nil, world.Ports{})
 			if outcome.ExitCode != 2 {
 				t.Fatalf("expected refusal: %+v", outcome)
 			}
@@ -74,7 +74,7 @@ func runTreeRefusalCases(t *testing.T, cases []treeRefusalCase, tree func(config
 			if strings.Contains(testCase.name, "as JSON") {
 				format = args(append(append([]string(nil), argv...), "--output", "json")...)
 			}
-			outcome := application.Execute(repository, format, nil)
+			outcome := world.Execute(repository, format, nil, world.Ports{})
 			if outcome.ExitCode != testCase.exitCode {
 				t.Fatalf("expected exit %d: %+v", testCase.exitCode, outcome)
 			}

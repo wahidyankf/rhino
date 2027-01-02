@@ -1,0 +1,47 @@
+=== current (text)
+$ rhino harness adapters validate
+exit: 0
+stdout:
+|[harness-adapters] canonical adapter validation is clean
+stderr:
+
+=== current (json)
+$ rhino harness adapters validate --output json
+exit: 0
+stdout:
+|{"schemaVersion":1,"command":"harness-adapters","status":"clean","message":"canonical adapter validation is clean"}
+stderr:
+
+=== missing (text)
+$ rhino harness adapters validate
+exit: 1
+stdout:
+stderr:
+|[harness-adapters] CLAUDE.md: missing-adapter
+|[harness-adapters] adapters/alpha/agents/catalog.json: missing-adapter
+|[harness-adapters] adapters/alpha/agents/provenance.json: missing-adapter
+|[harness-adapters] adapters/alpha/agents/reviewer.md: missing-adapter
+|[harness-adapters] adapters/alpha/skills/catalog.json: missing-adapter
+|[harness-adapters] adapters/alpha/skills/provenance.json: missing-adapter
+|[harness-adapters] adapters/alpha/skills/tidy/SKILL.md: missing-adapter
+
+=== missing (json)
+$ rhino harness adapters validate --output json
+exit: 1
+stdout:
+|{"schemaVersion":1,"command":"harness-adapters","status":"findings","findings":["CLAUDE.md: missing-adapter","adapters/alpha/agents/catalog.json: missing-adapter","adapters/alpha/agents/provenance.json: missing-adapter","adapters/alpha/agents/reviewer.md: missing-adapter","adapters/alpha/skills/catalog.json: missing-adapter","adapters/alpha/skills/provenance.json: missing-adapter","adapters/alpha/skills/tidy/SKILL.md: missing-adapter"]}
+stderr:
+
+=== undeclared (text)
+$ rhino harness adapters validate
+exit: 2
+stdout:
+stderr:
+|rhino: [harness-adapters] harness: no adapter profiles are declared
+
+=== undeclared (json)
+$ rhino harness adapters validate --output json
+exit: 2
+stdout:
+stderr:
+|{"schemaVersion":1,"error":{"code":"rhino.config.undeclared","message":"[harness-adapters] harness: no adapter profiles are declared"}}

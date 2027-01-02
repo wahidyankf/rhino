@@ -1,0 +1,48 @@
+=== clean (text)
+$ rhino metadata validate
+exit: 0
+stdout:
+|[metadata] checked 1 file, no findings
+|[metadata] scanned agents/example.md
+stderr:
+
+=== clean (json)
+$ rhino metadata validate --output json
+exit: 0
+stdout:
+|{"schemaVersion":1,"command":"metadata","exitCode":0,"subject":"file","inspected":1,"scanned":["agents/example.md"],"notes":[],"violations":[]}
+stderr:
+
+=== findings (text)
+$ rhino metadata validate
+exit: 1
+stdout:
+|[metadata] checked 1 file, 5 findings
+|[metadata] scanned agents/other.md
+stderr:
+|[metadata] agents/other.md:1:1 metadata-required-key-missing capabilities is required by this artifact's schema and is not declared
+|[metadata] agents/other.md:1:1 metadata-required-key-missing description is required by this artifact's schema and is not declared
+|[metadata] agents/other.md:1:1 metadata-required-key-missing tier is required by this artifact's schema and is not declared
+|[metadata] agents/other.md:1:1 metadata-required-key-missing when_to_use is required by this artifact's schema and is not declared
+|[metadata] agents/other.md:2:1 metadata-name-path-mismatch name is not the identity its path already states
+
+=== findings (json)
+$ rhino metadata validate --output json
+exit: 1
+stdout:
+|{"schemaVersion":1,"command":"metadata","exitCode":1,"subject":"file","inspected":1,"scanned":["agents/other.md"],"notes":[],"violations":[{"kind":"metadata-required-key-missing","path":"agents/other.md","message":"is required by this artifact's schema and is not declared","line":1,"column":1,"field":"capabilities"},{"kind":"metadata-required-key-missing","path":"agents/other.md","message":"is required by this artifact's schema and is not declared","line":1,"column":1,"field":"description"},{"kind":"metadata-required-key-missing","path":"agents/other.md","message":"is required by this artifact's schema and is not declared","line":1,"column":1,"field":"tier"},{"kind":"metadata-required-key-missing","path":"agents/other.md","message":"is required by this artifact's schema and is not declared","line":1,"column":1,"field":"when_to_use"},{"kind":"metadata-name-path-mismatch","path":"agents/other.md","message":"is not the identity its path already states","line":2,"column":1,"field":"name"}]}
+stderr:
+
+=== undeclared (text)
+$ rhino metadata validate
+exit: 2
+stdout:
+stderr:
+|rhino: [metadata] policies.markdown.metadata is not declared, and RHINO holds no default for it
+
+=== undeclared (json)
+$ rhino metadata validate --output json
+exit: 2
+stdout:
+stderr:
+|{"schemaVersion":1,"error":{"code":"rhino.config.undeclared","message":"[metadata] policies.markdown.metadata is not declared, and RHINO holds no default for it"}}

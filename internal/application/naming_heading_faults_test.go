@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/wahidyankf/rhino/internal/bdd/world"
+
 	"github.com/wahidyankf/rhino/internal/application"
 )
 
@@ -50,7 +52,7 @@ func TestNamingRefusesABrokenPolicyOrAnEscapingSurface(t *testing.T) {
 			tree.files["repo-config.yml"] = testCase.config
 			tree.files["docs/good-name.md"] = "# Good\n"
 			tree.treeLinks = testCase.links
-			outcome := application.Execute(tree, args("md", "naming", "validate"), nil)
+			outcome := world.Execute(tree, args("md", "naming", "validate"), nil, world.Ports{})
 			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, testCase.reason) {
 				t.Fatalf("expected refusal naming %q: %+v", testCase.reason, outcome)
 			}
@@ -66,7 +68,7 @@ func TestNamingGovernsAFileAtTheRepositoryRoot(t *testing.T) {
 	tree := newMemoryTree("/root")
 	tree.files["repo-config.yml"] = "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    naming:\n      surfaces:\n        - glob: \"*.md\"\n          style: kebab-case\n      exempt: []\n"
 	tree.files["Bad_Name.md"] = "# Bad\n"
-	outcome := application.Execute(tree, args("md", "naming", "validate"), nil)
+	outcome := world.Execute(tree, args("md", "naming", "validate"), nil, world.Ports{})
 	if outcome.ExitCode != 1 || !strings.Contains(outcome.Stdout+outcome.Stderr, "Bad_Name.md") {
 		t.Fatalf("root-level name not governed: %+v", outcome)
 	}
@@ -105,7 +107,7 @@ func TestHeadingHierarchyRefusesABrokenPolicyOrAnEscapingSurface(t *testing.T) {
 			tree.files["repo-config.yml"] = testCase.config
 			tree.files["docs/a.md"] = "# A\n"
 			tree.treeLinks = testCase.links
-			outcome := application.Execute(tree, args("md", "heading-hierarchy", "validate"), nil)
+			outcome := world.Execute(tree, args("md", "heading-hierarchy", "validate"), nil, world.Ports{})
 			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, testCase.reason) {
 				t.Fatalf("expected refusal naming %q: %+v", testCase.reason, outcome)
 			}
@@ -122,7 +124,7 @@ func TestHeadingHierarchySkipsAFileThatVanishedAfterListing(t *testing.T) {
 	tree.files["repo-config.yml"] = headingConfig
 	tree.files["docs/gone.md"] = "# Gone\n\n### Skipped level\n"
 	tree.vanished["docs/gone.md"] = true
-	outcome := application.Execute(tree, args("md", "heading-hierarchy", "validate"), nil)
+	outcome := world.Execute(tree, args("md", "heading-hierarchy", "validate"), nil, world.Ports{})
 	if outcome.ExitCode != 0 {
 		t.Fatalf("a vanished file refused or was accused: %+v", outcome)
 	}

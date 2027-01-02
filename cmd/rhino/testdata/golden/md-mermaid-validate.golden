@@ -1,0 +1,87 @@
+=== clean (text)
+$ rhino md mermaid validate
+exit: 0
+stdout:
+|[mermaid] checked 1 diagram, no findings
+stderr:
+
+=== clean (json)
+$ rhino md mermaid validate --output json
+exit: 0
+stdout:
+|{"schemaVersion":1,"command":"mermaid","exitCode":0,"subject":"diagram","inspected":1,"scanned":[],"notes":[],"violations":[]}
+stderr:
+
+=== findings (text)
+$ rhino md mermaid validate
+exit: 1
+stdout:
+|[mermaid] checked 1 diagram, 2 findings
+stderr:
+|[mermaid] one.md:3: a node label is longer than the declared limit (segment=node, measured=20, limit=8)
+|[mermaid] one.md:4: color is declared outside a classDef, where the declared palette cannot reach it
+
+=== findings (json)
+$ rhino md mermaid validate --output json
+exit: 1
+stdout:
+|{"schemaVersion":1,"command":"mermaid","exitCode":1,"subject":"diagram","inspected":1,"scanned":[],"notes":[],"violations":[{"kind":"mermaid-legibility","path":"one.md","message":"a node label is longer than the declared limit","line":3,"segment":"node","measured":20,"limit":8},{"kind":"mermaid-accessibility","path":"one.md","message":"color is declared outside a classDef, where the declared palette cannot reach it","line":4}]}
+stderr:
+
+=== one file (text)
+$ rhino md mermaid validate --file one.md
+exit: 0
+stdout:
+|[mermaid] checked 1 diagram, no findings
+stderr:
+
+=== one file (json)
+$ rhino md mermaid validate --file one.md --output json
+exit: 0
+stdout:
+|{"schemaVersion":1,"command":"mermaid","exitCode":0,"subject":"diagram","inspected":1,"scanned":[],"notes":[],"violations":[]}
+stderr:
+
+=== absent file (text)
+$ rhino md mermaid validate --file gone.md
+exit: 2
+stdout:
+stderr:
+|rhino: [mermaid] gone.md: does not exist
+
+=== absent file (json)
+$ rhino md mermaid validate --file gone.md --output json
+exit: 2
+stdout:
+stderr:
+|{"schemaVersion":1,"error":{"code":"rhino.file.missing","message":"[mermaid] gone.md: does not exist"}}
+
+=== standard input (text)
+$ rhino md mermaid validate --file -
+exit: 1
+stdout:
+|[mermaid] checked 1 diagram, 2 findings
+stderr:
+|[mermaid] -:3: a node label is longer than the declared limit (segment=node, measured=20, limit=8)
+|[mermaid] -:4: color is declared outside a classDef, where the declared palette cannot reach it
+
+=== standard input (json)
+$ rhino md mermaid validate --file - --output json
+exit: 1
+stdout:
+|{"schemaVersion":1,"command":"mermaid","exitCode":1,"subject":"diagram","inspected":1,"scanned":[],"notes":[],"violations":[{"kind":"mermaid-legibility","path":"-","message":"a node label is longer than the declared limit","line":3,"segment":"node","measured":20,"limit":8},{"kind":"mermaid-accessibility","path":"-","message":"color is declared outside a classDef, where the declared palette cannot reach it","line":4}]}
+stderr:
+
+=== undeclared (text)
+$ rhino md mermaid validate
+exit: 2
+stdout:
+stderr:
+|rhino: [mermaid] policies.markdown.mermaid is not declared, and RHINO holds no default for it
+
+=== undeclared (json)
+$ rhino md mermaid validate --output json
+exit: 2
+stdout:
+stderr:
+|{"schemaVersion":1,"error":{"code":"rhino.config.undeclared","message":"[mermaid] policies.markdown.mermaid is not declared, and RHINO holds no default for it"}}

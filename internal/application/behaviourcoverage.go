@@ -11,7 +11,7 @@ import (
 	"strings"
 
 	"github.com/wahidyankf/rhino/internal/application/config"
-	"github.com/wahidyankf/rhino/internal/domain"
+	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
 // behaviourRules lists the rule identifiers in order.
@@ -55,31 +55,31 @@ type coverageKey struct {
 	level    string
 }
 
-// behaviourCoverageValidate runs the rules the rules flag selects, or every rule
+// CheckBehaviourCoverage runs the rules the rules flag selects, or every rule
 // when the flag is absent.
-func behaviourCoverageValidate(document *config.Document, tree Tree, rules *string, format Format) Outcome {
+func CheckBehaviourCoverage(document *config.Document, tree Tree, rules *string) *Report {
 	behaviour, declared, err := document.Behaviour()
 	if err != nil {
-		return reportRefused("behaviour-coverage", format, err.Error())
+		return Refuse("behaviour-coverage", err.Error())
 	}
 	if !declared || behaviour == nil {
-		return undeclaredPolicy("behaviour-coverage", "scenario", "policies.behaviour", format)
+		return undeclaredReport("behaviour-coverage", "scenario", "policies.behaviour")
 	}
 	enabled, refusal := selectedRules(rules)
 	if refusal != "" {
 		report := Refuse("behaviour-coverage", refusal)
-		report.RefusalCode = domain.ArgsUnrecognized
-		return report.Render(format)
+		report.RefusalCode = repository.ArgsUnrecognized
+		return report
 	}
 	excluded, err := document.ScanExcludeDirectories()
 	if err != nil {
-		return reportRefused("behaviour-coverage", format, err.Error())
+		return Refuse("behaviour-coverage", err.Error())
 	}
 	corpus, fault := readBehaviour(behaviour, tree, scanFiles(tree.Files(), excluded))
 	if fault != nil {
 		report := Refuse("behaviour-coverage", fault.reason)
 		report.RefusalCode = fault.code
-		return report.Render(format)
+		return report
 	}
 	report := NewReport("behaviour-coverage", "scenario")
 	for _, feature := range corpus.corpora {
@@ -87,7 +87,7 @@ func behaviourCoverageValidate(document *config.Document, tree Tree, rules *stri
 	}
 	report.Scanned = corpus.scanned
 	report.Findings = behaviourFindings(document, behaviour, corpus, enabled)
-	return renderRuleReport(report, format)
+	return report
 }
 
 // selectedRules reads the --rules flag. Without it every rule runs; with it only
@@ -121,7 +121,7 @@ func readBehaviour(behaviour *config.Behaviour, tree Tree, files []string) (*beh
 	}
 	for _, glob := range globs {
 		if _, err := Match(glob, ""); err != nil {
-			return corpus, &ruleFault{code: domain.ConfigUnusable, reason: config.Path + ": policies.behaviour: " + err.Error()}
+			return corpus, &ruleFault{code: repository.ConfigUnusable, reason: config.Path + ": policies.behaviour: " + err.Error()}
 		}
 	}
 	if fault := corpus.readFeatures(behaviour, tree, files); fault != nil {
@@ -156,7 +156,7 @@ func (corpus *behaviourCorpus) readFeatures(behaviour *config.Behaviour, tree Tr
 		}
 		feature := parseFeature(path, text)
 		if !feature.HasFeature {
-			return &ruleFault{code: domain.FileUnreadable, reason: path + ": holds no Feature line"}
+			return &ruleFault{code: repository.FileUnreadable, reason: path + ": holds no Feature line"}
 		}
 		corpus.corpora = append(corpus.corpora, feature)
 		corpus.scanned = append(corpus.scanned, path)

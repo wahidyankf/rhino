@@ -3,7 +3,7 @@ package application_test
 import (
 	"testing"
 
-	"github.com/wahidyankf/rhino/internal/application"
+	"github.com/wahidyankf/rhino/internal/bdd/world"
 )
 
 // TestGateRunCarriesSurfaceAndEnvironmentToLauncher proves dispatch hands the
@@ -15,7 +15,7 @@ func TestGateRunCarriesSurfaceAndEnvironmentToLauncher(t *testing.T) {
 
 	tree := gateTree("schema: rhino/repo-config/v2\ngates:\n  entries:\n    - id: check\n      inputs:\n        repo: { kind: repository-state }\n      command:\n        executable: ./check\n        environment:\n          RHINO_CHECK_ROOT: { input: repo.root }\n      run-on:\n        pre-commit:\n          bind:\n            repo: { source: checkout }\n        pull-request:\n          reason: replay check\n          bind:\n            repo: { source: checkout }\n  composition:\n    pull-request:\n      relation: exact\n")
 	launcher := &stubLauncher{}
-	outcome := application.ExecuteWithLauncher(tree, args("gate", "run", "--surface", "pre-commit"), nil, launcher)
+	outcome := world.Execute(tree, args("gate", "run", "--surface", "pre-commit"), nil, world.Ports{Launcher: launcher})
 	if outcome.ExitCode != 0 {
 		t.Fatalf("gate run failed: %+v", outcome)
 	}

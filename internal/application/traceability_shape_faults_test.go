@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/rhino/internal/application"
+	"github.com/wahidyankf/rhino/internal/bdd/world"
 )
 
 // TestTraceabilityRefusesAnUnshapedEntry proves an artifact or relationship
@@ -48,7 +48,7 @@ func TestTraceabilityRefusesAnUnshapedEntry(t *testing.T) {
 			tree.files["repo-config.yml"] = testCase.config
 			tree.files["docs/a.md"] = "# Source\n"
 			tree.files["docs/b.md"] = "# Target\n"
-			outcome := application.Execute(tree, args("governance", "traceability", "validate"), nil)
+			outcome := world.Execute(tree, args("governance", "traceability", "validate"), nil, world.Ports{})
 			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, testCase.reason) {
 				t.Fatalf("expected refusal naming %q: %+v", testCase.reason, outcome)
 			}

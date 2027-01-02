@@ -62,7 +62,7 @@ func vaultScenario(status string, run func(v BitwardenVault, m *memFS) error) fu
 	return func(t *testing.T, log *callLog) func() error {
 		t.Helper()
 
-		m := repository(log, map[string]string{"README.md": "r"})
+		m := memRepository(log, map[string]string{"README.md": "r"})
 		commands := &fakeCommands{log: log, respond: bwAnswers(m, status)}
 		useDoubles(t, m, commands, fakeEnv{"BW_SESSION": "session", "PATH": "/usr/bin"})
 		return func() error { return run(BitwardenVault{}, m) }
@@ -96,7 +96,7 @@ func TestBitwardenVaultStatusRefusesEveryUnfitVault(t *testing.T) {
 	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
-			m := repository(&callLog{}, nil)
+			m := memRepository(&callLog{}, nil)
 			commands := &fakeCommands{log: &callLog{}, respond: bwAnswers(m, testCase.status)}
 			if testCase.answer != nil {
 				commands.respond = testCase.answer
@@ -139,7 +139,7 @@ func TestBitwardenVaultLocatesTheExecutableOrSaysWhy(t *testing.T) {
 	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
-			m := repository(&callLog{}, nil)
+			m := memRepository(&callLog{}, nil)
 			commands := &fakeCommands{log: &callLog{}, lookPath: testCase.lookup}
 			useDoubles(t, m, commands, fakeEnv{"BW_SESSION": "s", "PATH": "/usr/bin:/bin"})
 			fault := (BitwardenVault{}).Status("https://vault.example")
@@ -152,7 +152,7 @@ func TestBitwardenVaultLocatesTheExecutableOrSaysWhy(t *testing.T) {
 
 //nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestBitwardenVaultFindsItemsByExactName(t *testing.T) {
-	m := repository(&callLog{}, nil)
+	m := memRepository(&callLog{}, nil)
 	useDoubles(t, m, &fakeCommands{log: &callLog{}, respond: bwAnswers(m, "unlocked")}, fakeEnv{"BW_SESSION": "s", "PATH": "/usr/bin"})
 	items, fault := (BitwardenVault{}).Find("app")
 	if fault != nil || len(items) != 1 || items[0].ID != "1" || items[0].Kind != "login" || items[0].Password != "pw" {
@@ -169,7 +169,7 @@ func TestBitwardenVaultFindsItemsByExactName(t *testing.T) {
 
 //nolint:paralleltest,cyclop // The test replaces package-level state that a parallel test would observe; each branch is an independent assertion that fails the test, so the test has no control flow of its own.
 func TestBitwardenVaultWritesItemsAndAttachments(t *testing.T) {
-	memFS := repository(&callLog{}, nil)
+	memFS := memRepository(&callLog{}, nil)
 	useDoubles(t, memFS, &fakeCommands{log: &callLog{}, respond: bwAnswers(memFS, "unlocked")}, fakeEnv{"BW_SESSION": "s", "PATH": "/usr/bin"})
 	bitwardenVault := BitwardenVault{}
 	if item, fault := bitwardenVault.CreateLogin("fresh", "pw"); fault != nil || item.ID != "9" {

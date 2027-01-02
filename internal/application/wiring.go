@@ -7,11 +7,10 @@ package application
 import (
 	"fmt"
 	"regexp"
-	"sort"
 	"strings"
 
 	"github.com/wahidyankf/rhino/internal/application/config"
-	"github.com/wahidyankf/rhino/internal/domain"
+	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
 // gateRunCall matches one `gate run --surface <name>` call on a line.
@@ -71,28 +70,22 @@ type wiringScan struct {
 	findings []Finding
 }
 
-// ruleFault is why the wiring rules cannot read the tree, with its closed code.
-type ruleFault struct {
-	code   domain.ErrorCode
-	reason string
-}
-
-// gateWiringValidate runs the wiring rules over the declared registry and the
+// CheckGateWiring runs the wiring rules over the declared registry and the
 // tree.
-func gateWiringValidate(document *config.Document, tree Tree, format Format) Outcome {
+func CheckGateWiring(document *config.Document, tree Tree) *Report {
 	wiring, declared, err := document.Wiring()
 	if err != nil {
-		return reportRefused("gate-wiring", format, err.Error())
+		return Refuse("gate-wiring", err.Error())
 	}
 	if !declared || wiring == nil {
-		return undeclaredPolicy("gate-wiring", "surface", "gates.wiring", format)
+		return undeclaredReport("gate-wiring", "surface", "gates.wiring")
 	}
 	scan, fault := scanWiring(wiring, tree)
 	if fault != nil {
 		report := NewReport("gate-wiring", "surface")
 		report.Refusal = new(fault.reason)
 		report.RefusalCode = fault.code
-		return report.Render(format)
+		return report
 	}
 	declaredSurfaces := 0
 	findings := scan.findings
@@ -108,7 +101,7 @@ func gateWiringValidate(document *config.Document, tree Tree, format Format) Out
 	report.Inspected = declaredSurfaces
 	report.Scanned = scan.scanned
 	report.Findings = findings
-	return renderRuleReport(report, format)
+	return report
 }
 
 // scanWiring reads the hook files, the workflow files, and the root lock files,
@@ -148,7 +141,7 @@ func (s *wiringScan) scanWorkflows(tree Tree, paths []string) *ruleFault {
 		}
 		workflow, err := config.ParseWorkflow(text)
 		if err != nil {
-			return &ruleFault{code: domain.FileUnreadable, reason: path + ": holds no readable YAML: " + err.Error()}
+			return &ruleFault{code: repository.FileUnreadable, reason: path + ": holds no readable YAML: " + err.Error()}
 		}
 		s.scanned = append(s.scanned, path)
 		s.scanWorkflow(path, workflow)
@@ -421,19 +414,6 @@ func lockVersion(text string) string {
 	return ""
 }
 
-// readRuleFile reads one file the wiring rules name, refusing one that holds
-// no text or cannot be read.
-func readRuleFile(tree Tree, path string) (string, *ruleFault) {
-	text, readErr := tree.Read(path)
-	if readErr == nil {
-		return text, nil
-	}
-	if readErr.Kind == ReadNotText {
-		return "", &ruleFault{code: domain.FileUnreadable, reason: path + ": holds no text"}
-	}
-	return "", &ruleFault{code: domain.FileUnreadable, reason: path + ": " + readErr.Reason}
-}
-
 // directFiles lists the files that sit directly in a directory, in the order
 // the tree lists them, and keeps those a predicate accepts. An empty directory
 // names the repository root.
@@ -452,51 +432,10 @@ func directFiles(files []string, directory string, keep func(string) bool) []str
 	return out
 }
 
-// directoryPrefix is the repository-relative prefix of a directory's files, with
-// a trailing slash; the repository root has the empty prefix.
-func directoryPrefix(directory string) string {
-	trimmed := strings.TrimSuffix(strings.TrimPrefix(directory, "./"), "/")
-	if trimmed == "" || trimmed == "." {
-		return ""
-	}
-	return trimmed + "/"
-}
-
 func isYAMLFile(file string) bool {
 	return strings.HasSuffix(file, ".yml") || strings.HasSuffix(file, ".yaml")
 }
 
 func isLockFile(file string) bool {
 	return strings.HasSuffix(file, ".lock")
-}
-
-// renderRuleReport renders a rule run. JSON keeps the report's sorted
-// violation document; text names each finding as its path, its line, its rule,
-// its field, and its message, in the same order.
-func renderRuleReport(report *Report, format Format) Outcome {
-	outcome := report.Render(format)
-	if format == Text {
-		outcome.Stderr = renderRuleFindings(report.Category, report.Findings)
-	}
-	return outcome
-}
-
-// renderRuleFindings lists findings in the contract's order: path, line,
-// column, rule, and field.
-func renderRuleFindings(category string, findings []Finding) string {
-	ordered := append([]Finding(nil), findings...)
-	sort.SliceStable(ordered, func(i, j int) bool { return compareFindings(ordered[i], ordered[j]) < 0 })
-	var out strings.Builder
-	for _, finding := range ordered {
-		position := finding.Path
-		if finding.Line != nil {
-			position = fmt.Sprintf("%s:%d", finding.Path, *finding.Line)
-		}
-		field := ""
-		if finding.Field != nil {
-			field = " " + *finding.Field
-		}
-		fmt.Fprintf(&out, "[%s] %s %s%s: %s\n", category, position, finding.Kind, field, finding.Message)
-	}
-	return out.String()
 }

@@ -5,8 +5,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/wahidyankf/rhino/internal/bdd/world"
+	platformcli "github.com/wahidyankf/rhino/internal/platform/cli"
+
 	"github.com/wahidyankf/rhino/internal/application"
-	"github.com/wahidyankf/rhino/internal/domain"
+	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
 type memoryTree struct {
@@ -289,60 +292,16 @@ func (e testError) Error() string { return string(e) }
 
 func args(words ...string) []string { return words }
 
-func TestParseCoversEveryLeaf(t *testing.T) {
-	t.Parallel()
-
-	commands := [][]string{
-		{"repo-config", "validate"},
-		{"gate", "run", "--surface", "pre-commit"},
-		{"gate", "list"},
-		{"gate", "validate"},
-		{"governance", "vendor", "validate"},
-		{"governance", "layers", "validate"},
-		{"governance", "traceability", "validate"},
-		{"governance", "quality-gates", "validate"},
-		{"governance", "word-budget", "validate"},
-		{"governance", "directory-map", "validate", "--directory", "docs"},
-		{"harness", "adapters", "validate"},
-		{"harness", "adapters", "generate"},
-		{"env", "backup", "--dir", "backups"},
-		{"env", "validate"},
-		{"env", "init", "--apply"},
-		{"env", "restore", "--dir", "backups", "--force"},
-		{"toolchain", "validate"},
-		{"toolchain", "provision", "--apply"},
-		{"md", "frontmatter", "validate"},
-		{"md", "heading-hierarchy", "validate"},
-		{"metadata", "validate"},
-		{"md", "internal-link", "validate"},
-		{"md", "mermaid", "validate", "--file", "docs/a.md"},
-		{"md", "naming", "validate"},
-		{"md", "readme-index", "validate"},
-		{"convention", "emoji", "validate"},
-		{"convention", "license", "validate"},
-		{"version", "--json"},
-	}
-	for _, command := range commands {
-		parsed, refusal := application.Parse(args(command...))
-		if refusal != nil {
-			t.Fatalf("%v refused: %v", command, refusal)
-		}
-		if parsed.Run == nil {
-			t.Fatalf("%v did not run", command)
-		}
-	}
-}
-
 func TestParseRefusesUnknownCommandFlagAndLeafFlag(t *testing.T) {
 	t.Parallel()
 
-	if _, refusal := application.Parse(args("nope", "validate")); refusal == nil || refusal.Code != domain.ArgsUnrecognized {
+	if _, refusal := platformcli.Parse(args("nope", "validate")); refusal == nil || refusal.Code != repository.ArgsUnrecognized {
 		t.Fatalf("unknown command was not refused as unrecognized: %+v", refusal)
 	}
-	if _, refusal := application.Parse(args("repo-config", "validate", "--no-such-flag")); refusal == nil || refusal.Code != domain.ArgsUnrecognized {
+	if _, refusal := platformcli.Parse(args("repo-config", "validate", "--no-such-flag")); refusal == nil || refusal.Code != repository.ArgsUnrecognized {
 		t.Fatalf("unknown flag was not refused as unrecognized: %+v", refusal)
 	}
-	parsed, refusal := application.Parse(args("repo-config", "validate", "--file", "x.md"))
+	parsed, refusal := platformcli.Parse(args("repo-config", "validate", "--file", "x.md"))
 	if refusal == nil || !strings.Contains(refusal.Message, "`--file` is not accepted") {
 		t.Fatalf("leaf flag was not refused: %+v parsed=%+v", refusal, parsed)
 	}
@@ -351,13 +310,13 @@ func TestParseRefusesUnknownCommandFlagAndLeafFlag(t *testing.T) {
 func TestParseRefusesContradictionsAndIncompleteRanges(t *testing.T) {
 	t.Parallel()
 
-	if _, refusal := application.Parse(args("--json", "--output", "text", "version")); refusal == nil || refusal.Code != domain.ArgsIncomplete {
+	if _, refusal := platformcli.Parse(args("--json", "--output", "text", "version")); refusal == nil || refusal.Code != repository.ArgsIncomplete {
 		t.Fatalf("json contradiction was not refused: %+v", refusal)
 	}
-	if _, refusal := application.Parse(args("gate", "run", "--surface", "pull-request", "--base", "a")); refusal == nil || refusal.Code != domain.ArgsIncomplete {
+	if _, refusal := platformcli.Parse(args("gate", "run", "--surface", "pull-request", "--base", "a")); refusal == nil || refusal.Code != repository.ArgsIncomplete {
 		t.Fatalf("half range was not refused: %+v", refusal)
 	}
-	if _, refusal := application.Parse(args("gate", "run", "--surface", "commit-msg", "--message-file", "m", "--push-updates-stdin")); refusal == nil {
+	if _, refusal := platformcli.Parse(args("gate", "run", "--surface", "commit-msg", "--message-file", "m", "--push-updates-stdin")); refusal == nil {
 		t.Fatalf("cross-surface combination was not refused")
 	}
 }
@@ -375,7 +334,7 @@ func TestParseRetiredLeavesAreUnknown(t *testing.T) {
 		{"repo-config", "migrate"},
 		{"gate", "emit"},
 	} {
-		if _, refusal := application.Parse(args(command...)); refusal == nil || !strings.Contains(refusal.Message, "unrecognized command") {
+		if _, refusal := platformcli.Parse(args(command...)); refusal == nil || !strings.Contains(refusal.Message, "unrecognized command") {
 			t.Fatalf("%v was not refused as unrecognized: %+v", command, refusal)
 		}
 	}
@@ -385,7 +344,7 @@ func TestHelpAnswersEverySpelling(t *testing.T) {
 	t.Parallel()
 
 	for _, command := range [][]string{{"--help"}, {"-h"}, {"help"}, {"md", "--help"}, {"--version"}} {
-		parsed, refusal := application.Parse(args(command...))
+		parsed, refusal := platformcli.Parse(args(command...))
 		if refusal != nil {
 			t.Fatalf("%v refused: %v", command, refusal)
 		}
@@ -405,11 +364,11 @@ func TestExecuteVersionShapes(t *testing.T) {
 	t.Parallel()
 
 	tree := newMemoryTree("/root")
-	text := application.Execute(tree, args("version"), nil)
+	text := world.Execute(tree, args("version"), nil, world.Ports{})
 	if text.ExitCode != 0 || !strings.HasPrefix(text.Stdout, "v") {
 		t.Fatalf("unexpected version text: %+v", text)
 	}
-	json := application.Execute(tree, args("version", "--json"), nil)
+	json := world.Execute(tree, args("version", "--json"), nil, world.Ports{})
 	if json.ExitCode != 0 || !strings.Contains(json.Stdout, "\"schemaVersion\":1") || !strings.Contains(json.Stdout, "\"commit\"") {
 		t.Fatalf("unexpected version json: %+v", json)
 	}
@@ -424,31 +383,31 @@ func TestExecuteGroupedContracts(t *testing.T) {
 		tree.files["repo-config.yml"] = text
 		return tree
 	}
-	clean := application.Execute(grouped("schema: rhino/repo-config/v2\n"), args("repo-config", "validate"), nil)
+	clean := world.Execute(grouped("schema: rhino/repo-config/v2\n"), args("repo-config", "validate"), nil, world.Ports{})
 	if clean.ExitCode != 0 {
 		t.Fatalf("grouped config refused: %+v", clean)
 	}
-	unknown := application.Execute(grouped("schema: rhino/repo-config/v2\nunknown-core: {}\n"), args("repo-config", "validate"), nil)
+	unknown := world.Execute(grouped("schema: rhino/repo-config/v2\nunknown-core: {}\n"), args("repo-config", "validate"), nil, world.Ports{})
 	if unknown.ExitCode != 2 || !strings.Contains(unknown.Stderr, "unknown core key") {
 		t.Fatalf("unknown core key not refused: %+v", unknown)
 	}
-	legacy := application.Execute(grouped("# schema: rhino/repo-config/v1\n"), args("repo-config", "validate"), nil)
+	legacy := world.Execute(grouped("# schema: rhino/repo-config/v1\n"), args("repo-config", "validate"), nil, world.Ports{})
 	if legacy.ExitCode != 2 || !strings.Contains(legacy.Stderr, "no longer accepts predecessor configuration") {
 		t.Fatalf("predecessor not refused: %+v", legacy)
 	}
-	badOwner := application.Execute(grouped("schema: rhino/repo-config/v2\nextensions:\n  Invalid_owner: {}\n"), args("repo-config", "validate"), nil)
+	badOwner := world.Execute(grouped("schema: rhino/repo-config/v2\nextensions:\n  Invalid_owner: {}\n"), args("repo-config", "validate"), nil, world.Ports{})
 	if badOwner.ExitCode != 2 || !strings.Contains(badOwner.Stderr, "extension owner") {
 		t.Fatalf("bad extension owner not refused: %+v", badOwner)
 	}
-	omitted := application.Execute(grouped("schema: rhino/repo-config/v2\n"), args("md", "heading-hierarchy", "validate"), nil)
+	omitted := world.Execute(grouped("schema: rhino/repo-config/v2\n"), args("md", "heading-hierarchy", "validate"), nil, world.Ports{})
 	if omitted.ExitCode != 2 || !strings.Contains(omitted.Stderr, "policies.markdown.heading-hierarchy") {
 		t.Fatalf("omitted policy not refused at owner: %+v", omitted)
 	}
-	duplicated := application.Execute(grouped("schema: rhino/repo-config/v2\ngates:\n  entries:\n    - id: a\n      run-on:\n        main: {}\n    - id: a\n      run-on:\n        scheduled: {}\n"), args("repo-config", "validate"), nil)
+	duplicated := world.Execute(grouped("schema: rhino/repo-config/v2\ngates:\n  entries:\n    - id: a\n      run-on:\n        main: {}\n    - id: a\n      run-on:\n        scheduled: {}\n"), args("repo-config", "validate"), nil, world.Ports{})
 	if duplicated.ExitCode != 2 || !strings.Contains(duplicated.Stderr, "duplicated") {
 		t.Fatalf("duplicated ids not refused: %+v", duplicated)
 	}
-	missingPR := application.Execute(grouped("schema: rhino/repo-config/v2\ngates:\n  entries:\n    - id: local-check\n      run-on:\n        pre-commit: {}\n  composition:\n    pull-request:\n      relation: exact\n"), args("gate", "validate"), nil)
+	missingPR := world.Execute(grouped("schema: rhino/repo-config/v2\ngates:\n  entries:\n    - id: local-check\n      run-on:\n        pre-commit: {}\n  composition:\n    pull-request:\n      relation: exact\n"), args("gate", "validate"), nil, world.Ports{})
 	if missingPR.ExitCode != 2 || !strings.Contains(missingPR.Stderr, "missing from pull-request composition") {
 		t.Fatalf("exact composition gap not refused: %+v", missingPR)
 	}
@@ -459,17 +418,17 @@ func TestExecuteGateViews(t *testing.T) {
 
 	tree := newMemoryTree("/root")
 	tree.files["repo-config.yml"] = "schema: rhino/repo-config/v2\ngates:\n  entries:\n    - id: lifecycle-check\n      run-on:\n        pre-commit: {}\n        commit-msg: {}\n        pre-push: {}\n        pull-request: {}\n        main: {}\n        scheduled: {}\n        manual: {}\n  composition:\n    pull-request:\n      relation: exact\n"
-	list := application.Execute(tree, args("gate", "list"), nil)
+	list := world.Execute(tree, args("gate", "list"), nil, world.Ports{})
 	if list.ExitCode != 0 || !strings.Contains(list.Stdout, "pre-commit: lifecycle-check") {
 		t.Fatalf("unexpected gate list: %+v", list)
 	}
-	validate := application.Execute(tree, args("gate", "validate"), nil)
+	validate := world.Execute(tree, args("gate", "validate"), nil, world.Ports{})
 	if validate.ExitCode != 0 {
 		t.Fatalf("gate validate refused: %+v", validate)
 	}
 	undeclared := newMemoryTree("/root")
 	undeclared.files["repo-config.yml"] = "schema: rhino/repo-config/v2\n"
-	if outcome := application.Execute(undeclared, args("gate", "list"), nil); outcome.ExitCode != 2 {
+	if outcome := world.Execute(undeclared, args("gate", "list"), nil, world.Ports{}); outcome.ExitCode != 2 {
 		t.Fatalf("omitted gates listed: %+v", outcome)
 	}
 }
@@ -480,25 +439,25 @@ func TestExecuteEmojiFindingsAndFaults(t *testing.T) {
 	tree := newMemoryTree("/root")
 	tree.files["repo-config.yml"] = "schema: rhino/repo-config/v2\npolicies:\n  conventions:\n    emoji:\n      prohibited:\n        - glob: \"**/*.json\"\n"
 	tree.files["config/a.json"] = "held \U0001F98F\n"
-	findings := application.Execute(tree, args("convention", "emoji", "validate"), nil)
+	findings := world.Execute(tree, args("convention", "emoji", "validate"), nil, world.Ports{})
 	if findings.ExitCode != 1 || !strings.Contains(findings.Stderr, "U+1F98F") {
 		t.Fatalf("emoji finding missing: %+v", findings)
 	}
 	tree.files["config/a.json"] = "plain\n"
-	clean := application.Execute(tree, args("convention", "emoji", "validate"), nil)
+	clean := world.Execute(tree, args("convention", "emoji", "validate"), nil, world.Ports{})
 	if clean.ExitCode != 0 {
 		t.Fatalf("clean tree reported findings: %+v", clean)
 	}
 	tree.unreadable["config/a.json"] = true
 	tree.files["config/a.json"] = "held \U0001F98F\n"
-	if outcome := application.Execute(tree, args("convention", "emoji", "validate"), nil); outcome.ExitCode != 2 {
+	if outcome := world.Execute(tree, args("convention", "emoji", "validate"), nil, world.Ports{}); outcome.ExitCode != 2 {
 		t.Fatalf("unreadable emoji file did not refuse: %+v", outcome)
 	}
 	binary := newMemoryTree("/root")
 	binary.files["repo-config.yml"] = "schema: rhino/repo-config/v2\npolicies:\n  conventions:\n    emoji:\n      prohibited:\n        - glob: \"**/*.json\"\n"
 	binary.files["config/a.json"] = "bytes"
 	binary.binary["config/a.json"] = true
-	if outcome := application.Execute(binary, args("convention", "emoji", "validate"), nil); outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "holds no text") {
+	if outcome := world.Execute(binary, args("convention", "emoji", "validate"), nil, world.Ports{}); outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "holds no text") {
 		t.Fatalf("binary emoji file did not refuse: %+v", outcome)
 	}
 }
@@ -507,13 +466,13 @@ func TestExecuteMissingConfigAndBadGlob(t *testing.T) {
 	t.Parallel()
 
 	empty := newMemoryTree("/root")
-	if outcome := application.Execute(empty, args("repo-config", "validate"), nil); outcome.ExitCode != 2 {
+	if outcome := world.Execute(empty, args("repo-config", "validate"), nil, world.Ports{}); outcome.ExitCode != 2 {
 		t.Fatalf("missing config did not refuse: %+v", outcome)
 	}
 	bad := newMemoryTree("/root")
 	bad.files["repo-config.yml"] = "schema: rhino/repo-config/v2\npolicies:\n  conventions:\n    emoji:\n      prohibited:\n        - glob: \"[\"\n"
 	bad.files["x.json"] = "{}\n"
-	if outcome := application.Execute(bad, args("convention", "emoji", "validate"), nil); outcome.ExitCode != 2 {
+	if outcome := world.Execute(bad, args("convention", "emoji", "validate"), nil, world.Ports{}); outcome.ExitCode != 2 {
 		t.Fatalf("bad glob did not refuse: %+v", outcome)
 	}
 }

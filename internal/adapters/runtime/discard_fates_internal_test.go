@@ -18,7 +18,7 @@ func twoJoined(err error) bool {
 //nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestReplacementKeepsACloseFailureWithTheWriteFailure(t *testing.T) {
 	log := &callLog{failOps: map[string]bool{"Write": true, "Close": true}}
-	m := repository(log, map[string]string{"a.txt": "old"})
+	m := memRepository(log, map[string]string{"a.txt": "old"})
 	m.seedDir("/snapshot", 0o755)
 	m.nodes["/snapshot/a.txt"] = &memNode{perm: 0o644, data: []byte("new")}
 	useDoubles(t, m, nil, nil)
@@ -31,7 +31,7 @@ func TestReplacementKeepsACloseFailureWithTheWriteFailure(t *testing.T) {
 //nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestSyncDirectoryKeepsACloseFailureWithTheSyncFailure(t *testing.T) {
 	log := &callLog{failOps: map[string]bool{"Sync": true, "Close": true}}
-	useDoubles(t, repository(log, nil), nil, nil)
+	useDoubles(t, memRepository(log, nil), nil, nil)
 	err := syncDirectory("/repo")
 	if err == nil || !strings.Contains(err.Error(), "cannot sync repo") || !twoJoined(err) {
 		t.Fatalf("syncDirectory = %v, want the sync failure and the close failure both kept", err)
@@ -41,7 +41,7 @@ func TestSyncDirectoryKeepsACloseFailureWithTheSyncFailure(t *testing.T) {
 //nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestVaultStageKeepsACloseFailureWithTheRefusal(t *testing.T) {
 	log := &callLog{failOps: map[string]bool{"Close": true}}
-	useDoubles(t, repository(log, nil), nil, nil)
+	useDoubles(t, memRepository(log, nil), nil, nil)
 	store := DiskVaultFileStore{fail: func(step string) error {
 		if step == stepClose {
 			return errors.New("stage close refused")

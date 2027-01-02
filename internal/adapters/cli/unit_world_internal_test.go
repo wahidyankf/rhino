@@ -11,11 +11,14 @@ import (
 	"os"
 	"path"
 	"regexp"
+	"runtime"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"syscall"
+
+	platformcli "github.com/wahidyankf/rhino/internal/platform/cli"
 
 	"go.yaml.in/yaml/v3"
 
@@ -356,19 +359,24 @@ func (w *unitWorld) invoke(parent context.Context, joined string) error {
 	w.stdoutClosed = false
 
 	repository := newMemTree(w.files, unitRepo, w.git)
-	app := Application{
-		Stdin:       stdin,
-		Stdout:      out,
-		Stderr:      &stderr,
-		Launcher:    w,
-		Environment: w,
-		Toolchains:  w,
-		Adapters:    w,
-		Models:      w,
-		Mutations:   w,
+	app := platformcli.Application{
+		Stdin:  stdin,
+		Stdout: out,
+		Stderr: &stderr,
+		Routes: Routes(Ports{
+			Launcher:    w,
+			Environment: w,
+			Toolchains:  w,
+			Adapters:    w,
+			Models:      w,
+			Mutations:   w,
+			Platform:    runtime.GOOS,
+			Version:     "v0.0.0-test",
+			Commit:      "0000000",
+		}),
 	}
 	app.Repository = func() (application.Tree, error) { return repository, nil }
-	ctx, stop := signalContext(parent, w.signals)
+	ctx, stop := platformcli.SignalContextFrom(parent, w.signals)
 	w.ctx = ctx
 	code := app.RunArgs(ctx, args)
 	stop()

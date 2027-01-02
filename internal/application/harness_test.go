@@ -7,6 +7,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/wahidyankf/rhino/internal/bdd/world"
+	platformcli "github.com/wahidyankf/rhino/internal/platform/cli"
+
 	"github.com/wahidyankf/rhino/internal/application"
 )
 
@@ -80,11 +83,11 @@ func harnessTree(body string) *memoryTree {
 	return tree
 }
 
-func runHarnessValidate(tree *memoryTree, words ...string) application.Outcome {
-	return application.ExecuteWithHarness(tree, args(words...), nil, nil, nil, nil, nil, nil)
+func runHarnessValidate(tree *memoryTree, words ...string) platformcli.Outcome {
+	return world.Execute(tree, args(words...), nil, world.Ports{})
 }
 
-func runHarnessGenerate(tree *memoryTree, store *memoryHarnessStore, resolver *stubModelResolver, words ...string) application.Outcome {
+func runHarnessGenerate(tree *memoryTree, store *memoryHarnessStore, resolver *stubModelResolver, words ...string) platformcli.Outcome {
 	var heldStore application.AdapterStore
 	if store != nil {
 		heldStore = store
@@ -93,7 +96,7 @@ func runHarnessGenerate(tree *memoryTree, store *memoryHarnessStore, resolver *s
 	if resolver != nil {
 		heldResolver = resolver
 	}
-	return application.ExecuteWithHarness(tree, args(words...), nil, nil, nil, nil, heldStore, heldResolver)
+	return world.Execute(tree, args(words...), nil, world.Ports{Adapters: heldStore, Models: heldResolver})
 }
 
 const harnessInstructionConfig = `harness:

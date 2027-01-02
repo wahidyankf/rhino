@@ -12,7 +12,7 @@ import (
 	"strings"
 
 	"github.com/wahidyankf/rhino/internal/application/config"
-	"github.com/wahidyankf/rhino/internal/domain"
+	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
 // directoryMapSection is the one section a mapped README must carry.
@@ -21,26 +21,28 @@ const directoryMapSection = "## Directory Map"
 // directoryMapReadme is the file a directory documents itself in.
 const directoryMapReadme = "README.md"
 
-func directoryMapValidate(document *config.Document, tree Tree, format Format, directory *string) Outcome {
+// CheckDirectoryMap reports the directories a declared tree's README map
+// does not cover.
+func CheckDirectoryMap(document *config.Document, tree Tree, directory *string) *Report {
 	mapping, ok := document.PolicyGroup(groupGovernance, validatorDirectoryMap)
 	if !ok {
-		return undeclaredPolicy(validatorDirectoryMap, "directory", "policies.governance.directory-map", format)
+		return undeclaredReport(validatorDirectoryMap, "directory", "policies.governance.directory-map")
 	}
 	trees, refusal := decodeDirectoryMap(mapping)
 	if refusal != nil {
-		return directoryMapRefused(format, domain.ConfigUnusable, refusal.Error())
+		return directoryMapRefused(repository.ConfigUnusable, refusal.Error())
 	}
 	if code, reason := directoryMapTreesRefusal(tree, trees); reason != "" {
-		return directoryMapRefused(format, code, reason)
+		return directoryMapRefused(code, reason)
 	}
 	skipped, err := document.ScanExcludeDirectories()
 	if err != nil {
-		return directoryMapRefused(format, domain.ConfigUnusable, err.Error())
+		return directoryMapRefused(repository.ConfigUnusable, err.Error())
 	}
 	selected := trees
 	if directory != nil {
 		if code, reason := directoryMapSelectionRefusal(tree, *directory); reason != "" {
-			return directoryMapRefused(format, code, reason)
+			return directoryMapRefused(code, reason)
 		}
 		selected = []string{*directory}
 	}
@@ -49,27 +51,27 @@ func directoryMapValidate(document *config.Document, tree Tree, format Format, d
 		for _, subdirectory := range directoryMapDirectories(tree.Files(), skipped, path) {
 			report.Inspected++
 			if reason := directoryMapInspect(tree, subdirectory, report); reason != nil {
-				return directoryMapRefused(format, domain.FileUnreadable, reason.Error())
+				return directoryMapRefused(repository.FileUnreadable, reason.Error())
 			}
 		}
 	}
-	return report.Render(format)
+	return report
 }
 
 // directoryMapTreesRefusal refuses a declared tree outside the root, or
 // behind a link: that is not an absent tree, and skipping it would report a
 // clean map nobody inspected.
-func directoryMapTreesRefusal(tree Tree, trees []string) (domain.ErrorCode, string) {
+func directoryMapTreesRefusal(tree Tree, trees []string) (repository.ErrorCode, string) {
 	for _, declared := range trees {
 		if !isExactPath(declared) {
-			return domain.ConfigUnusable,
+			return repository.ConfigUnusable,
 				fmt.Sprintf("policies.governance.directory-map.trees: `%s` is not an exact repository-relative path", declared)
 		}
 		if tree.PassesThroughLink(declared) {
-			return domain.FileUnreadable, declared + ": passes through a symbolic link, which RHINO never follows"
+			return repository.FileUnreadable, declared + ": passes through a symbolic link, which RHINO never follows"
 		}
 	}
-	return domain.ConfigUnusable, ""
+	return repository.ConfigUnusable, ""
 }
 
 // directoryMapSelectionRefusal refuses a selected tree that is not a real
@@ -77,14 +79,14 @@ func directoryMapTreesRefusal(tree Tree, trees []string) (domain.ErrorCode, stri
 // to them: `--directory` naming nothing is a mistake in the invocation, and
 // reporting it as a clean walk of zero directories would be the wrong answer
 // to the wrong question.
-func directoryMapSelectionRefusal(tree Tree, directory string) (domain.ErrorCode, string) {
+func directoryMapSelectionRefusal(tree Tree, directory string) (repository.ErrorCode, string) {
 	if tree.PassesThroughLink(directory) {
-		return domain.PathEscapesRoot, directory + " passes through a symbolic link, which RHINO never follows"
+		return repository.PathEscapesRoot, directory + " passes through a symbolic link, which RHINO never follows"
 	}
 	if !tree.IsDirectory(directory) {
-		return domain.FileMissing, directory + " is not a directory in this repository"
+		return repository.FileMissing, directory + " is not a directory in this repository"
 	}
-	return domain.ConfigUnusable, ""
+	return repository.ConfigUnusable, ""
 }
 
 // decodeDirectoryMap projects the declared map trees. Unknown keys refuse:
@@ -319,18 +321,10 @@ func directoryMapSegments(path string) ([]string, bool) {
 	return segments, len(segments) != 0
 }
 
-// isURIScheme answers whether a prefix is a URI scheme: nonempty,
-// opening with an ASCII letter, then letters, digits, or `+`, `.`, `-`.
-func isURIScheme(prefix string) bool {
-	if prefix == "" || !harnessASCIILetter(rune(prefix[0])) {
-		return false
-	}
-	return strings.IndexFunc(prefix, harnessOutside("+.-")) < 0
-}
-
-func directoryMapRefused(format Format, code domain.ErrorCode, reason string) Outcome {
+// directoryMapRefused is a directory map run that did not happen.
+func directoryMapRefused(code repository.ErrorCode, reason string) *Report {
 	report := NewReport(validatorDirectoryMap, "directory")
 	report.Refusal = &reason
 	report.RefusalCode = code
-	return report.Render(format)
+	return report
 }

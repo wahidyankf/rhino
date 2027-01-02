@@ -14,7 +14,7 @@ import (
 	"strings"
 
 	"github.com/wahidyankf/rhino/internal/application/config"
-	"github.com/wahidyankf/rhino/internal/domain"
+	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
 // readmeChildren is which indexes of a declared tree must link their direct
@@ -42,18 +42,20 @@ type readmeTree struct {
 	exclusions  []string
 }
 
-func readmeValidate(document *config.Document, tree Tree, format Format) Outcome {
+// CheckReadmeIndex reports the declared trees whose README index is
+// incomplete.
+func CheckReadmeIndex(document *config.Document, tree Tree) *Report {
 	mapping, ok := document.PolicyGroup("markdown", validatorReadmeIndex)
 	if !ok {
-		return undeclaredPolicy(validatorReadmeIndex, "directory", "policies.markdown.readme-index", format)
+		return undeclaredReport(validatorReadmeIndex, "directory", "policies.markdown.readme-index")
 	}
 	trees, refusal := decodeReadmeIndex(mapping)
 	if refusal != nil {
-		return readmeRefused(format, domain.ConfigUnusable, refusal.Error())
+		return readmeRefused(repository.ConfigUnusable, refusal.Error())
 	}
 	skipped, err := document.ScanExcludeDirectories()
 	if err != nil {
-		return readmeRefused(format, domain.ConfigUnusable, err.Error())
+		return readmeRefused(repository.ConfigUnusable, err.Error())
 	}
 	report := NewReport(validatorReadmeIndex, "directory")
 	if len(trees) > 0 {
@@ -62,24 +64,24 @@ func readmeValidate(document *config.Document, tree Tree, format Format) Outcome
 	}
 	for i := range trees {
 		if code, reason := inspectReadmeTree(&trees[i], skipped, tree, report); reason != "" {
-			return readmeRefused(format, code, reason)
+			return readmeRefused(code, reason)
 		}
 	}
-	return report.Render(format)
+	return report
 }
 
 // inspectReadmeTree checks one declared tree's index and annotations.
-func inspectReadmeTree(declared *readmeTree, skipped []string, tree Tree, report *Report) (domain.ErrorCode, string) {
+func inspectReadmeTree(declared *readmeTree, skipped []string, tree Tree, report *Report) (repository.ErrorCode, string) {
 	if !isExactPath(declared.path) || !allExactPaths(declared.exclusions) {
-		return domain.ConfigUnusable,
+		return repository.ConfigUnusable,
 			"README index tree paths and exclusions must be exact paths relative to the repository"
 	}
 	indexed, readErr := readmeIndexed(*declared, skipped, tree, report)
 	if readErr != nil {
-		return domain.FileUnreadable, readErr.Error()
+		return repository.FileUnreadable, readErr.Error()
 	}
 	if !indexed {
-		return domain.ConfigUnusable, ""
+		return repository.ConfigUnusable, ""
 	}
 	return readmeAnnotate(declared, tree, report)
 }
@@ -101,15 +103,15 @@ func readmeIndexed(declared readmeTree, skipped []string, tree Tree, report *Rep
 // readmeAnnotate checks that each configured annotation file exists and
 // carries its text, and names why the run is refused when one cannot be
 // checked.
-func readmeAnnotate(declared *readmeTree, tree Tree, report *Report) (domain.ErrorCode, string) {
+func readmeAnnotate(declared *readmeTree, tree Tree, report *Report) (repository.ErrorCode, string) {
 	for _, annotation := range declared.annotations {
 		joined := readmeChildPath(declared.path, annotation.path)
 		if joined == "" {
-			return domain.ConfigUnusable, "README annotations must name exact paths relative to their declared tree"
+			return repository.ConfigUnusable, "README annotations must name exact paths relative to their declared tree"
 		}
 		text, present, readErr := readmeRead(tree, joined)
 		if readErr != nil {
-			return domain.FileUnreadable, readErr.Error()
+			return repository.FileUnreadable, readErr.Error()
 		}
 		if !present {
 			report.Findings = append(report.Findings,
@@ -123,7 +125,7 @@ func readmeAnnotate(declared *readmeTree, tree Tree, report *Report) (domain.Err
 				NewFinding("missing-readme-annotation", joined, "the configured README annotation is absent"))
 		}
 	}
-	return domain.ConfigUnusable, ""
+	return repository.ConfigUnusable, ""
 }
 
 // decodeReadmeIndex projects the declared trees. The trees are the
@@ -403,84 +405,6 @@ func readmeChildPath(root, relative string) string {
 	return root + "/" + relative
 }
 
-// isExactPath answers whether a path is exact and repository-relative: no
-// emptiness, no leading slash, no dot segments, no separators smuggled in a
-// segment, and no glob metacharacters.
-func isExactPath(path string) bool {
-	if strings.TrimSpace(path) == "" || strings.HasPrefix(path, "/") {
-		return false
-	}
-	for part := range strings.SplitSeq(path, "/") {
-		if part == "" || part == "." || part == ".." {
-			return false
-		}
-		if strings.ContainsRune(part, '\\') || strings.ContainsAny(part, "*?[]{}") {
-			return false
-		}
-	}
-	return true
-}
-
-// readmeTargets resolves every Markdown link target in an index against the
-// index's own directory. Absolute links, schemes, and climbs past the root
-// are not repository targets and are skipped rather than reported.
-func readmeTargets(source, text string) map[string]bool {
-	linked := map[string]bool{}
-	tails := strings.Split(text, "](")[1:]
-	for _, tail := range tails {
-		before, _, ok := strings.Cut(tail, ")")
-		if !ok {
-			continue
-		}
-		target := before
-		if fields := strings.Fields(target); len(fields) > 0 {
-			target = fields[0]
-		} else {
-			continue
-		}
-		if index := strings.IndexAny(target, "?#"); index >= 0 {
-			target = target[:index]
-		}
-		if resolved, ok := readmeResolve(source, target); ok {
-			linked[resolved] = true
-		}
-	}
-	return linked
-}
-
-func readmeResolve(source, target string) (string, bool) {
-	if target == "" || strings.HasPrefix(target, "/") || strings.Contains(target, "://") || strings.HasPrefix(target, "mailto:") {
-		return "", false
-	}
-	var parts []string
-	if before, _, found := strings.CutLast(source, "/"); found {
-		parts = slices.DeleteFunc(strings.Split(before, "/"), func(part string) bool { return part == "" })
-	}
-	parts, ok := readmeWalk(parts, target)
-	if !ok || len(parts) == 0 {
-		return "", false
-	}
-	return strings.Join(parts, "/"), true
-}
-
-// readmeWalk applies a relative target's segments to a directory's parts; a
-// .. above the root fails.
-func readmeWalk(parts []string, target string) ([]string, bool) {
-	for part := range strings.SplitSeq(target, "/") {
-		switch part {
-		case "", ".":
-		case "..":
-			if len(parts) == 0 {
-				return nil, false
-			}
-			parts = parts[:len(parts)-1]
-		default:
-			parts = append(parts, part)
-		}
-	}
-	return parts, true
-}
-
 // sortedKeys lists the keys of a target set in ascending order.
 func sortedKeys(set map[string]bool) []string {
 	out := make([]string, 0, len(set))
@@ -621,9 +545,10 @@ func IsDirectoryOf(files []string, path string) bool {
 	return false
 }
 
-func readmeRefused(format Format, code domain.ErrorCode, reason string) Outcome {
+// readmeRefused is a README index run that did not happen.
+func readmeRefused(code repository.ErrorCode, reason string) *Report {
 	report := NewReport(validatorReadmeIndex, "directory")
 	report.Refusal = &reason
 	report.RefusalCode = code
-	return report.Render(format)
+	return report
 }

@@ -7,7 +7,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/wahidyankf/rhino/internal/domain"
+	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
 // reachedFile is one file a declared surface governs: the path the surface
@@ -19,7 +19,7 @@ type reachedFile struct {
 
 // surfaceRefusal is the refusal a surface walk reports, with its exit code.
 type surfaceRefusal struct {
-	code   domain.ErrorCode
+	code   repository.ErrorCode
 	reason string
 }
 
@@ -90,7 +90,7 @@ func (w surfaceWalk) follow(pointer string, link TreeLink, chain []string, reach
 		}
 		if contains(chain, next.Path) {
 			return &surfaceRefusal{
-				code:   domain.FileUnreadable,
+				code:   repository.FileUnreadable,
 				reason: path + ": a declared surface reaches a symbolic-link cycle",
 			}
 		}
@@ -107,12 +107,12 @@ func brokenLink(pointer string, link TreeLink) *surfaceRefusal {
 	switch link.Kind {
 	case LinkOutside:
 		return &surfaceRefusal{
-			code:   domain.PathEscapesRoot,
+			code:   repository.PathEscapesRoot,
 			reason: pointer + ": a declared surface reaches a symbolic link that leads outside the repository root",
 		}
 	case LinkUnresolved:
 		return &surfaceRefusal{
-			code:   domain.FileUnreadable,
+			code:   repository.FileUnreadable,
 			reason: pointer + ": a declared surface reaches a symbolic link whose target cannot be resolved",
 		}
 	}

@@ -5,7 +5,7 @@
 // differently, each gzip implementation compresses differently, and both stamp
 // the build time unless told otherwise, so the same binary archived on Linux
 // and on macOS produced different checksums. Go's archive/tar and
-// compress/gzip are the same code on every host, and the release script pins
+// compress/gzip are the same code on every host, and scripts/build-release pins
 // the Go toolchain that builds this program.
 package main
 

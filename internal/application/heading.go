@@ -8,7 +8,7 @@ import (
 	"unicode"
 
 	"github.com/wahidyankf/rhino/internal/application/config"
-	"github.com/wahidyankf/rhino/internal/domain"
+	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
 // headingRules is the repository's two rules: whether a governed document
@@ -27,31 +27,33 @@ type heading struct {
 	level int
 }
 
-func headingValidate(document *config.Document, tree Tree, format Format) Outcome {
+// CheckHeadings reports the governed files whose heading hierarchy breaks the
+// declared rules.
+func CheckHeadings(document *config.Document, tree Tree) *Report {
 	mapping, ok := document.PolicyGroup("markdown", validatorHeadingHierarchy)
 	if !ok {
-		return undeclaredPolicy(validatorHeadingHierarchy, subjectFile, "policies.markdown.heading-hierarchy", format)
+		return undeclaredReport(validatorHeadingHierarchy, subjectFile, "policies.markdown.heading-hierarchy")
 	}
 	rules, refusal := decodeHeading(mapping)
 	if refusal != nil {
-		return headingRefused(format, domain.ConfigUnusable, refusal.Error())
+		return headingRefused(repository.ConfigUnusable, refusal.Error())
 	}
 	if err := compileGlobs(rules.surfaces); err != nil {
-		return headingRefused(format, domain.ConfigUnusable, "md-heading-hierarchy.surfaces: "+err.Error())
+		return headingRefused(repository.ConfigUnusable, "md-heading-hierarchy.surfaces: "+err.Error())
 	}
 	shared, err := document.ScanExcludeDirectories()
 	if err != nil {
-		return headingRefused(format, domain.ConfigUnusable, err.Error())
+		return headingRefused(repository.ConfigUnusable, err.Error())
 	}
 	files, surfaceErr := surfaceFiles(tree, rules.surfaces, shared)
 	if surfaceErr != nil {
-		return headingRefused(format, surfaceErr.code, surfaceErr.reason)
+		return headingRefused(surfaceErr.code, surfaceErr.reason)
 	}
 	report := NewReport(validatorHeadingHierarchy, subjectFile)
 	for _, file := range files {
 		text, governed, unreadable := governedText(tree, file, rules.surfaces)
 		if unreadable != "" {
-			return headingRefused(format, domain.FileUnreadable, unreadable)
+			return headingRefused(repository.FileUnreadable, unreadable)
 		}
 		if governed < 0 {
 			continue
@@ -60,7 +62,7 @@ func headingValidate(document *config.Document, tree Tree, format Format) Outcom
 		report.Inspected++
 		inspectHeading(file.path, text, rules, report)
 	}
-	return report.Render(format)
+	return report
 }
 
 // decodeHeading projects the declared rules. Both rules are required: a
@@ -222,9 +224,10 @@ func fenceOf(line string) (rune, int) {
 	return char, length
 }
 
-func headingRefused(format Format, code domain.ErrorCode, reason string) Outcome {
+// headingRefused is a heading hierarchy run that did not happen.
+func headingRefused(code repository.ErrorCode, reason string) *Report {
 	report := NewReport(validatorHeadingHierarchy, subjectFile)
 	report.Refusal = &reason
 	report.RefusalCode = code
-	return report.Render(format)
+	return report
 }

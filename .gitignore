@@ -5,7 +5,7 @@
 /dist
 lcov.info
 /coverage
-# The pinned ShellCheck archive and executable that scripts/shellcheck.sh installs.
+# The pinned ShellCheck archive and executable that scripts/shellcheck.mjs installs.
 /.cache/
 
 # Every path .agents/agent-policy.json protects, in any letter case, so that a

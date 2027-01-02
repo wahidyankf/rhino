@@ -80,9 +80,9 @@ go build -o rhino ./cmd/rhino
 ./rhino version
 ```
 
-Pinned release archives come from `scripts/build-release.sh`, which refuses a dirty checkout or a commit that is not
-HEAD. The toolchain is pinned in `go.mod`, so the Go command fetches the right compiler rather than fail on whichever
-one you happen to have.
+Pinned release archives come from `go run ./scripts/build-release`, which refuses a dirty checkout or a commit that is
+not HEAD. The toolchain is pinned in `go.mod`, so the Go command fetches the right compiler rather than fail on
+whichever one you happen to have.
 
 ## Keep the pin visible
 

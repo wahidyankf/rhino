@@ -6,37 +6,38 @@ A gate on two surfaces has one row per surface. Hooks and workflows call a surfa
 Surfaces: `pc` is pre-commit, `cm` is commit-msg, `pp` is pre-push, `pr` is pull-request, and `sched` is the daily run.
 
 The scope names what the check reads. The quick gate reads the whole tree, because it includes the static behaviour
-check. A script or script directory named without a leading directory is in `scripts/`, and "its `.test.sh` file" is the
-file of the same name with that suffix. The registry holds the full argv. A `rhino` command runs as
+check. A script or script directory named without a leading directory is in `scripts/`. "Its `.test.mjs` files" are the
+two of that name, beside the script and in `lib/`. The registry holds the full argv. A `rhino` command runs as
 `go run ./cmd/rhino <command> validate` in the registry. The Tests column names where the check's own tests are; for a
 test suite, the command is the test. The tests of a `rhino` validator are beside its code.
 
 | Gate                       | Surface | Scope            | Command                          | Tests                   |
 | -------------------------- | ------- | ---------------- | -------------------------------- | ----------------------- |
-| public-safety-tree         | pr      | tracked tree     | `public-safety/check.sh`         | `public-safety/tests/`  |
-| public-safety-range        | pp      | pushed range     | `public-safety/check.sh`         | `public-safety/tests/`  |
-| public-safety-range        | pr      | review range     | `public-safety/check.sh`         | `public-safety/tests/`  |
-| public-safety-message      | pr      | range messages   | `check-commit-message.sh` (1)    | `public-safety/tests/`  |
+| public-safety-tree         | pr      | tracked tree     | `public-safety/check.sh`         | `tests/`, `scripts/`    |
+| public-safety-range        | pp      | pushed range     | `public-safety/check.sh`         | `tests/`, `scripts/`    |
+| public-safety-range        | pr      | review range     | `public-safety/check.sh`         | `tests/`, `scripts/`    |
+| public-safety-message      | pr      | range messages   | `check-commit-message.sh` (1)    | `tests/`, `scripts/`    |
 | commit-message             | cm      | one message      | `check-commit-message.sh`        | none                    |
 | commit-message             | pr      | range messages   | `check-commit-message.sh`        | none                    |
 | commit-history             | pr      | range commits    | `check-commit-range.sh`          | none                    |
-| format-staged              | pc      | staged files     | `format-staged.sh`               | its `.test.sh` file     |
-| format-staged              | pr      | changed files    | `format-staged.sh`               | its `.test.sh` file     |
-| staged-environment         | pc      | Git index        | `check-tracked-paths.sh`         | its `.test.sh` file     |
-| staged-environment         | pr      | Git index        | `check-tracked-paths.sh`         | its `.test.sh` file     |
-| shell-lint                 | pr      | shell files      | `shell-lint.sh`                  | `shellcheck.test.sh`    |
-| shellcheck-pin-tests       | pr      | ShellCheck pin   | `shellcheck.test.sh`             | is the test suite       |
-| hippo-wrapper-tests        | pr      | HIPPO wrapper    | `hippo-wrapper.test.sh`          | is the test suite       |
+| format-staged              | pc      | staged files     | `format-staged.mjs`              | its `.test.mjs` files   |
+| format-staged              | pr      | changed files    | `format-staged.mjs`              | its `.test.mjs` files   |
+| staged-environment         | pc      | Git index        | `check-tracked-paths.mjs`        | its `.test.mjs` files   |
+| staged-environment         | pr      | Git index        | `check-tracked-paths.mjs`        | its `.test.mjs` files   |
+| shell-lint                 | pr      | shell files      | `shell-lint.mjs`                 | its `.test.mjs` files   |
+| shellcheck-pin-tests       | pr      | ShellCheck pin   | `node --test`, 99% floor         | is the test suite       |
+| hippo-wrapper-tests        | pr      | HIPPO wrapper    | `node --test`                    | is the test suite       |
 | quick                      | pr      | Go, behaviours   | `test-quick.sh` under HIPPO      | `internal/`, `cmd/`     |
 | quick                      | sched   | Go, behaviours   | `test-quick.sh` under HIPPO      | `internal/`, `cmd/`     |
 | test-integration           | pr      | integration      | `pnpm run test:integration`      | is the test suite       |
+| test-integration-tests     | pr      | its runner       | `node --test`, 99% floor         | is the test suite       |
 | test-e2e                   | sched   | end-to-end tests | `pnpm run test:e2e`              | `tests/e2e/`            |
-| public-safety-tests        | pr      | the leak scanner | `public-safety/tests/run.sh`     | is the test suite       |
+| public-safety-tests        | pr      | the leak scanner | `go test -tags=online` (2)       | is the test suite       |
 | repo-config                | pr      | registry, policy | `rhino repo-config validate`     | `internal/application/` |
 | word-budget                | pr      | entry documents  | `rhino governance word-budget`   | `internal/application/` |
 | directory-map              | pr      | `docs`, `specs`  | `rhino governance directory-map` | `internal/application/` |
-| check-hippo-consumer-tests | pr      | consumer check   | `check-hippo-consumer.test.sh`   | is the test suite       |
-| tracked-paths-tests        | pr      | path guard       | `check-tracked-paths.test.sh`    | is the test suite       |
+| check-hippo-consumer-tests | pr      | consumer check   | `node --test`, 99% floor         | is the test suite       |
+| tracked-paths-tests        | pr      | path guard       | `node --test`, 99% floor         | is the test suite       |
 | internal-link              | pr      | all Markdown     | `rhino md internal-link`         | `internal/application/` |
 | mermaid                    | pr      | all Markdown     | `rhino md mermaid`               | `internal/application/` |
 | markdown-line-length       | pr      | all Markdown     | `check-markdown-line-length.sh`  | none                    |
@@ -47,15 +48,16 @@ test suite, the command is the test. The tests of a `rhino` validator are beside
 | gate-wiring                | pr      | hooks, workflows | `rhino gate wiring validate`     | `internal/application/` |
 | behaviour-coverage         | pr      | bindings         | `rhino behaviour coverage`       | `internal/application/` |
 | convention-emoji           | pr      | JSON, TOML, YAML | `rhino convention emoji`         | `internal/application/` |
-| js-toolchain               | pr      | toolchain, CI    | `check-js-toolchain.mjs`         | its `.test.mjs` file    |
-| js-toolchain-tests         | pr      | npm, toolchain   | `node --test`                    | is the test suite       |
-| tool-versions              | pr      | python3, jq, uv  | `check-tool-versions.mjs`        | its `.test.mjs` file    |
+| js-toolchain               | pr      | toolchain, CI    | `check-js-toolchain.mjs`         | its `.test.mjs` files   |
+| js-toolchain-tests         | pr      | npm, toolchain   | `node --test`, 99% floor         | is the test suite       |
+| tool-versions              | pr      | python3, jq, uv  | `check-tool-versions.mjs`        | its `.test.mjs` files   |
 | tool-versions-tests        | pr      | version check    | `node --test`, 99% floor         | is the test suite       |
-| format-staged-tests        | pr      | staged format    | `format-staged.test.sh`          | is the test suite       |
+| format-staged-tests        | pr      | staged format    | `node --test`, 99% floor         | is the test suite       |
 | js-lint                    | pr      | JavaScript       | `pnpm run lint`                  | none                    |
 | js-typecheck               | pr      | JavaScript       | `pnpm run typecheck`             | none                    |
 | js-audit                   | pr      | Node lockfile    | `pnpm audit --audit-level=low`   | none                    |
-| format-check               | pr      | all sources      | `format-check.sh`                | none                    |
+| format-check               | pr      | all sources      | `format-check.mjs`               | its `.test.mjs` files   |
+| format-check-tests         | pr      | format check     | `node --test`, 99% floor         | is the test suite       |
 | vuln-scan                  | pr      | called Go code   | `go tool govulncheck ./...`      | none                    |
 | pip-audit                  | pr      | Python lock      | `pip-audit.sh`                   | none                    |
 | semgrep                    | pr      | JS, shell, CI    | `uv run semgrep scan`            | `semgrep-rule-tests`    |
@@ -63,6 +65,9 @@ test suite, the command is the test. The tests of a `rhino` validator are beside
 
 (1) This script is `scripts/public-safety/check-commit-message.sh`, not the `commit-message` script of the same name in
 `scripts/`.
+
+(2) It runs the public-safety gate's packages. The `online` tag adds the test that downloads the pinned scanner and
+proves it, so this gate needs the network.
 
 ## Pull-Request Jobs
 

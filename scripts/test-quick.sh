@@ -6,8 +6,9 @@ set -eu
 # Documentation hygiene is dispatched elsewhere, as in the hippo template.
 #
 # Coverage floor: the repository floor is 99% over every authored production
-# package: cmd, internal, and scripts/release-archive. No package is excluded;
-# only generated and test-support code sits outside the measured set. The gate
+# package: cmd, internal, and scripts. No production package is excluded;
+# only generated and test-support code sits outside the measured set. The step
+# packages under internal/bdd are test support that only test files import. The gate
 # below pins that floor, so any regression below 99% fails the quick gate.
 
 root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
@@ -31,13 +32,13 @@ if [ -n "${unformatted}" ]; then
 fi
 
 # Typecheck is a gate. The module must build, and vet and compile every test
-# package under the integration build tag, so a type error in an integration
-# file fails here rather than at the integration suite. "-exec true" compiles
+# package under the integration and online build tags, so a type error in a
+# tagged file fails here rather than at the suite that runs it. "-exec true" compiles
 # and links every test binary without executing it: an empty -run pattern would
 # still run each package's TestMain, and some of those build binaries.
 go build ./...
-go vet -tags=integration ./...
-go test -run '^$' -exec true -tags=integration ./...
+go vet -tags=integration,online ./...
+go test -run '^$' -exec true -tags=integration,online ./...
 
 # Lint is a gate. The pinned golangci-lint (go.mod tool directive) fails on
 # any finding, so warning severity and above fail this gate. Its forbidigo and
@@ -48,7 +49,7 @@ go tool golangci-lint run ./...
 # NilAway is a gate. The pinned tool (go.mod tool directive) traces nil flows
 # across functions in this module's packages, the integration files included,
 # and exits non-zero on any potential nil panic.
-go tool nilaway -tags integration -include-pkgs=github.com/wahidyankf/rhino ./...
+go tool nilaway -tags integration,online -include-pkgs=github.com/wahidyankf/rhino ./...
 
 # Network denial (C21). The unit suite runs in a fresh network namespace when
 # the host allows one. A host that refuses the namespace prints why, and the
@@ -66,14 +67,42 @@ fi
 # flake to retry. The integration suite (tests/bdd) and the end-to-end suite
 # (tests/e2e) are not part of this gate; they are the test:integration and
 # test:e2e targets, so this gate means quick and nothing slower.
-echo "+ ${deny:+${deny} }go test -race -count=1 ./cmd/... ./internal/... ./scripts/release-archive"
-${deny:+${deny}} go test -race -count=1 ./cmd/... ./internal/... ./scripts/release-archive
+echo "+ ${deny:+${deny} }go test -race -count=1 ./cmd/... ./internal/... ./scripts/..."
+${deny:+${deny}} go test -race -count=1 ./cmd/... ./internal/... ./scripts/...
+
+# The architecture and layout rules run over the real tree. Those tests read
+# files, so they carry the integration tag, and this gate runs them by name. A
+# name that no test carries would run nothing and pass, so each must report.
+echo "+ ${deny:+${deny} }go test -count=1 -tags integration -run '^TestRealTree' -v ./internal"
+if ! real_tree=$(${deny:+${deny}} go test -count=1 -tags integration -run '^TestRealTree' -v ./internal); then
+	printf '%s\n' "${real_tree}" >&2
+	exit 1
+fi
+for name in \
+	TestRealTreeKeepsTheDependencyRule \
+	TestRealTreeKeepsTheLayout \
+	TestRealTreeClockRuleJudgesEveryCore \
+	TestRealTreeCommandLineStaysOffTheHost \
+	TestRealTreeBehaviourLevelsCountEveryBinding \
+	TestRealTreeCoverageMeasuresEveryProductionPackageAndNoStepPackage; do
+	case "${real_tree}" in
+	*"--- PASS: ${name} "*) ;;
+	*)
+		echo "the real-tree test ${name} did not run and pass" >&2
+		exit 1
+		;;
+	esac
+done
 
 mkdir -p coverage
+# The list is taken in its own step, so a failing go list stops the gate rather
+# than leaving -coverpkg empty.
+packages=$(go list ./cmd/... ./internal/... ./scripts/...)
+measured=$(printf '%s\n' "${packages}" | grep -Ev '/internal/bdd(/|$)' | paste -sd, -)
 ${deny:+${deny}} go test -count=1 \
-	-coverpkg=./cmd/...,./internal/...,./scripts/release-archive \
+	-coverpkg="${measured}" \
 	-coverprofile=coverage/unit.raw.out \
-	./cmd/... ./internal/... ./scripts/release-archive >/dev/null
+	./cmd/... ./internal/... ./scripts/... >/dev/null
 
 # Every test binary records each measured block, so the raw profile repeats a
 # block once per binary. Keep one line per block, with the highest count any

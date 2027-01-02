@@ -1,0 +1,91 @@
+=== local file (text)
+$ rhino context list
+exit: 0
+stdout:
+|projects_root: ~/example-projects
+|self: none
+|contexts:
+|- example-vault [read_only]
+|  when_to_use: When a task needs the example notes.
+|  path: ~/vaults/example-vault
+|machines:
+|- example-desk
+|  when_to_use: When a task needs the example machine.
+|  ssh: example-desk
+|  path: ~/example-projects
+|reminder: an entry with access read_only is for reading; never write to its path.
+stderr:
+
+=== local file (json)
+$ rhino context list --output json
+exit: 0
+stdout:
+|{"command":"context-list","contexts":[{"access":"read_only","name":"example-vault","notes":[],"path":"~/vaults/example-vault","whenToUse":"When a task needs the example notes."}],"machines":[{"name":"example-desk","notes":[],"path":"~/example-projects","ssh":"example-desk","whenToUse":"When a task needs the example machine."}],"projectsRoot":"~/example-projects","schemaVersion":1,"self":"","status":"listed"}
+stderr:
+
+=== no local file (text)
+$ rhino context list
+exit: 0
+stdout:
+|context: none
+stderr:
+
+=== no local file (json)
+$ rhino context list --output json
+exit: 0
+stdout:
+|{"command":"context-list","contexts":[],"machines":[],"projectsRoot":"","schemaVersion":1,"self":"","status":"none"}
+stderr:
+
+=== example (text)
+$ rhino context list --example
+exit: 0
+stdout:
+|projects_root: ~/example-projects
+|self: none
+|contexts:
+|- example-vault [read_only]
+|  when_to_use: When a task needs the example notes.
+|  path: ~/vaults/example-vault
+|machines:
+|- example-desk
+|  when_to_use: When a task needs the example machine.
+|  ssh: example-desk
+|  path: ~/example-projects
+|reminder: an entry with access read_only is for reading; never write to its path.
+stderr:
+
+=== example (json)
+$ rhino context list --example --output json
+exit: 0
+stdout:
+|{"command":"context-list","contexts":[{"access":"read_only","name":"example-vault","notes":[],"path":"~/vaults/example-vault","whenToUse":"When a task needs the example notes."}],"machines":[{"name":"example-desk","notes":[],"path":"~/example-projects","ssh":"example-desk","whenToUse":"When a task needs the example machine."}],"projectsRoot":"~/example-projects","schemaVersion":1,"self":"","status":"listed"}
+stderr:
+
+=== invalid local file (text)
+$ rhino context list
+exit: 2
+stdout:
+stderr:
+|rhino: context.local.yml: field at position 1: unknown field
+
+=== invalid local file (json)
+$ rhino context list --output json
+exit: 2
+stdout:
+stderr:
+|{"schemaVersion":1,"error":{"code":"rhino.config.unusable","message":"context.local.yml: field at position 1: unknown field"}}
+
+=== undeclared (text)
+$ rhino context list
+exit: 2
+stdout:
+stderr:
+|rhino: repo-config.yml: context is not declared, and RHINO holds no default for it
+
+=== undeclared (json)
+$ rhino context list --output json
+exit: 2
+stdout:
+stderr:
+|{"schemaVersion":1,"error":{"code":"rhino.config.undeclared","message":"repo-config.yml: context is not declared, and RHINO holds no default for it"}}

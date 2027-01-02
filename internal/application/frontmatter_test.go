@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/rhino/internal/application"
+	"github.com/wahidyankf/rhino/internal/bdd/world"
 )
 
 func frontmatterTree(config string, files map[string]string) *memoryTree {
@@ -25,8 +25,7 @@ func TestExecuteFrontmatterFindings(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			outcome := application.Execute(frontmatterTree(frontmatterConfig, testCase.files),
-				args("md", "frontmatter", "validate"), nil)
+			outcome := world.Execute(frontmatterTree(frontmatterConfig, testCase.files), args("md", "frontmatter", "validate"), nil, world.Ports{})
 			if outcome.ExitCode != testCase.exitCode {
 				t.Fatalf("exit %d want %d: %+v", outcome.ExitCode, testCase.exitCode, outcome)
 			}
@@ -177,12 +176,12 @@ func TestExecuteFrontmatterUnreadableFiles(t *testing.T) {
 
 	tree := frontmatterTree(frontmatterConfig, map[string]string{"notes/a.md": "---\n---\n"})
 	tree.unreadable["notes/a.md"] = true
-	if outcome := application.Execute(tree, args("md", "frontmatter", "validate"), nil); outcome.ExitCode != 2 {
+	if outcome := world.Execute(tree, args("md", "frontmatter", "validate"), nil, world.Ports{}); outcome.ExitCode != 2 {
 		t.Fatalf("unreadable file did not refuse: %+v", outcome)
 	}
 	binary := frontmatterTree(frontmatterConfig, map[string]string{"notes/a.md": "bytes"})
 	binary.binary["notes/a.md"] = true
-	if outcome := application.Execute(binary, args("md", "frontmatter", "validate"), nil); outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "holds no text") {
+	if outcome := world.Execute(binary, args("md", "frontmatter", "validate"), nil, world.Ports{}); outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "holds no text") {
 		t.Fatalf("binary file did not refuse: %+v", outcome)
 	}
 }
@@ -193,7 +192,7 @@ func TestExecuteFrontmatterKindsInJSON(t *testing.T) {
 	tree := frontmatterTree(frontmatterConfig, map[string]string{
 		"notes/a.md": "---\nstatus: wrong\ndate: 2026-02-30\nlegacy: yes\n---\n",
 	})
-	outcome := application.Execute(tree, args("md", "frontmatter", "validate", "--output", "json"), nil)
+	outcome := world.Execute(tree, args("md", "frontmatter", "validate", "--output", "json"), nil, world.Ports{})
 	if outcome.ExitCode != 1 {
 		t.Fatalf("expected findings: %+v", outcome)
 	}

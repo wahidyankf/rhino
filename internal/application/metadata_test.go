@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/rhino/internal/application"
+	"github.com/wahidyankf/rhino/internal/bdd/world"
 )
 
 func metadataTree(config string, files map[string]string) *memoryTree {
@@ -27,8 +27,7 @@ func TestExecuteMetadataCleanAcrossSchemas(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			outcome := application.Execute(metadataTree(tc.config, tc.files),
-				args("metadata", "validate"), nil)
+			outcome := world.Execute(metadataTree(tc.config, tc.files), args("metadata", "validate"), nil, world.Ports{})
 			if outcome.ExitCode != 0 {
 				t.Fatalf("expected clean: %+v", outcome)
 			}
@@ -113,7 +112,7 @@ func TestExecuteMetadataAgentReportsEachStructuralAndValueFault(t *testing.T) {
 	tree := metadataTree(metadataAgentConfig, map[string]string{
 		"agents/wrong-name.md": "---\nwhen_to_use: plain routing text. It has too many sentences. One. Two. Three.\ndescription: |\n  short\ndescription: duplicate description that deliberately has sufficient length\nname: Wrong_Name\ntier: imaginary\ncapabilities:\n  - shell\n  - repository-read\n  - unknown\n  - unknown\nskills: []\nconstraints: scalar\nunknown: null\norphaned value\n---\n",
 	})
-	outcome := application.Execute(tree, args("metadata", "validate"), nil)
+	outcome := world.Execute(tree, args("metadata", "validate"), nil, world.Ports{})
 	if outcome.ExitCode != 1 {
 		t.Fatalf("expected findings: %+v", outcome)
 	}
@@ -160,8 +159,7 @@ func TestExecuteMetadataOrderMissingAndBlocks(t *testing.T) {
 			if _, ok := testCase.files["docs/governance.md"]; ok {
 				config = "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    metadata:\n      surfaces:\n        - glob: \"docs/*.md\"\n          schema: governance\n"
 			}
-			outcome := application.Execute(metadataTree(config, testCase.files),
-				args("metadata", "validate"), nil)
+			outcome := world.Execute(metadataTree(config, testCase.files), args("metadata", "validate"), nil, world.Ports{})
 			if outcome.ExitCode != testCase.exitCode {
 				t.Fatalf("exit %d want %d: %+v", outcome.ExitCode, testCase.exitCode, outcome)
 			}
@@ -261,8 +259,7 @@ func TestExecuteMetadataValueRules(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			outcome := application.Execute(metadataTree(metadataAgentConfig, agentDoc(testCase.body)),
-				args("metadata", "validate"), nil)
+			outcome := world.Execute(metadataTree(metadataAgentConfig, agentDoc(testCase.body)), args("metadata", "validate"), nil, world.Ports{})
 			if outcome.ExitCode != testCase.exitCode {
 				t.Fatalf("exit %d want %d: %+v", outcome.ExitCode, testCase.exitCode, outcome)
 			}
@@ -401,8 +398,7 @@ func TestExecuteMetadataSurfacesRefusalsAndReads(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			outcome := application.Execute(metadataTree(testCase.config, nil),
-				args("metadata", "validate"), nil)
+			outcome := world.Execute(metadataTree(testCase.config, nil), args("metadata", "validate"), nil, world.Ports{})
 			if outcome.ExitCode != 2 {
 				t.Fatalf("expected refusal: %+v", outcome)
 			}
@@ -430,7 +426,7 @@ func executeMetadataSurfacesRefusalsAndReadsBinaryFileRefusesTheRun(t *testing.T
 
 	tree := metadataTree(metadataAgentConfig, map[string]string{"agents/example.md": "bytes"})
 	tree.binary["agents/example.md"] = true
-	if outcome := application.Execute(tree, args("metadata", "validate"), nil); outcome.ExitCode != 2 ||
+	if outcome := world.Execute(tree, args("metadata", "validate"), nil, world.Ports{}); outcome.ExitCode != 2 ||
 		!strings.Contains(outcome.Stderr, "holds no text") {
 		t.Fatalf("binary file did not refuse: %+v", outcome)
 	}
@@ -442,7 +438,7 @@ func executeMetadataSurfacesRefusalsAndReadsUnreadableFileRefusesTheRun(t *testi
 
 	tree := metadataTree(metadataAgentConfig, map[string]string{"agents/example.md": metadataAgentDoc})
 	tree.unreadable["agents/example.md"] = true
-	if outcome := application.Execute(tree, args("metadata", "validate"), nil); outcome.ExitCode != 2 {
+	if outcome := world.Execute(tree, args("metadata", "validate"), nil, world.Ports{}); outcome.ExitCode != 2 {
 		t.Fatalf("unreadable file did not refuse: %+v", outcome)
 	}
 }
@@ -456,7 +452,7 @@ func executeMetadataSurfacesRefusalsAndReadsInspectedCountNamesGovernedFile(t *t
 		"plain.txt":         "---\n---\n",
 		"outside.md":        "---\n---\n",
 	})
-	outcome := application.Execute(tree, args("metadata", "validate"), nil)
+	outcome := world.Execute(tree, args("metadata", "validate"), nil, world.Ports{})
 	if outcome.ExitCode != 0 {
 		t.Fatalf("expected clean: %+v", outcome)
 	}
@@ -532,7 +528,7 @@ func TestExecuteMetadataJSONShapes(t *testing.T) {
 	tree := metadataTree(metadataAgentConfig, map[string]string{
 		"agents/example.md": "---\nname: example\ndescription: short\nwhen_to_use: plain trigger text that is long enough to pass the shared bound.\ntier: execution\ncapabilities:\n  - repository-read\n---\n",
 	})
-	outcome := application.Execute(tree, args("metadata", "validate", "--output", "json"), nil)
+	outcome := world.Execute(tree, args("metadata", "validate", "--output", "json"), nil, world.Ports{})
 	if outcome.ExitCode != 1 {
 		t.Fatalf("expected findings: %+v", outcome)
 	}
@@ -545,15 +541,12 @@ func TestExecuteMetadataJSONShapes(t *testing.T) {
 		}
 	}
 
-	clean := application.Execute(
-		metadataTree(metadataAgentConfig, map[string]string{"agents/example.md": metadataAgentDoc}),
-		args("metadata", "validate", "--output", "json"), nil)
+	clean := world.Execute(metadataTree(metadataAgentConfig, map[string]string{"agents/example.md": metadataAgentDoc}), args("metadata", "validate", "--output", "json"), nil, world.Ports{})
 	if clean.ExitCode != 0 || !strings.Contains(clean.Stdout, `"exitCode":0`) {
 		t.Fatalf("clean json wrong: %+v", clean)
 	}
 
-	refused := application.Execute(metadataTree("schema: rhino/repo-config/v2\n", nil),
-		args("metadata", "validate", "--output", "json"), nil)
+	refused := world.Execute(metadataTree("schema: rhino/repo-config/v2\n", nil), args("metadata", "validate", "--output", "json"), nil, world.Ports{})
 	if refused.ExitCode != 2 || !strings.Contains(refused.Stderr, "rhino.config.undeclared") {
 		t.Fatalf("refusal json wrong: %+v", refused)
 	}

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/rhino/internal/application"
+	"github.com/wahidyankf/rhino/internal/bdd/world"
 )
 
 func linkTree(config string, files map[string]string) *memoryTree {
@@ -29,7 +29,7 @@ func TestExecuteInternalLinkFindings(t *testing.T) {
 			for _, link := range testCase.links {
 				tree.links[link] = true
 			}
-			outcome := application.Execute(tree, args("md", "internal-link", "validate"), nil)
+			outcome := world.Execute(tree, args("md", "internal-link", "validate"), nil, world.Ports{})
 			if outcome.ExitCode != testCase.exitCode {
 				t.Fatalf("exit %d want %d: %+v", outcome.ExitCode, testCase.exitCode, outcome)
 			}
@@ -143,7 +143,7 @@ func TestExecuteInternalLinkCountsInspectedLinks(t *testing.T) {
 		"docs/guide.md": "# guide\n",
 		"plain.txt":     "[ignored](gone.md)\n",
 	})
-	outcome := application.Execute(tree, args("md", "internal-link", "validate"), nil)
+	outcome := world.Execute(tree, args("md", "internal-link", "validate"), nil, world.Ports{})
 	if outcome.ExitCode != 1 {
 		t.Fatalf("expected findings: %+v", outcome)
 	}
@@ -163,7 +163,7 @@ func TestExecuteInternalLinkExcludesSourcesButKeepsTargets(t *testing.T) {
 		"generated/a.md": "[ignored](missing.md)\n",
 		"docs/a.md":      "[kept](missing.md)\n",
 	})
-	outcome := application.Execute(tree, args("md", "internal-link", "validate"), nil)
+	outcome := world.Execute(tree, args("md", "internal-link", "validate"), nil, world.Ports{})
 	if outcome.ExitCode != 1 {
 		t.Fatalf("expected findings: %+v", outcome)
 	}
@@ -184,7 +184,7 @@ func TestExecuteInternalLinkKindsInJSON(t *testing.T) {
 	tree := linkTree(linkConfig, map[string]string{
 		"docs/a.md": "[missing](missing.md) [outside](../../outside) [bad](\x00)\n",
 	})
-	outcome := application.Execute(tree, args("md", "internal-link", "validate", "--output", "json"), nil)
+	outcome := world.Execute(tree, args("md", "internal-link", "validate", "--output", "json"), nil, world.Ports{})
 	if outcome.ExitCode != 1 {
 		t.Fatalf("expected findings: %+v", outcome)
 	}
@@ -203,12 +203,12 @@ func TestExecuteInternalLinkUnreadableFiles(t *testing.T) {
 
 	tree := linkTree(linkConfig, map[string]string{"docs/a.md": "[x](y.md)\n"})
 	tree.unreadable["docs/a.md"] = true
-	if outcome := application.Execute(tree, args("md", "internal-link", "validate"), nil); outcome.ExitCode != 2 {
+	if outcome := world.Execute(tree, args("md", "internal-link", "validate"), nil, world.Ports{}); outcome.ExitCode != 2 {
 		t.Fatalf("unreadable source did not refuse: %+v", outcome)
 	}
 	binary := linkTree(linkConfig, map[string]string{"docs/a.md": "bytes"})
 	binary.binary["docs/a.md"] = true
-	if outcome := application.Execute(binary, args("md", "internal-link", "validate"), nil); outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "holds no text") {
+	if outcome := world.Execute(binary, args("md", "internal-link", "validate"), nil, world.Ports{}); outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "holds no text") {
 		t.Fatalf("binary source did not refuse: %+v", outcome)
 	}
 }
@@ -251,8 +251,7 @@ func TestExecuteInternalLinkRefusals(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			outcome := application.Execute(linkTree(testCase.config, nil),
-				args("md", "internal-link", "validate"), nil)
+			outcome := world.Execute(linkTree(testCase.config, nil), args("md", "internal-link", "validate"), nil, world.Ports{})
 			if outcome.ExitCode != 2 {
 				t.Fatalf("expected refusal: %+v", outcome)
 			}

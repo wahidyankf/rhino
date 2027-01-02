@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/rhino/internal/application"
+	"github.com/wahidyankf/rhino/internal/bdd/world"
 )
 
 func vendorTree(config string, files map[string]string) *memoryTree {
@@ -26,20 +26,8 @@ func TestExecuteVendorCleanAndFindings(t *testing.T) {
 			t.Parallel()
 
 			tree := vendorTree(testCase.config, testCase.files)
-			outcome := application.Execute(tree, args("governance", "vendor", "validate"), nil)
-			if outcome.ExitCode != testCase.exitCode {
-				t.Fatalf("expected exit %d: %+v", testCase.exitCode, outcome)
-			}
-			for _, want := range testCase.contains {
-				if !strings.Contains(outcome.Stdout+outcome.Stderr, want) {
-					t.Fatalf("expected %q in %+v", want, outcome)
-				}
-			}
-			for _, want := range testCase.absent {
-				if strings.Contains(outcome.Stdout+outcome.Stderr, want) {
-					t.Fatalf("expected %q absent from %+v", want, outcome)
-				}
-			}
+			outcome := world.Execute(tree, args("governance", "vendor", "validate"), nil, world.Ports{})
+			expectOutcome(t, outcome, testCase.exitCode, testCase.contains, testCase.absent)
 		})
 	}
 }
@@ -168,7 +156,7 @@ func TestExecuteVendorJSONCarriesKinds(t *testing.T) {
 		vendorBase+"      roots: [portable]\n      forbidden-terms: [vendor-name]\n",
 		map[string]string{"portable/code.md": "vendor-name\n"},
 	)
-	outcome := application.Execute(tree, args("governance", "vendor", "validate", "--output", "json"), nil)
+	outcome := world.Execute(tree, args("governance", "vendor", "validate", "--output", "json"), nil, world.Ports{})
 	if outcome.ExitCode != 1 {
 		t.Fatalf("expected findings: %+v", outcome)
 	}
@@ -199,7 +187,7 @@ func TestExecuteVendorCleanJSON(t *testing.T) {
 		vendorBase+"      roots: [portable]\n      forbidden-terms: [zzz-nope]\n",
 		map[string]string{"portable/code.md": "clean\n"},
 	)
-	outcome := application.Execute(tree, args("governance", "vendor", "validate", "--output", "json"), nil)
+	outcome := world.Execute(tree, args("governance", "vendor", "validate", "--output", "json"), nil, world.Ports{})
 	if outcome.ExitCode != 0 {
 		t.Fatalf("expected clean: %+v", outcome)
 	}

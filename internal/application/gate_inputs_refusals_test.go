@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/rhino/internal/application"
+	"github.com/wahidyankf/rhino/internal/bdd/world"
 )
 
 // regularRangeGateConfig binds one regular-files input to an explicit range on
@@ -38,7 +38,7 @@ func TestGateRunRefusesAnIncompleteOrNonCommitRange(t *testing.T) {
 
 			tree := gateTree(testCase.config)
 			launcher := &stubLauncher{}
-			outcome := application.ExecuteWithLauncher(tree, args(append([]string{"gate", "run"}, testCase.flags...)...), nil, launcher)
+			outcome := world.Execute(tree, args(append([]string{"gate", "run"}, testCase.flags...)...), nil, world.Ports{Launcher: launcher})
 			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, testCase.reason) {
 				t.Fatalf("expected refusal naming %q: %+v", testCase.reason, outcome)
 			}
@@ -112,7 +112,7 @@ func TestGateRunProjectsLiteralArguments(t *testing.T) {
 
 	tree := gateTree(literalGateConfig)
 	launcher := &stubLauncher{}
-	outcome := application.ExecuteWithLauncher(tree, args("gate", "run", "--surface", "pre-commit"), nil, launcher)
+	outcome := world.Execute(tree, args("gate", "run", "--surface", "pre-commit"), nil, world.Ports{Launcher: launcher})
 	if outcome.ExitCode != 0 {
 		t.Fatalf("literal gate did not pass: %+v", outcome)
 	}
@@ -129,7 +129,7 @@ func TestGateRunProjectsEveryFileFromACheckoutBinding(t *testing.T) {
 	tree := gateTree(checkoutTreeGateConfig)
 	tree.files["docs/a.md"] = "# A\n"
 	launcher := &stubLauncher{}
-	outcome := application.ExecuteWithLauncher(tree, args("gate", "run", "--surface", "pre-commit"), nil, launcher)
+	outcome := world.Execute(tree, args("gate", "run", "--surface", "pre-commit"), nil, world.Ports{Launcher: launcher})
 	if outcome.ExitCode != 0 {
 		t.Fatalf("checkout gate did not pass: %+v", outcome)
 	}

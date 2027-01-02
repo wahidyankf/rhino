@@ -450,26 +450,6 @@ func containsAdapterPath(paths []string, path string) bool {
 	return slices.Contains(paths, path)
 }
 
-// boundedCapture keeps at most one byte past its limit and counts the rest
-// without retaining it. It never blocks the child, so Wait owns the copy and no
-// reader can race the pipe being closed under it.
-type boundedCapture struct {
-	limit int
-	kept  []byte
-	total int64
-}
-
-func (c *boundedCapture) Write(path []byte) (int, error) {
-	c.total += int64(len(path))
-	if room := c.limit + 1 - len(c.kept); room > 0 {
-		if len(path) < room {
-			room = len(path)
-		}
-		c.kept = append(c.kept, path[:room]...)
-	}
-	return len(path), nil
-}
-
 // DiskModelResolver is the no-shell process boundary for a declared
 // model-listing command. Its output is read only for model names and never
 // enters a report; a bound keeps a hostile child from retaining unbounded
@@ -516,16 +496,6 @@ func (DiskModelResolver) Resolve(launch application.ModelLaunch) (string, error)
 	case <-waited:
 		return finishModel(command, &captured)
 	}
-}
-
-// killFailure reports a failed kill of a child that outlived its timeout. A
-// child that already exited has no process to signal, so that outcome is not a
-// failure: the timeout is reported either way.
-func killFailure(err error) error {
-	if err == nil || errors.Is(err, os.ErrProcessDone) {
-		return nil
-	}
-	return err
 }
 
 func finishModel(command *exec.Cmd, captured *boundedCapture) (string, error) {

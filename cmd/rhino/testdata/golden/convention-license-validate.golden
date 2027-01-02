@@ -1,0 +1,61 @@
+=== clean (text)
+$ rhino convention license validate
+exit: 0
+stdout:
+|[license] checked 1 license file, no findings
+|[license] scanned LICENSE
+stderr:
+
+=== clean (json)
+$ rhino convention license validate --output json
+exit: 0
+stdout:
+|{"schemaVersion":1,"command":"license","exitCode":0,"subject":"license file","inspected":1,"scanned":["LICENSE"],"notes":[],"violations":[]}
+stderr:
+
+=== missing identifier (text)
+$ rhino convention license validate
+exit: 1
+stdout:
+|[license] checked 1 license file, 1 finding
+|[license] scanned LICENSE
+stderr:
+|[license] LICENSE: the configured license identifier is absent (identifier=MIT)
+
+=== missing identifier (json)
+$ rhino convention license validate --output json
+exit: 1
+stdout:
+|{"schemaVersion":1,"command":"license","exitCode":1,"subject":"license file","inspected":1,"scanned":["LICENSE"],"notes":[],"violations":[{"kind":"license-identifier-mismatch","path":"LICENSE","message":"the configured license identifier is absent","identifier":"MIT"}]}
+stderr:
+
+=== missing and drifted (text)
+$ rhino convention license validate
+exit: 1
+stdout:
+|[license] checked 1 license file, 2 findings
+|[license] scanned COPYING
+stderr:
+|[license] COPYING: the configured license digest does not match
+|[license] LICENSE: the configured license file is absent
+
+=== missing and drifted (json)
+$ rhino convention license validate --output json
+exit: 1
+stdout:
+|{"schemaVersion":1,"command":"license","exitCode":1,"subject":"license file","inspected":1,"scanned":["COPYING"],"notes":[],"violations":[{"kind":"license-digest-mismatch","path":"COPYING","message":"the configured license digest does not match"},{"kind":"missing-license","path":"LICENSE","message":"the configured license file is absent"}]}
+stderr:
+
+=== undeclared (text)
+$ rhino convention license validate
+exit: 2
+stdout:
+stderr:
+|rhino: [license] policies.conventions.license is not declared, and RHINO holds no default for it
+
+=== undeclared (json)
+$ rhino convention license validate --output json
+exit: 2
+stdout:
+stderr:
+|{"schemaVersion":1,"error":{"code":"rhino.config.undeclared","message":"[license] policies.conventions.license is not declared, and RHINO holds no default for it"}}

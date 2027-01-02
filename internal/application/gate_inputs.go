@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/wahidyankf/rhino/internal/application/config"
-	"github.com/wahidyankf/rhino/internal/domain"
+	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
 // gateInputTree is the narrow read boundary only gate input resolution
@@ -85,18 +85,18 @@ type gateResolvedInput struct {
 // gateResolveRefusal is why one input could not be resolved, in the closed
 // vocabulary the run reports.
 type gateResolveRefusal struct {
-	code   domain.ErrorCode
+	code   repository.ErrorCode
 	reason string
 }
 
-func gateRefuse(code domain.ErrorCode, reason string) *gateResolveRefusal {
+func gateRefuse(code repository.ErrorCode, reason string) *gateResolveRefusal {
 	return &gateResolveRefusal{code: code, reason: reason}
 }
 
 // resolveGateInputs resolves every bound input for one gate on one surface.
 // A deleted push range is not a failure: it skips the gate, because there
 // is no head to inspect. Anything else unresolvable is a refusal.
-func resolveGateInputs(gate config.Gate, binds map[string]config.GateBinding, invocation *Invocation, tree Tree, stdin *string) (map[string]gateResolvedInput, *gateResolveRefusal, bool) {
+func resolveGateInputs(gate config.Gate, binds map[string]config.GateBinding, request *GateRequest, tree Tree, stdin *string) (map[string]gateResolvedInput, *gateResolveRefusal, bool) {
 	inputs := gateInputsOf(tree)
 	resolved := make(map[string]gateResolvedInput, len(binds))
 	names := make([]string, 0, len(binds))
@@ -110,7 +110,7 @@ func resolveGateInputs(gate config.Gate, binds map[string]config.GateBinding, in
 		if input, ok := gate.Inputs[name]; ok {
 			kind = input.Kind
 		}
-		value, refusal, skipped := resolveGateInput(kind, binding, invocation, tree, inputs, stdin)
+		value, refusal, skipped := resolveGateInput(kind, binding, request, tree, inputs, stdin)
 		if skipped {
 			return nil, nil, true
 		}
@@ -125,8 +125,8 @@ func resolveGateInputs(gate config.Gate, binds map[string]config.GateBinding, in
 // resolveGateInput resolves one bound input. An unknown kind/source pair is
 // an invalid typed binding: the declaration names a combination the
 // vocabulary never allows, and dispatch must refuse it rather than guess.
-func resolveGateInput(kind string, binding config.GateBinding, invocation *Invocation, tree Tree, inputs gateInputTree, stdin *string) (gateResolvedInput, *gateResolveRefusal, bool) {
-	resolution := &gateInputResolution{binding: binding, invocation: invocation, tree: tree, inputs: inputs, stdin: stdin}
+func resolveGateInput(kind string, binding config.GateBinding, request *GateRequest, tree Tree, inputs gateInputTree, stdin *string) (gateResolvedInput, *gateResolveRefusal, bool) {
+	resolution := &gateInputResolution{binding: binding, request: request, tree: tree, inputs: inputs, stdin: stdin}
 	resolvers := map[[2]string]func() (gateResolvedInput, *gateResolveRefusal, bool){
 		{config.InputFiles, config.SourceCheckout}:                resolution.checkoutFiles,
 		{config.InputFiles, config.SourceExplicitRange}:           resolution.explicitFiles,
@@ -141,18 +141,18 @@ func resolveGateInput(kind string, binding config.GateBinding, invocation *Invoc
 	}
 	resolve, found := resolvers[[2]string{kind, binding.Source}]
 	if !found {
-		return gateResolvedInput{}, gateRefuse(domain.ConfigUnusable, "has an invalid typed input binding"), false
+		return gateResolvedInput{}, gateRefuse(repository.ConfigUnusable, "has an invalid typed input binding"), false
 	}
 	return resolve()
 }
 
 // gateInputResolution carries what resolving one typed input may read.
 type gateInputResolution struct {
-	binding    config.GateBinding
-	invocation *Invocation
-	tree       Tree
-	inputs     gateInputTree
-	stdin      *string
+	binding config.GateBinding
+	request *GateRequest
+	tree    Tree
+	inputs  gateInputTree
+	stdin   *string
 }
 
 // checkoutFiles resolves every file in the checkout.
@@ -167,12 +167,12 @@ func (r *gateInputResolution) repositoryState() (gateResolvedInput, *gateResolve
 
 // explicitRange reads --base and --head, both required and both commit IDs.
 func (r *gateInputResolution) explicitRange(what string) (string, string, *gateResolveRefusal) {
-	if r.invocation.Base == nil || r.invocation.Head == nil {
-		return "", "", gateRefuse(domain.ArgsIncomplete, "requires both `--base` and `--head` for an explicit "+what)
+	if r.request.Base == nil || r.request.Head == nil {
+		return "", "", gateRefuse(repository.ArgsIncomplete, "requires both `--base` and `--head` for an explicit "+what)
 	}
-	base, head := *r.invocation.Base, *r.invocation.Head
+	base, head := *r.request.Base, *r.request.Head
 	if !isCommit(base) || !isCommit(head) {
-		return "", "", gateRefuse(domain.ArgsUnrecognized, "requires hexadecimal commit IDs for `--base` and `--head`")
+		return "", "", gateRefuse(repository.ArgsUnrecognized, "requires hexadecimal commit IDs for `--base` and `--head`")
 	}
 	return base, head, nil
 }
@@ -185,7 +185,7 @@ func (r *gateInputResolution) rangeFiles(what, failure string, read func(base, h
 	}
 	paths, err := read(base, head)
 	if err != nil {
-		return gateResolvedInput{}, gateRefuse(domain.RepositoryUnusable, failure+err.Error()), false
+		return gateResolvedInput{}, gateRefuse(repository.RepositoryUnusable, failure+err.Error()), false
 	}
 	return gateResolvedInput{files: paths, kind: config.InputFiles}, nil, false
 }
@@ -204,7 +204,7 @@ func (r *gateInputResolution) explicitRegularFiles() (gateResolvedInput, *gateRe
 func (r *gateInputResolution) indexFiles(failure string, read func() ([]string, error)) (gateResolvedInput, *gateResolveRefusal, bool) {
 	paths, err := read()
 	if err != nil {
-		return gateResolvedInput{}, gateRefuse(domain.RepositoryUnusable, failure+err.Error()), false
+		return gateResolvedInput{}, gateRefuse(repository.RepositoryUnusable, failure+err.Error()), false
 	}
 	return gateResolvedInput{files: paths, kind: config.InputFiles}, nil, false
 }
@@ -221,17 +221,17 @@ func (r *gateInputResolution) indexedRegularFiles() (gateResolvedInput, *gateRes
 
 // hookMessage resolves the commit message from the hook's message file.
 func (r *gateInputResolution) hookMessage() (gateResolvedInput, *gateResolveRefusal, bool) {
-	if r.invocation.MessageFile == nil {
-		return gateResolvedInput{}, gateRefuse(domain.ArgsIncomplete, "requires `--message-file` for a commit-message input"), false
+	if r.request.MessageFile == nil {
+		return gateResolvedInput{}, gateRefuse(repository.ArgsIncomplete, "requires `--message-file` for a commit-message input"), false
 	}
-	path := *r.invocation.MessageFile
+	path := *r.request.MessageFile
 	message, readErr := r.inputs.HookMessageFile(path)
 	if readErr != nil {
 		switch readErr.Kind {
 		case ReadMissing:
-			return gateResolvedInput{}, gateRefuse(domain.FileMissing, "message file `"+path+"` does not exist"), false
+			return gateResolvedInput{}, gateRefuse(repository.FileMissing, "message file `"+path+"` does not exist"), false
 		case ReadNotText:
-			return gateResolvedInput{}, gateRefuse(domain.FileUnreadable, "message file `"+path+"` is not text"), false
+			return gateResolvedInput{}, gateRefuse(repository.FileUnreadable, "message file `"+path+"` is not text"), false
 		default:
 			return gateResolveInputFallback(readErr, path)
 		}
@@ -247,7 +247,7 @@ func (r *gateInputResolution) explicitMessages() (gateResolvedInput, *gateResolv
 	}
 	messages, err := r.inputs.CommitMessages(base, head)
 	if err != nil {
-		return gateResolvedInput{}, gateRefuse(domain.RepositoryUnusable, "cannot read commit messages for the explicit range: "+err.Error()), false
+		return gateResolvedInput{}, gateRefuse(repository.RepositoryUnusable, "cannot read commit messages for the explicit range: "+err.Error()), false
 	}
 	return gateResolvedInput{message: messages, kind: inputMessage}, nil, false
 }
@@ -264,8 +264,8 @@ func (r *gateInputResolution) explicitCommitRange() (gateResolvedInput, *gateRes
 // pushUpdates resolves the range one pre-push update record names. A deleted
 // ref resolves to nothing to check, and a new ref ranges from its fallback.
 func (r *gateInputResolution) pushUpdates() (gateResolvedInput, *gateResolveRefusal, bool) {
-	if !r.invocation.PushUpdatesStdin {
-		return gateResolvedInput{}, gateRefuse(domain.ArgsIncomplete, "requires `--push-updates-stdin` for a push-update range"), false
+	if !r.request.PushUpdatesStdin {
+		return gateResolvedInput{}, gateRefuse(repository.ArgsIncomplete, "requires `--push-updates-stdin` for a push-update range"), false
 	}
 	text := ""
 	if r.stdin != nil {
@@ -273,7 +273,7 @@ func (r *gateInputResolution) pushUpdates() (gateResolvedInput, *gateResolveRefu
 	}
 	parsed, reason := parsePushRange(text, r.binding.Fallback)
 	if reason != "" {
-		return gateResolvedInput{}, gateRefuse(domain.InputUnreadable, reason), false
+		return gateResolvedInput{}, gateRefuse(repository.InputUnreadable, reason), false
 	}
 	if parsed.deleted {
 		return gateResolvedInput{}, nil, true
@@ -282,7 +282,7 @@ func (r *gateInputResolution) pushUpdates() (gateResolvedInput, *gateResolveRefu
 	if parsed.newRef {
 		resolved, err := r.inputs.ResolveGitRef(parsed.fallback)
 		if err != nil {
-			return gateResolvedInput{}, gateRefuse(domain.RepositoryUnusable, "cannot resolve push fallback `"+parsed.fallback+"`: "+err.Error()), false
+			return gateResolvedInput{}, gateRefuse(repository.RepositoryUnusable, "cannot resolve push fallback `"+parsed.fallback+"`: "+err.Error()), false
 		}
 		base = resolved
 	}
@@ -292,7 +292,7 @@ func (r *gateInputResolution) pushUpdates() (gateResolvedInput, *gateResolveRefu
 // gateResolveInputFallback maps the hook-file read fault that is neither
 // missing nor non-text to its unreadable refusal.
 func gateResolveInputFallback(readErr *ReadError, path string) (gateResolvedInput, *gateResolveRefusal, bool) {
-	return gateResolvedInput{}, gateRefuse(domain.FileUnreadable, "message file `"+path+"` cannot be read: "+readErr.Reason), false
+	return gateResolvedInput{}, gateRefuse(repository.FileUnreadable, "message file `"+path+"` cannot be read: "+readErr.Reason), false
 }
 
 // projectGateCommand projects the executable argv and environment from the

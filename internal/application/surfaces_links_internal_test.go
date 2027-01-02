@@ -3,7 +3,7 @@ package application
 import (
 	"testing"
 
-	"github.com/wahidyankf/rhino/internal/domain"
+	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
 // TestSurfaceFilesFollowsLinksToTheRootAndLiteralGlobs proves two shapes the
@@ -14,7 +14,7 @@ func TestSurfaceFilesFollowsLinksToTheRootAndLiteralGlobs(t *testing.T) {
 	t.Parallel()
 
 	root := linkTree{files: []string{"docs/a.md"}, links: []TreeLink{{Path: "mirror", Target: "", Kind: LinkWithin}}}
-	if _, refusal := surfaceFiles(root, []string{"mirror/**/*.md"}, nil); refusal == nil || refusal.code != domain.FileUnreadable {
+	if _, refusal := surfaceFiles(root, []string{"mirror/**/*.md"}, nil); refusal == nil || refusal.code != repository.FileUnreadable {
 		t.Fatalf("link to the root not refused as a cycle: %+v", refusal)
 	}
 

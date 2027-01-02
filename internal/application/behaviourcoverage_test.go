@@ -5,7 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/rhino/internal/application"
+	"github.com/wahidyankf/rhino/internal/bdd/world"
+	platformcli "github.com/wahidyankf/rhino/internal/platform/cli"
 )
 
 // behaviourConfig declares the corpus, the fixtures, and the three levels, each
@@ -130,11 +131,11 @@ func runBehaviour(t *testing.T, config string, files map[string]string, extra ..
 
 // behaviourText runs `behaviour coverage validate` in text over one in-memory
 // tree and returns the outcome as written.
-func behaviourText(config string, files map[string]string) application.Outcome {
+func behaviourText(config string, files map[string]string) platformcli.Outcome {
 	tree := newMemoryTree("/root")
 	tree.files["repo-config.yml"] = config
 	maps.Copy(tree.files, files)
-	return application.Execute(tree, []string{"behaviour", "coverage", "validate"}, nil)
+	return world.Execute(tree, []string{"behaviour", "coverage", "validate"}, nil, world.Ports{})
 }
 
 // TestBehaviourCoverageRules gives each rule one passing and one failing fixture.

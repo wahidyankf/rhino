@@ -8,7 +8,7 @@ import "testing"
 //
 //nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestDiskTreeChildrenAndDirectoryQueriesReadTheTreeFiles(t *testing.T) {
-	useDoubles(t, repository(&callLog{}, map[string]string{"a.txt": "a", "dir/b.txt": "b"}), nil, nil)
+	useDoubles(t, memRepository(&callLog{}, map[string]string{"a.txt": "a", "dir/b.txt": "b"}), nil, nil)
 	tree := DiskTree{Dir: "/repo"}
 	if got := tree.Children("dir"); !equalStrings(got, []string{"dir/b.txt"}) {
 		t.Fatalf("Children(dir) = %v, want [dir/b.txt]", got)

@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/rhino/internal/application"
+	"github.com/wahidyankf/rhino/internal/bdd/world"
 )
 
 // TestQualityGatesRefusesAMalformedField proves each declared quality-gate field
@@ -38,7 +38,7 @@ func TestQualityGatesRefusesAMalformedField(t *testing.T) {
 
 			tree := conformingQualityTree()
 			tree.files["repo-config.yml"] = testCase.config
-			outcome := application.Execute(tree, args("governance", "quality-gates", "validate"), nil)
+			outcome := world.Execute(tree, args("governance", "quality-gates", "validate"), nil, world.Ports{})
 			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, testCase.reason) {
 				t.Fatalf("expected refusal naming %q: %+v", testCase.reason, outcome)
 			}
@@ -54,7 +54,7 @@ func TestQualityGatesAcceptsDeclaredRunDefaults(t *testing.T) {
 	tree := conformingQualityTree()
 	tree.files["repo-config.yml"] = mutateQualityConfig("      gates: [{family: plan}]\n",
 		"      defaults: {mode: strict, max-cycles: 2}\n      gates: [{family: plan}]\n")
-	outcome := application.Execute(tree, args("governance", "quality-gates", "validate"), nil)
+	outcome := world.Execute(tree, args("governance", "quality-gates", "validate"), nil, world.Ports{})
 	if outcome.ExitCode != 0 {
 		t.Fatalf("declared run defaults refused the conforming policy: %+v", outcome)
 	}
@@ -68,7 +68,7 @@ func TestQualityGatesWordBudgetWithoutSurfacesGovernsNoFile(t *testing.T) {
 
 	tree := conformingQualityTree()
 	tree.files["repo-config.yml"] = qualityGateBase + "    word-budget:\n      count: whitespace-separated\n"
-	outcome := application.Execute(tree, args("governance", "quality-gates", "validate"), nil)
+	outcome := world.Execute(tree, args("governance", "quality-gates", "validate"), nil, world.Ports{})
 	if outcome.ExitCode != 0 {
 		t.Fatalf("a budget with no surfaces refused the audit: %+v", outcome)
 	}

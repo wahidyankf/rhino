@@ -3,7 +3,7 @@ package application_test
 import (
 	"testing"
 
-	"github.com/wahidyankf/rhino/internal/application"
+	"github.com/wahidyankf/rhino/internal/bdd/world"
 )
 
 // TestHarnessValidateNeverStartsTheModelResolver hands validation the same
@@ -18,7 +18,7 @@ func TestHarnessValidateNeverStartsTheModelResolver(t *testing.T) {
 	tree.files[".agents/agents/reviewer.md"] = "---\nname: reviewer\ndescription: Review.\ntier: fast\n---\n"
 	resolver := &stubModelResolver{outputs: []string{"model-1.9 model-1.10"}}
 
-	validated := application.ExecuteWithHarness(tree, args("harness", "adapters", "validate"), nil, nil, nil, nil, nil, resolver)
+	validated := world.Execute(tree, args("harness", "adapters", "validate"), nil, world.Ports{Models: resolver})
 	if len(resolver.launches) != 0 {
 		t.Fatalf("validate started the resolver %d times (exit %d), want none", len(resolver.launches), validated.ExitCode)
 	}

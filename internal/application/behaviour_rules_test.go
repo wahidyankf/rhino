@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/rhino/internal/domain"
+	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
 // behaviourTree is the accepted tree with the given files replaced, and the
@@ -225,7 +225,7 @@ type behaviourCoverageRefusesInvalidInputsCase struct {
 	config string
 	files  map[string]string
 	mutate func(*memoryTree)
-	code   domain.ErrorCode
+	code   repository.ErrorCode
 }
 
 // behaviourCoverageRefusesInvalidInputsCases lists the cases TestBehaviourCoverageRefusesInvalidInputs checks.
@@ -233,26 +233,26 @@ func behaviourCoverageRefusesInvalidInputsCases(invalidGlobConfig, badScanConfig
 	return []behaviourCoverageRefusesInvalidInputsCase{
 		{
 			name: "a level glob that cannot be matched", config: invalidGlobConfig, files: behaviourFiles(),
-			code: domain.ConfigUnusable,
+			code: repository.ConfigUnusable,
 		},
 		{
 			name: "a scan section that is not a mapping", config: badScanConfig, files: behaviourFiles(),
-			code: domain.ConfigUnusable,
+			code: repository.ConfigUnusable,
 		},
 		{
 			name: "a corpus feature with no Feature line", config: behaviourConfig,
 			files: behaviourTree(map[string]string{"specs/behaviours/status.feature": "Scenario: Lonely\n"}),
-			code:  domain.FileUnreadable,
+			code:  repository.FileUnreadable,
 		},
 		{
 			name: "an unreadable corpus feature", config: behaviourConfig, files: behaviourFiles(),
 			mutate: func(tree *memoryTree) { tree.unreadable["specs/behaviours/status.feature"] = true },
-			code:   domain.FileUnreadable,
+			code:   repository.FileUnreadable,
 		},
 		{
 			name: "an unreadable test file", config: behaviourConfig, files: behaviourFiles(),
 			mutate: func(tree *memoryTree) { tree.unreadable["internal/application/status_test.go"] = true },
-			code:   domain.FileUnreadable,
+			code:   repository.FileUnreadable,
 		},
 	}
 }
@@ -263,8 +263,8 @@ func TestBehaviourCoverageRulesFlagRefusesAnEmptyName(t *testing.T) {
 	t.Parallel()
 
 	result := runBehaviour(t, behaviourConfig, behaviourFiles(), "--rules", "")
-	if result.exit != 2 || result.code != domain.ArgsUnrecognized.String() {
-		t.Fatalf("exit %d code %q; want exit 2 with %s", result.exit, result.code, domain.ArgsUnrecognized.String())
+	if result.exit != 2 || result.code != repository.ArgsUnrecognized.String() {
+		t.Fatalf("exit %d code %q; want exit 2 with %s", result.exit, result.code, repository.ArgsUnrecognized.String())
 	}
 	if !strings.Contains(result.message, "`--rules` names no rule") {
 		t.Fatalf("message %q does not name the flag", result.message)

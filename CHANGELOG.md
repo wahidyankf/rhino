@@ -18,6 +18,14 @@ the commits behind any release, see its
 - Contributors now lint with golangci-lint 2.16.0 and scan with govulncheck 1.11.0, both pinned in `go.mod`.
 - The YAML library is now `go.yaml.in/yaml/v3`. No command output changes.
 - The repository's public-safety scan now blocks when Git cannot list the files to screen.
+- The repository's public-safety gate is now a Go program behind the same shell scripts, flags, and exit statuses, so
+  running it needs the Go toolchain that `go.mod` names. It no longer needs `jq`, and it lists findings in byte order.
+- The repository's JavaScript toolchain check now refuses an unfrozen install run as `pnpm with <version> install`.
+- The repository's public-safety gate now screens by shape the files that hold NUL bytes or invalid UTF-8, and screens
+  files whose type changed, such as a symbolic link that became a regular file.
+- The public-safety `diff` surface now screens what the index holds rather than the working-tree copy, and lists the
+  whole index whatever `diff.relative` says.
+- The `public-safety-tests` gate now also downloads and proves the real pinned scanner on every pull request.
 
 ## [v0.20.0] — 2026-12-03
 

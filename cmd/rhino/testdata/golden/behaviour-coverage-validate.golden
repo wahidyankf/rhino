@@ -1,0 +1,83 @@
+=== covered (text)
+$ rhino behaviour coverage validate
+exit: 0
+stdout:
+|[behaviour-coverage] checked 1 scenario, no findings
+|[behaviour-coverage] scanned checks/e2e/demo.txt
+|[behaviour-coverage] scanned checks/integration/demo.txt
+|[behaviour-coverage] scanned checks/unit/demo.txt
+|[behaviour-coverage] scanned specs/demo.feature
+stderr:
+
+=== covered (json)
+$ rhino behaviour coverage validate --output json
+exit: 0
+stdout:
+|{"schemaVersion":1,"command":"behaviour-coverage","exitCode":0,"subject":"scenario","inspected":1,"scanned":["checks/e2e/demo.txt","checks/integration/demo.txt","checks/unit/demo.txt","specs/demo.feature"],"notes":[],"violations":[]}
+stderr:
+
+=== uncovered (text)
+$ rhino behaviour coverage validate
+exit: 1
+stdout:
+|[behaviour-coverage] checked 1 scenario, 4 findings
+|[behaviour-coverage] scanned checks/unit/demo.txt
+|[behaviour-coverage] scanned specs/demo.feature
+stderr:
+|[behaviour-coverage] repo-config.yml:7 B09 policies.behaviour.levels.integration: level `integration` matches no test file; nothing at that level is inspected, and that is not a pass
+|[behaviour-coverage] repo-config.yml:8 B09 policies.behaviour.levels.e2e: level `e2e` matches no test file; nothing at that level is inspected, and that is not a pass
+|[behaviour-coverage] specs/demo.feature:3 B02: scenario `It works` has no integration reference and no valid exemption at that level
+|[behaviour-coverage] specs/demo.feature:3 B03: scenario `It works` has no e2e reference and no valid exemption at that level
+
+=== uncovered (json)
+$ rhino behaviour coverage validate --output json
+exit: 1
+stdout:
+|{"schemaVersion":1,"command":"behaviour-coverage","exitCode":1,"subject":"scenario","inspected":1,"scanned":["checks/unit/demo.txt","specs/demo.feature"],"notes":[],"violations":[{"kind":"B09","path":"repo-config.yml","message":"level `integration` matches no test file; nothing at that level is inspected, and that is not a pass","line":7,"field":"policies.behaviour.levels.integration"},{"kind":"B09","path":"repo-config.yml","message":"level `e2e` matches no test file; nothing at that level is inspected, and that is not a pass","line":8,"field":"policies.behaviour.levels.e2e"},{"kind":"B02","path":"specs/demo.feature","message":"scenario `It works` has no integration reference and no valid exemption at that level","line":3},{"kind":"B03","path":"specs/demo.feature","message":"scenario `It works` has no e2e reference and no valid exemption at that level","line":3}]}
+stderr:
+
+=== one rule (text)
+$ rhino behaviour coverage validate --rules B04
+exit: 0
+stdout:
+|[behaviour-coverage] checked 1 scenario, no findings
+|[behaviour-coverage] scanned checks/e2e/demo.txt
+|[behaviour-coverage] scanned checks/integration/demo.txt
+|[behaviour-coverage] scanned checks/unit/demo.txt
+|[behaviour-coverage] scanned specs/demo.feature
+stderr:
+
+=== one rule (json)
+$ rhino behaviour coverage validate --rules B04 --output json
+exit: 0
+stdout:
+|{"schemaVersion":1,"command":"behaviour-coverage","exitCode":0,"subject":"scenario","inspected":1,"scanned":["checks/e2e/demo.txt","checks/integration/demo.txt","checks/unit/demo.txt","specs/demo.feature"],"notes":[],"violations":[]}
+stderr:
+
+=== unknown rule (text)
+$ rhino behaviour coverage validate --rules B99
+exit: 2
+stdout:
+stderr:
+|rhino: [behaviour-coverage] `--rules` names no rule `B99`; expected B01 to B09, separated by commas
+
+=== unknown rule (json)
+$ rhino behaviour coverage validate --rules B99 --output json
+exit: 2
+stdout:
+stderr:
+|{"schemaVersion":1,"error":{"code":"rhino.args.unrecognized","message":"[behaviour-coverage] `--rules` names no rule `B99`; expected B01 to B09, separated by commas"}}
+
+=== undeclared (text)
+$ rhino behaviour coverage validate
+exit: 2
+stdout:
+stderr:
+|rhino: [behaviour-coverage] policies.behaviour is not declared, and RHINO holds no default for it
+
+=== undeclared (json)
+$ rhino behaviour coverage validate --output json
+exit: 2
+stdout:
+stderr:
+|{"schemaVersion":1,"error":{"code":"rhino.config.undeclared","message":"[behaviour-coverage] policies.behaviour is not declared, and RHINO holds no default for it"}}

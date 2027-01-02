@@ -4,16 +4,16 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/wahidyankf/rhino/internal/domain"
+	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
-// undeclaredPolicy renders the refusal for a policy group the configuration
-// does not declare: RHINO holds no default for any policy.
-func undeclaredPolicy(name, subject, policy string, format Format) Outcome {
+// undeclaredReport is the refusal for a policy group the configuration does
+// not declare: RHINO holds no default for any policy.
+func undeclaredReport(name, subject, policy string) *Report {
 	report := NewReport(name, subject)
 	report.Refusal = new(policy + " is not declared, and RHINO holds no default for it")
-	report.RefusalCode = domain.ConfigUndeclared
-	return report.Render(format)
+	report.RefusalCode = repository.ConfigUndeclared
+	return report
 }
 
 // readSelected reads one selected file. It returns the text, whether the file

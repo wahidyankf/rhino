@@ -5,6 +5,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/wahidyankf/rhino/internal/bdd/world"
+	platformcli "github.com/wahidyankf/rhino/internal/platform/cli"
+
 	"github.com/wahidyankf/rhino/internal/application"
 )
 
@@ -49,12 +52,12 @@ func toolchainTree(body string) *memoryTree {
 	return tree
 }
 
-func runToolchain(tree *memoryTree, runner *recordingToolchainRunner, words ...string) application.Outcome {
+func runToolchain(tree *memoryTree, runner *recordingToolchainRunner, words ...string) platformcli.Outcome {
 	var held application.ToolchainRunner
 	if runner != nil {
 		held = runner
 	}
-	return application.ExecuteWithToolchains(tree, args(words...), nil, nil, nil, held)
+	return world.Execute(tree, args(words...), nil, world.Ports{Toolchains: held})
 }
 
 // vectorsForEveryPlatform declares the same vector for every platform name a
@@ -376,7 +379,7 @@ func TestToolchainProvisionFailsClosedWithoutAProcessBoundary(t *testing.T) {
       provision: ` + vectorsForEveryPlatform("installer", "") + `
       required: true
 `)
-	if outcome := application.Execute(tree, args("toolchain", "provision", "--apply"), nil); outcome.ExitCode != 2 ||
+	if outcome := world.Execute(tree, args("toolchain", "provision", "--apply"), nil, world.Ports{}); outcome.ExitCode != 2 ||
 		!strings.Contains(outcome.Stderr, "toolchain `declared` could not start: this entry point has no toolchain process boundary") {
 		t.Fatalf("unwired provision = %+v", outcome)
 	}

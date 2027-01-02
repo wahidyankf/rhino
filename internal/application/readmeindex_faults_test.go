@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/wahidyankf/rhino/internal/bdd/world"
+
 	"github.com/wahidyankf/rhino/internal/application"
 )
 
@@ -65,7 +67,7 @@ func TestReadmeIndexRefusesAMalformedDeclaration(t *testing.T) {
 
 			tree := newMemoryTree("/root")
 			tree.files["repo-config.yml"] = head + testCase.body
-			outcome := application.Execute(tree, args("md", "readme-index", "validate"), nil)
+			outcome := world.Execute(tree, args("md", "readme-index", "validate"), nil, world.Ports{})
 			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, testCase.reason) {
 				t.Fatalf("expected refusal naming %q: %+v", testCase.reason, outcome)
 			}
@@ -84,7 +86,7 @@ func TestReadmeIndexReadsOnlyWhatItsTreesDeclare(t *testing.T) {
 
 		tree := newMemoryTree("/root")
 		tree.files["repo-config.yml"] = "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    readme-index: {}\n"
-		outcome := application.Execute(tree, args("md", "readme-index", "validate"), nil)
+		outcome := world.Execute(tree, args("md", "readme-index", "validate"), nil, world.Ports{})
 		if outcome.ExitCode != 0 {
 			t.Fatalf("an empty index policy refused: %+v", outcome)
 		}
@@ -97,7 +99,7 @@ func TestReadmeIndexReadsOnlyWhatItsTreesDeclare(t *testing.T) {
 		tree.files["repo-config.yml"] = config
 		tree.files["docs/README.md"] = "# Docs\n"
 		tree.files["docs/other/a.md"] = "# Other\n"
-		outcome := application.Execute(tree, args("md", "readme-index", "validate"), nil)
+		outcome := world.Execute(tree, args("md", "readme-index", "validate"), nil, world.Ports{})
 		if outcome.ExitCode != 1 || !strings.Contains(outcome.Stdout+outcome.Stderr, "docs/other") {
 			t.Fatalf("sibling without an index not reported: %+v", outcome)
 		}
@@ -144,7 +146,7 @@ func TestReadmeIndexRefusesAnUnreadableFile(t *testing.T) {
 			tree.files["repo-config.yml"] = testCase.config
 			maps.Copy(tree.files, testCase.files)
 			tree.unreadable[testCase.broken] = true
-			outcome := application.Execute(tree, args("md", "readme-index", "validate"), nil)
+			outcome := world.Execute(tree, args("md", "readme-index", "validate"), nil, world.Ports{})
 			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, testCase.broken) {
 				t.Fatalf("unreadable %s not refused: %+v", testCase.broken, outcome)
 			}
@@ -199,7 +201,7 @@ func TestReadmeIndexLinkTargets(t *testing.T) {
 			tree := newMemoryTree("/root")
 			tree.files["repo-config.yml"] = testCase.config
 			maps.Copy(tree.files, testCase.files)
-			outcome := application.Execute(tree, args("md", "readme-index", "validate"), nil)
+			outcome := world.Execute(tree, args("md", "readme-index", "validate"), nil, world.Ports{})
 			if outcome.ExitCode != testCase.exitCode {
 				t.Fatalf("exit = %d, want %d: %+v", outcome.ExitCode, testCase.exitCode, outcome)
 			}

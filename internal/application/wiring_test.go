@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/rhino/internal/application"
+	"github.com/wahidyankf/rhino/internal/bdd/world"
 )
 
 // wiringConfig is a registry every wiring rule accepts: one entry on each local
@@ -126,7 +126,7 @@ func runCommand(t *testing.T, command []string, config string, files map[string]
 func runOnTree(t *testing.T, tree *memoryTree, command []string, extra ...string) wiringResult {
 	t.Helper()
 	args := append(append([]string{}, command...), extra...)
-	outcome := application.Execute(tree, args, nil)
+	outcome := world.Execute(tree, args, nil, world.Ports{})
 	result := wiringResult{exit: outcome.ExitCode, stdout: outcome.Stdout, stderr: outcome.Stderr}
 	if outcome.ExitCode == 2 {
 		var refusal struct {
@@ -314,7 +314,7 @@ func TestGateWiringTextNamesRuleAndEntry(t *testing.T) {
 	tree := newMemoryTree("/root")
 	tree.files["repo-config.yml"] = wiringScanConfig
 	maps.Copy(tree.files, wiringFiles())
-	outcome := application.Execute(tree, []string{"gate", "wiring", "validate"}, nil)
+	outcome := world.Execute(tree, []string{"gate", "wiring", "validate"}, nil, world.Ports{})
 	if outcome.ExitCode != 1 {
 		t.Fatalf("exit %d; want 1\nstdout: %s\nstderr: %s", outcome.ExitCode, outcome.Stdout, outcome.Stderr)
 	}

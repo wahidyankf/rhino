@@ -1,0 +1,2252 @@
+=== --help
+$ rhino --help
+exit: 0
+stdout:
+|rhino -- Repository Hygiene & INtegration Orchestrator
+|
+|Every value it enforces is declared in the repository's repo-config.yml.
+|
+|Commands:
+|  rhino repo-config validate                  Check that repo-config.yml is complete and usable.
+|  rhino gate run                              Run the gates the declared surface selects, in declaration order.
+|  rhino gate list                             List the declared v0.4 lifecycle gates for each closed surface.
+|  rhino gate validate                         Validate v0.4 lifecycle membership and pull-request composition.
+|  rhino behaviour coverage validate           Check that every corpus scenario is bound to a unit test and bound or exempt at the integration and e2e levels.
+|  rhino gate wiring validate                  Check that hook files, workflow files, and the declared registry agree on surfaces and local entries.
+|  rhino governance vendor validate            Check declared roots for declared vendor terms and exact exceptions.
+|  rhino governance layers validate            Check the declared governance layer and category structure.
+|  rhino governance traceability validate      Check declared artifacts and their declared local links.
+|  rhino governance quality-gates validate     Check the declared quality-gate layout, headings, verdicts, and cycle ceiling.
+|  rhino governance word-budget validate       Check every declared surface against its declared word budget.
+|  rhino governance directory-map validate     Check that every mapped tree's READMEs list their siblings.
+|  rhino context list                          List the machine-local agent context that applies to this machine, from the declared local file.
+|  rhino harness adapters validate             Validate canonical harness adapters without writing them.
+|  rhino harness adapters generate             Generate canonical harness adapters in one declared transaction.
+|  rhino env backup                            Copy declared environment targets into an explicit backup destination.
+|  rhino env validate                          Validate declared environment policy without reporting values.
+|  rhino env init                              Initialize declared environment targets only with explicit authorization.
+|  rhino env restore                           Restore declared environment targets from an explicit backup directory.
+|  rhino env pull                              Write declared vault-held files from an unlocked vault session.
+|  rhino env push                              Seed or overwrite declared vault items from local files, by name.
+|  rhino env diff                              Compare declared vault items with local files, reporting names only.
+|  rhino toolchain validate                    Probe declared toolchains without installing or reporting their output.
+|  rhino toolchain provision                   Provision declared toolchains only with explicit authorization.
+|  rhino md frontmatter validate               Check every declared surface's front matter against its declared schema.
+|  rhino md heading-hierarchy validate         Check every declared surface's heading structure.
+|  rhino metadata validate                     Check every declared surface against its path-selected metadata schema.
+|  rhino md internal-link validate             Check that every local Markdown link resolves inside the repository.
+|  rhino md mermaid validate                   Check Mermaid diagrams for label length and colour contrast.
+|  rhino md naming validate                    Check every declared surface's filenames against its declared style.
+|  rhino md readme-index validate              Check that every directory in a declared tree carries a README.
+|  rhino convention emoji validate             Check that no declared file carries an emoji code point.
+|  rhino convention license validate           Check configured license paths, identifiers, and digests.
+|  rhino version                               Report this build's release identity.
+|
+|Options:
+|  --root <path>          The repository to inspect. Defaults to the working directory.
+|  --output <text|json>   How to render the result. Defaults to text.
+|  -h, --help             Show this help and exit.
+|  -V, --version          Show the release identity and exit.
+|  --quiet, --verbose, --no-color
+|                         Accepted everywhere; presentation only.
+|  --file <path>          Inspect these paths instead of the declared surface.
+|                         Repeatable; `-` reads standard input.
+|  (accepted by `md mermaid validate` only)
+|  --directory <path>     Inspect this directory instead of the declared trees.
+|  (accepted by `governance directory-map validate` only)
+|  --dir <path>           Explicit repository-relative backup destination.
+|  (accepted by `env backup`, `env restore` only)
+|  --apply                Authorize this declared mutation.
+|  (accepted by `env init`, `toolchain provision` only)
+|  --force                Replace an existing target. Environment restore plans a backup first.
+|  (accepted by `env pull`, `env restore` only)
+|  --surface <name>       Which closed lifecycle surface is dispatching.
+|  (accepted by `gate run` only)
+|  --message-file <path>  Exact commit-msg hook path, read only for that surface.
+|  (accepted by `gate run` only)
+|  --push-updates-stdin   Read Git pre-push update records from standard input.
+|  (accepted by `gate run` only)
+|  --base <sha> --head <sha>
+|                         Explicit immutable pull-request range.
+|  (accepted by `gate run` only)
+|  --json                 Shorthand for --output json.
+|  (accepted by `version` only)
+|  --entry <path>         Narrow the run to one declared entry. Repeatable.
+|  (accepted by `env diff`, `env pull`, `env push` only)
+|  --entry <id>           Run only this declared gate on the surface, in declaration
+|                         order. Repeatable; an id the surface does not declare is refused.
+|  (accepted by `gate run` only)
+|  --overwrite            Replace a differing vault value. Only a file entry keeps
+|                         its previous generation.
+|  (accepted by `env push` only)
+|  --example              Read the tracked example, context.example, instead of the local file.
+|                         A missing example is refused.
+|  (accepted by `context list` only)
+|  --local                Write only the machine-local adapter families. Needs harness.machine-local.
+|  (accepted by `harness adapters generate` only)
+|
+|Exit codes:
+|  0    checked and clean
+|  1    a declared policy was violated, a vault command reported a finding, or a gate child failed
+|  2    the invocation, root, or configuration was unusable
+|  126  a required child was found and could not be executed: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  127  a required child was not found: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  128+N  ended by signal N; 130 is an interrupt, 143 a termination, 141 a closed pipe
+stderr:
+
+=== -h
+$ rhino -h
+exit: 0
+stdout:
+|rhino -- Repository Hygiene & INtegration Orchestrator
+|
+|Every value it enforces is declared in the repository's repo-config.yml.
+|
+|Commands:
+|  rhino repo-config validate                  Check that repo-config.yml is complete and usable.
+|  rhino gate run                              Run the gates the declared surface selects, in declaration order.
+|  rhino gate list                             List the declared v0.4 lifecycle gates for each closed surface.
+|  rhino gate validate                         Validate v0.4 lifecycle membership and pull-request composition.
+|  rhino behaviour coverage validate           Check that every corpus scenario is bound to a unit test and bound or exempt at the integration and e2e levels.
+|  rhino gate wiring validate                  Check that hook files, workflow files, and the declared registry agree on surfaces and local entries.
+|  rhino governance vendor validate            Check declared roots for declared vendor terms and exact exceptions.
+|  rhino governance layers validate            Check the declared governance layer and category structure.
+|  rhino governance traceability validate      Check declared artifacts and their declared local links.
+|  rhino governance quality-gates validate     Check the declared quality-gate layout, headings, verdicts, and cycle ceiling.
+|  rhino governance word-budget validate       Check every declared surface against its declared word budget.
+|  rhino governance directory-map validate     Check that every mapped tree's READMEs list their siblings.
+|  rhino context list                          List the machine-local agent context that applies to this machine, from the declared local file.
+|  rhino harness adapters validate             Validate canonical harness adapters without writing them.
+|  rhino harness adapters generate             Generate canonical harness adapters in one declared transaction.
+|  rhino env backup                            Copy declared environment targets into an explicit backup destination.
+|  rhino env validate                          Validate declared environment policy without reporting values.
+|  rhino env init                              Initialize declared environment targets only with explicit authorization.
+|  rhino env restore                           Restore declared environment targets from an explicit backup directory.
+|  rhino env pull                              Write declared vault-held files from an unlocked vault session.
+|  rhino env push                              Seed or overwrite declared vault items from local files, by name.
+|  rhino env diff                              Compare declared vault items with local files, reporting names only.
+|  rhino toolchain validate                    Probe declared toolchains without installing or reporting their output.
+|  rhino toolchain provision                   Provision declared toolchains only with explicit authorization.
+|  rhino md frontmatter validate               Check every declared surface's front matter against its declared schema.
+|  rhino md heading-hierarchy validate         Check every declared surface's heading structure.
+|  rhino metadata validate                     Check every declared surface against its path-selected metadata schema.
+|  rhino md internal-link validate             Check that every local Markdown link resolves inside the repository.
+|  rhino md mermaid validate                   Check Mermaid diagrams for label length and colour contrast.
+|  rhino md naming validate                    Check every declared surface's filenames against its declared style.
+|  rhino md readme-index validate              Check that every directory in a declared tree carries a README.
+|  rhino convention emoji validate             Check that no declared file carries an emoji code point.
+|  rhino convention license validate           Check configured license paths, identifiers, and digests.
+|  rhino version                               Report this build's release identity.
+|
+|Options:
+|  --root <path>          The repository to inspect. Defaults to the working directory.
+|  --output <text|json>   How to render the result. Defaults to text.
+|  -h, --help             Show this help and exit.
+|  -V, --version          Show the release identity and exit.
+|  --quiet, --verbose, --no-color
+|                         Accepted everywhere; presentation only.
+|  --file <path>          Inspect these paths instead of the declared surface.
+|                         Repeatable; `-` reads standard input.
+|  (accepted by `md mermaid validate` only)
+|  --directory <path>     Inspect this directory instead of the declared trees.
+|  (accepted by `governance directory-map validate` only)
+|  --dir <path>           Explicit repository-relative backup destination.
+|  (accepted by `env backup`, `env restore` only)
+|  --apply                Authorize this declared mutation.
+|  (accepted by `env init`, `toolchain provision` only)
+|  --force                Replace an existing target. Environment restore plans a backup first.
+|  (accepted by `env pull`, `env restore` only)
+|  --surface <name>       Which closed lifecycle surface is dispatching.
+|  (accepted by `gate run` only)
+|  --message-file <path>  Exact commit-msg hook path, read only for that surface.
+|  (accepted by `gate run` only)
+|  --push-updates-stdin   Read Git pre-push update records from standard input.
+|  (accepted by `gate run` only)
+|  --base <sha> --head <sha>
+|                         Explicit immutable pull-request range.
+|  (accepted by `gate run` only)
+|  --json                 Shorthand for --output json.
+|  (accepted by `version` only)
+|  --entry <path>         Narrow the run to one declared entry. Repeatable.
+|  (accepted by `env diff`, `env pull`, `env push` only)
+|  --entry <id>           Run only this declared gate on the surface, in declaration
+|                         order. Repeatable; an id the surface does not declare is refused.
+|  (accepted by `gate run` only)
+|  --overwrite            Replace a differing vault value. Only a file entry keeps
+|                         its previous generation.
+|  (accepted by `env push` only)
+|  --example              Read the tracked example, context.example, instead of the local file.
+|                         A missing example is refused.
+|  (accepted by `context list` only)
+|  --local                Write only the machine-local adapter families. Needs harness.machine-local.
+|  (accepted by `harness adapters generate` only)
+|
+|Exit codes:
+|  0    checked and clean
+|  1    a declared policy was violated, a vault command reported a finding, or a gate child failed
+|  2    the invocation, root, or configuration was unusable
+|  126  a required child was found and could not be executed: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  127  a required child was not found: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  128+N  ended by signal N; 130 is an interrupt, 143 a termination, 141 a closed pipe
+stderr:
+
+=== help
+$ rhino help
+exit: 0
+stdout:
+|rhino -- Repository Hygiene & INtegration Orchestrator
+|
+|Every value it enforces is declared in the repository's repo-config.yml.
+|
+|Commands:
+|  rhino repo-config validate                  Check that repo-config.yml is complete and usable.
+|  rhino gate run                              Run the gates the declared surface selects, in declaration order.
+|  rhino gate list                             List the declared v0.4 lifecycle gates for each closed surface.
+|  rhino gate validate                         Validate v0.4 lifecycle membership and pull-request composition.
+|  rhino behaviour coverage validate           Check that every corpus scenario is bound to a unit test and bound or exempt at the integration and e2e levels.
+|  rhino gate wiring validate                  Check that hook files, workflow files, and the declared registry agree on surfaces and local entries.
+|  rhino governance vendor validate            Check declared roots for declared vendor terms and exact exceptions.
+|  rhino governance layers validate            Check the declared governance layer and category structure.
+|  rhino governance traceability validate      Check declared artifacts and their declared local links.
+|  rhino governance quality-gates validate     Check the declared quality-gate layout, headings, verdicts, and cycle ceiling.
+|  rhino governance word-budget validate       Check every declared surface against its declared word budget.
+|  rhino governance directory-map validate     Check that every mapped tree's READMEs list their siblings.
+|  rhino context list                          List the machine-local agent context that applies to this machine, from the declared local file.
+|  rhino harness adapters validate             Validate canonical harness adapters without writing them.
+|  rhino harness adapters generate             Generate canonical harness adapters in one declared transaction.
+|  rhino env backup                            Copy declared environment targets into an explicit backup destination.
+|  rhino env validate                          Validate declared environment policy without reporting values.
+|  rhino env init                              Initialize declared environment targets only with explicit authorization.
+|  rhino env restore                           Restore declared environment targets from an explicit backup directory.
+|  rhino env pull                              Write declared vault-held files from an unlocked vault session.
+|  rhino env push                              Seed or overwrite declared vault items from local files, by name.
+|  rhino env diff                              Compare declared vault items with local files, reporting names only.
+|  rhino toolchain validate                    Probe declared toolchains without installing or reporting their output.
+|  rhino toolchain provision                   Provision declared toolchains only with explicit authorization.
+|  rhino md frontmatter validate               Check every declared surface's front matter against its declared schema.
+|  rhino md heading-hierarchy validate         Check every declared surface's heading structure.
+|  rhino metadata validate                     Check every declared surface against its path-selected metadata schema.
+|  rhino md internal-link validate             Check that every local Markdown link resolves inside the repository.
+|  rhino md mermaid validate                   Check Mermaid diagrams for label length and colour contrast.
+|  rhino md naming validate                    Check every declared surface's filenames against its declared style.
+|  rhino md readme-index validate              Check that every directory in a declared tree carries a README.
+|  rhino convention emoji validate             Check that no declared file carries an emoji code point.
+|  rhino convention license validate           Check configured license paths, identifiers, and digests.
+|  rhino version                               Report this build's release identity.
+|
+|Options:
+|  --root <path>          The repository to inspect. Defaults to the working directory.
+|  --output <text|json>   How to render the result. Defaults to text.
+|  -h, --help             Show this help and exit.
+|  -V, --version          Show the release identity and exit.
+|  --quiet, --verbose, --no-color
+|                         Accepted everywhere; presentation only.
+|  --file <path>          Inspect these paths instead of the declared surface.
+|                         Repeatable; `-` reads standard input.
+|  (accepted by `md mermaid validate` only)
+|  --directory <path>     Inspect this directory instead of the declared trees.
+|  (accepted by `governance directory-map validate` only)
+|  --dir <path>           Explicit repository-relative backup destination.
+|  (accepted by `env backup`, `env restore` only)
+|  --apply                Authorize this declared mutation.
+|  (accepted by `env init`, `toolchain provision` only)
+|  --force                Replace an existing target. Environment restore plans a backup first.
+|  (accepted by `env pull`, `env restore` only)
+|  --surface <name>       Which closed lifecycle surface is dispatching.
+|  (accepted by `gate run` only)
+|  --message-file <path>  Exact commit-msg hook path, read only for that surface.
+|  (accepted by `gate run` only)
+|  --push-updates-stdin   Read Git pre-push update records from standard input.
+|  (accepted by `gate run` only)
+|  --base <sha> --head <sha>
+|                         Explicit immutable pull-request range.
+|  (accepted by `gate run` only)
+|  --json                 Shorthand for --output json.
+|  (accepted by `version` only)
+|  --entry <path>         Narrow the run to one declared entry. Repeatable.
+|  (accepted by `env diff`, `env pull`, `env push` only)
+|  --entry <id>           Run only this declared gate on the surface, in declaration
+|                         order. Repeatable; an id the surface does not declare is refused.
+|  (accepted by `gate run` only)
+|  --overwrite            Replace a differing vault value. Only a file entry keeps
+|                         its previous generation.
+|  (accepted by `env push` only)
+|  --example              Read the tracked example, context.example, instead of the local file.
+|                         A missing example is refused.
+|  (accepted by `context list` only)
+|  --local                Write only the machine-local adapter families. Needs harness.machine-local.
+|  (accepted by `harness adapters generate` only)
+|
+|Exit codes:
+|  0    checked and clean
+|  1    a declared policy was violated, a vault command reported a finding, or a gate child failed
+|  2    the invocation, root, or configuration was unusable
+|  126  a required child was found and could not be executed: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  127  a required child was not found: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  128+N  ended by signal N; 130 is an interrupt, 143 a termination, 141 a closed pipe
+stderr:
+
+=== --help --output json
+$ rhino --help --output json
+exit: 0
+stdout:
+|rhino -- Repository Hygiene & INtegration Orchestrator
+|
+|Every value it enforces is declared in the repository's repo-config.yml.
+|
+|Commands:
+|  rhino repo-config validate                  Check that repo-config.yml is complete and usable.
+|  rhino gate run                              Run the gates the declared surface selects, in declaration order.
+|  rhino gate list                             List the declared v0.4 lifecycle gates for each closed surface.
+|  rhino gate validate                         Validate v0.4 lifecycle membership and pull-request composition.
+|  rhino behaviour coverage validate           Check that every corpus scenario is bound to a unit test and bound or exempt at the integration and e2e levels.
+|  rhino gate wiring validate                  Check that hook files, workflow files, and the declared registry agree on surfaces and local entries.
+|  rhino governance vendor validate            Check declared roots for declared vendor terms and exact exceptions.
+|  rhino governance layers validate            Check the declared governance layer and category structure.
+|  rhino governance traceability validate      Check declared artifacts and their declared local links.
+|  rhino governance quality-gates validate     Check the declared quality-gate layout, headings, verdicts, and cycle ceiling.
+|  rhino governance word-budget validate       Check every declared surface against its declared word budget.
+|  rhino governance directory-map validate     Check that every mapped tree's READMEs list their siblings.
+|  rhino context list                          List the machine-local agent context that applies to this machine, from the declared local file.
+|  rhino harness adapters validate             Validate canonical harness adapters without writing them.
+|  rhino harness adapters generate             Generate canonical harness adapters in one declared transaction.
+|  rhino env backup                            Copy declared environment targets into an explicit backup destination.
+|  rhino env validate                          Validate declared environment policy without reporting values.
+|  rhino env init                              Initialize declared environment targets only with explicit authorization.
+|  rhino env restore                           Restore declared environment targets from an explicit backup directory.
+|  rhino env pull                              Write declared vault-held files from an unlocked vault session.
+|  rhino env push                              Seed or overwrite declared vault items from local files, by name.
+|  rhino env diff                              Compare declared vault items with local files, reporting names only.
+|  rhino toolchain validate                    Probe declared toolchains without installing or reporting their output.
+|  rhino toolchain provision                   Provision declared toolchains only with explicit authorization.
+|  rhino md frontmatter validate               Check every declared surface's front matter against its declared schema.
+|  rhino md heading-hierarchy validate         Check every declared surface's heading structure.
+|  rhino metadata validate                     Check every declared surface against its path-selected metadata schema.
+|  rhino md internal-link validate             Check that every local Markdown link resolves inside the repository.
+|  rhino md mermaid validate                   Check Mermaid diagrams for label length and colour contrast.
+|  rhino md naming validate                    Check every declared surface's filenames against its declared style.
+|  rhino md readme-index validate              Check that every directory in a declared tree carries a README.
+|  rhino convention emoji validate             Check that no declared file carries an emoji code point.
+|  rhino convention license validate           Check configured license paths, identifiers, and digests.
+|  rhino version                               Report this build's release identity.
+|
+|Options:
+|  --root <path>          The repository to inspect. Defaults to the working directory.
+|  --output <text|json>   How to render the result. Defaults to text.
+|  -h, --help             Show this help and exit.
+|  -V, --version          Show the release identity and exit.
+|  --quiet, --verbose, --no-color
+|                         Accepted everywhere; presentation only.
+|  --file <path>          Inspect these paths instead of the declared surface.
+|                         Repeatable; `-` reads standard input.
+|  (accepted by `md mermaid validate` only)
+|  --directory <path>     Inspect this directory instead of the declared trees.
+|  (accepted by `governance directory-map validate` only)
+|  --dir <path>           Explicit repository-relative backup destination.
+|  (accepted by `env backup`, `env restore` only)
+|  --apply                Authorize this declared mutation.
+|  (accepted by `env init`, `toolchain provision` only)
+|  --force                Replace an existing target. Environment restore plans a backup first.
+|  (accepted by `env pull`, `env restore` only)
+|  --surface <name>       Which closed lifecycle surface is dispatching.
+|  (accepted by `gate run` only)
+|  --message-file <path>  Exact commit-msg hook path, read only for that surface.
+|  (accepted by `gate run` only)
+|  --push-updates-stdin   Read Git pre-push update records from standard input.
+|  (accepted by `gate run` only)
+|  --base <sha> --head <sha>
+|                         Explicit immutable pull-request range.
+|  (accepted by `gate run` only)
+|  --json                 Shorthand for --output json.
+|  (accepted by `version` only)
+|  --entry <path>         Narrow the run to one declared entry. Repeatable.
+|  (accepted by `env diff`, `env pull`, `env push` only)
+|  --entry <id>           Run only this declared gate on the surface, in declaration
+|                         order. Repeatable; an id the surface does not declare is refused.
+|  (accepted by `gate run` only)
+|  --overwrite            Replace a differing vault value. Only a file entry keeps
+|                         its previous generation.
+|  (accepted by `env push` only)
+|  --example              Read the tracked example, context.example, instead of the local file.
+|                         A missing example is refused.
+|  (accepted by `context list` only)
+|  --local                Write only the machine-local adapter families. Needs harness.machine-local.
+|  (accepted by `harness adapters generate` only)
+|
+|Exit codes:
+|  0    checked and clean
+|  1    a declared policy was violated, a vault command reported a finding, or a gate child failed
+|  2    the invocation, root, or configuration was unusable
+|  126  a required child was found and could not be executed: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  127  a required child was not found: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  128+N  ended by signal N; 130 is an interrupt, 143 a termination, 141 a closed pipe
+stderr:
+
+=== repo-config --help
+$ rhino repo-config --help
+exit: 0
+stdout:
+|rhino repo-config
+|
+|Commands:
+|  rhino repo-config validate                  Check that repo-config.yml is complete and usable.
+|
+|Options:
+|  --root <path>          The repository to inspect. Defaults to the working directory.
+|  --output <text|json>   How to render the result. Defaults to text.
+|  -h, --help             Show this help and exit.
+|  -V, --version          Show the release identity and exit.
+|  --quiet, --verbose, --no-color
+|                         Accepted everywhere; presentation only.
+|
+|Exit codes:
+|  0    checked and clean
+|  1    a declared policy was violated, a vault command reported a finding, or a gate child failed
+|  2    the invocation, root, or configuration was unusable
+|  126  a required child was found and could not be executed: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  127  a required child was not found: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  128+N  ended by signal N; 130 is an interrupt, 143 a termination, 141 a closed pipe
+stderr:
+
+=== repo-config validate --help
+$ rhino repo-config validate --help
+exit: 0
+stdout:
+|rhino repo-config validate
+|
+|Commands:
+|  rhino repo-config validate                  Check that repo-config.yml is complete and usable.
+|
+|Options:
+|  --root <path>          The repository to inspect. Defaults to the working directory.
+|  --output <text|json>   How to render the result. Defaults to text.
+|  -h, --help             Show this help and exit.
+|  -V, --version          Show the release identity and exit.
+|  --quiet, --verbose, --no-color
+|                         Accepted everywhere; presentation only.
+|
+|Exit codes:
+|  0    checked and clean
+|  1    a declared policy was violated, a vault command reported a finding, or a gate child failed
+|  2    the invocation, root, or configuration was unusable
+|  126  a required child was found and could not be executed: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  127  a required child was not found: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  128+N  ended by signal N; 130 is an interrupt, 143 a termination, 141 a closed pipe
+stderr:
+
+=== gate --help
+$ rhino gate --help
+exit: 0
+stdout:
+|rhino gate
+|
+|Commands:
+|  rhino gate run                              Run the gates the declared surface selects, in declaration order.
+|  rhino gate list                             List the declared v0.4 lifecycle gates for each closed surface.
+|  rhino gate validate                         Validate v0.4 lifecycle membership and pull-request composition.
+|  rhino gate wiring validate                  Check that hook files, workflow files, and the declared registry agree on surfaces and local entries.
+|
+|Options:
+|  --root <path>          The repository to inspect. Defaults to the working directory.
+|  --output <text|json>   How to render the result. Defaults to text.
+|  -h, --help             Show this help and exit.
+|  -V, --version          Show the release identity and exit.
+|  --quiet, --verbose, --no-color
+|                         Accepted everywhere; presentation only.
+|  --surface <name>       Which closed lifecycle surface is dispatching.
+|  (accepted by `gate run` only)
+|  --message-file <path>  Exact commit-msg hook path, read only for that surface.
+|  (accepted by `gate run` only)
+|  --push-updates-stdin   Read Git pre-push update records from standard input.
+|  (accepted by `gate run` only)
+|  --base <sha> --head <sha>
+|                         Explicit immutable pull-request range.
+|  (accepted by `gate run` only)
+|  --entry <id>           Run only this declared gate on the surface, in declaration
+|                         order. Repeatable; an id the surface does not declare is refused.
+|  (accepted by `gate run` only)
+|
+|Exit codes:
+|  0    checked and clean
+|  1    a declared policy was violated, a vault command reported a finding, or a gate child failed
+|  2    the invocation, root, or configuration was unusable
+|  126  a required child was found and could not be executed: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  127  a required child was not found: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  128+N  ended by signal N; 130 is an interrupt, 143 a termination, 141 a closed pipe
+stderr:
+
+=== gate run --help
+$ rhino gate run --help
+exit: 0
+stdout:
+|rhino gate run
+|
+|Commands:
+|  rhino gate run                              Run the gates the declared surface selects, in declaration order.
+|
+|Options:
+|  --root <path>          The repository to inspect. Defaults to the working directory.
+|  --output <text|json>   How to render the result. Defaults to text.
+|  -h, --help             Show this help and exit.
+|  -V, --version          Show the release identity and exit.
+|  --quiet, --verbose, --no-color
+|                         Accepted everywhere; presentation only.
+|  --surface <name>       Which closed lifecycle surface is dispatching.
+|  --message-file <path>  Exact commit-msg hook path, read only for that surface.
+|  --push-updates-stdin   Read Git pre-push update records from standard input.
+|  --base <sha> --head <sha>
+|                         Explicit immutable pull-request range.
+|  --entry <id>           Run only this declared gate on the surface, in declaration
+|                         order. Repeatable; an id the surface does not declare is refused.
+|
+|Exit codes:
+|  0    checked and clean
+|  1    a declared policy was violated, a vault command reported a finding, or a gate child failed
+|  2    the invocation, root, or configuration was unusable
+|  126  a required child was found and could not be executed: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  127  a required child was not found: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  128+N  ended by signal N; 130 is an interrupt, 143 a termination, 141 a closed pipe
+stderr:
+
+=== gate list --help
+$ rhino gate list --help
+exit: 0
+stdout:
+|rhino gate list
+|
+|Commands:
+|  rhino gate list                             List the declared v0.4 lifecycle gates for each closed surface.
+|
+|Options:
+|  --root <path>          The repository to inspect. Defaults to the working directory.
+|  --output <text|json>   How to render the result. Defaults to text.
+|  -h, --help             Show this help and exit.
+|  -V, --version          Show the release identity and exit.
+|  --quiet, --verbose, --no-color
+|                         Accepted everywhere; presentation only.
+|
+|Exit codes:
+|  0    checked and clean
+|  1    a declared policy was violated, a vault command reported a finding, or a gate child failed
+|  2    the invocation, root, or configuration was unusable
+|  126  a required child was found and could not be executed: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  127  a required child was not found: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  128+N  ended by signal N; 130 is an interrupt, 143 a termination, 141 a closed pipe
+stderr:
+
+=== gate validate --help
+$ rhino gate validate --help
+exit: 0
+stdout:
+|rhino gate validate
+|
+|Commands:
+|  rhino gate validate                         Validate v0.4 lifecycle membership and pull-request composition.
+|
+|Options:
+|  --root <path>          The repository to inspect. Defaults to the working directory.
+|  --output <text|json>   How to render the result. Defaults to text.
+|  -h, --help             Show this help and exit.
+|  -V, --version          Show the release identity and exit.
+|  --quiet, --verbose, --no-color
+|                         Accepted everywhere; presentation only.
+|
+|Exit codes:
+|  0    checked and clean
+|  1    a declared policy was violated, a vault command reported a finding, or a gate child failed
+|  2    the invocation, root, or configuration was unusable
+|  126  a required child was found and could not be executed: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  127  a required child was not found: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  128+N  ended by signal N; 130 is an interrupt, 143 a termination, 141 a closed pipe
+stderr:
+
+=== behaviour --help
+$ rhino behaviour --help
+exit: 0
+stdout:
+|rhino behaviour
+|
+|Commands:
+|  rhino behaviour coverage validate           Check that every corpus scenario is bound to a unit test and bound or exempt at the integration and e2e levels.
+|
+|Options:
+|  --root <path>          The repository to inspect. Defaults to the working directory.
+|  --output <text|json>   How to render the result. Defaults to text.
+|  -h, --help             Show this help and exit.
+|  -V, --version          Show the release identity and exit.
+|  --quiet, --verbose, --no-color
+|                         Accepted everywhere; presentation only.
+|
+|Exit codes:
+|  0    checked and clean
+|  1    a declared policy was violated, a vault command reported a finding, or a gate child failed
+|  2    the invocation, root, or configuration was unusable
+|  126  a required child was found and could not be executed: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  127  a required child was not found: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  128+N  ended by signal N; 130 is an interrupt, 143 a termination, 141 a closed pipe
+stderr:
+
+=== behaviour coverage --help
+$ rhino behaviour coverage --help
+exit: 0
+stdout:
+|rhino behaviour coverage
+|
+|Commands:
+|  rhino behaviour coverage validate           Check that every corpus scenario is bound to a unit test and bound or exempt at the integration and e2e levels.
+|
+|Options:
+|  --root <path>          The repository to inspect. Defaults to the working directory.
+|  --output <text|json>   How to render the result. Defaults to text.
+|  -h, --help             Show this help and exit.
+|  -V, --version          Show the release identity and exit.
+|  --quiet, --verbose, --no-color
+|                         Accepted everywhere; presentation only.
+|
+|Exit codes:
+|  0    checked and clean
+|  1    a declared policy was violated, a vault command reported a finding, or a gate child failed
+|  2    the invocation, root, or configuration was unusable
+|  126  a required child was found and could not be executed: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  127  a required child was not found: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  128+N  ended by signal N; 130 is an interrupt, 143 a termination, 141 a closed pipe
+stderr:
+
+=== behaviour coverage validate --help
+$ rhino behaviour coverage validate --help
+exit: 0
+stdout:
+|rhino behaviour coverage validate
+|
+|Commands:
+|  rhino behaviour coverage validate           Check that every corpus scenario is bound to a unit test and bound or exempt at the integration and e2e levels.
+|
+|Options:
+|  --root <path>          The repository to inspect. Defaults to the working directory.
+|  --output <text|json>   How to render the result. Defaults to text.
+|  -h, --help             Show this help and exit.
+|  -V, --version          Show the release identity and exit.
+|  --quiet, --verbose, --no-color
+|                         Accepted everywhere; presentation only.
+|
+|Exit codes:
+|  0    checked and clean
+|  1    a declared policy was violated, a vault command reported a finding, or a gate child failed
+|  2    the invocation, root, or configuration was unusable
+|  126  a required child was found and could not be executed: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  127  a required child was not found: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  128+N  ended by signal N; 130 is an interrupt, 143 a termination, 141 a closed pipe
+stderr:
+
+=== gate wiring --help
+$ rhino gate wiring --help
+exit: 0
+stdout:
+|rhino gate wiring
+|
+|Commands:
+|  rhino gate wiring validate                  Check that hook files, workflow files, and the declared registry agree on surfaces and local entries.
+|
+|Options:
+|  --root <path>          The repository to inspect. Defaults to the working directory.
+|  --output <text|json>   How to render the result. Defaults to text.
+|  -h, --help             Show this help and exit.
+|  -V, --version          Show the release identity and exit.
+|  --quiet, --verbose, --no-color
+|                         Accepted everywhere; presentation only.
+|
+|Exit codes:
+|  0    checked and clean
+|  1    a declared policy was violated, a vault command reported a finding, or a gate child failed
+|  2    the invocation, root, or configuration was unusable
+|  126  a required child was found and could not be executed: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  127  a required child was not found: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  128+N  ended by signal N; 130 is an interrupt, 143 a termination, 141 a closed pipe
+stderr:
+
+=== gate wiring validate --help
+$ rhino gate wiring validate --help
+exit: 0
+stdout:
+|rhino gate wiring validate
+|
+|Commands:
+|  rhino gate wiring validate                  Check that hook files, workflow files, and the declared registry agree on surfaces and local entries.
+|
+|Options:
+|  --root <path>          The repository to inspect. Defaults to the working directory.
+|  --output <text|json>   How to render the result. Defaults to text.
+|  -h, --help             Show this help and exit.
+|  -V, --version          Show the release identity and exit.
+|  --quiet, --verbose, --no-color
+|                         Accepted everywhere; presentation only.
+|
+|Exit codes:
+|  0    checked and clean
+|  1    a declared policy was violated, a vault command reported a finding, or a gate child failed
+|  2    the invocation, root, or configuration was unusable
+|  126  a required child was found and could not be executed: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  127  a required child was not found: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  128+N  ended by signal N; 130 is an interrupt, 143 a termination, 141 a closed pipe
+stderr:
+
+=== governance --help
+$ rhino governance --help
+exit: 0
+stdout:
+|rhino governance
+|
+|Commands:
+|  rhino governance vendor validate            Check declared roots for declared vendor terms and exact exceptions.
+|  rhino governance layers validate            Check the declared governance layer and category structure.
+|  rhino governance traceability validate      Check declared artifacts and their declared local links.
+|  rhino governance quality-gates validate     Check the declared quality-gate layout, headings, verdicts, and cycle ceiling.
+|  rhino governance word-budget validate       Check every declared surface against its declared word budget.
+|  rhino governance directory-map validate     Check that every mapped tree's READMEs list their siblings.
+|
+|Options:
+|  --root <path>          The repository to inspect. Defaults to the working directory.
+|  --output <text|json>   How to render the result. Defaults to text.
+|  -h, --help             Show this help and exit.
+|  -V, --version          Show the release identity and exit.
+|  --quiet, --verbose, --no-color
+|                         Accepted everywhere; presentation only.
+|  --directory <path>     Inspect this directory instead of the declared trees.
+|  (accepted by `governance directory-map validate` only)
+|
+|Exit codes:
+|  0    checked and clean
+|  1    a declared policy was violated, a vault command reported a finding, or a gate child failed
+|  2    the invocation, root, or configuration was unusable
+|  126  a required child was found and could not be executed: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  127  a required child was not found: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  128+N  ended by signal N; 130 is an interrupt, 143 a termination, 141 a closed pipe
+stderr:
+
+=== governance vendor --help
+$ rhino governance vendor --help
+exit: 0
+stdout:
+|rhino governance vendor
+|
+|Commands:
+|  rhino governance vendor validate            Check declared roots for declared vendor terms and exact exceptions.
+|
+|Options:
+|  --root <path>          The repository to inspect. Defaults to the working directory.
+|  --output <text|json>   How to render the result. Defaults to text.
+|  -h, --help             Show this help and exit.
+|  -V, --version          Show the release identity and exit.
+|  --quiet, --verbose, --no-color
+|                         Accepted everywhere; presentation only.
+|
+|Exit codes:
+|  0    checked and clean
+|  1    a declared policy was violated, a vault command reported a finding, or a gate child failed
+|  2    the invocation, root, or configuration was unusable
+|  126  a required child was found and could not be executed: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  127  a required child was not found: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  128+N  ended by signal N; 130 is an interrupt, 143 a termination, 141 a closed pipe
+stderr:
+
+=== governance vendor validate --help
+$ rhino governance vendor validate --help
+exit: 0
+stdout:
+|rhino governance vendor validate
+|
+|Commands:
+|  rhino governance vendor validate            Check declared roots for declared vendor terms and exact exceptions.
+|
+|Options:
+|  --root <path>          The repository to inspect. Defaults to the working directory.
+|  --output <text|json>   How to render the result. Defaults to text.
+|  -h, --help             Show this help and exit.
+|  -V, --version          Show the release identity and exit.
+|  --quiet, --verbose, --no-color
+|                         Accepted everywhere; presentation only.
+|
+|Exit codes:
+|  0    checked and clean
+|  1    a declared policy was violated, a vault command reported a finding, or a gate child failed
+|  2    the invocation, root, or configuration was unusable
+|  126  a required child was found and could not be executed: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  127  a required child was not found: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  128+N  ended by signal N; 130 is an interrupt, 143 a termination, 141 a closed pipe
+stderr:
+
+=== governance layers --help
+$ rhino governance layers --help
+exit: 0
+stdout:
+|rhino governance layers
+|
+|Commands:
+|  rhino governance layers validate            Check the declared governance layer and category structure.
+|
+|Options:
+|  --root <path>          The repository to inspect. Defaults to the working directory.
+|  --output <text|json>   How to render the result. Defaults to text.
+|  -h, --help             Show this help and exit.
+|  -V, --version          Show the release identity and exit.
+|  --quiet, --verbose, --no-color
+|                         Accepted everywhere; presentation only.
+|
+|Exit codes:
+|  0    checked and clean
+|  1    a declared policy was violated, a vault command reported a finding, or a gate child failed
+|  2    the invocation, root, or configuration was unusable
+|  126  a required child was found and could not be executed: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  127  a required child was not found: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  128+N  ended by signal N; 130 is an interrupt, 143 a termination, 141 a closed pipe
+stderr:
+
+=== governance layers validate --help
+$ rhino governance layers validate --help
+exit: 0
+stdout:
+|rhino governance layers validate
+|
+|Commands:
+|  rhino governance layers validate            Check the declared governance layer and category structure.
+|
+|Options:
+|  --root <path>          The repository to inspect. Defaults to the working directory.
+|  --output <text|json>   How to render the result. Defaults to text.
+|  -h, --help             Show this help and exit.
+|  -V, --version          Show the release identity and exit.
+|  --quiet, --verbose, --no-color
+|                         Accepted everywhere; presentation only.
+|
+|Exit codes:
+|  0    checked and clean
+|  1    a declared policy was violated, a vault command reported a finding, or a gate child failed
+|  2    the invocation, root, or configuration was unusable
+|  126  a required child was found and could not be executed: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  127  a required child was not found: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  128+N  ended by signal N; 130 is an interrupt, 143 a termination, 141 a closed pipe
+stderr:
+
+=== governance traceability --help
+$ rhino governance traceability --help
+exit: 0
+stdout:
+|rhino governance traceability
+|
+|Commands:
+|  rhino governance traceability validate      Check declared artifacts and their declared local links.
+|
+|Options:
+|  --root <path>          The repository to inspect. Defaults to the working directory.
+|  --output <text|json>   How to render the result. Defaults to text.
+|  -h, --help             Show this help and exit.
+|  -V, --version          Show the release identity and exit.
+|  --quiet, --verbose, --no-color
+|                         Accepted everywhere; presentation only.
+|
+|Exit codes:
+|  0    checked and clean
+|  1    a declared policy was violated, a vault command reported a finding, or a gate child failed
+|  2    the invocation, root, or configuration was unusable
+|  126  a required child was found and could not be executed: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  127  a required child was not found: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  128+N  ended by signal N; 130 is an interrupt, 143 a termination, 141 a closed pipe
+stderr:
+
+=== governance traceability validate --help
+$ rhino governance traceability validate --help
+exit: 0
+stdout:
+|rhino governance traceability validate
+|
+|Commands:
+|  rhino governance traceability validate      Check declared artifacts and their declared local links.
+|
+|Options:
+|  --root <path>          The repository to inspect. Defaults to the working directory.
+|  --output <text|json>   How to render the result. Defaults to text.
+|  -h, --help             Show this help and exit.
+|  -V, --version          Show the release identity and exit.
+|  --quiet, --verbose, --no-color
+|                         Accepted everywhere; presentation only.
+|
+|Exit codes:
+|  0    checked and clean
+|  1    a declared policy was violated, a vault command reported a finding, or a gate child failed
+|  2    the invocation, root, or configuration was unusable
+|  126  a required child was found and could not be executed: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  127  a required child was not found: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  128+N  ended by signal N; 130 is an interrupt, 143 a termination, 141 a closed pipe
+stderr:
+
+=== governance quality-gates --help
+$ rhino governance quality-gates --help
+exit: 0
+stdout:
+|rhino governance quality-gates
+|
+|Commands:
+|  rhino governance quality-gates validate     Check the declared quality-gate layout, headings, verdicts, and cycle ceiling.
+|
+|Options:
+|  --root <path>          The repository to inspect. Defaults to the working directory.
+|  --output <text|json>   How to render the result. Defaults to text.
+|  -h, --help             Show this help and exit.
+|  -V, --version          Show the release identity and exit.
+|  --quiet, --verbose, --no-color
+|                         Accepted everywhere; presentation only.
+|
+|Exit codes:
+|  0    checked and clean
+|  1    a declared policy was violated, a vault command reported a finding, or a gate child failed
+|  2    the invocation, root, or configuration was unusable
+|  126  a required child was found and could not be executed: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  127  a required child was not found: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  128+N  ended by signal N; 130 is an interrupt, 143 a termination, 141 a closed pipe
+stderr:
+
+=== governance quality-gates validate --help
+$ rhino governance quality-gates validate --help
+exit: 0
+stdout:
+|rhino governance quality-gates validate
+|
+|Commands:
+|  rhino governance quality-gates validate     Check the declared quality-gate layout, headings, verdicts, and cycle ceiling.
+|
+|Options:
+|  --root <path>          The repository to inspect. Defaults to the working directory.
+|  --output <text|json>   How to render the result. Defaults to text.
+|  -h, --help             Show this help and exit.
+|  -V, --version          Show the release identity and exit.
+|  --quiet, --verbose, --no-color
+|                         Accepted everywhere; presentation only.
+|
+|Exit codes:
+|  0    checked and clean
+|  1    a declared policy was violated, a vault command reported a finding, or a gate child failed
+|  2    the invocation, root, or configuration was unusable
+|  126  a required child was found and could not be executed: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  127  a required child was not found: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  128+N  ended by signal N; 130 is an interrupt, 143 a termination, 141 a closed pipe
+stderr:
+
+=== governance word-budget --help
+$ rhino governance word-budget --help
+exit: 0
+stdout:
+|rhino governance word-budget
+|
+|Commands:
+|  rhino governance word-budget validate       Check every declared surface against its declared word budget.
+|
+|Options:
+|  --root <path>          The repository to inspect. Defaults to the working directory.
+|  --output <text|json>   How to render the result. Defaults to text.
+|  -h, --help             Show this help and exit.
+|  -V, --version          Show the release identity and exit.
+|  --quiet, --verbose, --no-color
+|                         Accepted everywhere; presentation only.
+|
+|Exit codes:
+|  0    checked and clean
+|  1    a declared policy was violated, a vault command reported a finding, or a gate child failed
+|  2    the invocation, root, or configuration was unusable
+|  126  a required child was found and could not be executed: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  127  a required child was not found: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  128+N  ended by signal N; 130 is an interrupt, 143 a termination, 141 a closed pipe
+stderr:
+
+=== governance word-budget validate --help
+$ rhino governance word-budget validate --help
+exit: 0
+stdout:
+|rhino governance word-budget validate
+|
+|Commands:
+|  rhino governance word-budget validate       Check every declared surface against its declared word budget.
+|
+|Options:
+|  --root <path>          The repository to inspect. Defaults to the working directory.
+|  --output <text|json>   How to render the result. Defaults to text.
+|  -h, --help             Show this help and exit.
+|  -V, --version          Show the release identity and exit.
+|  --quiet, --verbose, --no-color
+|                         Accepted everywhere; presentation only.
+|
+|Exit codes:
+|  0    checked and clean
+|  1    a declared policy was violated, a vault command reported a finding, or a gate child failed
+|  2    the invocation, root, or configuration was unusable
+|  126  a required child was found and could not be executed: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  127  a required child was not found: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  128+N  ended by signal N; 130 is an interrupt, 143 a termination, 141 a closed pipe
+stderr:
+
+=== governance directory-map --help
+$ rhino governance directory-map --help
+exit: 0
+stdout:
+|rhino governance directory-map
+|
+|Commands:
+|  rhino governance directory-map validate     Check that every mapped tree's READMEs list their siblings.
+|
+|Options:
+|  --root <path>          The repository to inspect. Defaults to the working directory.
+|  --output <text|json>   How to render the result. Defaults to text.
+|  -h, --help             Show this help and exit.
+|  -V, --version          Show the release identity and exit.
+|  --quiet, --verbose, --no-color
+|                         Accepted everywhere; presentation only.
+|  --directory <path>     Inspect this directory instead of the declared trees.
+|
+|Exit codes:
+|  0    checked and clean
+|  1    a declared policy was violated, a vault command reported a finding, or a gate child failed
+|  2    the invocation, root, or configuration was unusable
+|  126  a required child was found and could not be executed: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  127  a required child was not found: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  128+N  ended by signal N; 130 is an interrupt, 143 a termination, 141 a closed pipe
+stderr:
+
+=== governance directory-map validate --help
+$ rhino governance directory-map validate --help
+exit: 0
+stdout:
+|rhino governance directory-map validate
+|
+|Commands:
+|  rhino governance directory-map validate     Check that every mapped tree's READMEs list their siblings.
+|
+|Options:
+|  --root <path>          The repository to inspect. Defaults to the working directory.
+|  --output <text|json>   How to render the result. Defaults to text.
+|  -h, --help             Show this help and exit.
+|  -V, --version          Show the release identity and exit.
+|  --quiet, --verbose, --no-color
+|                         Accepted everywhere; presentation only.
+|  --directory <path>     Inspect this directory instead of the declared trees.
+|
+|Exit codes:
+|  0    checked and clean
+|  1    a declared policy was violated, a vault command reported a finding, or a gate child failed
+|  2    the invocation, root, or configuration was unusable
+|  126  a required child was found and could not be executed: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  127  a required child was not found: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  128+N  ended by signal N; 130 is an interrupt, 143 a termination, 141 a closed pipe
+stderr:
+
+=== context --help
+$ rhino context --help
+exit: 0
+stdout:
+|rhino context
+|
+|Commands:
+|  rhino context list                          List the machine-local agent context that applies to this machine, from the declared local file.
+|
+|Options:
+|  --root <path>          The repository to inspect. Defaults to the working directory.
+|  --output <text|json>   How to render the result. Defaults to text.
+|  -h, --help             Show this help and exit.
+|  -V, --version          Show the release identity and exit.
+|  --quiet, --verbose, --no-color
+|                         Accepted everywhere; presentation only.
+|  --example              Read the tracked example, context.example, instead of the local file.
+|                         A missing example is refused.
+|
+|Exit codes:
+|  0    checked and clean
+|  1    a declared policy was violated, a vault command reported a finding, or a gate child failed
+|  2    the invocation, root, or configuration was unusable
+|  126  a required child was found and could not be executed: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  127  a required child was not found: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  128+N  ended by signal N; 130 is an interrupt, 143 a termination, 141 a closed pipe
+stderr:
+
+=== context list --help
+$ rhino context list --help
+exit: 0
+stdout:
+|rhino context list
+|
+|Commands:
+|  rhino context list                          List the machine-local agent context that applies to this machine, from the declared local file.
+|
+|Options:
+|  --root <path>          The repository to inspect. Defaults to the working directory.
+|  --output <text|json>   How to render the result. Defaults to text.
+|  -h, --help             Show this help and exit.
+|  -V, --version          Show the release identity and exit.
+|  --quiet, --verbose, --no-color
+|                         Accepted everywhere; presentation only.
+|  --example              Read the tracked example, context.example, instead of the local file.
+|                         A missing example is refused.
+|
+|Exit codes:
+|  0    checked and clean
+|  1    a declared policy was violated, a vault command reported a finding, or a gate child failed
+|  2    the invocation, root, or configuration was unusable
+|  126  a required child was found and could not be executed: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  127  a required child was not found: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  128+N  ended by signal N; 130 is an interrupt, 143 a termination, 141 a closed pipe
+stderr:
+
+=== harness --help
+$ rhino harness --help
+exit: 0
+stdout:
+|rhino harness
+|
+|Commands:
+|  rhino harness adapters validate             Validate canonical harness adapters without writing them.
+|  rhino harness adapters generate             Generate canonical harness adapters in one declared transaction.
+|
+|Options:
+|  --root <path>          The repository to inspect. Defaults to the working directory.
+|  --output <text|json>   How to render the result. Defaults to text.
+|  -h, --help             Show this help and exit.
+|  -V, --version          Show the release identity and exit.
+|  --quiet, --verbose, --no-color
+|                         Accepted everywhere; presentation only.
+|  --local                Write only the machine-local adapter families. Needs harness.machine-local.
+|  (accepted by `harness adapters generate` only)
+|
+|Exit codes:
+|  0    checked and clean
+|  1    a declared policy was violated, a vault command reported a finding, or a gate child failed
+|  2    the invocation, root, or configuration was unusable
+|  126  a required child was found and could not be executed: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  127  a required child was not found: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  128+N  ended by signal N; 130 is an interrupt, 143 a termination, 141 a closed pipe
+stderr:
+
+=== harness adapters --help
+$ rhino harness adapters --help
+exit: 0
+stdout:
+|rhino harness adapters
+|
+|Commands:
+|  rhino harness adapters validate             Validate canonical harness adapters without writing them.
+|  rhino harness adapters generate             Generate canonical harness adapters in one declared transaction.
+|
+|Options:
+|  --root <path>          The repository to inspect. Defaults to the working directory.
+|  --output <text|json>   How to render the result. Defaults to text.
+|  -h, --help             Show this help and exit.
+|  -V, --version          Show the release identity and exit.
+|  --quiet, --verbose, --no-color
+|                         Accepted everywhere; presentation only.
+|  --local                Write only the machine-local adapter families. Needs harness.machine-local.
+|  (accepted by `harness adapters generate` only)
+|
+|Exit codes:
+|  0    checked and clean
+|  1    a declared policy was violated, a vault command reported a finding, or a gate child failed
+|  2    the invocation, root, or configuration was unusable
+|  126  a required child was found and could not be executed: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  127  a required child was not found: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  128+N  ended by signal N; 130 is an interrupt, 143 a termination, 141 a closed pipe
+stderr:
+
+=== harness adapters validate --help
+$ rhino harness adapters validate --help
+exit: 0
+stdout:
+|rhino harness adapters validate
+|
+|Commands:
+|  rhino harness adapters validate             Validate canonical harness adapters without writing them.
+|
+|Options:
+|  --root <path>          The repository to inspect. Defaults to the working directory.
+|  --output <text|json>   How to render the result. Defaults to text.
+|  -h, --help             Show this help and exit.
+|  -V, --version          Show the release identity and exit.
+|  --quiet, --verbose, --no-color
+|                         Accepted everywhere; presentation only.
+|
+|Exit codes:
+|  0    checked and clean
+|  1    a declared policy was violated, a vault command reported a finding, or a gate child failed
+|  2    the invocation, root, or configuration was unusable
+|  126  a required child was found and could not be executed: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  127  a required child was not found: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  128+N  ended by signal N; 130 is an interrupt, 143 a termination, 141 a closed pipe
+stderr:
+
+=== harness adapters generate --help
+$ rhino harness adapters generate --help
+exit: 0
+stdout:
+|rhino harness adapters generate
+|
+|Commands:
+|  rhino harness adapters generate             Generate canonical harness adapters in one declared transaction.
+|
+|Options:
+|  --root <path>          The repository to inspect. Defaults to the working directory.
+|  --output <text|json>   How to render the result. Defaults to text.
+|  -h, --help             Show this help and exit.
+|  -V, --version          Show the release identity and exit.
+|  --quiet, --verbose, --no-color
+|                         Accepted everywhere; presentation only.
+|  --local                Write only the machine-local adapter families. Needs harness.machine-local.
+|
+|Exit codes:
+|  0    checked and clean
+|  1    a declared policy was violated, a vault command reported a finding, or a gate child failed
+|  2    the invocation, root, or configuration was unusable
+|  126  a required child was found and could not be executed: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  127  a required child was not found: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  128+N  ended by signal N; 130 is an interrupt, 143 a termination, 141 a closed pipe
+stderr:
+
+=== env --help
+$ rhino env --help
+exit: 0
+stdout:
+|rhino env
+|
+|Commands:
+|  rhino env backup                            Copy declared environment targets into an explicit backup destination.
+|  rhino env validate                          Validate declared environment policy without reporting values.
+|  rhino env init                              Initialize declared environment targets only with explicit authorization.
+|  rhino env restore                           Restore declared environment targets from an explicit backup directory.
+|  rhino env pull                              Write declared vault-held files from an unlocked vault session.
+|  rhino env push                              Seed or overwrite declared vault items from local files, by name.
+|  rhino env diff                              Compare declared vault items with local files, reporting names only.
+|
+|Options:
+|  --root <path>          The repository to inspect. Defaults to the working directory.
+|  --output <text|json>   How to render the result. Defaults to text.
+|  -h, --help             Show this help and exit.
+|  -V, --version          Show the release identity and exit.
+|  --quiet, --verbose, --no-color
+|                         Accepted everywhere; presentation only.
+|  --dir <path>           Explicit repository-relative backup destination.
+|  (accepted by `env backup`, `env restore` only)
+|  --apply                Authorize this declared mutation.
+|  (accepted by `env init` only)
+|  --force                Replace an existing target. Environment restore plans a backup first.
+|  (accepted by `env pull`, `env restore` only)
+|  --entry <path>         Narrow the run to one declared entry. Repeatable.
+|  (accepted by `env diff`, `env pull`, `env push` only)
+|  --overwrite            Replace a differing vault value. Only a file entry keeps
+|                         its previous generation.
+|  (accepted by `env push` only)
+|
+|Exit codes:
+|  0    checked and clean
+|  1    a declared policy was violated, a vault command reported a finding, or a gate child failed
+|  2    the invocation, root, or configuration was unusable
+|  126  a required child was found and could not be executed: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  127  a required child was not found: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  128+N  ended by signal N; 130 is an interrupt, 143 a termination, 141 a closed pipe
+stderr:
+
+=== env backup --help
+$ rhino env backup --help
+exit: 0
+stdout:
+|rhino env backup
+|
+|Commands:
+|  rhino env backup                            Copy declared environment targets into an explicit backup destination.
+|
+|Options:
+|  --root <path>          The repository to inspect. Defaults to the working directory.
+|  --output <text|json>   How to render the result. Defaults to text.
+|  -h, --help             Show this help and exit.
+|  -V, --version          Show the release identity and exit.
+|  --quiet, --verbose, --no-color
+|                         Accepted everywhere; presentation only.
+|  --dir <path>           Explicit repository-relative backup destination.
+|
+|Exit codes:
+|  0    checked and clean
+|  1    a declared policy was violated, a vault command reported a finding, or a gate child failed
+|  2    the invocation, root, or configuration was unusable
+|  126  a required child was found and could not be executed: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  127  a required child was not found: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  128+N  ended by signal N; 130 is an interrupt, 143 a termination, 141 a closed pipe
+stderr:
+
+=== env validate --help
+$ rhino env validate --help
+exit: 0
+stdout:
+|rhino env validate
+|
+|Commands:
+|  rhino env validate                          Validate declared environment policy without reporting values.
+|
+|Options:
+|  --root <path>          The repository to inspect. Defaults to the working directory.
+|  --output <text|json>   How to render the result. Defaults to text.
+|  -h, --help             Show this help and exit.
+|  -V, --version          Show the release identity and exit.
+|  --quiet, --verbose, --no-color
+|                         Accepted everywhere; presentation only.
+|
+|Exit codes:
+|  0    checked and clean
+|  1    a declared policy was violated, a vault command reported a finding, or a gate child failed
+|  2    the invocation, root, or configuration was unusable
+|  126  a required child was found and could not be executed: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  127  a required child was not found: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  128+N  ended by signal N; 130 is an interrupt, 143 a termination, 141 a closed pipe
+stderr:
+
+=== env init --help
+$ rhino env init --help
+exit: 0
+stdout:
+|rhino env init
+|
+|Commands:
+|  rhino env init                              Initialize declared environment targets only with explicit authorization.
+|
+|Options:
+|  --root <path>          The repository to inspect. Defaults to the working directory.
+|  --output <text|json>   How to render the result. Defaults to text.
+|  -h, --help             Show this help and exit.
+|  -V, --version          Show the release identity and exit.
+|  --quiet, --verbose, --no-color
+|                         Accepted everywhere; presentation only.
+|  --apply                Authorize this declared mutation.
+|
+|Exit codes:
+|  0    checked and clean
+|  1    a declared policy was violated, a vault command reported a finding, or a gate child failed
+|  2    the invocation, root, or configuration was unusable
+|  126  a required child was found and could not be executed: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  127  a required child was not found: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  128+N  ended by signal N; 130 is an interrupt, 143 a termination, 141 a closed pipe
+stderr:
+
+=== env restore --help
+$ rhino env restore --help
+exit: 0
+stdout:
+|rhino env restore
+|
+|Commands:
+|  rhino env restore                           Restore declared environment targets from an explicit backup directory.
+|
+|Options:
+|  --root <path>          The repository to inspect. Defaults to the working directory.
+|  --output <text|json>   How to render the result. Defaults to text.
+|  -h, --help             Show this help and exit.
+|  -V, --version          Show the release identity and exit.
+|  --quiet, --verbose, --no-color
+|                         Accepted everywhere; presentation only.
+|  --dir <path>           Explicit repository-relative backup destination.
+|  --force                Replace an existing target. Environment restore plans a backup first.
+|
+|Exit codes:
+|  0    checked and clean
+|  1    a declared policy was violated, a vault command reported a finding, or a gate child failed
+|  2    the invocation, root, or configuration was unusable
+|  126  a required child was found and could not be executed: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  127  a required child was not found: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  128+N  ended by signal N; 130 is an interrupt, 143 a termination, 141 a closed pipe
+stderr:
+
+=== env pull --help
+$ rhino env pull --help
+exit: 0
+stdout:
+|rhino env pull
+|
+|Commands:
+|  rhino env pull                              Write declared vault-held files from an unlocked vault session.
+|
+|Options:
+|  --root <path>          The repository to inspect. Defaults to the working directory.
+|  --output <text|json>   How to render the result. Defaults to text.
+|  -h, --help             Show this help and exit.
+|  -V, --version          Show the release identity and exit.
+|  --quiet, --verbose, --no-color
+|                         Accepted everywhere; presentation only.
+|  --force                Replace an existing target. Environment restore plans a backup first.
+|  --entry <path>         Narrow the run to one declared entry. Repeatable.
+|
+|Exit codes:
+|  0    checked and clean
+|  1    a declared policy was violated, a vault command reported a finding, or a gate child failed
+|  2    the invocation, root, or configuration was unusable
+|  126  a required child was found and could not be executed: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  127  a required child was not found: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  128+N  ended by signal N; 130 is an interrupt, 143 a termination, 141 a closed pipe
+stderr:
+
+=== env push --help
+$ rhino env push --help
+exit: 0
+stdout:
+|rhino env push
+|
+|Commands:
+|  rhino env push                              Seed or overwrite declared vault items from local files, by name.
+|
+|Options:
+|  --root <path>          The repository to inspect. Defaults to the working directory.
+|  --output <text|json>   How to render the result. Defaults to text.
+|  -h, --help             Show this help and exit.
+|  -V, --version          Show the release identity and exit.
+|  --quiet, --verbose, --no-color
+|                         Accepted everywhere; presentation only.
+|  --entry <path>         Narrow the run to one declared entry. Repeatable.
+|  --overwrite            Replace a differing vault value. Only a file entry keeps
+|                         its previous generation.
+|
+|Exit codes:
+|  0    checked and clean
+|  1    a declared policy was violated, a vault command reported a finding, or a gate child failed
+|  2    the invocation, root, or configuration was unusable
+|  126  a required child was found and could not be executed: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  127  a required child was not found: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  128+N  ended by signal N; 130 is an interrupt, 143 a termination, 141 a closed pipe
+stderr:
+
+=== env diff --help
+$ rhino env diff --help
+exit: 0
+stdout:
+|rhino env diff
+|
+|Commands:
+|  rhino env diff                              Compare declared vault items with local files, reporting names only.
+|
+|Options:
+|  --root <path>          The repository to inspect. Defaults to the working directory.
+|  --output <text|json>   How to render the result. Defaults to text.
+|  -h, --help             Show this help and exit.
+|  -V, --version          Show the release identity and exit.
+|  --quiet, --verbose, --no-color
+|                         Accepted everywhere; presentation only.
+|  --entry <path>         Narrow the run to one declared entry. Repeatable.
+|
+|Exit codes:
+|  0    checked and clean
+|  1    a declared policy was violated, a vault command reported a finding, or a gate child failed
+|  2    the invocation, root, or configuration was unusable
+|  126  a required child was found and could not be executed: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  127  a required child was not found: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  128+N  ended by signal N; 130 is an interrupt, 143 a termination, 141 a closed pipe
+stderr:
+
+=== toolchain --help
+$ rhino toolchain --help
+exit: 0
+stdout:
+|rhino toolchain
+|
+|Commands:
+|  rhino toolchain validate                    Probe declared toolchains without installing or reporting their output.
+|  rhino toolchain provision                   Provision declared toolchains only with explicit authorization.
+|
+|Options:
+|  --root <path>          The repository to inspect. Defaults to the working directory.
+|  --output <text|json>   How to render the result. Defaults to text.
+|  -h, --help             Show this help and exit.
+|  -V, --version          Show the release identity and exit.
+|  --quiet, --verbose, --no-color
+|                         Accepted everywhere; presentation only.
+|  --apply                Authorize this declared mutation.
+|  (accepted by `toolchain provision` only)
+|
+|Exit codes:
+|  0    checked and clean
+|  1    a declared policy was violated, a vault command reported a finding, or a gate child failed
+|  2    the invocation, root, or configuration was unusable
+|  126  a required child was found and could not be executed: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  127  a required child was not found: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  128+N  ended by signal N; 130 is an interrupt, 143 a termination, 141 a closed pipe
+stderr:
+
+=== toolchain validate --help
+$ rhino toolchain validate --help
+exit: 0
+stdout:
+|rhino toolchain validate
+|
+|Commands:
+|  rhino toolchain validate                    Probe declared toolchains without installing or reporting their output.
+|
+|Options:
+|  --root <path>          The repository to inspect. Defaults to the working directory.
+|  --output <text|json>   How to render the result. Defaults to text.
+|  -h, --help             Show this help and exit.
+|  -V, --version          Show the release identity and exit.
+|  --quiet, --verbose, --no-color
+|                         Accepted everywhere; presentation only.
+|
+|Exit codes:
+|  0    checked and clean
+|  1    a declared policy was violated, a vault command reported a finding, or a gate child failed
+|  2    the invocation, root, or configuration was unusable
+|  126  a required child was found and could not be executed: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  127  a required child was not found: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  128+N  ended by signal N; 130 is an interrupt, 143 a termination, 141 a closed pipe
+stderr:
+
+=== toolchain provision --help
+$ rhino toolchain provision --help
+exit: 0
+stdout:
+|rhino toolchain provision
+|
+|Commands:
+|  rhino toolchain provision                   Provision declared toolchains only with explicit authorization.
+|
+|Options:
+|  --root <path>          The repository to inspect. Defaults to the working directory.
+|  --output <text|json>   How to render the result. Defaults to text.
+|  -h, --help             Show this help and exit.
+|  -V, --version          Show the release identity and exit.
+|  --quiet, --verbose, --no-color
+|                         Accepted everywhere; presentation only.
+|  --apply                Authorize this declared mutation.
+|
+|Exit codes:
+|  0    checked and clean
+|  1    a declared policy was violated, a vault command reported a finding, or a gate child failed
+|  2    the invocation, root, or configuration was unusable
+|  126  a required child was found and could not be executed: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  127  a required child was not found: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  128+N  ended by signal N; 130 is an interrupt, 143 a termination, 141 a closed pipe
+stderr:
+
+=== md --help
+$ rhino md --help
+exit: 0
+stdout:
+|rhino md
+|
+|Commands:
+|  rhino md frontmatter validate               Check every declared surface's front matter against its declared schema.
+|  rhino md heading-hierarchy validate         Check every declared surface's heading structure.
+|  rhino md internal-link validate             Check that every local Markdown link resolves inside the repository.
+|  rhino md mermaid validate                   Check Mermaid diagrams for label length and colour contrast.
+|  rhino md naming validate                    Check every declared surface's filenames against its declared style.
+|  rhino md readme-index validate              Check that every directory in a declared tree carries a README.
+|
+|Options:
+|  --root <path>          The repository to inspect. Defaults to the working directory.
+|  --output <text|json>   How to render the result. Defaults to text.
+|  -h, --help             Show this help and exit.
+|  -V, --version          Show the release identity and exit.
+|  --quiet, --verbose, --no-color
+|                         Accepted everywhere; presentation only.
+|  --file <path>          Inspect these paths instead of the declared surface.
+|                         Repeatable; `-` reads standard input.
+|  (accepted by `md mermaid validate` only)
+|
+|Exit codes:
+|  0    checked and clean
+|  1    a declared policy was violated, a vault command reported a finding, or a gate child failed
+|  2    the invocation, root, or configuration was unusable
+|  126  a required child was found and could not be executed: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  127  a required child was not found: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  128+N  ended by signal N; 130 is an interrupt, 143 a termination, 141 a closed pipe
+stderr:
+
+=== md frontmatter --help
+$ rhino md frontmatter --help
+exit: 0
+stdout:
+|rhino md frontmatter
+|
+|Commands:
+|  rhino md frontmatter validate               Check every declared surface's front matter against its declared schema.
+|
+|Options:
+|  --root <path>          The repository to inspect. Defaults to the working directory.
+|  --output <text|json>   How to render the result. Defaults to text.
+|  -h, --help             Show this help and exit.
+|  -V, --version          Show the release identity and exit.
+|  --quiet, --verbose, --no-color
+|                         Accepted everywhere; presentation only.
+|
+|Exit codes:
+|  0    checked and clean
+|  1    a declared policy was violated, a vault command reported a finding, or a gate child failed
+|  2    the invocation, root, or configuration was unusable
+|  126  a required child was found and could not be executed: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  127  a required child was not found: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  128+N  ended by signal N; 130 is an interrupt, 143 a termination, 141 a closed pipe
+stderr:
+
+=== md frontmatter validate --help
+$ rhino md frontmatter validate --help
+exit: 0
+stdout:
+|rhino md frontmatter validate
+|
+|Commands:
+|  rhino md frontmatter validate               Check every declared surface's front matter against its declared schema.
+|
+|Options:
+|  --root <path>          The repository to inspect. Defaults to the working directory.
+|  --output <text|json>   How to render the result. Defaults to text.
+|  -h, --help             Show this help and exit.
+|  -V, --version          Show the release identity and exit.
+|  --quiet, --verbose, --no-color
+|                         Accepted everywhere; presentation only.
+|
+|Exit codes:
+|  0    checked and clean
+|  1    a declared policy was violated, a vault command reported a finding, or a gate child failed
+|  2    the invocation, root, or configuration was unusable
+|  126  a required child was found and could not be executed: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  127  a required child was not found: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  128+N  ended by signal N; 130 is an interrupt, 143 a termination, 141 a closed pipe
+stderr:
+
+=== md heading-hierarchy --help
+$ rhino md heading-hierarchy --help
+exit: 0
+stdout:
+|rhino md heading-hierarchy
+|
+|Commands:
+|  rhino md heading-hierarchy validate         Check every declared surface's heading structure.
+|
+|Options:
+|  --root <path>          The repository to inspect. Defaults to the working directory.
+|  --output <text|json>   How to render the result. Defaults to text.
+|  -h, --help             Show this help and exit.
+|  -V, --version          Show the release identity and exit.
+|  --quiet, --verbose, --no-color
+|                         Accepted everywhere; presentation only.
+|
+|Exit codes:
+|  0    checked and clean
+|  1    a declared policy was violated, a vault command reported a finding, or a gate child failed
+|  2    the invocation, root, or configuration was unusable
+|  126  a required child was found and could not be executed: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  127  a required child was not found: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  128+N  ended by signal N; 130 is an interrupt, 143 a termination, 141 a closed pipe
+stderr:
+
+=== md heading-hierarchy validate --help
+$ rhino md heading-hierarchy validate --help
+exit: 0
+stdout:
+|rhino md heading-hierarchy validate
+|
+|Commands:
+|  rhino md heading-hierarchy validate         Check every declared surface's heading structure.
+|
+|Options:
+|  --root <path>          The repository to inspect. Defaults to the working directory.
+|  --output <text|json>   How to render the result. Defaults to text.
+|  -h, --help             Show this help and exit.
+|  -V, --version          Show the release identity and exit.
+|  --quiet, --verbose, --no-color
+|                         Accepted everywhere; presentation only.
+|
+|Exit codes:
+|  0    checked and clean
+|  1    a declared policy was violated, a vault command reported a finding, or a gate child failed
+|  2    the invocation, root, or configuration was unusable
+|  126  a required child was found and could not be executed: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  127  a required child was not found: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  128+N  ended by signal N; 130 is an interrupt, 143 a termination, 141 a closed pipe
+stderr:
+
+=== metadata --help
+$ rhino metadata --help
+exit: 0
+stdout:
+|rhino metadata
+|
+|Commands:
+|  rhino metadata validate                     Check every declared surface against its path-selected metadata schema.
+|
+|Options:
+|  --root <path>          The repository to inspect. Defaults to the working directory.
+|  --output <text|json>   How to render the result. Defaults to text.
+|  -h, --help             Show this help and exit.
+|  -V, --version          Show the release identity and exit.
+|  --quiet, --verbose, --no-color
+|                         Accepted everywhere; presentation only.
+|
+|Exit codes:
+|  0    checked and clean
+|  1    a declared policy was violated, a vault command reported a finding, or a gate child failed
+|  2    the invocation, root, or configuration was unusable
+|  126  a required child was found and could not be executed: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  127  a required child was not found: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  128+N  ended by signal N; 130 is an interrupt, 143 a termination, 141 a closed pipe
+stderr:
+
+=== metadata validate --help
+$ rhino metadata validate --help
+exit: 0
+stdout:
+|rhino metadata validate
+|
+|Commands:
+|  rhino metadata validate                     Check every declared surface against its path-selected metadata schema.
+|
+|Options:
+|  --root <path>          The repository to inspect. Defaults to the working directory.
+|  --output <text|json>   How to render the result. Defaults to text.
+|  -h, --help             Show this help and exit.
+|  -V, --version          Show the release identity and exit.
+|  --quiet, --verbose, --no-color
+|                         Accepted everywhere; presentation only.
+|
+|Exit codes:
+|  0    checked and clean
+|  1    a declared policy was violated, a vault command reported a finding, or a gate child failed
+|  2    the invocation, root, or configuration was unusable
+|  126  a required child was found and could not be executed: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  127  a required child was not found: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  128+N  ended by signal N; 130 is an interrupt, 143 a termination, 141 a closed pipe
+stderr:
+
+=== md internal-link --help
+$ rhino md internal-link --help
+exit: 0
+stdout:
+|rhino md internal-link
+|
+|Commands:
+|  rhino md internal-link validate             Check that every local Markdown link resolves inside the repository.
+|
+|Options:
+|  --root <path>          The repository to inspect. Defaults to the working directory.
+|  --output <text|json>   How to render the result. Defaults to text.
+|  -h, --help             Show this help and exit.
+|  -V, --version          Show the release identity and exit.
+|  --quiet, --verbose, --no-color
+|                         Accepted everywhere; presentation only.
+|
+|Exit codes:
+|  0    checked and clean
+|  1    a declared policy was violated, a vault command reported a finding, or a gate child failed
+|  2    the invocation, root, or configuration was unusable
+|  126  a required child was found and could not be executed: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  127  a required child was not found: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  128+N  ended by signal N; 130 is an interrupt, 143 a termination, 141 a closed pipe
+stderr:
+
+=== md internal-link validate --help
+$ rhino md internal-link validate --help
+exit: 0
+stdout:
+|rhino md internal-link validate
+|
+|Commands:
+|  rhino md internal-link validate             Check that every local Markdown link resolves inside the repository.
+|
+|Options:
+|  --root <path>          The repository to inspect. Defaults to the working directory.
+|  --output <text|json>   How to render the result. Defaults to text.
+|  -h, --help             Show this help and exit.
+|  -V, --version          Show the release identity and exit.
+|  --quiet, --verbose, --no-color
+|                         Accepted everywhere; presentation only.
+|
+|Exit codes:
+|  0    checked and clean
+|  1    a declared policy was violated, a vault command reported a finding, or a gate child failed
+|  2    the invocation, root, or configuration was unusable
+|  126  a required child was found and could not be executed: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  127  a required child was not found: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  128+N  ended by signal N; 130 is an interrupt, 143 a termination, 141 a closed pipe
+stderr:
+
+=== md mermaid --help
+$ rhino md mermaid --help
+exit: 0
+stdout:
+|rhino md mermaid
+|
+|Commands:
+|  rhino md mermaid validate                   Check Mermaid diagrams for label length and colour contrast.
+|
+|Options:
+|  --root <path>          The repository to inspect. Defaults to the working directory.
+|  --output <text|json>   How to render the result. Defaults to text.
+|  -h, --help             Show this help and exit.
+|  -V, --version          Show the release identity and exit.
+|  --quiet, --verbose, --no-color
+|                         Accepted everywhere; presentation only.
+|  --file <path>          Inspect these paths instead of the declared surface.
+|                         Repeatable; `-` reads standard input.
+|
+|Exit codes:
+|  0    checked and clean
+|  1    a declared policy was violated, a vault command reported a finding, or a gate child failed
+|  2    the invocation, root, or configuration was unusable
+|  126  a required child was found and could not be executed: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  127  a required child was not found: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  128+N  ended by signal N; 130 is an interrupt, 143 a termination, 141 a closed pipe
+stderr:
+
+=== md mermaid validate --help
+$ rhino md mermaid validate --help
+exit: 0
+stdout:
+|rhino md mermaid validate
+|
+|Commands:
+|  rhino md mermaid validate                   Check Mermaid diagrams for label length and colour contrast.
+|
+|Options:
+|  --root <path>          The repository to inspect. Defaults to the working directory.
+|  --output <text|json>   How to render the result. Defaults to text.
+|  -h, --help             Show this help and exit.
+|  -V, --version          Show the release identity and exit.
+|  --quiet, --verbose, --no-color
+|                         Accepted everywhere; presentation only.
+|  --file <path>          Inspect these paths instead of the declared surface.
+|                         Repeatable; `-` reads standard input.
+|
+|Exit codes:
+|  0    checked and clean
+|  1    a declared policy was violated, a vault command reported a finding, or a gate child failed
+|  2    the invocation, root, or configuration was unusable
+|  126  a required child was found and could not be executed: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  127  a required child was not found: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  128+N  ended by signal N; 130 is an interrupt, 143 a termination, 141 a closed pipe
+stderr:
+
+=== md naming --help
+$ rhino md naming --help
+exit: 0
+stdout:
+|rhino md naming
+|
+|Commands:
+|  rhino md naming validate                    Check every declared surface's filenames against its declared style.
+|
+|Options:
+|  --root <path>          The repository to inspect. Defaults to the working directory.
+|  --output <text|json>   How to render the result. Defaults to text.
+|  -h, --help             Show this help and exit.
+|  -V, --version          Show the release identity and exit.
+|  --quiet, --verbose, --no-color
+|                         Accepted everywhere; presentation only.
+|
+|Exit codes:
+|  0    checked and clean
+|  1    a declared policy was violated, a vault command reported a finding, or a gate child failed
+|  2    the invocation, root, or configuration was unusable
+|  126  a required child was found and could not be executed: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  127  a required child was not found: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  128+N  ended by signal N; 130 is an interrupt, 143 a termination, 141 a closed pipe
+stderr:
+
+=== md naming validate --help
+$ rhino md naming validate --help
+exit: 0
+stdout:
+|rhino md naming validate
+|
+|Commands:
+|  rhino md naming validate                    Check every declared surface's filenames against its declared style.
+|
+|Options:
+|  --root <path>          The repository to inspect. Defaults to the working directory.
+|  --output <text|json>   How to render the result. Defaults to text.
+|  -h, --help             Show this help and exit.
+|  -V, --version          Show the release identity and exit.
+|  --quiet, --verbose, --no-color
+|                         Accepted everywhere; presentation only.
+|
+|Exit codes:
+|  0    checked and clean
+|  1    a declared policy was violated, a vault command reported a finding, or a gate child failed
+|  2    the invocation, root, or configuration was unusable
+|  126  a required child was found and could not be executed: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  127  a required child was not found: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  128+N  ended by signal N; 130 is an interrupt, 143 a termination, 141 a closed pipe
+stderr:
+
+=== md readme-index --help
+$ rhino md readme-index --help
+exit: 0
+stdout:
+|rhino md readme-index
+|
+|Commands:
+|  rhino md readme-index validate              Check that every directory in a declared tree carries a README.
+|
+|Options:
+|  --root <path>          The repository to inspect. Defaults to the working directory.
+|  --output <text|json>   How to render the result. Defaults to text.
+|  -h, --help             Show this help and exit.
+|  -V, --version          Show the release identity and exit.
+|  --quiet, --verbose, --no-color
+|                         Accepted everywhere; presentation only.
+|
+|Exit codes:
+|  0    checked and clean
+|  1    a declared policy was violated, a vault command reported a finding, or a gate child failed
+|  2    the invocation, root, or configuration was unusable
+|  126  a required child was found and could not be executed: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  127  a required child was not found: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  128+N  ended by signal N; 130 is an interrupt, 143 a termination, 141 a closed pipe
+stderr:
+
+=== md readme-index validate --help
+$ rhino md readme-index validate --help
+exit: 0
+stdout:
+|rhino md readme-index validate
+|
+|Commands:
+|  rhino md readme-index validate              Check that every directory in a declared tree carries a README.
+|
+|Options:
+|  --root <path>          The repository to inspect. Defaults to the working directory.
+|  --output <text|json>   How to render the result. Defaults to text.
+|  -h, --help             Show this help and exit.
+|  -V, --version          Show the release identity and exit.
+|  --quiet, --verbose, --no-color
+|                         Accepted everywhere; presentation only.
+|
+|Exit codes:
+|  0    checked and clean
+|  1    a declared policy was violated, a vault command reported a finding, or a gate child failed
+|  2    the invocation, root, or configuration was unusable
+|  126  a required child was found and could not be executed: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  127  a required child was not found: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  128+N  ended by signal N; 130 is an interrupt, 143 a termination, 141 a closed pipe
+stderr:
+
+=== convention --help
+$ rhino convention --help
+exit: 0
+stdout:
+|rhino convention
+|
+|Commands:
+|  rhino convention emoji validate             Check that no declared file carries an emoji code point.
+|  rhino convention license validate           Check configured license paths, identifiers, and digests.
+|
+|Options:
+|  --root <path>          The repository to inspect. Defaults to the working directory.
+|  --output <text|json>   How to render the result. Defaults to text.
+|  -h, --help             Show this help and exit.
+|  -V, --version          Show the release identity and exit.
+|  --quiet, --verbose, --no-color
+|                         Accepted everywhere; presentation only.
+|
+|Exit codes:
+|  0    checked and clean
+|  1    a declared policy was violated, a vault command reported a finding, or a gate child failed
+|  2    the invocation, root, or configuration was unusable
+|  126  a required child was found and could not be executed: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  127  a required child was not found: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  128+N  ended by signal N; 130 is an interrupt, 143 a termination, 141 a closed pipe
+stderr:
+
+=== convention emoji --help
+$ rhino convention emoji --help
+exit: 0
+stdout:
+|rhino convention emoji
+|
+|Commands:
+|  rhino convention emoji validate             Check that no declared file carries an emoji code point.
+|
+|Options:
+|  --root <path>          The repository to inspect. Defaults to the working directory.
+|  --output <text|json>   How to render the result. Defaults to text.
+|  -h, --help             Show this help and exit.
+|  -V, --version          Show the release identity and exit.
+|  --quiet, --verbose, --no-color
+|                         Accepted everywhere; presentation only.
+|
+|Exit codes:
+|  0    checked and clean
+|  1    a declared policy was violated, a vault command reported a finding, or a gate child failed
+|  2    the invocation, root, or configuration was unusable
+|  126  a required child was found and could not be executed: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  127  a required child was not found: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  128+N  ended by signal N; 130 is an interrupt, 143 a termination, 141 a closed pipe
+stderr:
+
+=== convention emoji validate --help
+$ rhino convention emoji validate --help
+exit: 0
+stdout:
+|rhino convention emoji validate
+|
+|Commands:
+|  rhino convention emoji validate             Check that no declared file carries an emoji code point.
+|
+|Options:
+|  --root <path>          The repository to inspect. Defaults to the working directory.
+|  --output <text|json>   How to render the result. Defaults to text.
+|  -h, --help             Show this help and exit.
+|  -V, --version          Show the release identity and exit.
+|  --quiet, --verbose, --no-color
+|                         Accepted everywhere; presentation only.
+|
+|Exit codes:
+|  0    checked and clean
+|  1    a declared policy was violated, a vault command reported a finding, or a gate child failed
+|  2    the invocation, root, or configuration was unusable
+|  126  a required child was found and could not be executed: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  127  a required child was not found: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  128+N  ended by signal N; 130 is an interrupt, 143 a termination, 141 a closed pipe
+stderr:
+
+=== convention license --help
+$ rhino convention license --help
+exit: 0
+stdout:
+|rhino convention license
+|
+|Commands:
+|  rhino convention license validate           Check configured license paths, identifiers, and digests.
+|
+|Options:
+|  --root <path>          The repository to inspect. Defaults to the working directory.
+|  --output <text|json>   How to render the result. Defaults to text.
+|  -h, --help             Show this help and exit.
+|  -V, --version          Show the release identity and exit.
+|  --quiet, --verbose, --no-color
+|                         Accepted everywhere; presentation only.
+|
+|Exit codes:
+|  0    checked and clean
+|  1    a declared policy was violated, a vault command reported a finding, or a gate child failed
+|  2    the invocation, root, or configuration was unusable
+|  126  a required child was found and could not be executed: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  127  a required child was not found: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  128+N  ended by signal N; 130 is an interrupt, 143 a termination, 141 a closed pipe
+stderr:
+
+=== convention license validate --help
+$ rhino convention license validate --help
+exit: 0
+stdout:
+|rhino convention license validate
+|
+|Commands:
+|  rhino convention license validate           Check configured license paths, identifiers, and digests.
+|
+|Options:
+|  --root <path>          The repository to inspect. Defaults to the working directory.
+|  --output <text|json>   How to render the result. Defaults to text.
+|  -h, --help             Show this help and exit.
+|  -V, --version          Show the release identity and exit.
+|  --quiet, --verbose, --no-color
+|                         Accepted everywhere; presentation only.
+|
+|Exit codes:
+|  0    checked and clean
+|  1    a declared policy was violated, a vault command reported a finding, or a gate child failed
+|  2    the invocation, root, or configuration was unusable
+|  126  a required child was found and could not be executed: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  127  a required child was not found: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  128+N  ended by signal N; 130 is an interrupt, 143 a termination, 141 a closed pipe
+stderr:
+
+=== version --help
+$ rhino version --help
+exit: 0
+stdout:
+|rhino version
+|
+|Commands:
+|  rhino version                               Report this build's release identity.
+|
+|Options:
+|  --root <path>          The repository to inspect. Defaults to the working directory.
+|  --output <text|json>   How to render the result. Defaults to text.
+|  -h, --help             Show this help and exit.
+|  -V, --version          Show the release identity and exit.
+|  --quiet, --verbose, --no-color
+|                         Accepted everywhere; presentation only.
+|  --json                 Shorthand for --output json.
+|
+|Exit codes:
+|  0    checked and clean
+|  1    a declared policy was violated, a vault command reported a finding, or a gate child failed
+|  2    the invocation, root, or configuration was unusable
+|  126  a required child was found and could not be executed: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  127  a required child was not found: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  128+N  ended by signal N; 130 is an interrupt, 143 a termination, 141 a closed pipe
+stderr:
+
+=== help gate run
+$ rhino help gate run
+exit: 0
+stdout:
+|rhino gate run
+|
+|Commands:
+|  rhino gate run                              Run the gates the declared surface selects, in declaration order.
+|
+|Options:
+|  --root <path>          The repository to inspect. Defaults to the working directory.
+|  --output <text|json>   How to render the result. Defaults to text.
+|  -h, --help             Show this help and exit.
+|  -V, --version          Show the release identity and exit.
+|  --quiet, --verbose, --no-color
+|                         Accepted everywhere; presentation only.
+|  --surface <name>       Which closed lifecycle surface is dispatching.
+|  --message-file <path>  Exact commit-msg hook path, read only for that surface.
+|  --push-updates-stdin   Read Git pre-push update records from standard input.
+|  --base <sha> --head <sha>
+|                         Explicit immutable pull-request range.
+|  --entry <id>           Run only this declared gate on the surface, in declaration
+|                         order. Repeatable; an id the surface does not declare is refused.
+|
+|Exit codes:
+|  0    checked and clean
+|  1    a declared policy was violated, a vault command reported a finding, or a gate child failed
+|  2    the invocation, root, or configuration was unusable
+|  126  a required child was found and could not be executed: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  127  a required child was not found: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  128+N  ended by signal N; 130 is an interrupt, 143 a termination, 141 a closed pipe
+stderr:
+
+=== gate -h
+$ rhino gate -h
+exit: 0
+stdout:
+|rhino gate
+|
+|Commands:
+|  rhino gate run                              Run the gates the declared surface selects, in declaration order.
+|  rhino gate list                             List the declared v0.4 lifecycle gates for each closed surface.
+|  rhino gate validate                         Validate v0.4 lifecycle membership and pull-request composition.
+|  rhino gate wiring validate                  Check that hook files, workflow files, and the declared registry agree on surfaces and local entries.
+|
+|Options:
+|  --root <path>          The repository to inspect. Defaults to the working directory.
+|  --output <text|json>   How to render the result. Defaults to text.
+|  -h, --help             Show this help and exit.
+|  -V, --version          Show the release identity and exit.
+|  --quiet, --verbose, --no-color
+|                         Accepted everywhere; presentation only.
+|  --surface <name>       Which closed lifecycle surface is dispatching.
+|  (accepted by `gate run` only)
+|  --message-file <path>  Exact commit-msg hook path, read only for that surface.
+|  (accepted by `gate run` only)
+|  --push-updates-stdin   Read Git pre-push update records from standard input.
+|  (accepted by `gate run` only)
+|  --base <sha> --head <sha>
+|                         Explicit immutable pull-request range.
+|  (accepted by `gate run` only)
+|  --entry <id>           Run only this declared gate on the surface, in declaration
+|                         order. Repeatable; an id the surface does not declare is refused.
+|  (accepted by `gate run` only)
+|
+|Exit codes:
+|  0    checked and clean
+|  1    a declared policy was violated, a vault command reported a finding, or a gate child failed
+|  2    the invocation, root, or configuration was unusable
+|  126  a required child was found and could not be executed: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  127  a required child was not found: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  128+N  ended by signal N; 130 is an interrupt, 143 a termination, 141 a closed pipe
+stderr:
+
+=== --version --help
+$ rhino --version --help
+exit: 0
+stdout:
+|rhino -- Repository Hygiene & INtegration Orchestrator
+|
+|Every value it enforces is declared in the repository's repo-config.yml.
+|
+|Commands:
+|  rhino repo-config validate                  Check that repo-config.yml is complete and usable.
+|  rhino gate run                              Run the gates the declared surface selects, in declaration order.
+|  rhino gate list                             List the declared v0.4 lifecycle gates for each closed surface.
+|  rhino gate validate                         Validate v0.4 lifecycle membership and pull-request composition.
+|  rhino behaviour coverage validate           Check that every corpus scenario is bound to a unit test and bound or exempt at the integration and e2e levels.
+|  rhino gate wiring validate                  Check that hook files, workflow files, and the declared registry agree on surfaces and local entries.
+|  rhino governance vendor validate            Check declared roots for declared vendor terms and exact exceptions.
+|  rhino governance layers validate            Check the declared governance layer and category structure.
+|  rhino governance traceability validate      Check declared artifacts and their declared local links.
+|  rhino governance quality-gates validate     Check the declared quality-gate layout, headings, verdicts, and cycle ceiling.
+|  rhino governance word-budget validate       Check every declared surface against its declared word budget.
+|  rhino governance directory-map validate     Check that every mapped tree's READMEs list their siblings.
+|  rhino context list                          List the machine-local agent context that applies to this machine, from the declared local file.
+|  rhino harness adapters validate             Validate canonical harness adapters without writing them.
+|  rhino harness adapters generate             Generate canonical harness adapters in one declared transaction.
+|  rhino env backup                            Copy declared environment targets into an explicit backup destination.
+|  rhino env validate                          Validate declared environment policy without reporting values.
+|  rhino env init                              Initialize declared environment targets only with explicit authorization.
+|  rhino env restore                           Restore declared environment targets from an explicit backup directory.
+|  rhino env pull                              Write declared vault-held files from an unlocked vault session.
+|  rhino env push                              Seed or overwrite declared vault items from local files, by name.
+|  rhino env diff                              Compare declared vault items with local files, reporting names only.
+|  rhino toolchain validate                    Probe declared toolchains without installing or reporting their output.
+|  rhino toolchain provision                   Provision declared toolchains only with explicit authorization.
+|  rhino md frontmatter validate               Check every declared surface's front matter against its declared schema.
+|  rhino md heading-hierarchy validate         Check every declared surface's heading structure.
+|  rhino metadata validate                     Check every declared surface against its path-selected metadata schema.
+|  rhino md internal-link validate             Check that every local Markdown link resolves inside the repository.
+|  rhino md mermaid validate                   Check Mermaid diagrams for label length and colour contrast.
+|  rhino md naming validate                    Check every declared surface's filenames against its declared style.
+|  rhino md readme-index validate              Check that every directory in a declared tree carries a README.
+|  rhino convention emoji validate             Check that no declared file carries an emoji code point.
+|  rhino convention license validate           Check configured license paths, identifiers, and digests.
+|  rhino version                               Report this build's release identity.
+|
+|Options:
+|  --root <path>          The repository to inspect. Defaults to the working directory.
+|  --output <text|json>   How to render the result. Defaults to text.
+|  -h, --help             Show this help and exit.
+|  -V, --version          Show the release identity and exit.
+|  --quiet, --verbose, --no-color
+|                         Accepted everywhere; presentation only.
+|  --file <path>          Inspect these paths instead of the declared surface.
+|                         Repeatable; `-` reads standard input.
+|  (accepted by `md mermaid validate` only)
+|  --directory <path>     Inspect this directory instead of the declared trees.
+|  (accepted by `governance directory-map validate` only)
+|  --dir <path>           Explicit repository-relative backup destination.
+|  (accepted by `env backup`, `env restore` only)
+|  --apply                Authorize this declared mutation.
+|  (accepted by `env init`, `toolchain provision` only)
+|  --force                Replace an existing target. Environment restore plans a backup first.
+|  (accepted by `env pull`, `env restore` only)
+|  --surface <name>       Which closed lifecycle surface is dispatching.
+|  (accepted by `gate run` only)
+|  --message-file <path>  Exact commit-msg hook path, read only for that surface.
+|  (accepted by `gate run` only)
+|  --push-updates-stdin   Read Git pre-push update records from standard input.
+|  (accepted by `gate run` only)
+|  --base <sha> --head <sha>
+|                         Explicit immutable pull-request range.
+|  (accepted by `gate run` only)
+|  --json                 Shorthand for --output json.
+|  (accepted by `version` only)
+|  --entry <path>         Narrow the run to one declared entry. Repeatable.
+|  (accepted by `env diff`, `env pull`, `env push` only)
+|  --entry <id>           Run only this declared gate on the surface, in declaration
+|                         order. Repeatable; an id the surface does not declare is refused.
+|  (accepted by `gate run` only)
+|  --overwrite            Replace a differing vault value. Only a file entry keeps
+|                         its previous generation.
+|  (accepted by `env push` only)
+|  --example              Read the tracked example, context.example, instead of the local file.
+|                         A missing example is refused.
+|  (accepted by `context list` only)
+|  --local                Write only the machine-local adapter families. Needs harness.machine-local.
+|  (accepted by `harness adapters generate` only)
+|
+|Exit codes:
+|  0    checked and clean
+|  1    a declared policy was violated, a vault command reported a finding, or a gate child failed
+|  2    the invocation, root, or configuration was unusable
+|  126  a required child was found and could not be executed: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  127  a required child was not found: a gate child, the Bitwarden CLI, or a toolchain provision child
+|  128+N  ended by signal N; 130 is an interrupt, 143 a termination, 141 a closed pipe
+stderr:

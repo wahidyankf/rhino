@@ -1,0 +1,43 @@
+=== clean (text)
+$ rhino md internal-link validate
+exit: 0
+stdout:
+|[internal-link] checked 1 link, no findings
+stderr:
+
+=== clean (json)
+$ rhino md internal-link validate --output json
+exit: 0
+stdout:
+|{"schemaVersion":1,"command":"internal-link","exitCode":0,"subject":"link","inspected":1,"scanned":[],"notes":[],"violations":[]}
+stderr:
+
+=== findings (text)
+$ rhino md internal-link validate
+exit: 1
+stdout:
+|[internal-link] checked 3 links, 2 findings
+stderr:
+|[internal-link] one.md:1: `../out.md` resolves outside the repository
+|[internal-link] one.md:1: `gone.md` does not exist
+
+=== findings (json)
+$ rhino md internal-link validate --output json
+exit: 1
+stdout:
+|{"schemaVersion":1,"command":"internal-link","exitCode":1,"subject":"link","inspected":3,"scanned":[],"notes":[],"violations":[{"kind":"internal-link-missing","path":"one.md","message":"`gone.md` does not exist","line":1},{"kind":"internal-link-outside-repository","path":"one.md","message":"`../out.md` resolves outside the repository","line":1}]}
+stderr:
+
+=== undeclared (text)
+$ rhino md internal-link validate
+exit: 2
+stdout:
+stderr:
+|rhino: [internal-link] policies.markdown.internal-link is not declared, and RHINO holds no default for it
+
+=== undeclared (json)
+$ rhino md internal-link validate --output json
+exit: 2
+stdout:
+stderr:
+|{"schemaVersion":1,"error":{"code":"rhino.config.undeclared","message":"[internal-link] policies.markdown.internal-link is not declared, and RHINO holds no default for it"}}

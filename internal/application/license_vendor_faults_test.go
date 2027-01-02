@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/rhino/internal/application"
+	"github.com/wahidyankf/rhino/internal/bdd/world"
 )
 
 // licenseFaultBase opens a license policy; each row appends the one field it tests.
@@ -27,7 +27,7 @@ func TestLicenseRefusesAMalformedPolicy(t *testing.T) {
 			for _, link := range testCase.links {
 				tree.links[link] = true
 			}
-			outcome := application.Execute(tree, args("convention", "license", "validate"), nil)
+			outcome := world.Execute(tree, args("convention", "license", "validate"), nil, world.Ports{})
 			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, testCase.reason) {
 				t.Fatalf("expected refusal naming %q: %+v", testCase.reason, outcome)
 			}
@@ -146,7 +146,7 @@ func TestVendorRefusesAMalformedVocabulary(t *testing.T) {
 
 			tree := newMemoryTree("/root")
 			tree.files["repo-config.yml"] = vendorFaultBase + testCase.fields
-			outcome := application.Execute(tree, args("governance", "vendor", "validate"), nil)
+			outcome := world.Execute(tree, args("governance", "vendor", "validate"), nil, world.Ports{})
 			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, testCase.reason) {
 				t.Fatalf("expected refusal naming %q: %+v", testCase.reason, outcome)
 			}
@@ -226,7 +226,7 @@ func TestLicenseRefusesAFileThatEscapesThroughALink(t *testing.T) {
 	tree.files["repo-config.yml"] = licenseFaultBase + "      paths:\n        - path: LICENSE\n"
 	tree.files["LICENSE"] = "text\n"
 	tree.escapes["LICENSE"] = true
-	outcome := application.Execute(tree, args("convention", "license", "validate"), nil)
+	outcome := world.Execute(tree, args("convention", "license", "validate"), nil, world.Ports{})
 	if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, "passes through a symbolic link, which RHINO never follows") {
 		t.Fatalf("escaping license file not refused: %+v", outcome)
 	}
@@ -241,7 +241,7 @@ func TestVendorSkipsAFileThatVanishedAfterListing(t *testing.T) {
 	tree.files["repo-config.yml"] = vendorFaultBase + "      roots:\n        - docs\n      forbidden-terms:\n        - Vendorname\n"
 	tree.files["docs/gone.md"] = "Vendorname appears here\n"
 	tree.vanished["docs/gone.md"] = true
-	outcome := application.Execute(tree, args("governance", "vendor", "validate"), nil)
+	outcome := world.Execute(tree, args("governance", "vendor", "validate"), nil, world.Ports{})
 	if outcome.ExitCode != 0 {
 		t.Fatalf("a vanished file refused or was accused: %+v", outcome)
 	}
