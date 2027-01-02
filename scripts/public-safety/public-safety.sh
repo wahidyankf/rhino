@@ -218,20 +218,23 @@ if [[ ${#input_files[@]} -eq 0 ]]; then
 	case "${surface}" in
 	baseline)
 		# The listing is captured first: a Git that cannot list would otherwise read as a tree with nothing to screen.
-		listing=$(git ls-files 2>/dev/null) || scan_error "cannot list the tracked files"
-		while IFS= read -r tracked; do
-			[[ -r "${tracked}" ]] || continue
+		# It is NUL-separated, because line output quotes an unusual name and the quoted form names no file.
+		git ls-files -z >"${WORK}/listing" 2>/dev/null || scan_error "cannot list the tracked files"
+		while IFS= read -r -d '' tracked; do
+			# A listed file that cannot be read was not screened. The name is not printed: nothing has screened it yet.
+			[[ -r "${tracked}" ]] || scan_error "cannot read a tracked file"
 			input_labels+=("${tracked}")
 			input_files+=("${tracked}")
-		done <<<"${listing}"
+		done <"${WORK}/listing"
 		;;
 	diff)
-		listing=$(git diff --cached --name-only --diff-filter=ACMR 2>/dev/null) || scan_error "cannot list the staged files"
-		while IFS= read -r staged; do
-			[[ -r "${staged}" ]] || continue
+		git diff --cached --name-only -z --diff-filter=ACMR >"${WORK}/listing" 2>/dev/null ||
+			scan_error "cannot list the staged files"
+		while IFS= read -r -d '' staged; do
+			[[ -r "${staged}" ]] || scan_error "cannot read a staged file"
 			input_labels+=("${staged}")
 			input_files+=("${staged}")
-		done <<<"${listing}"
+		done <"${WORK}/listing"
 		;;
 	*) ;;
 	esac
