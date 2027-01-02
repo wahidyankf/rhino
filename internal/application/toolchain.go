@@ -10,7 +10,6 @@
 package application
 
 import (
-	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -84,10 +83,19 @@ type toolchain struct {
 	required   bool
 }
 
-func toolchainValidate(document *config.Document, runner ToolchainRunner, format Format) Outcome {
+// toolchainValidation is what a run of the declared probes found.
+type toolchainValidation struct {
+	inspected int
+	findings  []toolchainFinding
+}
+
+// checkToolchains probes every declared toolchain, and finds each required one
+// that failed.
+func checkToolchains(document *config.Document, runner ToolchainRunner) (toolchainValidation, *toolchainFailure) {
+	var none toolchainValidation
 	toolchains, refusal := decodeToolchains(document)
 	if refusal != nil {
-		return RefuseWith(format, refusal.Code, refusal.Message)
+		return none, &toolchainFailure{code: refusal.Code, message: refusal.Message, cause: nil}
 	}
 	if runner == nil {
 		runner = closedRunner{}
@@ -98,15 +106,15 @@ func toolchainValidate(document *config.Document, runner ToolchainRunner, format
 			findings = append(findings, toolchainFinding{entry.id, rule})
 		}
 	}
-	if len(findings) == 0 {
-		if format == JSON {
-			return Clean(fmt.Sprintf("{\"command\":\"toolchain-validate\",\"exitCode\":0,"+
-				"\"inspected\":%d,\"schemaVersion\":1}\n", len(toolchains)))
-		}
-		return Clean(fmt.Sprintf("[toolchain-validate] checked %d declared toolchains, no findings\n",
-			len(toolchains)))
-	}
-	return renderToolchainFindings(findings, format)
+	return toolchainValidation{inspected: len(toolchains), findings: findings}, nil
+}
+
+// toolchainFailure is why a toolchain run was refused. cause is the error of a
+// provision child that could not be started, and nil otherwise.
+type toolchainFailure struct {
+	code    domain.ErrorCode
+	message string
+	cause   error
 }
 
 // toolchainFinding is one toolchain that failed its probe, and how.
@@ -131,25 +139,6 @@ func toolchainProbeRule(runner ToolchainRunner, entry *toolchain) string {
 	return ""
 }
 
-// renderToolchainFindings reports the failed probes with exit status 1.
-func renderToolchainFindings(findings []toolchainFinding, format Format) Outcome {
-	if format == JSON {
-		rendered := make([]string, 0, len(findings))
-		for _, found := range findings {
-			rendered = append(rendered, fmt.Sprintf("{\"rule\":%s,\"toolchain\":%s}",
-				domain.Quote(found.rule), domain.Quote(found.id)))
-		}
-		return Outcome{ExitCode: 1, Stdout: fmt.Sprintf(
-			"{\"command\":\"toolchain-validate\",\"exitCode\":1,\"findings\":[%s],\"schemaVersion\":1}\n",
-			strings.Join(rendered, ","))}
-	}
-	var out strings.Builder
-	for _, found := range findings {
-		fmt.Fprintf(&out, "[toolchain-validate] %s: %s\n", found.id, found.rule)
-	}
-	return Outcome{ExitCode: 1, Stderr: out.String()}
-}
-
 // platformName maps a Go GOOS value to the platform name a provision
 // declaration uses. The name is the Rust oracle's std::env::consts::OS, the
 // contract's reference. Go names macOS darwin and the oracle names it macos.
@@ -162,45 +151,31 @@ func platformName(goos string) string {
 	return goos
 }
 
-// provisionToolchains plans each supported provision vector by default.
-// --apply is the explicit confirmation that starts the declared no-shell
-// children in declaration order. goos is the host's Go GOOS value, supplied by
-// the caller so the planning path runs for any host.
-func provisionToolchains(document *config.Document, runner ToolchainRunner, goos string, apply bool, format Format) Outcome {
+// provisionDeclared plans each supported provision vector, and with apply
+// starts the declared no-shell children in declaration order. goos is the
+// host's Go GOOS value, supplied by the caller so the planning path runs for any
+// host. It returns the planned toolchains.
+func provisionDeclared(document *config.Document, runner ToolchainRunner, goos string, apply bool) ([]plannedToolchain, *toolchainFailure) {
 	toolchains, refusal := decodeToolchains(document)
 	if refusal != nil {
-		return RefuseWith(format, refusal.Code, refusal.Message)
+		return nil, &toolchainFailure{code: refusal.Code, message: refusal.Message, cause: nil}
 	}
 	if runner == nil {
 		runner = closedRunner{}
 	}
-	planned, refused := planToolchains(toolchains, platformName(goos), format)
-	if refused != nil {
-		return *refused
+	planned, failure := planToolchains(toolchains, platformName(goos))
+	if failure != nil {
+		return nil, failure
 	}
 	if !apply {
-		ids := make([]string, 0, len(planned))
-		for _, item := range planned {
-			ids = append(ids, item.entry.id)
-		}
-		if format == JSON {
-			return Clean(fmt.Sprintf("{\"command\":\"toolchain-provision\",\"count\":%d,"+
-				"\"schemaVersion\":1,\"status\":\"planned\",\"toolchains\":[%s]}\n",
-				len(planned), quoteList(ids)))
-		}
-		return Clean(fmt.Sprintf("[toolchain-provision] planned %d declared toolchains; pass --apply to run\n",
-			len(planned)))
+		return planned, nil
 	}
 	for _, item := range planned {
-		if refused := runToolchainProvision(runner, item, format); refused != nil {
-			return *refused
+		if failure := runToolchainProvision(runner, item); failure != nil {
+			return nil, failure
 		}
 	}
-	if format == JSON {
-		return Clean(fmt.Sprintf("{\"command\":\"toolchain-provision\",\"count\":%d,"+
-			"\"schemaVersion\":1,\"status\":\"completed\"}\n", len(planned)))
-	}
-	return Clean(fmt.Sprintf("[toolchain-provision] completed %d declared toolchains\n", len(planned)))
+	return planned, nil
 }
 
 // plannedToolchain is a toolchain and its provision vector for this
@@ -212,7 +187,7 @@ type plannedToolchain struct {
 
 // planToolchains picks each provisioned toolchain's vector for the platform;
 // a provisioned toolchain with none refuses.
-func planToolchains(toolchains []toolchain, platform string, format Format) ([]plannedToolchain, *Outcome) {
+func planToolchains(toolchains []toolchain, platform string) ([]plannedToolchain, *toolchainFailure) {
 	var planned []plannedToolchain
 	for _, entry := range toolchains {
 		if len(entry.provision) == 0 {
@@ -220,9 +195,11 @@ func planToolchains(toolchains []toolchain, platform string, format Format) ([]p
 		}
 		matched := slices.IndexFunc(entry.provision, func(vector toolchainProvision) bool { return vector.platform == platform })
 		if matched < 0 {
-			refused := RefuseWith(format, domain.ToolchainUndeclared,
-				fmt.Sprintf("toolchain `%s` has no provision declaration for `%s`", entry.id, platform))
-			return nil, &refused
+			return nil, &toolchainFailure{
+				code:    domain.ToolchainUndeclared,
+				message: fmt.Sprintf("toolchain `%s` has no provision declaration for `%s`", entry.id, platform),
+				cause:   nil,
+			}
 		}
 		planned = append(planned, plannedToolchain{entry, entry.provision[matched]})
 	}
@@ -231,24 +208,25 @@ func planToolchains(toolchains []toolchain, platform string, format Format) ([]p
 
 // runToolchainProvision runs one provision vector; a start failure or a
 // non-zero status refuses.
-func runToolchainProvision(runner ToolchainRunner, item plannedToolchain, format Format) *Outcome {
+func runToolchainProvision(runner ToolchainRunner, item plannedToolchain) *toolchainFailure {
 	result, err := runner.Run(ToolchainLaunch{
 		Executable:     item.vector.executable,
 		Arguments:      append([]string(nil), item.vector.arguments...),
 		TimeoutSeconds: item.entry.timeout,
 	})
 	if err != nil {
-		refusal := RefuseWith(format, domain.ToolchainFailed,
-			fmt.Sprintf("toolchain `%s` could not start: %s", item.entry.id, err.Error()))
-		if start, ok := errors.AsType[*ChildStartError](err); ok {
-			refusal.ExitCode = start.Status
+		return &toolchainFailure{
+			code:    domain.ToolchainFailed,
+			message: fmt.Sprintf("toolchain `%s` could not start: %s", item.entry.id, err.Error()),
+			cause:   err,
 		}
-		return &refusal
 	}
 	if result.Code != 0 {
-		refused := RefuseWith(format, domain.ToolchainFailed,
-			fmt.Sprintf("toolchain `%s` provision failed with status %d", item.entry.id, result.Code))
-		return &refused
+		return &toolchainFailure{
+			code:    domain.ToolchainFailed,
+			message: fmt.Sprintf("toolchain `%s` provision failed with status %d", item.entry.id, result.Code),
+			cause:   nil,
+		}
 	}
 	return nil
 }
