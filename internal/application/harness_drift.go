@@ -16,28 +16,27 @@ import (
 // A file generation owns -- one it writes, or any file under a family root
 // or at an exact adapter path -- is never a stale marker: the adapter
 // comparison already reports it.
-func harnessStaleMarkers(decoded *harnessConfig, tree Tree, plan *harnessPlanResult, excluded []string, format Format) ([]string, Outcome, bool) {
+func harnessMarkerScan(decoded *harnessConfig, tree Tree, plan *harnessPlanResult, excluded []string) ([]string, *harnessRefusal) {
 	if len(decoded.markerSurfaces) == 0 {
-		return nil, Outcome{}, false
+		return nil, nil
 	}
 	for _, pattern := range decoded.markerSurfaces {
 		if _, err := Match(pattern, "probe"); err != nil {
-			return nil, reportRefused("harness-adapters", format,
-				"harness.marker-surfaces: "+err.Error()), true
+			return nil, harnessUnusable("harness-adapters", "harness.marker-surfaces: "+err.Error())
 		}
 	}
 	var stale []string
 	for _, path := range harnessMarkerCandidates(decoded, tree, plan, excluded) {
 		marked, reason, failed := harnessHoldsMarker(tree, path)
 		if failed {
-			return nil, RefuseWith(format, domain.FileUnreadable,
-				"[harness-adapters] "+path+": "+reason), true
+			return nil, harnessFault(domain.FileUnreadable,
+				"[harness-adapters] "+path+": "+reason)
 		}
 		if marked {
 			stale = append(stale, path+": stale-marker")
 		}
 	}
-	return stale, Outcome{}, false
+	return stale, nil
 }
 
 // harnessMarkerCandidates lists, sorted, the files a marker surface governs

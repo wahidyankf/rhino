@@ -322,13 +322,12 @@ func harnessUnusedBindingNotes(decoded *harnessConfig, sources []harnessSource, 
 	return notes
 }
 
-// loadHarnessOverlay reads, decodes, and judges the override file. A missing file is no override. The outcome is
+// loadHarnessOverlay reads, decodes, and judges the override file. A missing file is no override. The refusal is
 // set when the run must refuse, which happens before anything is written.
-func loadHarnessOverlay(decoded *harnessConfig, tree Tree, sources []harnessSource, format Format) (*config.LocalOverlay, *Outcome) {
+func loadHarnessOverlay(decoded *harnessConfig, tree Tree, sources []harnessSource) (*config.LocalOverlay, *harnessRefusal) {
 	name := decoded.localFiles.file
-	refuse := func(code domain.ErrorCode, message string) (*config.LocalOverlay, *Outcome) {
-		outcome := RefuseWith(format, code, "[harness-adapters] "+message)
-		return nil, &outcome
+	refuse := func(code domain.ErrorCode, message string) (*config.LocalOverlay, *harnessRefusal) {
+		return nil, harnessFault(code, "[harness-adapters] "+message)
 	}
 	data, readable, err := readDeclaredLocalFile(tree, name, true)
 	switch {
@@ -676,8 +675,8 @@ func harnessAnyUnder(paths map[string]bool, root string) bool {
 }
 
 // harnessUnrecordedRefusal refuses a run that would overwrite a machine-local file no earlier generation recorded.
-// The outcome is set when the run must refuse, which happens before anything is written.
-func harnessUnrecordedRefusal(decoded *harnessConfig, tree Tree, transaction AdapterTransaction, recorded map[string]bool, format Format) *Outcome {
+// The refusal is set when the run must refuse, which happens before anything is written.
+func harnessUnrecordedRefusal(decoded *harnessConfig, tree Tree, transaction AdapterTransaction, recorded map[string]bool) *harnessRefusal {
 	local := harnessMachineLocalPaths(decoded)
 	owned := harnessRecordKeys(recorded)
 	present := map[string][]string{}
@@ -698,10 +697,9 @@ func harnessUnrecordedRefusal(decoded *harnessConfig, tree Tree, transaction Ada
 	if len(held) == 0 {
 		return nil
 	}
-	outcome := harnessRefused(format, fmt.Sprintf(
+	return harnessRefused(fmt.Sprintf(
 		"generation would overwrite files that differ from its adapters, and no earlier generation recorded `%s`: move or delete them, then run this again",
 		strings.Join(sortedHarnessNames(held), "`, `")))
-	return &outcome
 }
 
 // harnessLeftNotes names every file in a machine-local family folder that RHINO neither generates nor removes.
@@ -721,11 +719,10 @@ func harnessLeftNotes(decoded *harnessConfig, tree Tree, plan *harnessPlanResult
 }
 
 // harnessTrackedRefusal refuses a --local run that would write or remove a path Git tracks, or that cannot ask. The
-// outcome is set when the run must refuse, which happens before anything is written.
-func harnessTrackedRefusal(tree Tree, transaction AdapterTransaction, format Format) *Outcome {
-	refuse := func(code domain.ErrorCode, message string) *Outcome {
-		outcome := RefuseWith(format, code, "[harness-adapters] "+message)
-		return &outcome
+// refusal is set when the run must refuse, which happens before anything is written.
+func harnessTrackedRefusal(tree Tree, transaction AdapterTransaction) *harnessRefusal {
+	refuse := func(code domain.ErrorCode, message string) *harnessRefusal {
+		return harnessFault(code, "[harness-adapters] "+message)
 	}
 	const unknown = "--local cannot tell which files Git tracks: "
 	names, ok := tree.(trackedNameTree)

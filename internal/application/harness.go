@@ -15,26 +15,78 @@ import (
 	"github.com/wahidyankf/rhino/internal/domain"
 )
 
+// harnessRefusal is why a harness command did not complete. A generation run
+// that already gathered warnings or notes carries them with its refusal.
+type harnessRefusal struct {
+	code        domain.ErrorCode
+	message     string
+	annotations harnessAnnotations
+}
+
+// harnessAnnotations are the warnings and notes one run gathered.
+type harnessAnnotations struct {
+	warnings []string
+	notes    []string
+}
+
+// harnessValidation is what one adapter validation found.
+type harnessValidation struct {
+	differences []string
+	notes       []string
+}
+
+// harnessFault builds a refusal under a closed code.
+func harnessFault(code domain.ErrorCode, message string) *harnessRefusal {
+	return &harnessRefusal{code: code, message: message}
+}
+
+// harnessRefused is a run the harness rules refuse.
+func harnessRefused(reason string) *harnessRefusal {
+	return harnessFault(domain.HarnessRefused, "[harness-adapters] "+reason)
+}
+
+// harnessUnusable is a run an unusable configuration refuses, named as a
+// refused report names it.
+func harnessUnusable(category, reason string) *harnessRefusal {
+	return harnessFault(domain.ConfigUnusable, "["+category+"] "+reason)
+}
+
+// harnessDecodeRefused is a configuration refusal. An omitted group already
+// carries its own prefix, and a structural refusal follows the sibling
+// convention of naming only the offending key. A semantic tier refusal names
+// the asking leaf, the way the oracle's parse errors do.
+func harnessDecodeRefused(category string, refusal *RefusalError) *harnessRefusal {
+	if strings.HasPrefix(refusal.Message, "[harness-adapters]") {
+		return harnessFault(refusal.Code, refusal.Message)
+	}
+	if strings.HasPrefix(refusal.Message, config.Path+": ") {
+		return harnessUnusable(category, refusal.Message)
+	}
+	return harnessFault(refusal.Code, refusal.Message)
+}
+
 // Entry points. Validation reads the model each binding recorded and never
 // starts the declared command; generation resolves through the one boundary
 // that may start it.
 
-func harnessValidate(document *config.Document, tree Tree, format Format) Outcome {
+// checkHarness reports the adapters that differ from what generation would
+// write, and the gap notes.
+func checkHarness(document *config.Document, tree Tree) (harnessValidation, *harnessRefusal) {
 	decoded, refusal := decodeHarness(document)
 	if refusal != nil {
-		return harnessDecodeRefused("harness-adapters-validate", format, refusal)
+		return harnessValidation{}, harnessDecodeRefused("harness-adapters-validate", refusal)
 	}
 	inputs, reason, failed := harnessGather(decoded, tree)
 	if failed {
-		return harnessRefused(format, reason)
+		return harnessValidation{}, harnessRefused(reason)
 	}
 	plan, reason, failed := harnessPlan(decoded, inputs, tree, closedModelResolver{}, true)
 	if failed {
-		return harnessRefused(format, reason)
+		return harnessValidation{}, harnessRefused(reason)
 	}
 	excluded, excludesErr := document.ScanExcludeDirectories()
 	if excludesErr != nil {
-		return reportRefused("harness-adapters-validate", format, excludesErr.Error())
+		return harnessValidation{}, harnessUnusable("harness-adapters-validate", excludesErr.Error())
 	}
 	if decoded.localFiles != nil {
 		plan = harnessCommittedPlan(decoded, plan)
@@ -42,24 +94,20 @@ func harnessValidate(document *config.Document, tree Tree, format Format) Outcom
 	differences := harnessDifferences(tree, plan)
 	contextFile, contextExample, contextErr := harnessContextFiles(document, decoded)
 	if contextErr != nil {
-		return RefuseWith(format, domain.ConfigUnusable, contextErr.Error())
+		return harnessValidation{}, harnessFault(domain.ConfigUnusable, contextErr.Error())
 	}
-	markers, refusalOutcome, failed := harnessStaleMarkers(decoded, tree, plan, excluded, format)
-	if failed {
-		return refusalOutcome
+	markers, refused := harnessMarkerScan(decoded, tree, plan, excluded)
+	if refused != nil {
+		return harnessValidation{}, refused
 	}
 	differences = append(differences, markers...)
 	local, notes, err := harnessLocalFindings(decoded, tree, inputs.sources, contextFile, contextExample)
 	if err != nil {
-		return RefuseWith(format, domain.RepositoryUnusable, "[harness-adapters] "+err.Error())
+		return harnessValidation{}, harnessFault(domain.RepositoryUnusable, "[harness-adapters] "+err.Error())
 	}
 	differences = append(differences, local...)
 	sort.Strings(differences)
-	outcome := harnessClean(format, "canonical adapter validation is clean")
-	if len(differences) != 0 {
-		outcome = harnessFindings(format, differences)
-	}
-	return harnessAnnotated(outcome, nil, notes)
+	return harnessValidation{differences: differences, notes: notes}, nil
 }
 
 // harnessLocalFindings reports the machine-local example and tracked-file
@@ -79,28 +127,15 @@ func harnessLocalFindings(decoded *harnessConfig, tree Tree, sources []harnessSo
 	return append(examples, tracked...), harnessGapNotes(decoded.profiles, sources), nil
 }
 
-// harnessAnnotated puts a run's warnings and notes ahead of its own standard error.
-func harnessAnnotated(outcome Outcome, warnings, notes []string) Outcome {
-	var out strings.Builder
-	for _, warning := range warnings {
-		out.WriteString("[harness-adapters] warning: " + warning + "\n")
-	}
-	for _, note := range notes {
-		out.WriteString("[harness-adapters] note: " + note + "\n")
-	}
-	outcome.Stderr = out.String() + outcome.Stderr
-	return outcome
-}
-
-// harnessGenerate writes the planned adapters. With localOnly set it writes only the machine-local families, which
+// generateHarness writes the planned adapters. With localOnly set it writes only the machine-local families, which
 // a repository has when it declares harness.machine-local.
-func harnessGenerate(document *config.Document, tree Tree, adapters AdapterStore, models ModelResolver, localOnly bool, format Format) Outcome {
+func generateHarness(document *config.Document, tree Tree, adapters AdapterStore, models ModelResolver, localOnly bool) (harnessAnnotations, *harnessRefusal) {
 	decoded, refusal := decodeHarness(document)
 	if refusal != nil {
-		return harnessDecodeRefused("harness-adapters-generate", format, refusal)
+		return harnessAnnotations{}, harnessDecodeRefused("harness-adapters-generate", refusal)
 	}
 	if localOnly && decoded.localFiles == nil {
-		return RefuseWith(format, domain.ConfigUndeclared,
+		return harnessAnnotations{}, harnessFault(domain.ConfigUndeclared,
 			"[harness-adapters] --local needs the harness `machine-local` group, and "+config.Path+" does not declare it")
 	}
 	if adapters == nil {
@@ -109,26 +144,27 @@ func harnessGenerate(document *config.Document, tree Tree, adapters AdapterStore
 	if models == nil {
 		models = closedModelResolver{}
 	}
-	run := &harnessGeneration{decoded: decoded, tree: tree, plan: nil, format: format, localOnly: localOnly, notes: nil}
+	run := &harnessGeneration{decoded: decoded, tree: tree, plan: nil, localOnly: localOnly, notes: nil}
 	if refused := run.prepare(models); refused != nil {
-		return *refused
+		return harnessAnnotations{}, refused
 	}
 	markers, refused := run.staleMarkers(document)
 	if refused != nil {
-		return *refused
+		return harnessAnnotations{}, refused
 	}
-	if refused := run.write(adapters); refused != nil {
-		return *refused
+	if refused = run.write(adapters); refused != nil {
+		return harnessAnnotations{}, refused
 	}
 	// Generation owns only its families and exact files, so it cannot clear
 	// a marker elsewhere. It writes what it owns, then refuses with the harness
 	// code while a marker remains: exit 2, not the validator's exit 1, because
 	// the run changed files and left the repository in a state it refuses.
-	outcome := harnessClean(format, "canonical adapter generation is current")
 	if len(markers) != 0 {
-		outcome = harnessRefused(format, "generation wrote its adapters, but these generated markers remain: "+strings.Join(markers, "; "))
+		refused = harnessRefused("generation wrote its adapters, but these generated markers remain: " + strings.Join(markers, "; "))
+		refused.annotations = run.annotations()
+		return harnessAnnotations{}, refused
 	}
-	return harnessAnnotated(outcome, run.plan.warnings, run.notes)
+	return run.annotations(), nil
 }
 
 // harnessGeneration carries one generation run through its steps.
@@ -136,21 +172,24 @@ type harnessGeneration struct {
 	decoded   *harnessConfig
 	tree      Tree
 	plan      *harnessPlanResult
-	format    Format
 	localOnly bool
 	notes     []string
 }
 
+// annotations are the plan's warnings and the notes gathered so far.
+func (run *harnessGeneration) annotations() harnessAnnotations {
+	return harnessAnnotations{warnings: run.plan.warnings, notes: run.notes}
+}
+
 // prepare gathers the sources, applies the machine-local overlay when the
 // harness declares one, and plans the adapters.
-func (run *harnessGeneration) prepare(models ModelResolver) *Outcome {
+func (run *harnessGeneration) prepare(models ModelResolver) *harnessRefusal {
 	inputs, reason, failed := harnessGather(run.decoded, run.tree)
 	if failed {
-		refused := harnessRefused(run.format, reason)
-		return &refused
+		return harnessRefused(reason)
 	}
 	if run.decoded.localFiles != nil {
-		overlay, refused := loadHarnessOverlay(run.decoded, run.tree, inputs.sources, run.format)
+		overlay, refused := loadHarnessOverlay(run.decoded, run.tree, inputs.sources)
 		if refused != nil {
 			return refused
 		}
@@ -164,8 +203,7 @@ func (run *harnessGeneration) prepare(models ModelResolver) *Outcome {
 	}
 	plan, reason, failed := harnessPlan(run.decoded, inputs, run.tree, models, false)
 	if failed {
-		refused := harnessRefused(run.format, reason)
-		return &refused
+		return harnessRefused(reason)
 	}
 	run.plan = plan
 	return nil
@@ -174,29 +212,23 @@ func (run *harnessGeneration) prepare(models ModelResolver) *Outcome {
 // staleMarkers finds the generated markers outside generation's reach. It
 // reads before anything is written, so a marker surface that cannot be read
 // refuses the run before generation acts.
-func (run *harnessGeneration) staleMarkers(document *config.Document) ([]string, *Outcome) {
+func (run *harnessGeneration) staleMarkers(document *config.Document) ([]string, *harnessRefusal) {
 	excluded, excludesErr := document.ScanExcludeDirectories()
 	if excludesErr != nil {
-		refused := reportRefused("harness-adapters-generate", run.format, excludesErr.Error())
-		return nil, &refused
+		return nil, harnessUnusable("harness-adapters-generate", excludesErr.Error())
 	}
 	if _, _, contextErr := harnessContextFiles(document, run.decoded); contextErr != nil {
-		refused := RefuseWith(run.format, domain.ConfigUnusable, contextErr.Error())
-		return nil, &refused
+		return nil, harnessFault(domain.ConfigUnusable, contextErr.Error())
 	}
-	markers, refusalOutcome, failed := harnessStaleMarkers(run.decoded, run.tree, run.plan, excluded, run.format)
-	if failed {
-		return nil, &refusalOutcome
-	}
-	return markers, nil
+	return harnessMarkerScan(run.decoded, run.tree, run.plan, excluded)
 }
 
 // write replaces the adapters when the plan changes any.
-func (run *harnessGeneration) write(adapters AdapterStore) *Outcome {
+func (run *harnessGeneration) write(adapters AdapterStore) *harnessRefusal {
 	transaction := run.plan.transaction
 	var changed bool
 	if run.decoded.localFiles != nil {
-		var refused *Outcome
+		var refused *harnessRefusal
 		if transaction, changed, refused = run.scopedTransaction(); refused != nil {
 			return refused
 		}
@@ -207,28 +239,27 @@ func (run *harnessGeneration) write(adapters AdapterStore) *Outcome {
 		return nil
 	}
 	if err := adapters.Replace(run.tree.Root(), transaction); err != nil {
-		refused := harnessRefused(run.format, err.Error())
-		return &refused
+		return harnessRefused(err.Error())
 	}
 	return nil
 }
 
 // scopedTransaction narrows the plan to the files a machine-local run may
 // touch, and refuses a write over tracked or unrecorded files.
-func (run *harnessGeneration) scopedTransaction() (AdapterTransaction, bool, *Outcome) {
+func (run *harnessGeneration) scopedTransaction() (AdapterTransaction, bool, *harnessRefusal) {
 	recorded := harnessRecordedAdapters(run.decoded, run.tree)
 	transaction := harnessScopedTransaction(run.decoded, run.tree, run.plan, recorded, run.localOnly)
 	changed := len(transaction.Roots)+len(transaction.ExactPaths)+len(transaction.Removals) != 0
 	run.notes = append(run.notes, harnessLeftNotes(run.decoded, run.tree, run.plan, transaction.Removals)...)
 	if run.localOnly && changed {
-		if refused := harnessTrackedRefusal(run.tree, transaction, run.format); refused != nil {
-			annotated := harnessAnnotated(*refused, run.plan.warnings, run.notes)
-			return transaction, changed, &annotated
+		if refused := harnessTrackedRefusal(run.tree, transaction); refused != nil {
+			refused.annotations = run.annotations()
+			return transaction, changed, refused
 		}
 	}
-	if refused := harnessUnrecordedRefusal(run.decoded, run.tree, transaction, recorded, run.format); refused != nil {
-		annotated := harnessAnnotated(*refused, run.plan.warnings, run.notes)
-		return transaction, changed, &annotated
+	if refused := harnessUnrecordedRefusal(run.decoded, run.tree, transaction, recorded); refused != nil {
+		refused.annotations = run.annotations()
+		return transaction, changed, refused
 	}
 	return transaction, changed, nil
 }
