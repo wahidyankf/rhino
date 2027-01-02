@@ -46,7 +46,7 @@ Python runs the scan tools only. No Python source is tracked.
 - Python 3.14.11 has five open advisories: CVE-2025-12781, CVE-2025-15367, CVE-2026-19552, CVE-2026-147483, and
   CVE-2026-159501. On 2027-01-02 no released CPython had all the fixes: 3.14.11 was the newest 3.14 release, and 3.15.3,
   the newest release, still had the last three. The [waivers](./security-waivers.md#active-advisory-waivers) record each
-  one.
+  one and the repository owner's acceptance, which ends on 2027-02-01.
 - No Ruff, Pyright, or pytest. There is no Python source for them to read.
 - JavaScript lint and type checks are separate gates, `js-lint` and `js-typecheck`. `test:quick` covers Go.
 - Semgrep rule test inputs are not linted or type-checked as JavaScript. Their lines must hold the bad patterns.

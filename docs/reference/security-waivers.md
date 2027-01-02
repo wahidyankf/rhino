@@ -10,17 +10,22 @@ A waiver records the finding, the reason, where it applies, its date, and a revi
 The five findings below are in the CPython 3.14.11 interpreter that runs Semgrep and pip-audit. `pip-audit` audits the
 locked packages, not the interpreter, so it does not report them. None of them is in the shipped binary, and Python runs
 only in the scan gates. On 2027-01-02, 3.14.11 was the newest 3.14 release. The newest release, 3.15.3, has the fixes
-for the first two but not for the other three, so no released CPython was free of all five. The repository owner has not
-yet accepted these findings. Revisit all five on 2027-02-01, and move the pin as soon as a release that has the fixes is
-seven days old.
+for the first two but not for the other three, so no released CPython was free of all five.
 
-| Finding         | What it affects                                            | Dated      |
-| --------------- | ---------------------------------------------------------- | ---------- |
-| CVE-2025-12781  | `base64` decoding with `altchars` still accepts `+` or `/` | 2027-01-02 |
-| CVE-2025-15367  | `poplib` passes newlines in commands to the server         | 2027-01-02 |
-| CVE-2026-19552  | `ssl.get_server_certificate` does not check identity       | 2027-01-02 |
-| CVE-2026-147483 | `http.client` accepts multiple `Content-Length` headers    | 2027-01-02 |
-| CVE-2026-159501 | `asyncio` `start_tls` keeps data read before the upgrade   | 2027-01-02 |
+The repository owner accepted all five on 2027-01-02, until 2027-02-01. The CVE records rate four of them medium and one
+none, and the interpreter is only a tool of the two scan gates: it is never shipped. The acceptance ends on 2027-02-01,
+when the pin moves or the owner decides again. Move the pin before then as soon as a release that has the fixes is seven
+days old.
+
+| Finding         | Severity   | What it affects                                            | Dated      |
+| --------------- | ---------- | ---------------------------------------------------------- | ---------- |
+| CVE-2025-12781  | medium 6.3 | `base64` decoding with `altchars` still accepts `+` or `/` | 2027-01-02 |
+| CVE-2025-15367  | medium 5.9 | `poplib` passes newlines in commands to the server         | 2027-01-02 |
+| CVE-2026-19552  | none 0.0   | `ssl.get_server_certificate` does not check identity       | 2027-01-02 |
+| CVE-2026-147483 | medium 6.9 | `http.client` accepts multiple `Content-Length` headers    | 2027-01-02 |
+| CVE-2026-159501 | medium 6.3 | `asyncio` `start_tls` keeps data read before the upgrade   | 2027-01-02 |
+
+Severities are the CVSS 4.0 ratings in the CVE records, as read on 2027-01-02.
 
 ## Dependency Overrides
 
