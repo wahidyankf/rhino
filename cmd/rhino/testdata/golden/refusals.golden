@@ -1,0 +1,265 @@
+=== 
+$ rhino
+exit: 2
+stdout:
+stderr:
+|rhino: no command given; try `rhino --help`
+
+=== --output json
+$ rhino --output json
+exit: 2
+stdout:
+stderr:
+|{"schemaVersion":1,"error":{"code":"rhino.args.unrecognized","message":"no command given; try `rhino --help`"}}
+
+=== --json
+$ rhino --json
+exit: 2
+stdout:
+stderr:
+|{"schemaVersion":1,"error":{"code":"rhino.args.unrecognized","message":"no command given; try `rhino --help`"}}
+
+=== nothing
+$ rhino nothing
+exit: 2
+stdout:
+stderr:
+|rhino: unrecognized command `nothing`
+
+=== nothing --output json
+$ rhino nothing --output json
+exit: 2
+stdout:
+stderr:
+|{"schemaVersion":1,"error":{"code":"rhino.args.unrecognized","message":"unrecognized command `nothing`"}}
+
+=== gate nothing
+$ rhino gate nothing
+exit: 2
+stdout:
+stderr:
+|rhino: unrecognized command `gate nothing`
+
+=== gate nothing --output json
+$ rhino gate nothing --output json
+exit: 2
+stdout:
+stderr:
+|{"schemaVersion":1,"error":{"code":"rhino.args.unrecognized","message":"unrecognized command `gate nothing`"}}
+
+=== help nothing
+$ rhino help nothing
+exit: 2
+stdout:
+stderr:
+|rhino: unrecognized command `nothing`
+
+=== nothing --help --output json
+$ rhino nothing --help --output json
+exit: 2
+stdout:
+stderr:
+|{"schemaVersion":1,"error":{"code":"rhino.args.unrecognized","message":"unrecognized command `nothing`"}}
+
+=== --nothing
+$ rhino --nothing
+exit: 2
+stdout:
+stderr:
+|rhino: unrecognized option `--nothing`
+
+=== --output json --nothing
+$ rhino --output json --nothing
+exit: 2
+stdout:
+stderr:
+|{"schemaVersion":1,"error":{"code":"rhino.args.unrecognized","message":"unrecognized option `--nothing`"}}
+
+=== --nothing --json
+$ rhino --nothing --json
+exit: 2
+stdout:
+stderr:
+|rhino: unrecognized option `--nothing`
+
+=== gate list --apply
+$ rhino gate list --apply
+exit: 2
+stdout:
+stderr:
+|rhino: `--apply` is not accepted by `gate list`
+
+=== gate list --apply --output json
+$ rhino gate list --apply --output json
+exit: 2
+stdout:
+stderr:
+|{"schemaVersion":1,"error":{"code":"rhino.args.unrecognized","message":"`--apply` is not accepted by `gate list`"}}
+
+=== md naming validate --file one.md
+$ rhino md naming validate --file one.md
+exit: 2
+stdout:
+stderr:
+|rhino: `--file` is not accepted by `md naming validate`
+
+=== env pull --overwrite
+$ rhino env pull --overwrite
+exit: 2
+stdout:
+stderr:
+|rhino: `--overwrite` is not accepted by `env pull`
+
+=== version --force
+$ rhino version --force
+exit: 2
+stdout:
+stderr:
+|rhino: `--force` is not accepted by `version`
+
+=== gate list --json
+$ rhino gate list --json
+exit: 2
+stdout:
+stderr:
+|rhino: `--json` is not accepted by `gate list`
+
+=== gate list --output yaml
+$ rhino gate list --output yaml
+exit: 2
+stdout:
+stderr:
+|rhino: `--output yaml` is not a format this build writes; expected `text` or `json`
+
+=== gate list --output
+$ rhino gate list --output
+exit: 2
+stdout:
+stderr:
+|rhino: `--output` needs a value
+
+=== gate list --root
+$ rhino gate list --root
+exit: 2
+stdout:
+stderr:
+|rhino: `--root` needs a value
+
+=== version --output yaml --json
+$ rhino version --output yaml --json
+exit: 2
+stdout:
+stderr:
+|{"schemaVersion":1,"error":{"code":"rhino.args.unrecognized","message":"`--output yaml` is not a format this build writes; expected `text` or `json`"}}
+
+=== version --json --output text
+$ rhino version --json --output text
+exit: 2
+stdout:
+stderr:
+|rhino: `--json` and `--output text` ask for different things
+
+=== md mermaid validate --file ../out.md
+$ rhino md mermaid validate --file ../out.md
+exit: 2
+stdout:
+stderr:
+|rhino: `--file ../out.md` escapes the repository root
+
+=== md mermaid validate --file /one.md --output json
+$ rhino md mermaid validate --file /one.md --output json
+exit: 2
+stdout:
+stderr:
+|{"schemaVersion":1,"error":{"code":"rhino.path.escapes-root","message":"`--file /one.md` is absolute, and a selection is relative to the repository root"}}
+
+=== governance directory-map validate --directory ../out
+$ rhino governance directory-map validate --directory ../out
+exit: 2
+stdout:
+stderr:
+|rhino: `--directory ../out` escapes the repository root
+
+=== env pull --entry ../out
+$ rhino env pull --entry ../out
+exit: 2
+stdout:
+stderr:
+|rhino: `--entry ../out` escapes the repository root
+
+=== gate run --surface manual --base aaaaaaa
+$ rhino gate run --surface manual --base aaaaaaa
+exit: 2
+stdout:
+stderr:
+|rhino: `--base` and `--head` must be supplied together
+
+=== env validate --root nowhere
+$ rhino env validate --root nowhere
+exit: 2
+stdout:
+stderr:
+|rhino: `--root nowhere` names nothing usable
+
+=== env validate --root nowhere --output json
+$ rhino env validate --root nowhere --output json
+exit: 2
+stdout:
+stderr:
+|{"schemaVersion":1,"error":{"code":"rhino.repository.unusable","message":"`--root nowhere` names nothing usable"}}
+
+=== --version
+$ rhino --version
+exit: 0
+stdout:
+|<version>
+stderr:
+
+=== -V
+$ rhino -V
+exit: 0
+stdout:
+|<version>
+stderr:
+
+=== --version --output json
+$ rhino --version --output json
+exit: 0
+stdout:
+|{"schemaVersion":1,"version":"<version>","commit":"<commit>"}
+stderr:
+
+=== version --json
+$ rhino version --json
+exit: 0
+stdout:
+|{"schemaVersion":1,"version":"<version>","commit":"<commit>"}
+stderr:
+
+=== --quiet --verbose --no-color version
+$ rhino --quiet --verbose --no-color version
+exit: 0
+stdout:
+|<version>
+stderr:
+
+=== -- version
+$ rhino -- version
+exit: 0
+stdout:
+|<version>
+stderr:
+
+=== another root
+$ rhino repo-config validate --root inner
+exit: 0
+stdout:
+|[repo-config] checked 1 configuration file, no findings
+stderr:
+
+=== empty argument
+$ rhino ""
+exit: 2
+stdout:
+stderr:
+|rhino: unrecognized command ``

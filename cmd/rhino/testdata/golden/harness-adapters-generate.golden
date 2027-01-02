@@ -1,0 +1,55 @@
+=== first generation (text)
+$ rhino harness adapters generate
+exit: 0
+stdout:
+|[harness-adapters] canonical adapter generation is current
+stderr:
+
+=== first generation (json)
+$ rhino harness adapters generate --output json
+exit: 0
+stdout:
+|{"schemaVersion":1,"command":"harness-adapters","status":"clean","message":"canonical adapter generation is current"}
+stderr:
+
+=== no canonical source (text)
+$ rhino harness adapters generate
+exit: 2
+stdout:
+stderr:
+|rhino: [harness-adapters] canonical source `AGENTS.md` is missing
+
+=== no canonical source (json)
+$ rhino harness adapters generate --output json
+exit: 2
+stdout:
+stderr:
+|{"schemaVersion":1,"error":{"code":"rhino.harness.refused","message":"[harness-adapters] canonical source `AGENTS.md` is missing"}}
+
+=== local only without local policy (text)
+$ rhino harness adapters generate --local
+exit: 2
+stdout:
+stderr:
+|rhino: [harness-adapters] --local needs the harness `machine-local` group, and repo-config.yml does not declare it
+
+=== local only without local policy (json)
+$ rhino harness adapters generate --local --output json
+exit: 2
+stdout:
+stderr:
+|{"schemaVersion":1,"error":{"code":"rhino.config.undeclared","message":"[harness-adapters] --local needs the harness `machine-local` group, and repo-config.yml does not declare it"}}
+
+=== undeclared (text)
+$ rhino harness adapters generate
+exit: 2
+stdout:
+stderr:
+|rhino: [harness-adapters] harness: no adapter profiles are declared
+
+=== undeclared (json)
+$ rhino harness adapters generate --output json
+exit: 2
+stdout:
+stderr:
+|{"schemaVersion":1,"error":{"code":"rhino.config.undeclared","message":"[harness-adapters] harness: no adapter profiles are declared"}}

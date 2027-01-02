@@ -1,0 +1,45 @@
+=== clean (text)
+$ rhino md frontmatter validate
+exit: 0
+stdout:
+|[frontmatter] checked 1 file, no findings
+|[frontmatter] scanned one.md
+stderr:
+
+=== clean (json)
+$ rhino md frontmatter validate --output json
+exit: 0
+stdout:
+|{"schemaVersion":1,"command":"frontmatter","exitCode":0,"subject":"file","inspected":1,"scanned":["one.md"],"notes":[],"violations":[]}
+stderr:
+
+=== findings (text)
+$ rhino md frontmatter validate
+exit: 1
+stdout:
+|[frontmatter] checked 1 file, 2 findings
+|[frontmatter] scanned one.md
+stderr:
+|[frontmatter] one.md:1: front matter declares no `title`
+|[frontmatter] one.md:2: `updated` is a key this surface forbids
+
+=== findings (json)
+$ rhino md frontmatter validate --output json
+exit: 1
+stdout:
+|{"schemaVersion":1,"command":"frontmatter","exitCode":1,"subject":"file","inspected":1,"scanned":["one.md"],"notes":[],"violations":[{"kind":"missing-frontmatter-key","path":"one.md","message":"front matter declares no `title`","line":1},{"kind":"forbidden-frontmatter-key","path":"one.md","message":"`updated` is a key this surface forbids","line":2}]}
+stderr:
+
+=== undeclared (text)
+$ rhino md frontmatter validate
+exit: 2
+stdout:
+stderr:
+|rhino: [frontmatter] policies.markdown.frontmatter is not declared, and RHINO holds no default for it
+
+=== undeclared (json)
+$ rhino md frontmatter validate --output json
+exit: 2
+stdout:
+stderr:
+|{"schemaVersion":1,"error":{"code":"rhino.config.undeclared","message":"[frontmatter] policies.markdown.frontmatter is not declared, and RHINO holds no default for it"}}

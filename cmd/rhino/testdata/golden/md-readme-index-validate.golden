@@ -1,0 +1,46 @@
+=== indexed (text)
+$ rhino md readme-index validate
+exit: 0
+stdout:
+|[readme-index] checked 1 directory, no findings
+|[readme-index] scanned docs/README.md
+stderr:
+
+=== indexed (json)
+$ rhino md readme-index validate --output json
+exit: 0
+stdout:
+|{"schemaVersion":1,"command":"readme-index","exitCode":0,"subject":"directory","inspected":1,"scanned":["docs/README.md"],"notes":[],"violations":[]}
+stderr:
+
+=== findings (text)
+$ rhino md readme-index validate
+exit: 1
+stdout:
+|[readme-index] checked 2 directories, 3 findings
+|[readme-index] scanned docs/README.md
+stderr:
+|[readme-index] docs/README.md: a README index in the declared tree omits a direct child (child=docs/one.md)
+|[readme-index] docs/README.md: a README index link resolves to nothing in the repository (target=docs/gone.md)
+|[readme-index] docs/part/README.md: a directory in the declared tree has no README index
+
+=== findings (json)
+$ rhino md readme-index validate --output json
+exit: 1
+stdout:
+|{"schemaVersion":1,"command":"readme-index","exitCode":1,"subject":"directory","inspected":2,"scanned":["docs/README.md"],"notes":[],"violations":[{"kind":"missing-readme-index-child","path":"docs/README.md","message":"a README index in the declared tree omits a direct child","child":"docs/one.md"},{"kind":"missing-readme-index-target","path":"docs/README.md","message":"a README index link resolves to nothing in the repository","target":"docs/gone.md"},{"kind":"missing-readme-index","path":"docs/part/README.md","message":"a directory in the declared tree has no README index"}]}
+stderr:
+
+=== undeclared (text)
+$ rhino md readme-index validate
+exit: 2
+stdout:
+stderr:
+|rhino: [readme-index] policies.markdown.readme-index is not declared, and RHINO holds no default for it
+
+=== undeclared (json)
+$ rhino md readme-index validate --output json
+exit: 2
+stdout:
+stderr:
+|{"schemaVersion":1,"error":{"code":"rhino.config.undeclared","message":"[readme-index] policies.markdown.readme-index is not declared, and RHINO holds no default for it"}}

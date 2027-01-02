@@ -1,0 +1,60 @@
+=== clean (text)
+$ rhino governance quality-gates validate
+exit: 0
+stdout:
+|[quality-gates] checked 0 files, no findings
+stderr:
+
+=== clean (json)
+$ rhino governance quality-gates validate --output json
+exit: 0
+stdout:
+|{"schemaVersion":1,"command":"quality-gates","exitCode":0,"subject":"file","inspected":0,"scanned":[],"notes":[],"violations":[]}
+stderr:
+
+=== findings (text)
+$ rhino governance quality-gates validate
+exit: 1
+stdout:
+|[quality-gates] checked 0 files, 5 findings
+stderr:
+|[quality-gates] agents/plan-checker.md: a declared gate family has no agent here (family=plan, role=judge, agent=plan-checker, rule=QG08)
+|[quality-gates] agents/plan-fixer.md: a declared gate family has no agent here (family=plan, role=repairer, agent=plan-fixer, rule=QG08)
+|[quality-gates] workflows/quality/plan-propagation.md: a declared gate family has no file here (family=plan, rule=QG02)
+|[quality-gates] workflows/quality/plan-quality-gate.md: a declared gate family has no file here (family=plan, rule=QG02)
+|[quality-gates] workflows/stray: the workflow root holds only its README and the declared groups (rule=QG01)
+
+=== findings (json)
+$ rhino governance quality-gates validate --output json
+exit: 1
+stdout:
+|{"schemaVersion":1,"command":"quality-gates","exitCode":1,"subject":"file","inspected":0,"scanned":[],"notes":[],"violations":[{"kind":"missing-gate-agent","path":"agents/plan-checker.md","message":"a declared gate family has no agent here","family":"plan","role":"judge","agent":"plan-checker","rule":"QG08"},{"kind":"missing-gate-agent","path":"agents/plan-fixer.md","message":"a declared gate family has no agent here","family":"plan","role":"repairer","agent":"plan-fixer","rule":"QG08"},{"kind":"missing-quality-gate-file","path":"workflows/quality/plan-propagation.md","message":"a declared gate family has no file here","family":"plan","rule":"QG02"},{"kind":"missing-quality-gate-file","path":"workflows/quality/plan-quality-gate.md","message":"a declared gate family has no file here","family":"plan","rule":"QG02"},{"kind":"unexpected-workflow-entry","path":"workflows/stray","message":"the workflow root holds only its README and the declared groups","rule":"QG01"}]}
+stderr:
+
+=== cycle ceiling (text)
+$ rhino governance quality-gates validate
+exit: 2
+stdout:
+stderr:
+|rhino: [quality-gates] repo-config.yml: line 1: policies.governance.quality-gates.defaults.max-cycles: must be 1, 2, or 3; a gate never runs more than three cycles
+
+=== cycle ceiling (json)
+$ rhino governance quality-gates validate --output json
+exit: 2
+stdout:
+stderr:
+|{"schemaVersion":1,"error":{"code":"rhino.config.unusable","message":"[quality-gates] repo-config.yml: line 1: policies.governance.quality-gates.defaults.max-cycles: must be 1, 2, or 3; a gate never runs more than three cycles"}}
+
+=== undeclared (text)
+$ rhino governance quality-gates validate
+exit: 2
+stdout:
+stderr:
+|rhino: [quality-gates] policies.governance.quality-gates is not declared, and RHINO holds no default for it
+
+=== undeclared (json)
+$ rhino governance quality-gates validate --output json
+exit: 2
+stdout:
+stderr:
+|{"schemaVersion":1,"error":{"code":"rhino.config.undeclared","message":"[quality-gates] policies.governance.quality-gates is not declared, and RHINO holds no default for it"}}

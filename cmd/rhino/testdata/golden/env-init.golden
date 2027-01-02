@@ -1,0 +1,55 @@
+=== plan (text)
+$ rhino env init
+exit: 0
+stdout:
+|[environment-init] planned 1 declared targets; pass --apply to write
+stderr:
+
+=== plan (json)
+$ rhino env init --output json
+exit: 0
+stdout:
+|{"command":"environment-init","count":1,"schemaVersion":1,"status":"planned","targets":["config/app.settings"]}
+stderr:
+
+=== apply (text)
+$ rhino env init --apply
+exit: 0
+stdout:
+|[environment-init] created declared targets
+stderr:
+
+=== apply (json)
+$ rhino env init --apply --output json
+exit: 0
+stdout:
+|{"command":"environment-init","count":1,"schemaVersion":1,"status":"completed","targets":["config/app.settings"]}
+stderr:
+
+=== target exists (text)
+$ rhino env init --apply
+exit: 2
+stdout:
+stderr:
+|rhino: environment target `config/app.settings` already exists
+
+=== target exists (json)
+$ rhino env init --apply --output json
+exit: 2
+stdout:
+stderr:
+|{"schemaVersion":1,"error":{"code":"rhino.file.exists","message":"environment target `config/app.settings` already exists"}}
+
+=== undeclared (text)
+$ rhino env init
+exit: 2
+stdout:
+stderr:
+|rhino: environment section is not declared
+
+=== undeclared (json)
+$ rhino env init --output json
+exit: 2
+stdout:
+stderr:
+|{"schemaVersion":1,"error":{"code":"rhino.config.undeclared","message":"environment section is not declared"}}

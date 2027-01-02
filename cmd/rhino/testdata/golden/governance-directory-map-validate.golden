@@ -1,0 +1,70 @@
+=== mapped (text)
+$ rhino governance directory-map validate
+exit: 0
+stdout:
+|[directory-map] checked 1 directory, no findings
+stderr:
+
+=== mapped (json)
+$ rhino governance directory-map validate --output json
+exit: 0
+stdout:
+|{"schemaVersion":1,"command":"directory-map","exitCode":0,"subject":"directory","inspected":1,"scanned":[],"notes":[],"violations":[]}
+stderr:
+
+=== unmapped (text)
+$ rhino governance directory-map validate
+exit: 1
+stdout:
+|[directory-map] checked 1 directory, 1 finding
+stderr:
+|[directory-map] docs/README.md: missing map entry for `docs/two.md`: every direct sibling appears exactly once
+
+=== unmapped (json)
+$ rhino governance directory-map validate --output json
+exit: 1
+stdout:
+|{"schemaVersion":1,"command":"directory-map","exitCode":1,"subject":"directory","inspected":1,"scanned":[],"notes":[],"violations":[{"kind":"missing-map-entry","path":"docs/README.md","message":"missing map entry for `docs/two.md`: every direct sibling appears exactly once"}]}
+stderr:
+
+=== one directory (text)
+$ rhino governance directory-map validate --directory docs
+exit: 0
+stdout:
+|[directory-map] checked 1 directory, no findings
+stderr:
+
+=== one directory (json)
+$ rhino governance directory-map validate --directory docs --output json
+exit: 0
+stdout:
+|{"schemaVersion":1,"command":"directory-map","exitCode":0,"subject":"directory","inspected":1,"scanned":[],"notes":[],"violations":[]}
+stderr:
+
+=== absent directory (text)
+$ rhino governance directory-map validate --directory nowhere
+exit: 2
+stdout:
+stderr:
+|rhino: [directory-map] nowhere is not a directory in this repository
+
+=== absent directory (json)
+$ rhino governance directory-map validate --directory nowhere --output json
+exit: 2
+stdout:
+stderr:
+|{"schemaVersion":1,"error":{"code":"rhino.file.missing","message":"[directory-map] nowhere is not a directory in this repository"}}
+
+=== undeclared (text)
+$ rhino governance directory-map validate
+exit: 2
+stdout:
+stderr:
+|rhino: [directory-map] policies.governance.directory-map is not declared, and RHINO holds no default for it
+
+=== undeclared (json)
+$ rhino governance directory-map validate --output json
+exit: 2
+stdout:
+stderr:
+|{"schemaVersion":1,"error":{"code":"rhino.config.undeclared","message":"[directory-map] policies.governance.directory-map is not declared, and RHINO holds no default for it"}}

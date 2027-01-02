@@ -1,0 +1,99 @@
+=== writes (text)
+$ rhino env pull
+exit: 0
+stdout:
+|[env-pull] 1 entries: 1 written, 0 identical
+stderr:
+
+=== writes (json)
+$ rhino env pull --output json
+exit: 0
+stdout:
+|{"command":"environment-pull","count":0,"findings":[],"schemaVersion":1,"status":"completed"}
+stderr:
+
+=== identical (text)
+$ rhino env pull
+exit: 0
+stdout:
+|[env-pull] 1 entries: 0 written, 1 identical
+stderr:
+
+=== identical (json)
+$ rhino env pull --output json
+exit: 0
+stdout:
+|{"command":"environment-pull","count":0,"findings":[],"schemaVersion":1,"status":"completed"}
+stderr:
+
+=== absent item (text)
+$ rhino env pull
+exit: 1
+stdout:
+|[env-pull] 1 entries: 0 written, 0 identical, 1 flagged
+stderr:
+|[env-pull] item-missing ALPHA_KEY
+
+=== absent item (json)
+$ rhino env pull --output json
+exit: 1
+stdout:
+|{"command":"environment-pull","count":1,"findings":[{"class":"item-missing","name":"ALPHA_KEY"}],"schemaVersion":1,"status":"findings"}
+stderr:
+
+=== local file differs (text)
+$ rhino env pull
+exit: 1
+stdout:
+|[env-pull] 1 entries: 0 written, 0 identical, 1 flagged
+stderr:
+|[env-pull] local-differs config/app.env
+
+=== local file differs (json)
+$ rhino env pull --output json
+exit: 1
+stdout:
+|{"command":"environment-pull","count":1,"findings":[{"class":"local-differs","name":"config/app.env"}],"schemaVersion":1,"status":"findings"}
+stderr:
+
+=== unknown entry (text)
+$ rhino env pull --entry nothing
+exit: 2
+stdout:
+stderr:
+|rhino: `--entry nothing` names no declared vault entry
+
+=== unknown entry (json)
+$ rhino env pull --entry nothing --output json
+exit: 2
+stdout:
+stderr:
+|{"schemaVersion":1,"error":{"code":"rhino.config.undeclared","message":"`--entry nothing` names no declared vault entry"}}
+
+=== no session (text)
+$ rhino env pull
+exit: 2
+stdout:
+stderr:
+|rhino: no BW_SESSION is set; unlock the vault in your own session first
+
+=== no session (json)
+$ rhino env pull --output json
+exit: 2
+stdout:
+stderr:
+|{"schemaVersion":1,"error":{"code":"rhino.vault.unavailable","message":"no BW_SESSION is set; unlock the vault in your own session first"}}
+
+=== undeclared (text)
+$ rhino env pull
+exit: 2
+stdout:
+stderr:
+|rhino: environment vault is not declared in repo-config.yml
+
+=== undeclared (json)
+$ rhino env pull --output json
+exit: 2
+stdout:
+stderr:
+|{"schemaVersion":1,"error":{"code":"rhino.config.undeclared","message":"environment vault is not declared in repo-config.yml"}}

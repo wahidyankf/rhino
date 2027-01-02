@@ -1,0 +1,55 @@
+=== copies (text)
+$ rhino env backup --dir backup
+exit: 0
+stdout:
+|[environment-backup] completed 1 declared files into backup
+stderr:
+
+=== copies (json)
+$ rhino env backup --dir backup --output json
+exit: 0
+stdout:
+|{"command":"environment-backup","count":1,"destination":"backup","files":["backup/config/app.settings"],"schemaVersion":1,"status":"completed"}
+stderr:
+
+=== no target (text)
+$ rhino env backup --dir backup
+exit: 2
+stdout:
+stderr:
+|rhino: environment target `config/app.settings` is missing
+
+=== no target (json)
+$ rhino env backup --dir backup --output json
+exit: 2
+stdout:
+stderr:
+|{"schemaVersion":1,"error":{"code":"rhino.file.missing","message":"environment target `config/app.settings` is missing"}}
+
+=== no destination (text)
+$ rhino env backup
+exit: 2
+stdout:
+stderr:
+|rhino: environment backup requires --dir
+
+=== no destination (json)
+$ rhino env backup --output json
+exit: 2
+stdout:
+stderr:
+|{"schemaVersion":1,"error":{"code":"rhino.args.incomplete","message":"environment backup requires --dir"}}
+
+=== undeclared (text)
+$ rhino env backup --dir backup
+exit: 2
+stdout:
+stderr:
+|rhino: environment section is not declared
+
+=== undeclared (json)
+$ rhino env backup --dir backup --output json
+exit: 2
+stdout:
+stderr:
+|{"schemaVersion":1,"error":{"code":"rhino.config.undeclared","message":"environment section is not declared"}}

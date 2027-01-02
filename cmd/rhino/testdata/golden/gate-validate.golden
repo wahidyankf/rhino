@@ -1,0 +1,41 @@
+=== valid (text)
+$ rhino gate validate
+exit: 0
+stdout:
+|[gate] lifecycle configuration is valid
+stderr:
+
+=== valid (json)
+$ rhino gate validate --output json
+exit: 0
+stdout:
+|{"schemaVersion":1,"command":["gate","validate"],"result":"clean"}
+stderr:
+
+=== unknown surface (text)
+$ rhino gate validate
+exit: 2
+stdout:
+stderr:
+|rhino: [gate-validate] repo-config.yml: run-on surface `ci` is retired; declare a lifecycle surface
+
+=== unknown surface (json)
+$ rhino gate validate --output json
+exit: 2
+stdout:
+stderr:
+|{"schemaVersion":1,"error":{"code":"rhino.config.unusable","message":"[gate-validate] repo-config.yml: run-on surface `ci` is retired; declare a lifecycle surface"}}
+
+=== undeclared (text)
+$ rhino gate validate
+exit: 2
+stdout:
+stderr:
+|rhino: [gate-validate] gates section is not declared, and RHINO holds no default for it
+
+=== undeclared (json)
+$ rhino gate validate --output json
+exit: 2
+stdout:
+stderr:
+|{"schemaVersion":1,"error":{"code":"rhino.config.undeclared","message":"[gate-validate] gates section is not declared, and RHINO holds no default for it"}}

@@ -1,0 +1,44 @@
+=== within (text)
+$ rhino governance word-budget validate
+exit: 0
+stdout:
+|[word-budget] checked 1 file, no findings
+|[word-budget] scanned one.md
+stderr:
+
+=== within (json)
+$ rhino governance word-budget validate --output json
+exit: 0
+stdout:
+|{"schemaVersion":1,"command":"word-budget","exitCode":0,"subject":"file","inspected":1,"scanned":["one.md"],"notes":[],"violations":[]}
+stderr:
+
+=== over (text)
+$ rhino governance word-budget validate
+exit: 1
+stdout:
+|[word-budget] checked 1 file, 1 finding
+|[word-budget] scanned one.md
+stderr:
+|[word-budget] one.md: is longer than its declared word budget (words=6, limit=4)
+
+=== over (json)
+$ rhino governance word-budget validate --output json
+exit: 1
+stdout:
+|{"schemaVersion":1,"command":"word-budget","exitCode":1,"subject":"file","inspected":1,"scanned":["one.md"],"notes":[],"violations":[{"kind":"word-limit-exceeded","path":"one.md","message":"is longer than its declared word budget","words":6,"limit":4}]}
+stderr:
+
+=== undeclared (text)
+$ rhino governance word-budget validate
+exit: 2
+stdout:
+stderr:
+|rhino: [word-budget] policies.governance.word-budget is not declared, and RHINO holds no default for it
+
+=== undeclared (json)
+$ rhino governance word-budget validate --output json
+exit: 2
+stdout:
+stderr:
+|{"schemaVersion":1,"error":{"code":"rhino.config.undeclared","message":"[word-budget] policies.governance.word-budget is not declared, and RHINO holds no default for it"}}

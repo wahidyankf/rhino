@@ -15,4 +15,4 @@ command boundary:
 
 `layers_test.go` and `layers_integration_test.go` check the dependency rule: every package has one layer, and each layer
 imports only the layers it may. `boundary_test.go` and `boundary_integration_test.go` check the reach of the validator
-cores.
+cores: every directory under `internal/` with a `domain` or `application` segment.

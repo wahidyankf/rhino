@@ -1,0 +1,44 @@
+=== clean (text)
+$ rhino convention emoji validate
+exit: 0
+stdout:
+|[emoji] checked 1 file, no findings
+|[emoji] scanned config/a.json
+stderr:
+
+=== clean (json)
+$ rhino convention emoji validate --output json
+exit: 0
+stdout:
+|{"schemaVersion":1,"command":"emoji","exitCode":0,"subject":"file","inspected":1,"scanned":["config/a.json"],"notes":[],"violations":[]}
+stderr:
+
+=== findings (text)
+$ rhino convention emoji validate
+exit: 1
+stdout:
+|[emoji] checked 1 file, 1 finding
+|[emoji] scanned config/a.json
+stderr:
+|[emoji] config/a.json:1: holds an emoji code point (codePoint=U+1F98F)
+
+=== findings (json)
+$ rhino convention emoji validate --output json
+exit: 1
+stdout:
+|{"schemaVersion":1,"command":"emoji","exitCode":1,"subject":"file","inspected":1,"scanned":["config/a.json"],"notes":[],"violations":[{"kind":"emoji-in-prohibited-file","path":"config/a.json","message":"holds an emoji code point","line":1,"codePoint":"U+1F98F"}]}
+stderr:
+
+=== undeclared (text)
+$ rhino convention emoji validate
+exit: 2
+stdout:
+stderr:
+|rhino: [emoji] policies.conventions.emoji is not declared, and RHINO holds no default for it
+
+=== undeclared (json)
+$ rhino convention emoji validate --output json
+exit: 2
+stdout:
+stderr:
+|{"schemaVersion":1,"error":{"code":"rhino.config.undeclared","message":"[emoji] policies.conventions.emoji is not declared, and RHINO holds no default for it"}}

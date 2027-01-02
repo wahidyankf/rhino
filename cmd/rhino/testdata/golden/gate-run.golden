@@ -1,0 +1,174 @@
+=== passing gate (text)
+$ rhino gate run --surface manual --entry passes
+exit: 0
+stdout:
+|[gate] passes passed
+stderr:
+
+=== passing gate (json)
+$ rhino gate run --surface manual --entry passes --output json
+exit: 0
+stdout:
+|{"changes":[],"command":["gate","run"],"completed":["passes"],"findings":[],"metadata":{"gates":["passes"]},"result":"clean","schemaVersion":1,"summary":{"changed":0,"findings":0,"scanned":1},"surface":"manual"}
+stderr:
+
+=== failing gate (text)
+$ rhino gate run --surface manual --entry passes --entry fails
+exit: 1
+stdout:
+|[gate] passes passed
+|[gate] fails failed
+stderr:
+|[gate] fails reported a finding at manual
+
+=== failing gate (json)
+$ rhino gate run --surface manual --entry passes --entry fails --output json
+exit: 1
+stdout:
+|{"changes":[],"command":["gate","run"],"completed":["passes"],"findings":[],"metadata":{"gates":["passes"]},"result":"findings","schemaVersion":1,"summary":{"changed":0,"findings":1,"scanned":1},"surface":"manual"}
+stderr:
+|[gate] fails reported a finding at manual
+
+=== child output (text)
+$ rhino gate run --surface manual --entry speaks
+exit: 0
+stdout:
+|[gate] speaks passed
+stderr:
+
+=== child output (json)
+$ rhino gate run --surface manual --entry speaks --output json
+exit: 0
+stdout:
+|{"changes":[],"command":["gate","run"],"completed":["speaks"],"findings":[],"metadata":{"gates":["speaks"]},"result":"clean","schemaVersion":1,"summary":{"changed":0,"findings":0,"scanned":1},"surface":"manual"}
+stderr:
+
+=== child not found (text)
+$ rhino gate run --surface manual --entry absent
+exit: 127
+stdout:
+stderr:
+|[gate] absent could not run
+|rhino: gate `absent`: executable was not found
+
+=== child not found (json)
+$ rhino gate run --surface manual --entry absent --output json
+exit: 127
+stdout:
+stderr:
+|{"schemaVersion":1,"error":{"code":"rhino.gate.child-not-found","message":"gate `absent`: executable was not found"}}
+
+=== child not executable (text)
+$ rhino gate run --surface manual --entry inert
+exit: 126
+stdout:
+stderr:
+|[gate] inert could not run
+|rhino: gate `inert`: executable could not be executed
+
+=== child not executable (json)
+$ rhino gate run --surface manual --entry inert --output json
+exit: 126
+stdout:
+stderr:
+|{"schemaVersion":1,"error":{"code":"rhino.gate.child-not-executable","message":"gate `inert`: executable could not be executed"}}
+
+=== child ended by a signal (text)
+$ rhino gate run --surface manual --entry killed
+exit: 1
+stdout:
+|[gate] killed failed
+stderr:
+|[gate] killed reported a finding at manual
+
+=== child ended by a signal (json)
+$ rhino gate run --surface manual --entry killed --output json
+exit: 1
+stdout:
+|{"changes":[],"command":["gate","run"],"completed":[],"findings":[],"metadata":{"gates":[]},"result":"findings","schemaVersion":1,"summary":{"changed":0,"findings":1,"scanned":0},"surface":"manual"}
+stderr:
+|[gate] killed reported a finding at manual
+
+=== surface with no gate (text)
+$ rhino gate run --surface main
+exit: 0
+stdout:
+stderr:
+
+=== surface with no gate (json)
+$ rhino gate run --surface main --output json
+exit: 0
+stdout:
+|{"changes":[],"command":["gate","run"],"completed":[],"findings":[],"metadata":{"gates":[]},"result":"clean","schemaVersion":1,"summary":{"changed":0,"findings":0,"scanned":0},"surface":"main"}
+stderr:
+
+=== no surface (text)
+$ rhino gate run
+exit: 2
+stdout:
+stderr:
+|rhino: `--surface` must name one of pre-commit, commit-msg, pre-push, pull-request, main, scheduled, manual
+
+=== no surface (json)
+$ rhino gate run --output json
+exit: 2
+stdout:
+stderr:
+|{"schemaVersion":1,"error":{"code":"rhino.args.incomplete","message":"`--surface` must name one of pre-commit, commit-msg, pre-push, pull-request, main, scheduled, manual"}}
+
+=== unknown surface (text)
+$ rhino gate run --surface nowhere
+exit: 2
+stdout:
+stderr:
+|rhino: `--surface` must name one of pre-commit, commit-msg, pre-push, pull-request, main, scheduled, manual
+
+=== unknown surface (json)
+$ rhino gate run --surface nowhere --output json
+exit: 2
+stdout:
+stderr:
+|{"schemaVersion":1,"error":{"code":"rhino.args.unrecognized","message":"`--surface` must name one of pre-commit, commit-msg, pre-push, pull-request, main, scheduled, manual"}}
+
+=== unknown entry (text)
+$ rhino gate run --surface manual --entry nothing
+exit: 2
+stdout:
+stderr:
+|rhino: `--entry nothing` names no gate declared on surface `manual`
+
+=== unknown entry (json)
+$ rhino gate run --surface manual --entry nothing --output json
+exit: 2
+stdout:
+stderr:
+|{"schemaVersion":1,"error":{"code":"rhino.config.undeclared","message":"`--entry nothing` names no gate declared on surface `manual`"}}
+
+=== mutation rewrites the index (text)
+$ rhino gate run --surface pre-commit
+exit: 0
+stdout:
+|[gate] rewrite changed notes/one.txt
+|[gate] rewrite passed
+stderr:
+
+=== mutation rewrites the index (json)
+$ rhino gate run --surface pre-commit --output json
+exit: 0
+stdout:
+|{"changes":["notes/one.txt"],"command":["gate","run"],"completed":["rewrite"],"findings":[],"metadata":{"gates":["rewrite"]},"result":"clean","schemaVersion":1,"summary":{"changed":1,"findings":0,"scanned":1},"surface":"pre-commit"}
+stderr:
+
+=== undeclared (text)
+$ rhino gate run --surface manual
+exit: 2
+stdout:
+stderr:
+|rhino: [gate] gates section is not declared, and RHINO holds no default for it
+
+=== undeclared (json)
+$ rhino gate run --surface manual --output json
+exit: 2
+stdout:
+stderr:
+|{"schemaVersion":1,"error":{"code":"rhino.config.undeclared","message":"[gate] gates section is not declared, and RHINO holds no default for it"}}

@@ -1,0 +1,85 @@
+=== creates (text)
+$ rhino env push
+exit: 0
+stdout:
+|[env-push] 1 entries: 1 pushed, 0 identical
+stderr:
+
+=== creates (json)
+$ rhino env push --output json
+exit: 0
+stdout:
+|{"command":"environment-push","count":0,"findings":[],"schemaVersion":1,"status":"completed"}
+stderr:
+
+=== differs (text)
+$ rhino env push
+exit: 1
+stdout:
+|[env-push] 1 entries: 0 pushed, 0 identical, 1 flagged
+stderr:
+|[env-push] vault-differs ALPHA_KEY
+
+=== differs (json)
+$ rhino env push --output json
+exit: 1
+stdout:
+|{"command":"environment-push","count":1,"findings":[{"class":"vault-differs","name":"ALPHA_KEY"}],"schemaVersion":1,"status":"findings"}
+stderr:
+
+=== overwrites (text)
+$ rhino env push --overwrite
+exit: 0
+stdout:
+|[env-push] 1 entries: 1 pushed, 0 identical
+stderr:
+
+=== overwrites (json)
+$ rhino env push --overwrite --output json
+exit: 0
+stdout:
+|{"command":"environment-push","count":0,"findings":[],"schemaVersion":1,"status":"completed"}
+stderr:
+
+=== no local file (text)
+$ rhino env push
+exit: 1
+stdout:
+|[env-push] 1 entries: 0 pushed, 0 identical, 1 flagged
+stderr:
+|[env-push] local-missing config/app.env
+
+=== no local file (json)
+$ rhino env push --output json
+exit: 1
+stdout:
+|{"command":"environment-push","count":1,"findings":[{"class":"local-missing","name":"config/app.env"}],"schemaVersion":1,"status":"findings"}
+stderr:
+
+=== no session (text)
+$ rhino env push
+exit: 2
+stdout:
+stderr:
+|rhino: no BW_SESSION is set; unlock the vault in your own session first
+
+=== no session (json)
+$ rhino env push --output json
+exit: 2
+stdout:
+stderr:
+|{"schemaVersion":1,"error":{"code":"rhino.vault.unavailable","message":"no BW_SESSION is set; unlock the vault in your own session first"}}
+
+=== undeclared (text)
+$ rhino env push
+exit: 2
+stdout:
+stderr:
+|rhino: environment vault is not declared in repo-config.yml
+
+=== undeclared (json)
+$ rhino env push --output json
+exit: 2
+stdout:
+stderr:
+|{"schemaVersion":1,"error":{"code":"rhino.config.undeclared","message":"environment vault is not declared in repo-config.yml"}}

@@ -1,0 +1,45 @@
+=== clean (text)
+$ rhino governance layers validate
+exit: 0
+stdout:
+|[layers] checked 2 governance directories, no findings
+stderr:
+
+=== clean (json)
+$ rhino governance layers validate --output json
+exit: 0
+stdout:
+|{"schemaVersion":1,"command":"layers","exitCode":0,"subject":"governance directory","inspected":2,"scanned":[],"notes":[],"violations":[]}
+stderr:
+
+=== findings (text)
+$ rhino governance layers validate
+exit: 1
+stdout:
+|[layers] checked 2 governance directories, 4 findings
+stderr:
+|[layers] gov/loose.md: the governance layer is not declared
+|[layers] gov/principles/general: a declared governance category is absent
+|[layers] gov/principles/odd: the governance category is not declared for its layer
+|[layers] gov/workflows: a declared governance layer is absent
+
+=== findings (json)
+$ rhino governance layers validate --output json
+exit: 1
+stdout:
+|{"schemaVersion":1,"command":"layers","exitCode":1,"subject":"governance directory","inspected":2,"scanned":[],"notes":[],"violations":[{"kind":"unexpected-governance-layer","path":"gov/loose.md","message":"the governance layer is not declared"},{"kind":"missing-governance-category","path":"gov/principles/general","message":"a declared governance category is absent"},{"kind":"unexpected-governance-category","path":"gov/principles/odd","message":"the governance category is not declared for its layer"},{"kind":"missing-governance-layer","path":"gov/workflows","message":"a declared governance layer is absent"}]}
+stderr:
+
+=== undeclared (text)
+$ rhino governance layers validate
+exit: 2
+stdout:
+stderr:
+|rhino: [layers] policies.governance.layers is not declared, and RHINO holds no default for it
+
+=== undeclared (json)
+$ rhino governance layers validate --output json
+exit: 2
+stdout:
+stderr:
+|{"schemaVersion":1,"error":{"code":"rhino.config.undeclared","message":"[layers] policies.governance.layers is not declared, and RHINO holds no default for it"}}

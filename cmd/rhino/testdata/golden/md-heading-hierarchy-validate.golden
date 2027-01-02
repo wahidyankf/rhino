@@ -1,0 +1,45 @@
+=== clean (text)
+$ rhino md heading-hierarchy validate
+exit: 0
+stdout:
+|[heading-hierarchy] checked 1 file, no findings
+|[heading-hierarchy] scanned one.md
+stderr:
+
+=== clean (json)
+$ rhino md heading-hierarchy validate --output json
+exit: 0
+stdout:
+|{"schemaVersion":1,"command":"heading-hierarchy","exitCode":0,"subject":"file","inspected":1,"scanned":["one.md"],"notes":[],"violations":[]}
+stderr:
+
+=== findings (text)
+$ rhino md heading-hierarchy validate
+exit: 1
+stdout:
+|[heading-hierarchy] checked 1 file, 2 findings
+|[heading-hierarchy] scanned one.md
+stderr:
+|[heading-hierarchy] one.md:3: drops from level 1 to level 3 (jump=2)
+|[heading-hierarchy] one.md:5: declares a second level-1 heading
+
+=== findings (json)
+$ rhino md heading-hierarchy validate --output json
+exit: 1
+stdout:
+|{"schemaVersion":1,"command":"heading-hierarchy","exitCode":1,"subject":"file","inspected":1,"scanned":["one.md"],"notes":[],"violations":[{"kind":"heading-level-jump","path":"one.md","message":"drops from level 1 to level 3","line":3,"jump":2},{"kind":"multiple-h1","path":"one.md","message":"declares a second level-1 heading","line":5}]}
+stderr:
+
+=== undeclared (text)
+$ rhino md heading-hierarchy validate
+exit: 2
+stdout:
+stderr:
+|rhino: [heading-hierarchy] policies.markdown.heading-hierarchy is not declared, and RHINO holds no default for it
+
+=== undeclared (json)
+$ rhino md heading-hierarchy validate --output json
+exit: 2
+stdout:
+stderr:
+|{"schemaVersion":1,"error":{"code":"rhino.config.undeclared","message":"[heading-hierarchy] policies.markdown.heading-hierarchy is not declared, and RHINO holds no default for it"}}
