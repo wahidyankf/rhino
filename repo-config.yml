@@ -604,9 +604,13 @@ gates:
           - { literal: --test }
           - { literal: --experimental-test-coverage }
           - { literal: --test-coverage-include=scripts/check-js-toolchain.mjs }
+          - {
+              literal: --test-coverage-include=scripts/lib/check-js-toolchain.mjs,
+            }
           - { literal: --test-coverage-lines=99 }
           - { literal: --test-coverage-branches=99 }
           - { literal: scripts/check-js-toolchain.test.mjs }
+          - { literal: scripts/lib/check-js-toolchain.test.mjs }
       run-on:
         pull-request:
           reason: "C6: a check outside the local hooks' allowed lists runs at pull-request only."
@@ -627,9 +631,13 @@ gates:
           - { literal: --test }
           - { literal: --experimental-test-coverage }
           - { literal: --test-coverage-include=scripts/check-tool-versions.mjs }
+          - {
+              literal: --test-coverage-include=scripts/lib/check-tool-versions.mjs,
+            }
           - { literal: --test-coverage-lines=99 }
           - { literal: --test-coverage-branches=99 }
           - { literal: scripts/check-tool-versions.test.mjs }
+          - { literal: scripts/lib/check-tool-versions.test.mjs }
       run-on:
         pull-request:
           reason: "The tool-versions checker's tests run at pull-request, where mise installs the pinned tools."

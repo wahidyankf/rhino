@@ -7,9 +7,10 @@ Surfaces: `pc` is pre-commit, `cm` is commit-msg, `pp` is pre-push, `pr` is pull
 
 The scope names what the check reads. The quick gate reads the whole tree, because it includes the static behaviour
 check. A script or script directory named without a leading directory is in `scripts/`, and "its `.test.sh` file" is the
-file of the same name with that suffix. The registry holds the full argv. A `rhino` command runs as
-`go run ./cmd/rhino <command> validate` in the registry. The Tests column names where the check's own tests are; for a
-test suite, the command is the test. The tests of a `rhino` validator are beside its code.
+file of the same name with that suffix. "Its `.test.mjs` files" are the two of that name, beside the script and in
+`lib/`. The registry holds the full argv. A `rhino` command runs as `go run ./cmd/rhino <command> validate` in the
+registry. The Tests column names where the check's own tests are; for a test suite, the command is the test. The tests
+of a `rhino` validator are beside its code.
 
 | Gate                       | Surface | Scope            | Command                          | Tests                   |
 | -------------------------- | ------- | ---------------- | -------------------------------- | ----------------------- |
@@ -47,9 +48,9 @@ test suite, the command is the test. The tests of a `rhino` validator are beside
 | gate-wiring                | pr      | hooks, workflows | `rhino gate wiring validate`     | `internal/application/` |
 | behaviour-coverage         | pr      | bindings         | `rhino behaviour coverage`       | `internal/application/` |
 | convention-emoji           | pr      | JSON, TOML, YAML | `rhino convention emoji`         | `internal/application/` |
-| js-toolchain               | pr      | toolchain, CI    | `check-js-toolchain.mjs`         | its `.test.mjs` file    |
+| js-toolchain               | pr      | toolchain, CI    | `check-js-toolchain.mjs`         | its `.test.mjs` files   |
 | js-toolchain-tests         | pr      | npm, toolchain   | `node --test`, 99% floor         | is the test suite       |
-| tool-versions              | pr      | python3, jq, uv  | `check-tool-versions.mjs`        | its `.test.mjs` file    |
+| tool-versions              | pr      | python3, jq, uv  | `check-tool-versions.mjs`        | its `.test.mjs` files   |
 | tool-versions-tests        | pr      | version check    | `node --test`, 99% floor         | is the test suite       |
 | format-staged-tests        | pr      | staged format    | `format-staged.test.sh`          | is the test suite       |
 | js-lint                    | pr      | JavaScript       | `pnpm run lint`                  | none                    |
