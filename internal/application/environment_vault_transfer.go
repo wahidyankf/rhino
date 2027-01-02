@@ -19,10 +19,7 @@
 package application
 
 import (
-	"fmt"
-	"sort"
 	"strconv"
-	"strings"
 
 	"github.com/wahidyankf/rhino/internal/application/config"
 	"github.com/wahidyankf/rhino/internal/domain"
@@ -79,7 +76,6 @@ type vaultMutation func(SecretVault) *vaultFailure
 // transfer is one run of env pull, push, or diff.
 type transfer struct {
 	operation string
-	format    Format
 	manifest  *config.VaultManifest
 	tree      Tree
 	vault     SecretVault
@@ -100,42 +96,55 @@ type localFile struct {
 	mode   uint32
 }
 
+// transferRequest is what one env pull, push, or diff run was asked to do.
+type transferRequest struct {
+	operation string
+	entries   []string
+	force     bool
+	overwrite bool
+}
+
+// transferResult is what a completed run found and counted.
+type transferResult struct {
+	operation string
+	findings  []transferFinding
+	tally     map[entryStatus]int
+}
+
 // fileModeTree is the query a tree answers for the permission bits of one
 // regular file. A path behind a link refuses, as a read of it does.
 type fileModeTree interface {
 	FileMode(path string) (uint32, *ReadError)
 }
 
-// environmentTransfer runs env pull, push, or diff. It refuses before any write
-// when the manifest breaks its rules, which include a key field other than
-// password, when the selection names no vault entry, or when the vault session
-// is not usable.
-func environmentTransfer(document *config.Document, tree Tree, ports VaultPorts, invocation *Invocation) Outcome {
-	format := invocation.Format
-	operation := strings.TrimPrefix(invocation.Category, "environment-")
-	manifest, entries, failure := transferInputs(document, ports, invocation, operation)
+// transferEnvironment runs env pull, push, or diff. It refuses before any
+// write when the manifest breaks its rules, which include a key field other
+// than password, when the selection names no vault entry, or when the vault
+// session is not usable.
+func transferEnvironment(document *config.Document, tree Tree, ports VaultPorts, request transferRequest) (transferResult, *vaultFailure) {
+	manifest, entries, failure := transferInputs(document, ports, request.entries, request.operation)
 	if failure != nil {
-		return failure.refusal(format)
+		return transferResult{}, failure
 	}
 	run := &transfer{
-		operation: operation, format: format, manifest: manifest, tree: tree,
+		operation: request.operation, manifest: manifest, tree: tree,
 		vault: ports.Vault, files: ports.Files,
-		force: invocation.Force, overwrite: invocation.Overwrite,
+		force: request.force, overwrite: request.overwrite,
 		tally: make(map[entryStatus]int),
 	}
 	if failure := run.plan(entries); failure != nil {
-		return failure.refusal(format)
+		return transferResult{}, failure
 	}
 	if failure := run.apply(); failure != nil {
-		return failure.refusal(format)
+		return transferResult{}, failure
 	}
-	return run.render()
+	return transferResult{operation: run.operation, findings: run.findings, tally: run.tally}, nil
 }
 
 // transferInputs reads the declared manifest and the selected entries, and
 // checks that the ports the operation needs are wired and the vault is
 // reachable.
-func transferInputs(document *config.Document, ports VaultPorts, invocation *Invocation, operation string) (*config.VaultManifest, []config.VaultEntry, *vaultFailure) {
+func transferInputs(document *config.Document, ports VaultPorts, selected []string, operation string) (*config.VaultManifest, []config.VaultEntry, *vaultFailure) {
 	manifest, failure := vaultManifest(document)
 	if failure != nil {
 		return nil, nil, failure
@@ -149,7 +158,7 @@ func transferInputs(document *config.Document, ports VaultPorts, invocation *Inv
 	if failure = transferUsable(manifest); failure != nil {
 		return nil, nil, failure
 	}
-	entries, failure := selectVaultEntries(manifest, invocation.Entries)
+	entries, failure := selectVaultEntries(manifest, selected)
 	switch {
 	case failure != nil:
 		return nil, nil, failure
@@ -486,68 +495,4 @@ func faultFailure(fault *VaultFault) *vaultFailure {
 		return nil
 	}
 	return &vaultFailure{code: fault.Code, message: fault.Reason, exit: fault.Exit}
-}
-
-// render maps the run to its outcome: 0 clean, 1 findings. The text form
-// prints one summary line and the findings on standard error; the JSON form
-// carries the findings in its body.
-func (t *transfer) render() Outcome {
-	findings := append([]transferFinding(nil), t.findings...)
-	sort.SliceStable(findings, func(i, j int) bool {
-		if findings[i].class != findings[j].class {
-			return findings[i].class < findings[j].class
-		}
-		return findings[i].name < findings[j].name
-	})
-	code := 0
-	if len(findings) > 0 {
-		code = 1
-	}
-	if t.format == JSON {
-		rendered := make([]string, 0, len(findings))
-		for _, finding := range findings {
-			rendered = append(rendered, fmt.Sprintf("{\"class\":%s,\"name\":%s}",
-				domain.Quote(finding.class), domain.Quote(finding.name)))
-		}
-		status := vaultStatusCompleted
-		if code == 1 {
-			status = vaultStatusFlagged
-		}
-		return Outcome{ExitCode: code, Stdout: fmt.Sprintf(
-			"{\"command\":%s,\"count\":%d,\"findings\":[%s],\"schemaVersion\":1,\"status\":%s}\n",
-			domain.Quote("environment-"+t.operation), len(findings), strings.Join(rendered, ","),
-			domain.Quote(status))}
-	}
-	var stderr strings.Builder
-	for _, finding := range findings {
-		fmt.Fprintf(&stderr, "[env-%s] %s %s\n", t.operation, finding.class, finding.name)
-	}
-	stdout := t.summary()
-	var stdoutSb478 strings.Builder
-	for _, finding := range findings {
-		if finding.class == classItemMissing && t.operation == vaultOperationDiff {
-			stdoutSb478.WriteString("[env-diff] an item is missing: sync the vault in your own session if you expect it, then diff again\n")
-			break
-		}
-	}
-	stdout += stdoutSb478.String()
-	return Outcome{ExitCode: code, Stdout: stdout, Stderr: stderr.String()}
-}
-
-// summary is the one line text mode prints first. A flagged count appears only when non-zero.
-func (t *transfer) summary() string {
-	total := t.tally[statusChanged] + t.tally[statusIdentical] + t.tally[statusFlagged]
-	var line string
-	switch t.operation {
-	case vaultOperationPull:
-		line = fmt.Sprintf("[env-pull] %d entries: %d written, %d identical", total, t.tally[statusChanged], t.tally[statusIdentical])
-	case vaultOperationPush:
-		line = fmt.Sprintf("[env-push] %d entries: %d pushed, %d identical", total, t.tally[statusChanged], t.tally[statusIdentical])
-	default:
-		line = fmt.Sprintf("[env-diff] %d entries: %d identical", total, t.tally[statusIdentical])
-	}
-	if flagged := t.tally[statusFlagged]; flagged > 0 {
-		line += fmt.Sprintf(", %d flagged", flagged)
-	}
-	return line + "\n"
 }
