@@ -56,6 +56,31 @@ pinned=0000000000000000000000000000000000000000000000000000000000000000
 } >"${work}/tree/shellcheck.lock"
 expect_refusal "cached digest mismatch" "does not match the pinned digest"
 
+# A digest tool that fails says so on stderr. The wrapper's refusal is its own message and nothing else, through either
+# tool: the second PATH holds no sha256sum, so the shasum branch runs.
+mkdir -p "${work}/failing" "${work}/bare"
+for tool in sha256sum shasum; do
+	printf '#!/bin/sh\necho "stand-in digest tool failed" >&2\nexit 1\n' >"${work}/failing/${tool}"
+	chmod 0755 "${work}/failing/${tool}"
+done
+# rm is there for the cleanup trap, which runs under this PATH when a check below fails.
+for tool in awk bash cat dirname grep rm uname; do
+	tool_path=$(command -v "${tool}")
+	ln -s "${tool_path}" "${work}/bare/${tool}"
+done
+cp "${work}/failing/shasum" "${work}/bare/shasum"
+full_path=${PATH}
+for search_path in "${work}/failing:${full_path}" "${work}/bare"; do
+	PATH=${search_path}
+	expect_refusal "failing digest tool" "does not match the pinned digest"
+	if grep -v '^\[shellcheck\] ' "${work}/stderr" >/dev/null; then
+		echo "shellcheck pin, failing digest tool: stderr carries more than the wrapper's own message" >&2
+		cat "${work}/stderr" >&2
+		exit 1
+	fi
+	PATH=${full_path}
+done
+
 # Case 2: the pin names a version and no platform archive at all, so whatever platform runs this has none.
 printf 'version=v0.11.0\n' >"${work}/tree/shellcheck.lock"
 expect_refusal "unpinned platform" "the pin declares no"

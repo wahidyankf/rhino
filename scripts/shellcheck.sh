@@ -74,9 +74,9 @@ binary="${install_dir}/shellcheck"
 # pin, so the caller refuses on the mismatch and the function itself never fails.
 digest_of() {
 	if command -v sha256sum >/dev/null 2>&1; then
-		sha256sum "$1" | awk '{ print $1 }' || true
+		sha256sum "$1" 2>/dev/null | awk '{ print $1 }' || true
 	else
-		shasum -a 256 "$1" | awk '{ print $1 }' || true
+		shasum -a 256 "$1" 2>/dev/null | awk '{ print $1 }' || true
 	fi
 }
 
