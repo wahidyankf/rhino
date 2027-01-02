@@ -44,37 +44,38 @@ type namingSurface struct {
 	hasSep    bool
 }
 
-func namingValidate(document *config.Document, tree Tree, format Format) Outcome {
+// checkNaming reports the Markdown files whose name breaks the declared style.
+func checkNaming(document *config.Document, tree Tree) *Report {
 	mapping, ok := document.PolicyGroup("markdown", validatorNaming)
 	if !ok {
-		return undeclaredPolicy(validatorNaming, subjectFile, "policies.markdown.naming", format)
+		return undeclaredReport(validatorNaming, subjectFile, "policies.markdown.naming")
 	}
 	surfaces, exempt, refusal := decodeNaming(mapping)
 	if refusal != nil {
-		return namingRefused(format, domain.ConfigUnusable, refusal.Error())
+		return namingRefused(domain.ConfigUnusable, refusal.Error())
 	}
 	globs := surfaceGlobs(surfaces)
 	if err := compileGlobs(globs); err != nil {
-		return namingRefused(format, domain.ConfigUnusable, namingSurfacesKey+": "+err.Error())
+		return namingRefused(domain.ConfigUnusable, namingSurfacesKey+": "+err.Error())
 	}
 	if err := compileGlobs(exempt); err != nil {
-		return namingRefused(format, domain.ConfigUnusable, namingExemptKey+": "+err.Error())
+		return namingRefused(domain.ConfigUnusable, namingExemptKey+": "+err.Error())
 	}
 	shared, scanErr := document.ScanExcludeDirectories()
 	if scanErr != nil {
-		return namingRefused(format, domain.ConfigUnusable, scanErr.Error())
+		return namingRefused(domain.ConfigUnusable, scanErr.Error())
 	}
 	files, surfaceErr := surfaceFiles(tree, globs, shared)
 	if surfaceErr != nil {
-		return namingRefused(format, surfaceErr.code, surfaceErr.reason)
+		return namingRefused(surfaceErr.code, surfaceErr.reason)
 	}
 	report := NewReport(validatorNaming, subjectFile)
 	for _, file := range files {
 		if err := inspectNaming(file.path, surfaces, exempt, report); err != nil {
-			return namingRefused(format, domain.ConfigUnusable, namingSurfacesKey+": "+err.Error())
+			return namingRefused(domain.ConfigUnusable, namingSurfacesKey+": "+err.Error())
 		}
 	}
-	return report.Render(format)
+	return report
 }
 
 // inspectNaming checks one reached Markdown file's name. A fragment shape is
@@ -352,9 +353,10 @@ func literalRoot(glob string) string {
 	return strings.Join(segments, "/")
 }
 
-func namingRefused(format Format, code domain.ErrorCode, reason string) Outcome {
+// namingRefused is a naming run that did not happen.
+func namingRefused(code domain.ErrorCode, reason string) *Report {
 	report := NewReport(validatorNaming, subjectFile)
 	report.Refusal = &reason
 	report.RefusalCode = code
-	return report.Render(format)
+	return report
 }

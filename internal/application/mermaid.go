@@ -17,17 +17,19 @@ import (
 	"github.com/wahidyankf/rhino/internal/domain"
 )
 
-func mermaidValidate(document *config.Document, tree Tree, files []string, stdin *string, format Format) Outcome {
+// checkMermaid reports the diagrams that break the declared accessibility and
+// legibility rules.
+func checkMermaid(document *config.Document, tree Tree, files []string, stdin *string) *Report {
 	mapping, ok := document.PolicyGroup("markdown", validatorMermaid)
 	if !ok {
-		return undeclaredPolicy(validatorMermaid, "diagram", "policies.markdown.mermaid", format)
+		return undeclaredReport(validatorMermaid, "diagram", "policies.markdown.mermaid")
 	}
 	rules, refusal := decodeMermaid(mapping)
 	if refusal != nil {
-		return mermaidRefused(format, domain.ConfigUnusable, refusal.Error())
+		return mermaidRefused(domain.ConfigUnusable, refusal.Error())
 	}
 	if reason := mermaidRulesReason(&rules); reason != "" {
-		return mermaidRefused(format, domain.FileUnreadable, reason)
+		return mermaidRefused(domain.FileUnreadable, reason)
 	}
 	// Without its own list this command reads the shared corpus; with one
 	// it reads only what that list leaves, replacing the shared scan
@@ -36,18 +38,18 @@ func mermaidValidate(document *config.Document, tree Tree, files []string, stdin
 	if !rules.hasExclude {
 		var err error
 		if shared, err = document.ScanExcludeDirectories(); err != nil {
-			return mermaidRefused(format, domain.ConfigUnusable, err.Error())
+			return mermaidRefused(domain.ConfigUnusable, err.Error())
 		}
 	}
 	selected, refused := mermaidSelect(tree, files, stdin, rules.exclude, shared, !rules.hasExclude)
 	if refused != nil {
-		return mermaidRefused(format, refused.code, refused.reason)
+		return mermaidRefused(refused.code, refused.reason)
 	}
 	report := NewReport(validatorMermaid, "diagram")
 	for _, document := range selected {
 		inspectMermaidDocument(report, document, rules)
 	}
-	return report.Render(format)
+	return report
 }
 
 // mermaidSelect resolves the narrowed selection or the declared surface.
@@ -130,4 +132,12 @@ func graphemeCount(text string) int {
 		count++
 	}
 	return count
+}
+
+// mermaidRefused is a diagram run that did not happen.
+func mermaidRefused(code domain.ErrorCode, reason string) *Report {
+	report := NewReport(validatorMermaid, "diagram")
+	report.Refusal = &reason
+	report.RefusalCode = code
+	return report
 }

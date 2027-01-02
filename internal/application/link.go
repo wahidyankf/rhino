@@ -64,30 +64,31 @@ type linkDestination struct {
 	raw  string
 }
 
-func internalLinkValidate(document *config.Document, tree Tree, format Format) Outcome {
+// checkInternalLinks reports the local links that do not resolve.
+func checkInternalLinks(document *config.Document, tree Tree) *Report {
 	mapping, ok := document.PolicyGroup("markdown", validatorInternalLink)
 	if !ok {
-		return undeclaredPolicy(validatorInternalLink, "link", "policies.markdown.internal-link", format)
+		return undeclaredReport(validatorInternalLink, "link", "policies.markdown.internal-link")
 	}
 	excluded, refusal := decodeInternalLink(mapping)
 	if refusal != nil {
-		return internalLinkRefused(format, domain.ConfigUnusable, refusal.Error())
+		return internalLinkRefused(domain.ConfigUnusable, refusal.Error())
 	}
 	if err := compileGlobs(excluded); err != nil {
-		return internalLinkRefused(format, domain.ConfigUnusable, "md-internal-link.exclude-sources: "+err.Error())
+		return internalLinkRefused(domain.ConfigUnusable, "md-internal-link.exclude-sources: "+err.Error())
 	}
 	// The shared scan exclusions select the corpus before any read: an
 	// unreadable file inside an excluded directory never refuses the run.
 	// A validator-excluded source stays readable as a link target below.
 	shared, err := document.ScanExcludeDirectories()
 	if err != nil {
-		return internalLinkRefused(format, domain.ConfigUnusable, err.Error())
+		return internalLinkRefused(domain.ConfigUnusable, err.Error())
 	}
 	report := NewReport(validatorInternalLink, "link")
 	for _, path := range scanMarkdown(tree.Files(), shared) {
 		text, absent, unreadable := readSelected(tree, path, path)
 		if unreadable != "" {
-			return internalLinkRefused(format, domain.FileUnreadable, unreadable)
+			return internalLinkRefused(domain.FileUnreadable, unreadable)
 		}
 		// An excluded source is read but not scanned for links. It stays in
 		// the corpus as a perfectly valid target for links elsewhere.
@@ -95,7 +96,7 @@ func internalLinkValidate(document *config.Document, tree Tree, format Format) O
 			inspectLinks(tree, path, text, report)
 		}
 	}
-	return report.Render(format)
+	return report
 }
 
 // inspectLinks checks each local link in one source. Inspection continues
@@ -259,9 +260,10 @@ func withoutCodeSpans(line string) string {
 	}
 }
 
-func internalLinkRefused(format Format, code domain.ErrorCode, reason string) Outcome {
+// internalLinkRefused is an internal link run that did not happen.
+func internalLinkRefused(code domain.ErrorCode, reason string) *Report {
 	report := NewReport(validatorInternalLink, "link")
 	report.Refusal = &reason
 	report.RefusalCode = code
-	return report.Render(format)
+	return report
 }

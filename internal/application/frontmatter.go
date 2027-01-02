@@ -29,32 +29,34 @@ type frontmatterEntry struct {
 	value string
 }
 
-func frontmatterValidate(document *config.Document, tree Tree, format Format) Outcome {
+// checkFrontmatter reports the governed files whose front matter breaks its
+// surface's schema.
+func checkFrontmatter(document *config.Document, tree Tree) *Report {
 	mapping, ok := document.PolicyGroup("markdown", validatorFrontmatter)
 	if !ok {
-		return undeclaredPolicy(validatorFrontmatter, subjectFile, "policies.markdown.frontmatter", format)
+		return undeclaredReport(validatorFrontmatter, subjectFile, "policies.markdown.frontmatter")
 	}
 	surfaces, refusal := decodeFrontmatter(mapping)
 	if refusal != nil {
-		return frontmatterRefused(format, domain.ConfigUnusable, refusal.Error())
+		return frontmatterRefused(domain.ConfigUnusable, refusal.Error())
 	}
 	globs := frontmatterGlobs(surfaces)
 	if err := compileGlobs(globs); err != nil {
-		return frontmatterRefused(format, domain.ConfigUnusable, "md-frontmatter.surfaces: "+err.Error())
+		return frontmatterRefused(domain.ConfigUnusable, "md-frontmatter.surfaces: "+err.Error())
 	}
 	shared, err := document.ScanExcludeDirectories()
 	if err != nil {
-		return frontmatterRefused(format, domain.ConfigUnusable, err.Error())
+		return frontmatterRefused(domain.ConfigUnusable, err.Error())
 	}
 	files, surfaceErr := surfaceFiles(tree, globs, shared)
 	if surfaceErr != nil {
-		return frontmatterRefused(format, surfaceErr.code, surfaceErr.reason)
+		return frontmatterRefused(surfaceErr.code, surfaceErr.reason)
 	}
 	report := NewReport(validatorFrontmatter, subjectFile)
 	for _, file := range files {
 		text, governed, unreadable := governedText(tree, file, globs)
 		if unreadable != "" {
-			return frontmatterRefused(format, domain.FileUnreadable, unreadable)
+			return frontmatterRefused(domain.FileUnreadable, unreadable)
 		}
 		if governed < 0 {
 			continue
@@ -63,7 +65,7 @@ func frontmatterValidate(document *config.Document, tree Tree, format Format) Ou
 		report.Inspected++
 		inspectFrontmatter(file.path, text, surfaces[governed], report)
 	}
-	return report.Render(format)
+	return report
 }
 
 // compileGlobs refuses the first glob that does not compile against a probe
@@ -358,9 +360,10 @@ func unquoted(value string) string {
 	return value
 }
 
-func frontmatterRefused(format Format, code domain.ErrorCode, reason string) Outcome {
+// frontmatterRefused is a front matter run that did not happen.
+func frontmatterRefused(code domain.ErrorCode, reason string) *Report {
 	report := NewReport(validatorFrontmatter, subjectFile)
 	report.Refusal = &reason
 	report.RefusalCode = code
-	return report.Render(format)
+	return report
 }

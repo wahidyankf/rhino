@@ -42,18 +42,20 @@ type readmeTree struct {
 	exclusions  []string
 }
 
-func readmeValidate(document *config.Document, tree Tree, format Format) Outcome {
+// checkReadmeIndex reports the declared trees whose README index is
+// incomplete.
+func checkReadmeIndex(document *config.Document, tree Tree) *Report {
 	mapping, ok := document.PolicyGroup("markdown", validatorReadmeIndex)
 	if !ok {
-		return undeclaredPolicy(validatorReadmeIndex, "directory", "policies.markdown.readme-index", format)
+		return undeclaredReport(validatorReadmeIndex, "directory", "policies.markdown.readme-index")
 	}
 	trees, refusal := decodeReadmeIndex(mapping)
 	if refusal != nil {
-		return readmeRefused(format, domain.ConfigUnusable, refusal.Error())
+		return readmeRefused(domain.ConfigUnusable, refusal.Error())
 	}
 	skipped, err := document.ScanExcludeDirectories()
 	if err != nil {
-		return readmeRefused(format, domain.ConfigUnusable, err.Error())
+		return readmeRefused(domain.ConfigUnusable, err.Error())
 	}
 	report := NewReport(validatorReadmeIndex, "directory")
 	if len(trees) > 0 {
@@ -62,10 +64,10 @@ func readmeValidate(document *config.Document, tree Tree, format Format) Outcome
 	}
 	for i := range trees {
 		if code, reason := inspectReadmeTree(&trees[i], skipped, tree, report); reason != "" {
-			return readmeRefused(format, code, reason)
+			return readmeRefused(code, reason)
 		}
 	}
-	return report.Render(format)
+	return report
 }
 
 // inspectReadmeTree checks one declared tree's index and annotations.
@@ -543,9 +545,10 @@ func IsDirectoryOf(files []string, path string) bool {
 	return false
 }
 
-func readmeRefused(format Format, code domain.ErrorCode, reason string) Outcome {
+// readmeRefused is a README index run that did not happen.
+func readmeRefused(code domain.ErrorCode, reason string) *Report {
 	report := NewReport(validatorReadmeIndex, "directory")
 	report.Refusal = &reason
 	report.RefusalCode = code
-	return report.Render(format)
+	return report
 }
