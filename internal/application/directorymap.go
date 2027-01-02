@@ -21,26 +21,28 @@ const directoryMapSection = "## Directory Map"
 // directoryMapReadme is the file a directory documents itself in.
 const directoryMapReadme = "README.md"
 
-func directoryMapValidate(document *config.Document, tree Tree, format Format, directory *string) Outcome {
+// checkDirectoryMap reports the directories a declared tree's README map
+// does not cover.
+func checkDirectoryMap(document *config.Document, tree Tree, directory *string) *Report {
 	mapping, ok := document.PolicyGroup(groupGovernance, validatorDirectoryMap)
 	if !ok {
-		return undeclaredPolicy(validatorDirectoryMap, "directory", "policies.governance.directory-map", format)
+		return undeclaredReport(validatorDirectoryMap, "directory", "policies.governance.directory-map")
 	}
 	trees, refusal := decodeDirectoryMap(mapping)
 	if refusal != nil {
-		return directoryMapRefused(format, domain.ConfigUnusable, refusal.Error())
+		return directoryMapRefused(domain.ConfigUnusable, refusal.Error())
 	}
 	if code, reason := directoryMapTreesRefusal(tree, trees); reason != "" {
-		return directoryMapRefused(format, code, reason)
+		return directoryMapRefused(code, reason)
 	}
 	skipped, err := document.ScanExcludeDirectories()
 	if err != nil {
-		return directoryMapRefused(format, domain.ConfigUnusable, err.Error())
+		return directoryMapRefused(domain.ConfigUnusable, err.Error())
 	}
 	selected := trees
 	if directory != nil {
 		if code, reason := directoryMapSelectionRefusal(tree, *directory); reason != "" {
-			return directoryMapRefused(format, code, reason)
+			return directoryMapRefused(code, reason)
 		}
 		selected = []string{*directory}
 	}
@@ -49,11 +51,11 @@ func directoryMapValidate(document *config.Document, tree Tree, format Format, d
 		for _, subdirectory := range directoryMapDirectories(tree.Files(), skipped, path) {
 			report.Inspected++
 			if reason := directoryMapInspect(tree, subdirectory, report); reason != nil {
-				return directoryMapRefused(format, domain.FileUnreadable, reason.Error())
+				return directoryMapRefused(domain.FileUnreadable, reason.Error())
 			}
 		}
 	}
-	return report.Render(format)
+	return report
 }
 
 // directoryMapTreesRefusal refuses a declared tree outside the root, or
@@ -319,9 +321,10 @@ func directoryMapSegments(path string) ([]string, bool) {
 	return segments, len(segments) != 0
 }
 
-func directoryMapRefused(format Format, code domain.ErrorCode, reason string) Outcome {
+// directoryMapRefused is a directory map run that did not happen.
+func directoryMapRefused(code domain.ErrorCode, reason string) *Report {
 	report := NewReport(validatorDirectoryMap, "directory")
 	report.Refusal = &reason
 	report.RefusalCode = code
-	return report.Render(format)
+	return report
 }

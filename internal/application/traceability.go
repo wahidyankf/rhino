@@ -28,23 +28,25 @@ type traceabilityRelationship struct {
 	to   string
 }
 
-func traceabilityValidate(document *config.Document, tree Tree, format Format) Outcome {
+// checkTraceability reports the declared artifacts that are absent or do not
+// link as declared.
+func checkTraceability(document *config.Document, tree Tree) *Report {
 	mapping, ok := document.PolicyGroup(groupGovernance, validatorTraceability)
 	if !ok {
-		return undeclaredPolicy(validatorTraceability, "artifact", "policies.governance.traceability", format)
+		return undeclaredReport(validatorTraceability, "artifact", "policies.governance.traceability")
 	}
 	artifacts, relationships, refusal := decodeTraceability(mapping)
 	if refusal != nil {
-		return traceabilityRefused(format, domain.ConfigUnusable, refusal.Error())
+		return traceabilityRefused(domain.ConfigUnusable, refusal.Error())
 	}
 	byID, reason := traceabilityArtifacts(artifacts, relationships)
 	if reason != "" {
-		return traceabilityRefused(format, domain.ConfigUnusable, reason)
+		return traceabilityRefused(domain.ConfigUnusable, reason)
 	}
 	report := NewReport(validatorTraceability, "artifact")
 	contents, unreadable := readTraceabilityArtifacts(tree, byID, report)
 	if unreadable != "" {
-		return traceabilityRefused(format, domain.FileUnreadable, unreadable)
+		return traceabilityRefused(domain.FileUnreadable, unreadable)
 	}
 	for _, relationship := range relationships {
 		source := byID[relationship.from]
@@ -62,7 +64,7 @@ func traceabilityValidate(document *config.Document, tree Tree, format Format) O
 			report.Findings = append(report.Findings, finding)
 		}
 	}
-	return report.Render(format)
+	return report
 }
 
 // traceabilityArtifacts indexes the declared artifacts' paths by identifier,
@@ -196,9 +198,10 @@ func decodeTraceabilityRelationships(mapping map[string]any) ([]traceabilityRela
 	return relationships, nil
 }
 
-func traceabilityRefused(format Format, code domain.ErrorCode, reason string) Outcome {
+// traceabilityRefused is a traceability run that did not happen.
+func traceabilityRefused(code domain.ErrorCode, reason string) *Report {
 	report := NewReport(validatorTraceability, "artifact")
 	report.Refusal = &reason
 	report.RefusalCode = code
-	return report.Render(format)
+	return report
 }

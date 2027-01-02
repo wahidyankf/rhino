@@ -20,28 +20,30 @@ import (
 	"github.com/wahidyankf/rhino/internal/domain"
 )
 
-func qualityGatesValidate(document *config.Document, tree Tree, format Format) Outcome {
+// checkQualityGates reports the workflow modules that break the declared
+// quality-gate structure.
+func checkQualityGates(document *config.Document, tree Tree) *Report {
 	mapping, ok := document.PolicyGroup(groupGovernance, validatorQualityGates)
 	if !ok {
-		return undeclaredPolicy(qualityGatesCategory, subjectFile, "policies.governance.quality-gates", format)
+		return undeclaredReport(qualityGatesCategory, subjectFile, "policies.governance.quality-gates")
 	}
 	policy, refusal := decodeQualityGates(mapping)
 	if refusal != nil {
-		return qualityGatesRefused(format, domain.ConfigUnusable, refusal.Error())
+		return qualityGatesRefused(domain.ConfigUnusable, refusal.Error())
 	}
 	var budget *wordBudget
 	if raw, present := document.PolicyGroup(groupGovernance, validatorWordBudget); present {
 		decoded, err := decodeWordBudget(raw)
 		if err != nil {
-			return qualityGatesRefused(format, domain.ConfigUnusable, err.Error())
+			return qualityGatesRefused(domain.ConfigUnusable, err.Error())
 		}
 		budget = decoded
 	}
 	report, refusalReason, refusalCode := auditQualityGates(tree, policy, budget)
 	if refusalReason != nil {
-		return qualityGatesRefused(format, refusalCode, *refusalReason)
+		return qualityGatesRefused(refusalCode, *refusalReason)
 	}
-	return report.Render(format)
+	return report
 }
 
 // checkQualityGatesDeclaration applies the declaration rules `repo-config
@@ -53,4 +55,12 @@ func checkQualityGatesDeclaration(document *config.Document) error {
 	}
 	_, err := decodeQualityGates(mapping)
 	return err
+}
+
+// qualityGatesRefused is a quality-gates run that did not happen.
+func qualityGatesRefused(code domain.ErrorCode, reason string) *Report {
+	report := NewReport(qualityGatesCategory, subjectFile)
+	report.Refusal = &reason
+	report.RefusalCode = code
+	return report
 }

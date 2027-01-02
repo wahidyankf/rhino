@@ -32,20 +32,21 @@ type vendorPolicy struct {
 	vocabularyExceptions []vendorException
 }
 
-func vendorValidate(document *config.Document, tree Tree, format Format) Outcome {
+// checkVendor reports the declared vendor terms the portable roots hold.
+func checkVendor(document *config.Document, tree Tree) *Report {
 	mapping, ok := document.PolicyGroup(groupGovernance, validatorVendor)
 	if !ok {
-		return undeclaredPolicy(validatorVendor, subjectFile, "policies.governance.vendor", format)
+		return undeclaredReport(validatorVendor, subjectFile, "policies.governance.vendor")
 	}
 	policy, refusal := decodeVendor(mapping)
 	if refusal != nil {
-		return vendorRefused(format, domain.ConfigUnusable, refusal.Error())
+		return vendorRefused(domain.ConfigUnusable, refusal.Error())
 	}
 	if reason := policy.declarationReason(); reason != "" {
-		return vendorRefused(format, domain.ConfigUnusable, reason)
+		return vendorRefused(domain.ConfigUnusable, reason)
 	}
 	if linked := slices.IndexFunc(policy.roots, tree.PassesThroughLink); linked >= 0 {
-		return vendorRefused(format, domain.FileUnreadable,
+		return vendorRefused(domain.FileUnreadable,
 			policy.roots[linked]+": passes through a symbolic link, which RHINO never follows")
 	}
 	report := NewReport(validatorVendor, subjectFile)
@@ -55,7 +56,7 @@ func vendorValidate(document *config.Document, tree Tree, format Format) Outcome
 		}
 		text, absent, unreadable := readSelected(tree, path, path)
 		if unreadable != "" {
-			return vendorRefused(format, domain.FileUnreadable, unreadable)
+			return vendorRefused(domain.FileUnreadable, unreadable)
 		}
 		if absent {
 			continue
@@ -64,7 +65,7 @@ func vendorValidate(document *config.Document, tree Tree, format Format) Outcome
 		report.Inspected++
 		report.Findings = append(report.Findings, vendorFindings(policy, path, text)...)
 	}
-	return report.Render(format)
+	return report
 }
 
 // vendorFindings reports each forbidden term a file holds outside its exact
@@ -230,9 +231,10 @@ func vendorExcepted(policy vendorPolicy, path, term string) bool {
 	return false
 }
 
-func vendorRefused(format Format, code domain.ErrorCode, reason string) Outcome {
+// vendorRefused is a vendor run that did not happen.
+func vendorRefused(code domain.ErrorCode, reason string) *Report {
 	report := NewReport(validatorVendor, subjectFile)
 	report.Refusal = &reason
 	report.RefusalCode = code
-	return report.Render(format)
+	return report
 }
