@@ -16,7 +16,7 @@ test suite, the command is the test. The tests of a `rhino` validator are beside
 | public-safety-tree         | pr      | tracked tree     | `public-safety/check.sh`         | `public-safety/tests/`  |
 | public-safety-range        | pp      | pushed range     | `public-safety/check.sh`         | `public-safety/tests/`  |
 | public-safety-range        | pr      | review range     | `public-safety/check.sh`         | `public-safety/tests/`  |
-| public-safety-message      | pr      | range messages   | `public-safety/check.sh`         | `public-safety/tests/`  |
+| public-safety-message      | pr      | range messages   | `check-commit-message.sh` (1)    | `public-safety/tests/`  |
 | commit-message             | cm      | one message      | `check-commit-message.sh`        | none                    |
 | commit-message             | pr      | range messages   | `check-commit-message.sh`        | none                    |
 | commit-history             | pr      | range commits    | `check-commit-range.sh`          | none                    |
@@ -60,6 +60,9 @@ test suite, the command is the test. The tests of a `rhino` validator are beside
 | pip-audit                  | pr      | Python lock      | `pip-audit.sh`                   | none                    |
 | semgrep                    | pr      | JS, shell, CI    | `uv run semgrep scan`            | `semgrep-rule-tests`    |
 | semgrep-rule-tests         | pr      | Semgrep rules    | `uv run semgrep --test`          | is the test suite       |
+
+(1) This script is `scripts/public-safety/check-commit-message.sh`, not the `commit-message` script of the same name in
+`scripts/`.
 
 ## Pull-Request Jobs
 
