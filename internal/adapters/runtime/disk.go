@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/wahidyankf/rhino/internal/application"
+	repositoryapp "github.com/wahidyankf/rhino/internal/repository/application"
 )
 
 // TreeError aliases the consumer's read error so this adapter stays
@@ -22,15 +23,17 @@ type TreeError = application.ReadError
 // DiskTree reads the repository rooted at Dir.
 type DiskTree struct {
 	Dir string
+	// Local reads the machine-local files of this checkout; nil refuses every such read.
+	Local repositoryapp.LocalFileSource
 }
 
-// AtCurrentDirectory opens the working directory.
-func AtCurrentDirectory() (*DiskTree, error) {
+// AtCurrentDirectory opens the working directory, reading its machine-local files through local.
+func AtCurrentDirectory(local repositoryapp.LocalFileSource) (*DiskTree, error) {
 	dir, err := hostFiles.Getwd()
 	if err != nil {
 		return nil, fmt.Errorf("repository root could not be established: %w", err)
 	}
-	return &DiskTree{Dir: dir}, nil
+	return &DiskTree{Dir: dir, Local: local}, nil
 }
 
 // Root reports the root.
@@ -63,7 +66,7 @@ func (t *DiskTree) RootedAt(path string) (application.Tree, error) {
 	if err != nil {
 		return nil, fmt.Errorf("`--root %s` %w", path, errNamesNothingUsable)
 	}
-	return &DiskTree{Dir: resolved}, nil
+	return &DiskTree{Dir: resolved, Local: t.Local}, nil
 }
 
 // Files lists repository-relative regular files, excluding symlinks.

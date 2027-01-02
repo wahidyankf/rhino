@@ -142,7 +142,7 @@ linters:
         - ^github\.com/wahidyankf/rhino/internal/application\.GateLaunch$
         - ^github\.com/wahidyankf/rhino/internal/application\.MutationLaunch$
         - ^github\.com/wahidyankf/rhino/internal/application\.ToolchainLaunch$
-        - ^github\.com/wahidyankf/rhino/internal/application\.TreeLink$
+        - ^github\.com/wahidyankf/rhino/internal/repository/domain\.TreeLink$
     forbidigo:
       analyze-types: true
       forbid:

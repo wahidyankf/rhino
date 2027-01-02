@@ -14,6 +14,7 @@ import (
 
 	"github.com/wahidyankf/rhino/internal/adapters/runtime"
 	"github.com/wahidyankf/rhino/internal/application"
+	repositoryfs "github.com/wahidyankf/rhino/internal/repository/adapters/outbound"
 )
 
 // TestRunArgsReportsASignalAs128PlusN proves a run cancelled by a signal
@@ -37,7 +38,7 @@ func TestRunArgsReportsASignalAs128PlusN(t *testing.T) {
 			ctx, cancel := context.WithCancelCause(context.Background())
 			cancel(signalCauseError(test.signal))
 			app := Application{Stdout: io.Discard, Stderr: io.Discard, Repository: func() (application.Tree, error) {
-				return runtime.AtCurrentDirectory()
+				return runtime.AtCurrentDirectory(repositoryfs.LocalFiles{})
 			}}
 			if code := app.RunArgs(ctx, []string{"version"}); code != test.want {
 				t.Fatalf("run cancelled by %v exited %d, want %d", test.signal, code, test.want)

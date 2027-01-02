@@ -1,4 +1,4 @@
-package runtime
+package outbound
 
 import (
 	"errors"
@@ -11,8 +11,21 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wahidyankf/rhino/internal/application"
+	repositoryapp "github.com/wahidyankf/rhino/internal/repository/application"
 )
+
+// hostTree reads the local files of one checkout through the adapter, the way a tree that holds it does.
+type hostTree struct{ dir string }
+
+func (h hostTree) ReadLocalFile(name string) ([]byte, error) {
+	return LocalFiles{}.ReadRootFile(h.dir, name)
+}
+
+func (h hostTree) ReadPrimaryLocalFile(name string) ([]byte, error) {
+	return LocalFiles{}.ReadPrimaryRootFile(h.dir, name)
+}
+
+func (h hostTree) MachineHostname() (string, error) { return LocalFiles{}.MachineHostname() }
 
 // fakeInfo is the metadata a fake handle reports.
 type fakeInfo struct {
@@ -71,22 +84,22 @@ func withOpener(t *testing.T, opener localOpener) {
 
 //nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestReadLocalFileClassifiesEveryOpenAndStatAnswer(t *testing.T) {
-	tree := &DiskTree{Dir: "/repo"}
+	tree := hostTree{dir: "/repo"}
 	cases := []struct {
 		name    string
 		opener  localOpener
 		want    error
 		content string
 	}{
-		{"missing file is absent", fakeOpener{err: fs.ErrNotExist}, application.ErrLocalFileMissing, ""},
-		{"link at the path is unsafe", fakeOpener{err: syscall.ELOOP}, application.ErrLocalFileUnsafe, ""},
-		{"other open failure is unreadable", fakeOpener{err: syscall.EACCES}, application.ErrLocalFileUnreadable, ""},
-		{"stat failure is unreadable", fakeOpener{handle: fakeHandle{statErr: errors.New("stat")}}, application.ErrLocalFileUnreadable, ""},
-		{"directory is unsafe", fakeOpener{handle: fakeHandle{info: fakeInfo{mode: fs.ModeDir | 0o755}}}, application.ErrLocalFileUnsafe, ""},
-		{"special file is unsafe", fakeOpener{handle: fakeHandle{info: fakeInfo{mode: fs.ModeNamedPipe | 0o600}}}, application.ErrLocalFileUnsafe, ""},
-		{"stated size over the limit is too large", fakeOpener{handle: fakeHandle{info: fakeInfo{mode: 0o644, size: application.LocalFileLimit + 1}}}, application.ErrLocalFileTooLarge, ""},
-		{"read failure is unreadable", fakeOpener{handle: fakeHandle{info: fakeInfo{mode: 0o644}, body: failingReader{}}}, application.ErrLocalFileUnreadable, ""},
-		{"bytes past the limit are too large", fakeOpener{handle: fakeHandle{info: fakeInfo{mode: 0o644}, body: strings.NewReader(strings.Repeat("a", application.LocalFileLimit+1))}}, application.ErrLocalFileTooLarge, ""},
+		{"missing file is absent", fakeOpener{err: fs.ErrNotExist}, repositoryapp.ErrLocalFileMissing, ""},
+		{"link at the path is unsafe", fakeOpener{err: syscall.ELOOP}, repositoryapp.ErrLocalFileUnsafe, ""},
+		{"other open failure is unreadable", fakeOpener{err: syscall.EACCES}, repositoryapp.ErrLocalFileUnreadable, ""},
+		{"stat failure is unreadable", fakeOpener{handle: fakeHandle{statErr: errors.New("stat")}}, repositoryapp.ErrLocalFileUnreadable, ""},
+		{"directory is unsafe", fakeOpener{handle: fakeHandle{info: fakeInfo{mode: fs.ModeDir | 0o755}}}, repositoryapp.ErrLocalFileUnsafe, ""},
+		{"special file is unsafe", fakeOpener{handle: fakeHandle{info: fakeInfo{mode: fs.ModeNamedPipe | 0o600}}}, repositoryapp.ErrLocalFileUnsafe, ""},
+		{"stated size over the limit is too large", fakeOpener{handle: fakeHandle{info: fakeInfo{mode: 0o644, size: repositoryapp.LocalFileLimit + 1}}}, repositoryapp.ErrLocalFileTooLarge, ""},
+		{"read failure is unreadable", fakeOpener{handle: fakeHandle{info: fakeInfo{mode: 0o644}, body: failingReader{}}}, repositoryapp.ErrLocalFileUnreadable, ""},
+		{"bytes past the limit are too large", fakeOpener{handle: fakeHandle{info: fakeInfo{mode: 0o644}, body: strings.NewReader(strings.Repeat("a", repositoryapp.LocalFileLimit+1))}}, repositoryapp.ErrLocalFileTooLarge, ""},
 		{"regular file reads its bytes", fakeOpener{handle: regular("contexts: []\n")}, nil, "contexts: []\n"},
 	}
 	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
@@ -106,7 +119,7 @@ func TestReadLocalFileClassifiesEveryOpenAndStatAnswer(t *testing.T) {
 
 //nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestMachineHostnameReportsTheHostnameOrItsError(t *testing.T) {
-	tree := &DiskTree{Dir: "/repo"}
+	tree := hostTree{dir: "/repo"}
 	saved := hostMachineName
 	t.Cleanup(func() { hostMachineName = saved })
 	hostMachineName = func() (string, error) { return "example-desktop", nil }
@@ -146,7 +159,7 @@ func owned() uint32 { return uint32(os.Geteuid()) } //nolint:gosec // A user ID 
 
 //nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestReadPrimaryLocalFileFollowsOnlyALinkedWorktreeWithAConfig(t *testing.T) {
-	tree := &DiskTree{Dir: "/work"}
+	tree := hostTree{dir: "/work"}
 	cases := readPrimaryLocalFileFollowsOnlyALinkedWorktreeWithAConfigCases()
 	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	for _, testCase := range cases {
@@ -185,29 +198,29 @@ func readPrimaryLocalFileFollowsOnlyALinkedWorktreeWithAConfigCases() []readPrim
 		{
 			name:  "a worktree that is not linked reads nothing",
 			files: mapOpener{"/work/.git": {info: fakeInfo{mode: fs.ModeDir | 0o755}}},
-			want:  application.ErrLocalFileMissing,
+			want:  repositoryapp.ErrLocalFileMissing,
 		},
 		{
 			name:  "a worktree with no .git file reads nothing",
 			files: mapOpener{},
-			want:  application.ErrLocalFileMissing,
+			want:  repositoryapp.ErrLocalFileMissing,
 		},
 		{
 			name:  "a .git file that names no gitdir reads nothing",
 			files: mapOpener{"/work/.git": regular("not a gitdir line\n")},
-			want:  application.ErrLocalFileMissing,
+			want:  repositoryapp.ErrLocalFileMissing,
 		},
 		{
 			name:  "a primary without commondir reads nothing",
 			files: mapOpener{"/work/.git": regular("gitdir: /primary/.git/worktrees/wt\n")},
-			want:  application.ErrLocalFileMissing,
+			want:  repositoryapp.ErrLocalFileMissing,
 		},
 		{
 			name: "a primary without repo-config reads nothing",
 			files: linkedTree(map[string]fakeHandle{
 				"/primary/agent-context.local.yml": {info: fakeInfo{mode: 0o600, owner: owned()}, body: strings.NewReader("contexts: []\n")},
 			}),
-			want: application.ErrLocalFileMissing,
+			want: repositoryapp.ErrLocalFileMissing,
 		},
 		{
 			name: "a primary file another user owns is refused",
@@ -215,7 +228,7 @@ func readPrimaryLocalFileFollowsOnlyALinkedWorktreeWithAConfigCases() []readPrim
 				"/primary/repo-config.yml":         regular("schema: x\n"),
 				"/primary/agent-context.local.yml": {info: fakeInfo{mode: 0o600, owner: owned() + 1}, body: strings.NewReader("contexts: []\n")},
 			}),
-			want: application.ErrLocalFileNotOwned,
+			want: repositoryapp.ErrLocalFileNotOwned,
 		},
 		{
 			name: "a group-writable primary file is refused",
@@ -223,7 +236,7 @@ func readPrimaryLocalFileFollowsOnlyALinkedWorktreeWithAConfigCases() []readPrim
 				"/primary/repo-config.yml":         regular("schema: x\n"),
 				"/primary/agent-context.local.yml": {info: fakeInfo{mode: 0o664, owner: owned()}, body: strings.NewReader("contexts: []\n")},
 			}),
-			want: application.ErrLocalFileWritable,
+			want: repositoryapp.ErrLocalFileWritable,
 		},
 		{
 			name: "an other-writable primary file is refused",
@@ -231,26 +244,26 @@ func readPrimaryLocalFileFollowsOnlyALinkedWorktreeWithAConfigCases() []readPrim
 				"/primary/repo-config.yml":         regular("schema: x\n"),
 				"/primary/agent-context.local.yml": {info: fakeInfo{mode: 0o602, owner: owned()}, body: strings.NewReader("contexts: []\n")},
 			}),
-			want: application.ErrLocalFileWritable,
+			want: repositoryapp.ErrLocalFileWritable,
 		},
 		{
 			name: "a primary file that is missing is absent",
 			files: linkedTree(map[string]fakeHandle{
 				"/primary/repo-config.yml": regular("schema: x\n"),
 			}),
-			want: application.ErrLocalFileMissing,
+			want: repositoryapp.ErrLocalFileMissing,
 		},
 	}
 }
 
 //nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestReadPrimaryLocalFileChecksRepoConfigForPresenceNotSize(t *testing.T) {
-	large := strings.Repeat("#", int(application.LocalFileLimit)+1)
+	large := strings.Repeat("#", int(repositoryapp.LocalFileLimit)+1)
 	withOpener(t, linkedTree(map[string]fakeHandle{
 		"/primary/repo-config.yml":         regular(large),
 		"/primary/agent-context.local.yml": {info: fakeInfo{mode: 0o600, owner: owned()}, body: strings.NewReader("contexts: []\n")},
 	}))
-	got, err := (&DiskTree{Dir: "/work"}).ReadPrimaryLocalFile("agent-context.local.yml")
+	got, err := (hostTree{dir: "/work"}).ReadPrimaryLocalFile("agent-context.local.yml")
 	if err != nil || string(got) != "contexts: []\n" {
 		t.Fatalf("primary read beside a large repo-config = %q, %v; want the file", got, err)
 	}
@@ -264,7 +277,7 @@ func TestReadPrimaryLocalFileRefusesAWorktreeThatIsNotLinkedBack(t *testing.T) {
 	})
 	files["/primary/.git/worktrees/wt/gitdir"] = regular("/elsewhere/.git\n")
 	withOpener(t, files)
-	if _, err := (&DiskTree{Dir: "/work"}).ReadPrimaryLocalFile("agent-context.local.yml"); !errors.Is(err, application.ErrLocalFileMissing) {
+	if _, err := (hostTree{dir: "/work"}).ReadPrimaryLocalFile("agent-context.local.yml"); !errors.Is(err, repositoryapp.ErrLocalFileMissing) {
 		t.Fatalf("back-link to another worktree: err = %v, want absent", err)
 	}
 }

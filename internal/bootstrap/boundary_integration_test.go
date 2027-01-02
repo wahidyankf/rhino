@@ -258,8 +258,8 @@ func TestProductSourcesImportNoNetworkUnsafeOrCgo(t *testing.T) {
 }
 
 // TestSyscallIsConfinedToSignalAndPipeHandling pins the product files that may
-// import syscall: the CLI adapter, for signal numbers and EPIPE, and the runtime
-// local-file reader, for an open that refuses a link and never blocks. Any other
+// import syscall: the CLI adapter, for signal numbers and EPIPE, and the repository
+// kernel's local-file reader, for an open that refuses a link and never blocks. Any other
 // file importing it could make a raw socket call, so it must be reviewed here.
 func TestSyscallIsConfinedToSignalAndPipeHandling(t *testing.T) {
 	t.Parallel()
@@ -271,7 +271,7 @@ func TestSyscallIsConfinedToSignalAndPipeHandling(t *testing.T) {
 			importers = append(importers, path)
 		}
 	}
-	want := []string{"internal/adapters/cli/app.go", "internal/adapters/runtime/localfile.go"}
+	want := []string{"internal/adapters/cli/app.go", "internal/repository/adapters/outbound/localfile.go"}
 	if strings.Join(importers, ",") != strings.Join(want, ",") {
 		t.Errorf("product files importing syscall = %v, want %v", importers, want)
 	}
@@ -302,12 +302,14 @@ func TestProcessSpawningStaysInTheRuntimeAdapter(t *testing.T) {
 
 // TestPrimaryLocalFileIsReadThroughOneHelper pins the one product path to a linked worktree's primary checkout. One
 // helper calls the primary read, and only the context list and harness generation and validation hold that helper.
-// Harness validation passes it no fallback, which the local-overlay behaviours prove.
+// Harness validation passes it no fallback, which the local-overlay behaviours prove. The disk tree answers that read
+// through the kernel's source, and it is the only caller of the source's primary read.
 func TestPrimaryLocalFileIsReadThroughOneHelper(t *testing.T) {
 	t.Parallel()
 
 	for call, want := range map[string][]string{
 		".ReadPrimaryLocalFile(": {"internal/application/localfile.go"},
+		".ReadPrimaryRootFile(":  {"internal/adapters/runtime/disk_local.go"},
 		"readDeclaredLocalFile(": {
 			"internal/application/harness_local.go",
 			"internal/application/localcontext.go",

@@ -15,6 +15,7 @@ import (
 	"github.com/wahidyankf/rhino/internal/adapters/cli"
 	"github.com/wahidyankf/rhino/internal/adapters/runtime"
 	"github.com/wahidyankf/rhino/internal/application"
+	repositoryfs "github.com/wahidyankf/rhino/internal/repository/adapters/outbound"
 )
 
 //nolint:ireturn // It fills the Environment slot, which holds the EnvironmentStore port.
@@ -24,7 +25,9 @@ func wiredCliEnvironment() application.EnvironmentStore { return runtime.DiskEnv
 // the composition root wires it.
 //
 //nolint:ireturn // It fills the Repository slot, whose type returns the Tree port.
-func workingDirectory() (application.Tree, error) { return runtime.AtCurrentDirectory() }
+func workingDirectory() (application.Tree, error) {
+	return runtime.AtCurrentDirectory(repositoryfs.LocalFiles{})
+}
 
 func writeFile(t *testing.T, name, text string) {
 	t.Helper()

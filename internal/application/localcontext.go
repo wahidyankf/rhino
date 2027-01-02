@@ -2,118 +2,33 @@ package application
 
 import (
 	"errors"
-	"path"
 	"strings"
 
 	"github.com/wahidyankf/rhino/internal/application/config"
 	"github.com/wahidyankf/rhino/internal/domain"
+	repositoryapp "github.com/wahidyankf/rhino/internal/repository/application"
 )
 
-// LocalFileLimit is the largest machine-local file the context list reads.
-const LocalFileLimit = 64 * 1024
+// LocalFileLimit is the repository kernel's limit on a machine-local file, under the name this package's code uses.
+const LocalFileLimit = repositoryapp.LocalFileLimit
 
-// The refusals a machine-local file read can end with. A missing file is not a refusal: the context list reports
-// none and exits 0.
+// The refusals a machine-local file read can end with.
 var (
-	ErrLocalFileMissing    = errors.New("local file is absent")
-	ErrLocalFileUnsafe     = errors.New("local file is not a regular file")
-	ErrLocalFileTooLarge   = errors.New("local file is larger than the limit")
-	ErrLocalFileUnreadable = errors.New("local file cannot be read")
-	ErrLocalFileNotOwned   = errors.New("local file is not owned by the current user")
-	ErrLocalFileWritable   = errors.New("local file is group- or other-writable")
+	ErrLocalFileMissing    = repositoryapp.ErrLocalFileMissing
+	ErrLocalFileUnsafe     = repositoryapp.ErrLocalFileUnsafe
+	ErrLocalFileTooLarge   = repositoryapp.ErrLocalFileTooLarge
+	ErrLocalFileUnreadable = repositoryapp.ErrLocalFileUnreadable
+	ErrLocalFileNotOwned   = repositoryapp.ErrLocalFileNotOwned
+	ErrLocalFileWritable   = repositoryapp.ErrLocalFileWritable
 )
 
-// LocalFileReader is the read boundary the context list holds: one declared machine-local file at the repository
-// root. Reads never follow a link.
-type LocalFileReader interface {
-	ReadLocalFile(name string) ([]byte, error)
-}
-
-// PrimaryLocalFileReader reads the declared machine-local file from the primary checkout of a linked worktree. It
-// answers absent unless the worktree names a primary checkout that holds repo-config.yml, and it refuses a primary file
-// that the current user does not own or that anyone but the owner can write.
-type PrimaryLocalFileReader interface {
-	ReadPrimaryLocalFile(name string) ([]byte, error)
-}
-
-// LinkedPrimaryRoot names the primary checkout a linked worktree belongs to. It reports false when the worktree is not
-// a linked worktree that RHINO can recognise. worktree is the absolute worktree root, gitFile the text of its .git
-// file, and readText reads a file by path, reporting false when the file is absent.
-//
-// The layout git writes is recognised only when every link agrees: the .git file names <common>/worktrees/<name>; the
-// common directory's base name is .git; the git directory's commondir names that common directory; and the git
-// directory's back-link names <worktree>/.git. Each link may be absolute or relative, as git writes it with
-// --relative-paths. A bare repository in a directory not named .git, a separate git directory not named .git, a
-// submodule, or a link that does not agree fails one of these checks, so no file is read from it. A bare repository
-// cloned into a directory named .git passes them: its parent directory then counts as the primary checkout.
-func LinkedPrimaryRoot(worktree, gitFile string, readText func(file string) (string, bool)) (string, bool) {
-	if !path.IsAbs(worktree) {
-		return "", false
-	}
-	gitdir, ok := linkedGitDir(worktree, gitFile)
-	if !ok {
-		return "", false
-	}
-	common, ok := linkedCommonDir(gitdir, readText)
-	if !ok || !linksBack(worktree, gitdir, readText) {
-		return "", false
-	}
-	return path.Dir(common), true
-}
-
-// absoluteUnder resolves a path against a base unless it is already
-// absolute.
-func absoluteUnder(base, name string) string {
-	if !path.IsAbs(name) {
-		name = path.Join(base, name)
-	}
-	return path.Clean(name)
-}
-
-// linkedGitDir reads the git directory a worktree's .git file names; it has
-// to sit in a worktrees directory.
-func linkedGitDir(worktree, gitFile string) (string, bool) {
-	const prefix = "gitdir:"
-	line := strings.TrimSpace(gitFile)
-	if !strings.HasPrefix(line, prefix) {
-		return "", false
-	}
-	gitdir := strings.TrimSpace(strings.TrimPrefix(line, prefix))
-	if gitdir == "" {
-		return "", false
-	}
-	gitdir = absoluteUnder(worktree, gitdir)
-	if path.Base(path.Dir(gitdir)) != "worktrees" {
-		return "", false
-	}
-	return gitdir, true
-}
-
-// linkedCommonDir reads the common directory the git directory names; it has
-// to be the .git directory that holds the worktrees directory.
-func linkedCommonDir(gitdir string, readText func(file string) (string, bool)) (string, bool) {
-	text, found := readText(path.Join(gitdir, "commondir"))
-	if !found {
-		return "", false
-	}
-	common := strings.TrimSpace(text)
-	if common == "" {
-		return "", false
-	}
-	common = absoluteUnder(gitdir, common)
-	if path.Base(common) != ".git" || path.Dir(path.Dir(gitdir)) != common {
-		return "", false
-	}
-	return common, true
-}
-
-// linksBack reports whether the git directory's back-link names the
-// worktree. git worktree --relative-paths writes it relative to the git
-// directory.
-func linksBack(worktree, gitdir string, readText func(file string) (string, bool)) bool {
-	back, found := readText(path.Join(gitdir, "gitdir"))
-	return found && absoluteUnder(gitdir, strings.TrimSpace(back)) == path.Join(worktree, ".git")
-}
+// The types below are the repository kernel's read ports that the context list holds.
+type (
+	// LocalFileReader reads a machine-local file at the repository root.
+	LocalFileReader = repositoryapp.LocalFileReader
+	// PrimaryLocalFileReader reads it from the primary checkout of a linked worktree.
+	PrimaryLocalFileReader = repositoryapp.PrimaryLocalFileReader
+)
 
 // MachineIdentity answers the operating-system hostname of this machine, unchanged by any environment variable.
 type MachineIdentity interface {

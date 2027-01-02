@@ -54,7 +54,7 @@ func TestDiskTreeAtCurrentDirectoryReadsTheWorkingDirectory(t *testing.T) {
 
 		useDoubles(t, newMemFS(log), nil, nil)
 		return func() error {
-			tree, err := AtCurrentDirectory()
+			tree, err := AtCurrentDirectory(nil)
 			if err == nil && tree.Dir != "/repo" {
 				t.Errorf("the working directory is %q, want /repo", tree.Dir)
 			}

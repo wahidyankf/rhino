@@ -1,5 +1,7 @@
 package application
 
+import repositoryapp "github.com/wahidyankf/rhino/internal/repository/application"
+
 // The words of the inspected tree and those more than one context uses.
 const (
 	groupGovernance = "governance"
@@ -11,10 +13,10 @@ const (
 	yamlNull = "null"
 )
 
-// The kinds a ReadError carries.
+// The kinds a ReadError carries, as the repository kernel declares them.
 const (
-	ReadMissing    = "missing"
-	ReadUnreadable = "unreadable"
-	ReadNotText    = "not-text"
-	ReadEscapes    = "escapes"
+	ReadMissing    = repositoryapp.ReadMissing
+	ReadUnreadable = repositoryapp.ReadUnreadable
+	ReadNotText    = repositoryapp.ReadNotText
+	ReadEscapes    = repositoryapp.ReadEscapes
 )

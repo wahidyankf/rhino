@@ -180,6 +180,12 @@ feature and test files as text and start no process.
 target lies inside the root. It refuses a link that leads outside with `rhino.path.escapes-root`, and a link that loops
 or resolves nowhere with `rhino.file.unreadable`. A link no surface reaches is neither followed nor refused.
 
+### internal/repository
+
+The shared kernel of the inspected tree. `domain` holds filesystem links and the linked-worktree rules, `application`
+declares the `Tree` port and the machine-local file ports, and `adapters/outbound` reads the machine-local files. The
+rest of the kernel has not moved yet.
+
 ### internal/adapters/cli
 
 The argument-to-invocation boundary and the `Application` value that holds each optional port. A nil port is never
@@ -209,7 +215,7 @@ Every operating-system interaction lives in this package:
 | ---------------------- | ------------------------------- | --------------------------------------------------- |
 | `disk.go`              | `Tree`                          | Read-only walk; never follows a link to read a file |
 | `environment_store.go` | `EnvironmentStore`              | Declared environment targets, staged before install |
-| `localfile.go`         | `LocalFileReader`               | Local file and hostname: no link, 64 KiB limit      |
+| `disk_local.go`        | `LocalFileReader`               | Disk tree local reads, through the kernel's reader  |
 | `launcher.go`          | `Launcher`                      | Gate children: argv, environment, working directory |
 | `mutation.go`          | `MutationRunner`                | Index snapshot and pull-request replay checkouts    |
 | `toolchain.go`         | `ToolchainRunner`               | Bounded output, timeouts, and no shell              |
@@ -222,13 +228,15 @@ Every operating-system interaction lives in this package:
 
 ## Ports
 
-The application package declares each boundary as an interface. A validator never reaches past its port. Each production
-adapter is a type of the `runtime` package.
+Each boundary is an interface its consumer declares: the application package, and for the tree and the machine-local
+files the repository kernel. A validator never reaches past its port. Each production adapter is a type of the `runtime`
+package, except the kernel's local-file reader, `LocalFiles`, which `DiskTree` holds and asks.
 
 | Port               | Declared in            | Production adapter     | Used by                                 |
 | ------------------ | ---------------------- | ---------------------- | --------------------------------------- |
-| `Tree`             | `execute.go`           | `DiskTree`             | every read-only validator               |
-| `LocalFileReader`  | `localcontext.go`      | `DiskTree`             | `context list`, harness adapters        |
+| `Tree`             | `tree.go` (kernel)     | `DiskTree`             | every read-only validator               |
+| `LocalFileReader`  | `localfile.go` (kern.) | `DiskTree`             | `context list`, harness adapters        |
+| `LocalFileSource`  | `localfile.go` (kern.) | `LocalFiles`           | `DiskTree`                              |
 | `MachineIdentity`  | `localcontext.go`      | `DiskTree`             | `context list`                          |
 | `Launcher`         | `execute.go`           | `OSLauncher`           | `gate run`                              |
 | `MutationRunner`   | `mutation.go`          | `DiskMutationRunner`   | `gate run` on mutation gates            |

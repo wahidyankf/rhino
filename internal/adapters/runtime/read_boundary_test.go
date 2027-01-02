@@ -265,8 +265,6 @@ func TestTreeAdapterWritesOnlyInTheEnvironmentTransaction(t *testing.T) {
 		[]string{
 			"BitwardenVault.AddAttachment", "BitwardenVault.ReadAttachment", "DiskVaultFileStore.Write", "prepareVaultTarget",
 		},
-		// The local-file reader, whose os.OpenFile call opens for reading only.
-		[]string{"osLocalOpener.OpenLocal"},
 	)
 	slices.Sort(want)
 	got := namesOf(scan.writes)

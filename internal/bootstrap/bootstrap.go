@@ -8,6 +8,7 @@ import (
 	"github.com/wahidyankf/rhino/internal/adapters/cli"
 	"github.com/wahidyankf/rhino/internal/adapters/runtime"
 	"github.com/wahidyankf/rhino/internal/application"
+	repositoryfs "github.com/wahidyankf/rhino/internal/repository/adapters/outbound"
 )
 
 // Execute runs the composed production command boundary, carrying the
@@ -33,5 +34,5 @@ func Execute(ctx context.Context, args []string) int {
 //
 //nolint:ireturn // It fills the Repository slot, whose type returns the Tree port.
 func workingDirectory() (application.Tree, error) {
-	return runtime.AtCurrentDirectory()
+	return runtime.AtCurrentDirectory(repositoryfs.LocalFiles{})
 }
