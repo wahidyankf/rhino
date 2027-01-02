@@ -70,22 +70,22 @@ type wiringScan struct {
 	findings []Finding
 }
 
-// gateWiringValidate runs the wiring rules over the declared registry and the
+// checkGateWiring runs the wiring rules over the declared registry and the
 // tree.
-func gateWiringValidate(document *config.Document, tree Tree, format Format) Outcome {
+func checkGateWiring(document *config.Document, tree Tree) *Report {
 	wiring, declared, err := document.Wiring()
 	if err != nil {
-		return reportRefused("gate-wiring", format, err.Error())
+		return Refuse("gate-wiring", err.Error())
 	}
 	if !declared || wiring == nil {
-		return undeclaredPolicy("gate-wiring", "surface", "gates.wiring", format)
+		return undeclaredReport("gate-wiring", "surface", "gates.wiring")
 	}
 	scan, fault := scanWiring(wiring, tree)
 	if fault != nil {
 		report := NewReport("gate-wiring", "surface")
 		report.Refusal = new(fault.reason)
 		report.RefusalCode = fault.code
-		return report.Render(format)
+		return report
 	}
 	declaredSurfaces := 0
 	findings := scan.findings
@@ -101,7 +101,7 @@ func gateWiringValidate(document *config.Document, tree Tree, format Format) Out
 	report.Inspected = declaredSurfaces
 	report.Scanned = scan.scanned
 	report.Findings = findings
-	return renderRuleReport(report, format)
+	return report
 }
 
 // scanWiring reads the hook files, the workflow files, and the root lock files,

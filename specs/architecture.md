@@ -168,10 +168,11 @@ document carries one of them. The package has no behaviour beyond naming and cla
 ### internal/application
 
 The use cases and the ports they need. `cli.go` holds the closed command table: 34 leaves, each with its path, category,
-accepted flags, and summary. `Parse` in `cli.go` checks an invocation against that table; `execute.go` dispatches it and
-renders a result. Validator cores (`naming.go`, `heading.go`, `frontmatter.go`, `metadata.go`, `link.go`, and the
-others, and `wiring.go` with `behaviourcoverage.go` and `gherkin.go` for the wiring and behaviour rules) are pure over a
-`Tree` and the parsed configuration. The behaviour rules read feature and test files as text and start no process.
+accepted flags, and summary. `Parse` in `cli.go` checks an invocation against that table; `execute.go` dispatches it to
+a context's `*_inbound.go` file, which renders what the use case returns. Validator cores (`naming.go`, `heading.go`,
+`frontmatter.go`, `metadata.go`, `link.go`, and the others, and `wiring.go` with `behaviourcoverage.go` and `gherkin.go`
+for the wiring and behaviour rules) are pure over a `Tree` and the parsed configuration. The behaviour rules read
+feature and test files as text and start no process.
 
 `surfaces.go` is the one place a declared surface glob follows a filesystem link. It follows a link only when the link's
 target lies inside the root. It refuses a link that leads outside with `rhino.path.escapes-root`, and a link that loops

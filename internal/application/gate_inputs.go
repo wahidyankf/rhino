@@ -96,7 +96,7 @@ func gateRefuse(code domain.ErrorCode, reason string) *gateResolveRefusal {
 // resolveGateInputs resolves every bound input for one gate on one surface.
 // A deleted push range is not a failure: it skips the gate, because there
 // is no head to inspect. Anything else unresolvable is a refusal.
-func resolveGateInputs(gate config.Gate, binds map[string]config.GateBinding, invocation *Invocation, tree Tree, stdin *string) (map[string]gateResolvedInput, *gateResolveRefusal, bool) {
+func resolveGateInputs(gate config.Gate, binds map[string]config.GateBinding, request *gateRequest, tree Tree, stdin *string) (map[string]gateResolvedInput, *gateResolveRefusal, bool) {
 	inputs := gateInputsOf(tree)
 	resolved := make(map[string]gateResolvedInput, len(binds))
 	names := make([]string, 0, len(binds))
@@ -110,7 +110,7 @@ func resolveGateInputs(gate config.Gate, binds map[string]config.GateBinding, in
 		if input, ok := gate.Inputs[name]; ok {
 			kind = input.Kind
 		}
-		value, refusal, skipped := resolveGateInput(kind, binding, invocation, tree, inputs, stdin)
+		value, refusal, skipped := resolveGateInput(kind, binding, request, tree, inputs, stdin)
 		if skipped {
 			return nil, nil, true
 		}
@@ -125,8 +125,8 @@ func resolveGateInputs(gate config.Gate, binds map[string]config.GateBinding, in
 // resolveGateInput resolves one bound input. An unknown kind/source pair is
 // an invalid typed binding: the declaration names a combination the
 // vocabulary never allows, and dispatch must refuse it rather than guess.
-func resolveGateInput(kind string, binding config.GateBinding, invocation *Invocation, tree Tree, inputs gateInputTree, stdin *string) (gateResolvedInput, *gateResolveRefusal, bool) {
-	resolution := &gateInputResolution{binding: binding, invocation: invocation, tree: tree, inputs: inputs, stdin: stdin}
+func resolveGateInput(kind string, binding config.GateBinding, request *gateRequest, tree Tree, inputs gateInputTree, stdin *string) (gateResolvedInput, *gateResolveRefusal, bool) {
+	resolution := &gateInputResolution{binding: binding, request: request, tree: tree, inputs: inputs, stdin: stdin}
 	resolvers := map[[2]string]func() (gateResolvedInput, *gateResolveRefusal, bool){
 		{config.InputFiles, config.SourceCheckout}:                resolution.checkoutFiles,
 		{config.InputFiles, config.SourceExplicitRange}:           resolution.explicitFiles,
@@ -148,11 +148,11 @@ func resolveGateInput(kind string, binding config.GateBinding, invocation *Invoc
 
 // gateInputResolution carries what resolving one typed input may read.
 type gateInputResolution struct {
-	binding    config.GateBinding
-	invocation *Invocation
-	tree       Tree
-	inputs     gateInputTree
-	stdin      *string
+	binding config.GateBinding
+	request *gateRequest
+	tree    Tree
+	inputs  gateInputTree
+	stdin   *string
 }
 
 // checkoutFiles resolves every file in the checkout.
@@ -167,10 +167,10 @@ func (r *gateInputResolution) repositoryState() (gateResolvedInput, *gateResolve
 
 // explicitRange reads --base and --head, both required and both commit IDs.
 func (r *gateInputResolution) explicitRange(what string) (string, string, *gateResolveRefusal) {
-	if r.invocation.Base == nil || r.invocation.Head == nil {
+	if r.request.base == nil || r.request.head == nil {
 		return "", "", gateRefuse(domain.ArgsIncomplete, "requires both `--base` and `--head` for an explicit "+what)
 	}
-	base, head := *r.invocation.Base, *r.invocation.Head
+	base, head := *r.request.base, *r.request.head
 	if !isCommit(base) || !isCommit(head) {
 		return "", "", gateRefuse(domain.ArgsUnrecognized, "requires hexadecimal commit IDs for `--base` and `--head`")
 	}
@@ -221,10 +221,10 @@ func (r *gateInputResolution) indexedRegularFiles() (gateResolvedInput, *gateRes
 
 // hookMessage resolves the commit message from the hook's message file.
 func (r *gateInputResolution) hookMessage() (gateResolvedInput, *gateResolveRefusal, bool) {
-	if r.invocation.MessageFile == nil {
+	if r.request.messageFile == nil {
 		return gateResolvedInput{}, gateRefuse(domain.ArgsIncomplete, "requires `--message-file` for a commit-message input"), false
 	}
-	path := *r.invocation.MessageFile
+	path := *r.request.messageFile
 	message, readErr := r.inputs.HookMessageFile(path)
 	if readErr != nil {
 		switch readErr.Kind {
@@ -264,7 +264,7 @@ func (r *gateInputResolution) explicitCommitRange() (gateResolvedInput, *gateRes
 // pushUpdates resolves the range one pre-push update record names. A deleted
 // ref resolves to nothing to check, and a new ref ranges from its fallback.
 func (r *gateInputResolution) pushUpdates() (gateResolvedInput, *gateResolveRefusal, bool) {
-	if !r.invocation.PushUpdatesStdin {
+	if !r.request.pushUpdatesStdin {
 		return gateResolvedInput{}, gateRefuse(domain.ArgsIncomplete, "requires `--push-updates-stdin` for a push-update range"), false
 	}
 	text := ""

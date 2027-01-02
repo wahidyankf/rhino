@@ -16,12 +16,6 @@ func undeclaredReport(name, subject, policy string) *Report {
 	return report
 }
 
-// undeclaredPolicy renders that refusal for a use case that still takes the
-// output format.
-func undeclaredPolicy(name, subject, policy string, format Format) Outcome {
-	return undeclaredReport(name, subject, policy).Render(format)
-}
-
 // readSelected reads one selected file. It returns the text, whether the file
 // is missing and so skipped, and the reason the run is refused when the file
 // holds no text or cannot be read. The reason names the file as shown.

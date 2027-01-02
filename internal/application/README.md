@@ -10,16 +10,16 @@ roots, forbidden terms, and exact exceptions, `layers.go` for declared governanc
 layout, headings, verdicts, and cycle ceiling, `wordbudget.go` for declared surfaces against their declared word
 budgets, `directorymap.go` for the declared directory-map trees and their sibling-covering README maps, `environment.go`
 for the declared local environment setup: redacted validation plus the plan-then-write init, backup, and restore leaves,
-`toolchain.go` for the declared toolchain probes and the plan-then-apply provision vectors). A large validator or
-command is split by what each part does, under a shared prefix: `harness_`, `environment_`, `mermaid_`, `qualitygates_`,
-and `wordbudget_`. Words and static errors live by owner, in `<owner>_vocabulary.go` and `<owner>_errors.go`. Helpers
-that more than one context uses live in `repository_helpers.go`, `repository_reads.go`, `policy_scalar.go`, and
-`cli_rule_report.go`.
+`toolchain.go` for the declared toolchain probes and the plan-then-apply provision vectors, `gate.go` for the gate list,
+validate, and run use cases, `repo_config.go` for the configuration validator). A large validator or command is split by
+what each part does, under a shared prefix: `harness_`, `environment_`, `mermaid_`, `qualitygates_`, and `wordbudget_`.
+Words and static errors live by owner, in `<owner>_vocabulary.go` and `<owner>_errors.go`. Helpers that more than one
+context uses live in `repository_helpers.go`, `repository_reads.go`, `policy_scalar.go`, and `cli_rule_report.go`.
 
 A use case returns a report, a refusal, or a typed result. A context's `<context>_inbound.go` file renders it in the
 requested format, and `execute.go` routes to that file: `convention_inbound.go`, `behaviour_inbound.go`,
-`toolchain_inbound.go`, `markdown_inbound.go`, `governance_inbound.go`, `environment_inbound.go`, and
-`harness_inbound.go`.
+`toolchain_inbound.go`, `markdown_inbound.go`, `governance_inbound.go`, `environment_inbound.go`, `harness_inbound.go`,
+`gate_inbound.go`, and `policy_inbound.go`.
 
 [`config/`](config/README.md) reads `repo-config.yml` into the model the use cases read, without defaults: schema shape,
 unknown keys, extension owners, and lifecycle composition checks. It is pure decoding: it reads no file and starts no
