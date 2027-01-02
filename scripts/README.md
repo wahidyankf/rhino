@@ -26,7 +26,9 @@ or `.test.mjs` tests the script of the same name.
 - [format-staged.test.sh](format-staged.test.sh) — tests staged formatting.
 - [hippo-wrapper.test.sh](hippo-wrapper.test.sh) — drives the pinned `./hippo` wrapper offline with a stand-in release.
 - [pip-audit.sh](pip-audit.sh) — audits the locked Python tools for known advisories.
-- [public-safety/](public-safety/) — the outbound screen for published text, names, and content, with its own tests.
+- [lib/](lib/) — the Go logic behind the thin entry points here.
+- [public-safety/](public-safety/) — the outbound screen for published text, names, and content: its shell wrappers,
+  shape set, and Go entry.
 - [release-archive/](release-archive/) — a Go program that writes one reproducible release archive.
 - [retire-ci-node-npm.mjs](retire-ci-node-npm.mjs) — removes the bundled npm from the CI Node.js before the install.
 - [retire-ci-node-npm.test.mjs](retire-ci-node-npm.test.mjs) — tests the npm retirement script.

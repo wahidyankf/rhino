@@ -13,10 +13,10 @@ test suite, the command is the test. The tests of a `rhino` validator are beside
 
 | Gate                       | Surface | Scope            | Command                          | Tests                   |
 | -------------------------- | ------- | ---------------- | -------------------------------- | ----------------------- |
-| public-safety-tree         | pr      | tracked tree     | `public-safety/check.sh`         | `public-safety/tests/`  |
-| public-safety-range        | pp      | pushed range     | `public-safety/check.sh`         | `public-safety/tests/`  |
-| public-safety-range        | pr      | review range     | `public-safety/check.sh`         | `public-safety/tests/`  |
-| public-safety-message      | pr      | range messages   | `check-commit-message.sh` (1)    | `public-safety/tests/`  |
+| public-safety-tree         | pr      | tracked tree     | `public-safety/check.sh`         | `tests/`, `scripts/`    |
+| public-safety-range        | pp      | pushed range     | `public-safety/check.sh`         | `tests/`, `scripts/`    |
+| public-safety-range        | pr      | review range     | `public-safety/check.sh`         | `tests/`, `scripts/`    |
+| public-safety-message      | pr      | range messages   | `check-commit-message.sh` (1)    | `tests/`, `scripts/`    |
 | commit-message             | cm      | one message      | `check-commit-message.sh`        | none                    |
 | commit-message             | pr      | range messages   | `check-commit-message.sh`        | none                    |
 | commit-history             | pr      | range commits    | `check-commit-range.sh`          | none                    |
@@ -31,7 +31,7 @@ test suite, the command is the test. The tests of a `rhino` validator are beside
 | quick                      | sched   | Go, behaviours   | `test-quick.sh` under HIPPO      | `internal/`, `cmd/`     |
 | test-integration           | pr      | integration      | `pnpm run test:integration`      | is the test suite       |
 | test-e2e                   | sched   | end-to-end tests | `pnpm run test:e2e`              | `tests/e2e/`            |
-| public-safety-tests        | pr      | the leak scanner | `public-safety/tests/run.sh`     | is the test suite       |
+| public-safety-tests        | pr      | the leak scanner | `go test` on the gate's packages | is the test suite       |
 | repo-config                | pr      | registry, policy | `rhino repo-config validate`     | `internal/application/` |
 | word-budget                | pr      | entry documents  | `rhino governance word-budget`   | `internal/application/` |
 | directory-map              | pr      | `docs`, `specs`  | `rhino governance directory-map` | `internal/application/` |

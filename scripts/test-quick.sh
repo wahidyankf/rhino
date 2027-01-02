@@ -6,7 +6,7 @@ set -eu
 # Documentation hygiene is dispatched elsewhere, as in the hippo template.
 #
 # Coverage floor: the repository floor is 99% over every authored production
-# package: cmd, internal, and scripts/release-archive. No package is excluded;
+# package: cmd, internal, and scripts. No package is excluded;
 # only generated and test-support code sits outside the measured set. The gate
 # below pins that floor, so any regression below 99% fails the quick gate.
 
@@ -66,14 +66,14 @@ fi
 # flake to retry. The integration suite (tests/bdd) and the end-to-end suite
 # (tests/e2e) are not part of this gate; they are the test:integration and
 # test:e2e targets, so this gate means quick and nothing slower.
-echo "+ ${deny:+${deny} }go test -race -count=1 ./cmd/... ./internal/... ./scripts/release-archive"
-${deny:+${deny}} go test -race -count=1 ./cmd/... ./internal/... ./scripts/release-archive
+echo "+ ${deny:+${deny} }go test -race -count=1 ./cmd/... ./internal/... ./scripts/..."
+${deny:+${deny}} go test -race -count=1 ./cmd/... ./internal/... ./scripts/...
 
 mkdir -p coverage
 ${deny:+${deny}} go test -count=1 \
-	-coverpkg=./cmd/...,./internal/...,./scripts/release-archive \
+	-coverpkg=./cmd/...,./internal/...,./scripts/... \
 	-coverprofile=coverage/unit.raw.out \
-	./cmd/... ./internal/... ./scripts/release-archive >/dev/null
+	./cmd/... ./internal/... ./scripts/... >/dev/null
 
 # Every test binary records each measured block, so the raw profile repeats a
 # block once per binary. Keep one line per block, with the highest count any

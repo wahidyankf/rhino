@@ -105,16 +105,26 @@ A finding is `finding <detector> <path>:<line>`. Nothing else survives: not the 
 not the verification error, not the commit author, not the raw JSON, and not a scanner stream. A path that is itself
 prohibited is reported as `<blocked-path>`.
 
+## Layout
+
+The shell files are wrappers. `public-safety.sh` screens the inputs it is given, `check.sh` decides what is outbound at
+a lifecycle surface, and `check-commit-message.sh` passes one message on. All of them go through `run.sh`, which builds
+the Go program from this checkout into the ignored `.cache/public-safety/` directory and replaces itself with it, so the
+exit status, the signals, and the caller's working directory reach the program unchanged. Running the gate therefore
+needs the Go toolchain that `go.mod` names. A build that fails is a scan error.
+
+`main.go` is the entry, [`scripts/lib/publicsafety`](../lib/publicsafety/) holds the logic, and its
+[`host`](../lib/publicsafety/host/) package holds the adapters. Shapes are still matched by `grep -E`, and the scanner
+is still bootstrapped with `curl`, `tar`, and `shasum` or `sha256sum`.
+
 ## Tests
 
 ```bash
-bash scripts/public-safety/tests/run.sh              # offline, one case per scenario
-PUBLIC_SAFETY_ONLINE=1 bash scripts/public-safety/tests/run.sh
+go test ./scripts/public-safety ./scripts/lib/publicsafety/... ./tests/bdd/publicsafety ./tests/e2e/publicsafety
+PUBLIC_SAFETY_ONLINE=1 go test -count=1 -run RealPinnedScanner ./tests/e2e/publicsafety
 ```
 
-The contract is [`public-safety.feature`](public-safety.feature) and each case in `tests/cases/` is named after the
-scenario it binds. The offline suite drives a stub scanner so it is fast enough to sit on a hook; the online run
-additionally bootstraps, verifies, and canaries the real pinned binary, and is reported as skipped rather than passed
-when it does not run.
-
-`130-canary-fails-closed` covers missing detection, disclosure, scanner failures, and interrupted cleanup.
+The contract is [`public-safety.feature`](../../specs/behaviours/public-safety.feature), and every scenario binds three
+times through one step registry: over in-memory ports, over real files and real Git with a stub scanner, and against the
+built program. No offline run reaches the network. The online run additionally bootstraps, verifies, and canaries the
+real pinned binary, and is reported as skipped rather than passed when it does not run.

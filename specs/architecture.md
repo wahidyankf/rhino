@@ -45,18 +45,21 @@ flowchart TD
     Boot --> Dom["internal/domain<br/>error vocabulary"]
     App --> Cfg["internal/application/config<br/>repo-config decoding"]
     Rel["scripts/release-archive<br/>build-time tool"] -.-> Cmd
+    Gate["scripts/public-safety<br/>repository gate"]
     BDD["tests/bdd<br/>corpus runner"] -.-> Cmd
     classDef entry fill:#0173B2,stroke:#000000,color:#FFFFFF,stroke-width:2px
     classDef lib fill:#029E73,stroke:#000000,color:#000000,stroke-width:2px
     classDef outside fill:#DE8F05,stroke:#000000,color:#000000,stroke-width:2px
     class Cmd,Boot entry
     class App,CLI,Cfg,Run,Dom lib
-    class Rel,BDD outside
+    class Rel,Gate,BDD outside
 ```
 
-There is one product executable, `cmd/rhino`. The other packages are its libraries, or a harness that runs it. The one
-exception is `scripts/release-archive`, a build-time tool: `scripts/build-release.sh` compiles it separately to write
-release archives, and it is not part of the binary.
+There is one product executable, `cmd/rhino`. The other packages are its libraries, or a harness that runs it. Two
+repository tools are exceptions, and neither is part of the binary. `scripts/release-archive` is a build-time tool that
+`scripts/build-release.sh` compiles separately to write release archives. `scripts/public-safety` is the repository's
+own publication gate, with its logic in `scripts/lib/publicsafety` and its host adapters in
+`scripts/lib/publicsafety/host`; its shell wrappers build and run it.
 
 ## Dependency Rule
 
@@ -71,12 +74,15 @@ Every package directory has exactly one layer. A production file may import only
 | `internal/bootstrap`                                  | composition root | domain, application, adapters     |
 | `cmd/rhino`                                           | entry            | composition root, inbound adapter |
 | `scripts/release-archive`                             | tool entry       | nothing                           |
+| `scripts/public-safety`                               | gate entry       | gate core, gate adapter           |
+| `scripts/lib/publicsafety`                            | gate core        | gate core                         |
+| `scripts/lib/publicsafety/host`                       | gate adapter     | gate core                         |
 | `tests/**`                                            | test-only        | anything                          |
 
 No production file imports `tests/**`. Only the application layer may import a third-party module, and only
-`go.yaml.in/yaml/v3` and `github.com/rivo/uniseg`, both pure text libraries. The domain and application layers stay off
-the host: they import no `os`, `net`, `syscall`, `runtime`, `plugin`, `unsafe`, `database/sql`, `io/ioutil`,
-`path/filepath`, or randomness package, and read no clock. Each of those reaches them through a port.
+`go.yaml.in/yaml/v3` and `github.com/rivo/uniseg`, both pure text libraries. The domain, application, and gate core
+layers stay off the host: they import no `os`, `net`, `syscall`, `runtime`, `plugin`, `unsafe`, `database/sql`,
+`io/ioutil`, `path/filepath`, or randomness package, and read no clock. Each of those reaches them through a port.
 
 `internal/bootstrap/layers_test.go` holds the checker and proves each rule on synthetic files. A package that no rule
 names fails the check, so a new directory must be given a layer. `internal/bootstrap/layers_integration_test.go` runs
@@ -221,9 +227,13 @@ reported as `2`, a gate that could not run. RHINO's own status describes RHINO o
 | Location                | What it proves                                                  | Run by                |
 | ----------------------- | --------------------------------------------------------------- | --------------------- |
 | `internal/**/*_test.go` | Parsers, validator cores, and adapters in temporary directories | `go test ./...`       |
-| `tests/bdd/`            | Every scenario in `specs/behaviours`, against the built binary  | `go test ./tests/bdd` |
+| `tests/bdd/`            | Every `rhino` scenario, against the built binary                | `go test ./tests/bdd` |
 | `tests/bdd` compliance  | Every step is bound once, every binding is used, count matches  | `go test ./tests/bdd` |
 | `tests/bdd/vault/`      | Vault step registry for both corpora, bound at three layers     | `go test ./tests/bdd` |
+
+The public-safety feature describes the repository gate, not the binary, so the rows above leave it out. Its one step
+registry, `tests/bdd/publicsafety`, is bound at unit level beside the gate core, at integration level in that package,
+and at end-to-end level in `tests/e2e/publicsafety`.
 
 The behaviour suite builds the binary once per run. Each scenario gets its own temporary repository, its own Git
 repository built with plumbing commands, and its own `PATH` directory. It runs `rhino` as a child process and asserts on

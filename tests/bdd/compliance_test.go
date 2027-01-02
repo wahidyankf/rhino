@@ -3,26 +3,16 @@ package bdd
 import (
 	"errors"
 	"fmt"
-	"io/fs"
-	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
 )
 
-// countFeatureFiles counts the .feature files on disk beneath path.
+// countFeatureFiles counts the .feature files on disk beneath path that this
+// suite runs.
 func countFeatureFiles(path string) (int, error) {
-	count := 0
-	err := filepath.WalkDir(path, func(_ string, entry fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if !entry.IsDir() && strings.HasSuffix(entry.Name(), ".feature") {
-			count++
-		}
-		return nil
-	})
-	return count, err
+	files, err := featureFiles(path)
+	return len(files), err
 }
 
 // corpusProblems reports every way the corpus and the bindings disagree. A

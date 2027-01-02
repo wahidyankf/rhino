@@ -34,6 +34,10 @@ const (
 	layerEntry       layer = "entry"
 	layerTool        layer = "tool entry"
 	layerTestOnly    layer = "test-only"
+	// The public-safety gate is a repository tool with its own core and adapter.
+	layerGateEntry   layer = "gate entry"
+	layerGateCore    layer = "gate core"
+	layerGateAdapter layer = "gate adapter"
 )
 
 // layerRule gives a layer to a directory and everything below it. A rule with
@@ -56,6 +60,9 @@ func layerRules() []layerRule {
 		{dir: "tests", below: false, layer: layerTestOnly},
 		{dir: "cmd", below: true, layer: layerEntry},
 		{dir: "scripts/release-archive", below: false, layer: layerTool},
+		{dir: "scripts/public-safety", below: false, layer: layerGateEntry},
+		{dir: "scripts/lib/publicsafety/host", below: false, layer: layerGateAdapter},
+		{dir: "scripts/lib/publicsafety", below: false, layer: layerGateCore},
 	}
 }
 
@@ -76,18 +83,21 @@ func allowedLayers(owner layer) []layer {
 	switch owner {
 	case layerDomain:
 		return []layer{layerDomain}
-	case layerApplication:
-		return []layer{layerDomain, layerApplication}
-	case layerInbound, layerOutbound:
+	case layerApplication, layerInbound, layerOutbound:
 		return []layer{layerDomain, layerApplication}
 	case layerComposition:
 		return []layer{layerDomain, layerApplication, layerInbound, layerOutbound}
 	case layerEntry:
 		return []layer{layerComposition, layerInbound}
+	case layerGateEntry:
+		return []layer{layerGateCore, layerGateAdapter}
+	case layerGateCore, layerGateAdapter:
+		return []layer{layerGateCore}
 	case layerTestOnly:
 		return []layer{
 			layerDomain, layerApplication, layerInbound, layerOutbound,
 			layerComposition, layerEntry, layerTool, layerTestOnly,
+			layerGateEntry, layerGateCore, layerGateAdapter,
 		}
 	case layerTool, layerNone:
 		return nil
@@ -108,7 +118,7 @@ func allowedModules(owner layer) []string {
 
 // coreLayer reports whether owner must stay free of host access and the clock.
 func coreLayer(owner layer) bool {
-	return owner == layerDomain || owner == layerApplication
+	return owner == layerDomain || owner == layerApplication || owner == layerGateCore
 }
 
 // hostPackage reports whether a standard-library import reaches the host: the
@@ -308,6 +318,9 @@ func TestLayerOfClassifiesEveryKnownDirectoryAndNoUnknownOne(t *testing.T) {
 		{"internal/bootstrap", layerComposition},
 		{"cmd/rhino", layerEntry},
 		{"scripts/release-archive", layerTool},
+		{"scripts/public-safety", layerGateEntry},
+		{"scripts/lib/publicsafety", layerGateCore},
+		{"scripts/lib/publicsafety/host", layerGateAdapter},
 		{"tests/bdd", layerTestOnly},
 		{"tests/bdd/vault/fakebw/cmd/fakebw", layerTestOnly},
 		{"internal/adapters", layerNone},
@@ -327,15 +340,17 @@ func TestLayerOfClassifiesEveryKnownDirectoryAndNoUnknownOne(t *testing.T) {
 func TestBreachesAcceptTheLayoutTheRuleAllows(t *testing.T) {
 	t.Parallel()
 	allowed := map[string]string{
-		"internal/domain/errors.go":         "package domain\nimport (\n\t\"fmt\"\n\t\"time\"\n)\nvar _ = fmt.Sprint\nvar _ time.Duration\n",
-		"internal/application/x.go":         "package application\nimport (\n\t\"go.yaml.in/yaml/v3\"\n\t\"github.com/rivo/uniseg\"\n\t\"github.com/wahidyankf/rhino/internal/domain\"\n\t\"github.com/wahidyankf/rhino/internal/application/config\"\n)\n",
-		"internal/application/config/c.go":  "package config\nimport \"go.yaml.in/yaml/v3\"\n",
-		"internal/adapters/cli/app.go":      "package cli\nimport (\n\t\"os\"\n\t\"github.com/wahidyankf/rhino/internal/application\"\n)\n",
-		"internal/adapters/runtime/disk.go": "package runtime\nimport (\n\t\"os/exec\"\n\t\"time\"\n\t\"github.com/wahidyankf/rhino/internal/domain\"\n)\nvar _ = time.Now\n",
-		"internal/bootstrap/bootstrap.go":   "package bootstrap\nimport (\n\t\"github.com/wahidyankf/rhino/internal/adapters/cli\"\n\t\"github.com/wahidyankf/rhino/internal/adapters/runtime\"\n)\n",
-		"cmd/rhino/main.go":                 "package main\nimport (\n\t\"github.com/wahidyankf/rhino/internal/adapters/cli\"\n\t\"github.com/wahidyankf/rhino/internal/bootstrap\"\n)\n",
-		"internal/domain/errors_test.go":    "package domain_test\nimport (\n\t\"os\"\n\t\"time\"\n\t\"github.com/wahidyankf/rhino/internal/adapters/runtime\"\n)\nvar _ = time.Now\n",
-		"tests/bdd/steps.go":                "package bdd\nimport (\n\t\"github.com/cucumber/godog\"\n\t\"github.com/wahidyankf/rhino/internal/application/config\"\n)\n",
+		"internal/domain/errors.go":          "package domain\nimport (\n\t\"fmt\"\n\t\"time\"\n)\nvar _ = fmt.Sprint\nvar _ time.Duration\n",
+		"internal/application/x.go":          "package application\nimport (\n\t\"go.yaml.in/yaml/v3\"\n\t\"github.com/rivo/uniseg\"\n\t\"github.com/wahidyankf/rhino/internal/domain\"\n\t\"github.com/wahidyankf/rhino/internal/application/config\"\n)\n",
+		"internal/application/config/c.go":   "package config\nimport \"go.yaml.in/yaml/v3\"\n",
+		"internal/adapters/cli/app.go":       "package cli\nimport (\n\t\"os\"\n\t\"github.com/wahidyankf/rhino/internal/application\"\n)\n",
+		"internal/adapters/runtime/disk.go":  "package runtime\nimport (\n\t\"os/exec\"\n\t\"time\"\n\t\"github.com/wahidyankf/rhino/internal/domain\"\n)\nvar _ = time.Now\n",
+		"internal/bootstrap/bootstrap.go":    "package bootstrap\nimport (\n\t\"github.com/wahidyankf/rhino/internal/adapters/cli\"\n\t\"github.com/wahidyankf/rhino/internal/adapters/runtime\"\n)\n",
+		"cmd/rhino/main.go":                  "package main\nimport (\n\t\"github.com/wahidyankf/rhino/internal/adapters/cli\"\n\t\"github.com/wahidyankf/rhino/internal/bootstrap\"\n)\n",
+		"internal/domain/errors_test.go":     "package domain_test\nimport (\n\t\"os\"\n\t\"time\"\n\t\"github.com/wahidyankf/rhino/internal/adapters/runtime\"\n)\nvar _ = time.Now\n",
+		"scripts/public-safety/main.go":      "package main\nimport (\n\t\"github.com/wahidyankf/rhino/scripts/lib/publicsafety\"\n\t\"github.com/wahidyankf/rhino/scripts/lib/publicsafety/host\"\n)\n",
+		"scripts/lib/publicsafety/host/g.go": "package host\nimport (\n\t\"os/exec\"\n\t\"github.com/wahidyankf/rhino/scripts/lib/publicsafety\"\n)\n",
+		"tests/bdd/steps.go":                 "package bdd\nimport (\n\t\"github.com/cucumber/godog\"\n\t\"github.com/wahidyankf/rhino/internal/application/config\"\n)\n",
 	}
 	for name, src := range allowed {
 		if found := breaches(mustParse(t, name, src)); len(found) != 0 {
@@ -411,9 +426,23 @@ func forbiddenLayouts() []forbiddenLayout {
 	}
 }
 
+// forbiddenGateLayouts lists one synthetic file per rule of the gate's layers.
+func forbiddenGateLayouts() []forbiddenLayout {
+	return []forbiddenLayout{
+		{
+			"scripts/lib/publicsafety/x.go", "package publicsafety\nimport \"os\"\n",
+			"scripts/lib/publicsafety/x.go:2: gate core package scripts/lib/publicsafety imports os, which reaches the host",
+		},
+		{
+			"internal/application/gate.go", "package application\nimport \"github.com/wahidyankf/rhino/scripts/lib/publicsafety\"\n",
+			"internal/application/gate.go:2: application package internal/application imports scripts/lib/publicsafety, a gate core package",
+		},
+	}
+}
+
 func TestBreachesReportEachRuleTheLayoutForbids(t *testing.T) {
 	t.Parallel()
-	for _, c := range forbiddenLayouts() {
+	for _, c := range append(forbiddenLayouts(), forbiddenGateLayouts()...) {
 		found := breaches(mustParse(t, c.name, c.src))
 		if len(found) != 1 || found[0] != c.want {
 			t.Errorf("%s: breaches = %q, want [%q]", c.name, found, c.want)

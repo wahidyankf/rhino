@@ -57,7 +57,7 @@ jobs:
 
       - run: pnpm install --frozen-lockfile --ignore-scripts
 
-      # The full gate: the quick suite, the public-safety wrapper's suite, and
+      # The full gate: the quick suite, the behaviour and end-to-end suites, and
       # the vulnerability scan. See scripts/test.sh for what each step proves.
       - run: ./scripts/test.sh
 

@@ -117,7 +117,6 @@ policies:
       - specs/behaviours
     fixtures:
       - specs/fixtures
-      - scripts/public-safety
     levels:
       unit:
         - internal/**/*_test.go
@@ -132,6 +131,7 @@ policies:
     whole-file:
       - tests/bdd/**/*_test.go
       - tests/e2e/**/*_test.go
+      - scripts/lib/publicsafety/behaviour_test.go
       - internal/application/environment_vault_behaviour_test.go
       - internal/adapters/cli/unit_corpus_internal_test.go
 
@@ -323,9 +323,14 @@ gates:
     - id: public-safety-tests
       type: check
       command:
-        executable: bash
+        executable: go
         args:
-          - { literal: scripts/public-safety/tests/run.sh }
+          - { literal: test }
+          - { literal: -count=1 }
+          - { literal: ./scripts/public-safety }
+          - { literal: ./scripts/lib/publicsafety/... }
+          - { literal: ./tests/bdd/publicsafety }
+          - { literal: ./tests/e2e/publicsafety }
       run-on:
         pull-request:
           reason: "The scanner regression suite needs an isolated checkout rather than a local hook."
@@ -744,4 +749,4 @@ extensions:
       public-safety:
         path: scripts/public-safety
         kind: tooling
-        stacks: [shell]
+        stacks: [golang, shell]

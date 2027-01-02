@@ -48,6 +48,13 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha }}
 
+      # The gate is a Go program that its shell wrappers build and run.
+      - name: Install the pinned toolchain
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.mod
+          cache: true
+
       # The tracked tree is screened by the public-safety-tree gate in the
       # pull-request checks job, so this job screens only event text. The
       # wrapper's bootstrap verifies the pinned scanner against an approved
@@ -303,7 +310,7 @@ jobs:
           set -eu
           git fetch --no-tags origin "${BASE_REF}"
           changed=$(git diff --name-only FETCH_HEAD...HEAD -- \
-            hippo hippo.lock hippo.identity.json hippo.local.json.example scripts/check-hippo-consumer.sh scripts/public-safety \
+            hippo hippo.lock hippo.identity.json hippo.local.json.example scripts/check-hippo-consumer.sh scripts/public-safety scripts/lib/publicsafety \
             '.github/workflows/pr-quality-gate.yml')
           if [ -n "${changed}" ]; then
             echo "changed=true" >> "${GITHUB_OUTPUT}"

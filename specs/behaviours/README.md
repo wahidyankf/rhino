@@ -11,7 +11,11 @@ that cannot run hermetically is reported with a proposed, reviewed exemption.
 
 The corpus declares only policy owned by `rhino/repo-config/v2`. Predecessor schemas survive only as rejection fixtures.
 
-Run the corpus with `go test ./tests/bdd`.
+The public-safety feature describes this repository's publication gate rather than `rhino`. It has its own step
+registry, `tests/bdd/publicsafety`, and its own runners: in-memory ports beside the gate in `scripts/lib/publicsafety`,
+real Git in `tests/bdd/publicsafety`, and the built program in `tests/e2e/publicsafety`.
+
+Run the `rhino` corpus with `go test ./tests/bdd`, and add the gate's feature with `go test ./tests/bdd/...`.
 
 ## Directory Map
 
@@ -39,3 +43,5 @@ Run the corpus with `go test ./tests/bdd`.
   the `gates.wiring.local-surfaces` allowed list.
 - [behaviour-coverage.feature](behaviour-coverage.feature) — `behaviour coverage validate`: the bound corpus rules
   B01–B09, the exemption semantics, the `--rules` selection, and the whole-file glob check.
+- [public-safety.feature](public-safety.feature) — the repository's publication gate: the pinned scanner and its cache,
+  the canary, the shape set, the surfaces, range screening, and what a diagnostic never prints.
