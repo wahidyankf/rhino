@@ -44,7 +44,8 @@ flowchart TD
     Boot --> Run["internal/adapters/runtime<br/>system interaction"]
     Boot --> Dom["internal/domain<br/>error vocabulary"]
     App --> Cfg["internal/application/config<br/>repo-config decoding"]
-    Rel["scripts/release-archive<br/>build-time tool"] -.-> Cmd
+    Build["scripts/build-release<br/>release tool"] -.-> Rel["scripts/release-archive<br/>build-time tool"]
+    Rel -.-> Cmd
     Gate["scripts/public-safety<br/>repository gate"]
     BDD["tests/bdd<br/>corpus runner"] -.-> Cmd
     classDef entry fill:#0173B2,stroke:#000000,color:#FFFFFF,stroke-width:2px
@@ -52,14 +53,14 @@ flowchart TD
     classDef outside fill:#DE8F05,stroke:#000000,color:#000000,stroke-width:2px
     class Cmd,Boot entry
     class App,CLI,Cfg,Run,Dom lib
-    class Rel,Gate,BDD outside
+    class Build,Rel,Gate,BDD outside
 ```
 
-There is one product executable, `cmd/rhino`. The other packages are its libraries, or a harness that runs it. Two
-repository tools are exceptions, and neither is part of the binary. `scripts/release-archive` is a build-time tool that
-`scripts/build-release.sh` compiles separately to write release archives. `scripts/public-safety` is the repository's
-own publication gate, with its logic in `scripts/lib/publicsafety` and its host adapters in
-`scripts/lib/publicsafety/host`; its shell wrappers build and run it.
+There is one product executable, `cmd/rhino`. The other packages are its libraries, or a harness that runs it. Three
+repository tools are exceptions, and none is part of the binary. `scripts/build-release` is the release tool, run with
+`go run ./scripts/build-release`. It compiles the archiver `scripts/release-archive` separately to write release
+archives. `scripts/public-safety` is the repository's own publication gate, with its logic in `scripts/lib/publicsafety`
+and its host adapters in `scripts/lib/publicsafety/host`; its shell wrappers build and run it.
 
 ## Dependency Rule
 
@@ -124,6 +125,7 @@ the target layout fails too. A directory in the target layout never imports a le
 | `internal/adapters/runtime`     | outbound adapter | domain, application, platform                |
 | `internal/bootstrap`            | composition root | domain, application, adapters, platform      |
 | `cmd/rhino`                     | entry            | composition root, inbound adapter, new paths |
+| `scripts/build-release`         | tool entry       | nothing                                      |
 | `scripts/release-archive`       | tool entry       | nothing                                      |
 | `scripts/public-safety`         | gate entry       | gate core, gate adapter                      |
 | `scripts/lib/publicsafety`      | gate core        | gate core                                    |

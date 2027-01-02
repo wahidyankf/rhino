@@ -274,7 +274,7 @@ jobs:
             --entry commit-message --entry commit-history \
             --entry shell-lint --entry shellcheck-pin-tests --entry hippo-wrapper-tests \
             --entry format-staged --entry staged-environment \
-            --entry public-safety-tests --entry repo-config \
+            --entry public-safety-tests --entry repo-config --entry test-integration-tests \
             --entry word-budget --entry directory-map \
             --entry check-hippo-consumer-tests --entry tracked-paths-tests \
             --entry internal-link --entry mermaid \

@@ -6,9 +6,11 @@ where it is a command-line tool. Download launchers that must run before any too
 shell. Lint-rule fixtures are test data.
 
 A Node port has a thin entry in `scripts/`, its logic in `scripts/lib/`, and `node:test` files beside both, inside a
-pull-request coverage gate. Batch 1 is done, so its shell files are gone from the tree. Each `Node, batch 1` row names
-the `.mjs` file that replaced the shell script or test of the same name, and its reason says why that one was ported. A
-file name without a directory is in `scripts/`, apart from `hippo` at the root.
+pull-request coverage gate. A ported test suite is one `node:test` file. A Go port is a program in its own directory of
+`scripts/`, and the quick gate holds its coverage. Batches 1 and 2 are done, so their shell files are gone from the
+tree. Each `Node` row of a batch names the `.mjs` file that replaced the shell script or test of the same name, each
+`Go` row names the program directory that replaced the script of that name, and the reason says why that one was ported.
+A file name without a directory is in `scripts/`, apart from `hippo` at the root.
 
 | File                                    | Disposition   | Reason                                                    |
 | --------------------------------------- | ------------- | --------------------------------------------------------- |
@@ -41,9 +43,9 @@ file name without a directory is in `scripts/`, apart from `hippo` at the root.
 | `shell-lint.mjs`                        | Node, batch 1 | Loops over the file list.                                 |
 | `shellcheck.mjs`                        | Node, batch 1 | Pin parsing, digests, and refusals.                       |
 | `shellcheck.test.mjs`                   | Node, batch 1 | Test suite with fixtures and assertions.                  |
-| `build-release.sh`                      | Go, later     | Release tool: validates inputs, builds a platform matrix. |
-| `hippo-wrapper.test.sh`                 | Node, later   | Test suite with fixtures and assertions.                  |
-| `test-integration.sh`                   | Node, later   | Branches on whether the host can deny the network.        |
+| `build-release/`                        | Go, batch 2   | Release tool: validates inputs, builds a platform matrix. |
+| `hippo-wrapper.test.mjs`                | Node, batch 2 | Test suite with fixtures and assertions.                  |
+| `test-integration.mjs`                  | Node, batch 2 | Branches on whether the host can deny the network.        |
 | `test-quick.sh`                         | Node, later   | Step logic, coverage merging, and a smoke test.           |
 
 (1) The fixture is in `scripts/security-scanners/semgrep/tests/`.

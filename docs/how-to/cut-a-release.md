@@ -56,13 +56,13 @@ release artifact suite.
      --jq .total_count
    ```
 
-4. **Build the archives and verify the set.** The script refuses a dirty checkout or a commit that is not HEAD. Use the
-   version without any prerelease suffix: the script refuses `v0.5.0-rc.1` with exit `1`. It writes four archives and
-   `checksums.txt`.
+4. **Build the archives and verify the set.** The release tool refuses a dirty checkout or a commit that is not HEAD.
+   Use the version without any prerelease suffix: the tool refuses `v0.5.0-rc.1` with exit `1`. It writes four archives
+   and `checksums.txt`.
 
    ```sh
    ./hippo run --class ephemeral --resource-tier standard --disk-path . -- \
-     ./scripts/build-release.sh "v<version>" "$(git rev-parse HEAD)" dist
+     go run ./scripts/build-release "v<version>" "$(git rev-parse HEAD)" dist
    (cd dist && sha256sum -c checksums.txt)
    ```
 

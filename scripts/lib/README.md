@@ -17,3 +17,5 @@ module's tests sit beside it.
 - [retire-ci-node-npm.mjs](retire-ci-node-npm.mjs) — removes the bundled npm from a managed Node.js image, and refuses
   an unexpected one.
 - [retire-ci-node-npm.test.mjs](retire-ci-node-npm.test.mjs) — tests the retirement, its refusals, and its recovery.
+- [test-integration.mjs](test-integration.mjs) — probes for network denial and runs the integration suites under it.
+- [test-integration.test.mjs](test-integration.test.mjs) — tests the probe, the suites' command, and the signals.

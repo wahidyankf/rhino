@@ -314,9 +314,10 @@ gates:
     - id: hippo-wrapper-tests
       type: check
       command:
-        executable: sh
+        executable: node
         args:
-          - { literal: scripts/hippo-wrapper.test.sh }
+          - { literal: --test }
+          - { literal: scripts/hippo-wrapper.test.mjs }
       run-on:
         pull-request:
           reason: "The offline regression test of the pinned HIPPO wrapper runs at pull-request."
@@ -349,6 +350,30 @@ gates:
       run-on:
         pull-request:
           reason: "C17: the integration target runs on every pull request. The target carries its own HIPPO guard, so it is not wrapped again."
+    - id: test-integration-tests
+      type: check
+      command:
+        executable: node
+        args:
+          - { literal: --test }
+          - { literal: --experimental-test-coverage }
+          # Node leaves a file named test-* out of coverage unless the excluded names are stated.
+          - { literal: "--test-coverage-exclude=scripts/**/*.test.mjs" }
+          - { literal: --test-coverage-include=scripts/test-integration.mjs }
+          - {
+              literal: --test-coverage-include=scripts/lib/test-integration.mjs,
+            }
+          - { literal: --test-coverage-include=scripts/lib/child-process.mjs }
+          - { literal: --test-coverage-include=scripts/lib/exit-status.mjs }
+          - { literal: --test-coverage-lines=99 }
+          - { literal: --test-coverage-branches=99 }
+          - { literal: scripts/test-integration.test.mjs }
+          - { literal: scripts/lib/test-integration.test.mjs }
+          - { literal: scripts/lib/child-process.test.mjs }
+          - { literal: scripts/lib/exit-status.test.mjs }
+      run-on:
+        pull-request:
+          reason: "The regression test of the integration target's runner runs at pull-request, where that target runs."
     - id: test-e2e
       type: check
       command:

@@ -9,7 +9,7 @@ The `test:integration` target runs these tests here, against the built binary an
 
 - `golden_integration_test.go` compares the exit status and both output streams of every leaf command (text and JSON),
   of help at every level, and of the command-line refusals with the files in `testdata/golden/`.
-- `version_stamp_integration_test.go` builds with the linker flags of `scripts/build-release.sh` and reads the version
+- `version_stamp_integration_test.go` builds with the linker flags of `scripts/build-release` and reads the version
   back.
 - `lint_patterns_integration_test.go` holds every `exhaustruct` pattern of `.golangci.yml` to a declared struct.
 

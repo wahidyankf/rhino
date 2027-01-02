@@ -9,7 +9,7 @@
 #   2. Every archive was assembled from a clean checkout of exactly the tagged
 #      commit. Go cross-compiles all four platform binaries from one runner, so
 #      one job builds the whole set instead of a matrix leg per platform, and
-#      `scripts/build-release.sh` refuses a dirty checkout or a commit that is
+#      `scripts/build-release` refuses a dirty checkout or a commit that is
 #      not HEAD before it writes anything.
 #   3. Nothing is published until the assembled set verifies as a set. The
 #      artifact suite runs twice: once per leg on its own archive, and once more
@@ -99,10 +99,10 @@ jobs:
           cache: true
 
       - name: Assemble all four platform archives
-        # One runner cross-compiles the whole set; the script refuses anything
-        # but a clean checkout of the tagged commit, and writes the digest
-        # file beside the archives.
-        run: scripts/build-release.sh "${GITHUB_REF_NAME%%-*}" "${GITHUB_SHA}" dist
+        # One runner cross-compiles the whole set; the release tool refuses
+        # anything but a clean checkout of the tagged commit, and writes the
+        # digest file beside the archives.
+        run: go run ./scripts/build-release "${GITHUB_REF_NAME%%-*}" "${GITHUB_SHA}" dist
 
       - name: The set is complete
         run: |

@@ -5,38 +5,60 @@
 package main
 
 import (
-	"os"
+	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"os/exec"
 	"path/filepath"
-	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 )
 
-// releaseScript holds the linker flags a release is stamped with. The linker
-// ignores a -X symbol that does not exist, so only a build with those flags
-// shows that the stamp still reaches the version the binary reports.
-const releaseScript = "../../scripts/build-release.sh"
+// releaseTool holds the linker flags a release is stamped with, as the constant
+// linkerFlags. The linker ignores a -X symbol that does not exist, so only a
+// build with those flags shows that the stamp still reaches the version the
+// binary reports. The tool's own tests hold its build to that constant.
+const releaseTool = "../../scripts/build-release/release.go"
 
-// releaseLinkerFlags reads the -ldflags value of the release build from its
-// script, with the script's two variables replaced by the given identity.
+// releaseLinkerFlags fills the version and then the commit into the flags the
+// release tool holds, as the tool does.
 func releaseLinkerFlags(t *testing.T, version, commit string) string {
 	t.Helper()
-	script, err := os.ReadFile(releaseScript)
+	flags := releaseFlagsConstant(t)
+	if verbs := strings.Count(flags, "%s"); verbs != 2 || strings.Count(flags, "%") != 2 {
+		t.Fatalf("control: the release linker flags %q do not take a version and a commit", flags)
+	}
+	return fmt.Sprintf(flags, version, commit)
+}
+
+// releaseFlagsConstant reads the constant linkerFlags from the release tool's source.
+func releaseFlagsConstant(t *testing.T) string {
+	t.Helper()
+	file, err := parser.ParseFile(token.NewFileSet(), releaseTool, nil, parser.SkipObjectResolution)
 	if err != nil {
-		t.Fatalf("read the release script: %v", err)
+		t.Fatalf("read the release tool: %v", err)
 	}
-	found := regexp.MustCompile(`-ldflags "([^"]*)"`).FindAllStringSubmatch(string(script), -1)
-	if len(found) != 1 {
-		t.Fatalf("control: %s holds %d quoted -ldflags values, want 1", releaseScript, len(found))
-	}
-	flags := found[0][1]
-	for _, variable := range []string{"${version}", "${commit}"} {
-		if !strings.Contains(flags, variable) {
-			t.Fatalf("control: the release linker flags %q do not use %s", flags, variable)
+	var found []string
+	ast.Inspect(file, func(node ast.Node) bool {
+		spec, ok := node.(*ast.ValueSpec)
+		if !ok || len(spec.Names) != 1 || spec.Names[0].Name != "linkerFlags" || len(spec.Values) != 1 {
+			return true
 		}
+		if literal, isLiteral := spec.Values[0].(*ast.BasicLit); isLiteral {
+			value, unquoteErr := strconv.Unquote(literal.Value)
+			if unquoteErr != nil {
+				t.Fatalf("read linkerFlags: %v", unquoteErr)
+			}
+			found = append(found, value)
+		}
+		return true
+	})
+	if len(found) != 1 {
+		t.Fatalf("control: %s holds %d linkerFlags literals, want 1", releaseTool, len(found))
 	}
-	return strings.NewReplacer("${version}", version, "${commit}", commit).Replace(flags)
+	return found[0]
 }
 
 func TestReleaseLinkerFlagsStampTheReportedVersion(t *testing.T) {

@@ -26,10 +26,11 @@ test suite, the command is the test. The tests of a `rhino` validator are beside
 | staged-environment         | pr      | Git index        | `check-tracked-paths.mjs`        | its `.test.mjs` files   |
 | shell-lint                 | pr      | shell files      | `shell-lint.mjs`                 | its `.test.mjs` files   |
 | shellcheck-pin-tests       | pr      | ShellCheck pin   | `node --test`, 99% floor         | is the test suite       |
-| hippo-wrapper-tests        | pr      | HIPPO wrapper    | `hippo-wrapper.test.sh`          | is the test suite       |
+| hippo-wrapper-tests        | pr      | HIPPO wrapper    | `node --test`                    | is the test suite       |
 | quick                      | pr      | Go, behaviours   | `test-quick.sh` under HIPPO      | `internal/`, `cmd/`     |
 | quick                      | sched   | Go, behaviours   | `test-quick.sh` under HIPPO      | `internal/`, `cmd/`     |
 | test-integration           | pr      | integration      | `pnpm run test:integration`      | is the test suite       |
+| test-integration-tests     | pr      | its runner       | `node --test`, 99% floor         | is the test suite       |
 | test-e2e                   | sched   | end-to-end tests | `pnpm run test:e2e`              | `tests/e2e/`            |
 | public-safety-tests        | pr      | the leak scanner | `go test -tags=online` (2)       | is the test suite       |
 | repo-config                | pr      | registry, policy | `rhino repo-config validate`     | `internal/application/` |

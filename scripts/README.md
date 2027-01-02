@@ -1,14 +1,15 @@
 # Scripts
 
 Shell, Node, and Go helpers for RHINO's gates, hooks, workflows, and release build. The
-[gate registry](../repo-config.yml) and the [workflows](../.github/workflows/) run them. A file that ends in `.test.sh`
-or `.test.mjs` tests the script of the same name. Each Node entry here reads its arguments and environment and calls the
-module of the same name in [lib/](lib/), where the logic and its tests are. A shell file stays only when it is a thin
-wrapper; [Shell files](../docs/reference/shell-files.md) gives the disposition of each one.
+[gate registry](../repo-config.yml) and the [workflows](../.github/workflows/) run them. A file that ends in `.test.mjs`
+tests the script of the same name. Each Node entry here reads its arguments and environment and calls the module of the
+same name in [lib/](lib/), where the logic and its tests are. A shell file stays only when it is a thin wrapper;
+[Shell files](../docs/reference/shell-files.md) gives the disposition of each one.
 
 ## Directory Map
 
-- [build-release.sh](build-release.sh) — builds the release archives and their checksums for one pinned commit.
+- [build-release/](build-release/) — a Go program that builds the release archives and their checksums for one pinned
+  commit.
 - [check-commit-message.sh](check-commit-message.sh) — passes one commit message, as Rhino projects it, to commitlint.
 - [check-commit-range.sh](check-commit-range.sh) — runs commitlint over each commit of a pull-request range.
 - [check-hippo-consumer.mjs](check-hippo-consumer.mjs) — checks the HIPPO consumer, tier, and worktree contracts.
@@ -28,7 +29,8 @@ wrapper; [Shell files](../docs/reference/shell-files.md) gives the disposition o
 - [format-check.test.mjs](format-check.test.mjs) — tests the format check.
 - [format-staged.mjs](format-staged.mjs) — formats exactly the paths that Rhino selects.
 - [format-staged.test.mjs](format-staged.test.mjs) — tests staged formatting.
-- [hippo-wrapper.test.sh](hippo-wrapper.test.sh) — drives the pinned `./hippo` wrapper offline with a stand-in release.
+- [hippo-wrapper.test.mjs](hippo-wrapper.test.mjs) — drives the pinned `./hippo` wrapper offline with a stand-in
+  release.
 - [pip-audit.sh](pip-audit.sh) — audits the locked Python tools for known advisories.
 - [lib/](lib/) — the Go and JavaScript logic behind the thin entry points here.
 - [public-safety/](public-safety/) — the outbound screen for published text, names, and content: its shell wrappers,
@@ -43,6 +45,7 @@ wrapper; [Shell files](../docs/reference/shell-files.md) gives the disposition o
 - [shellcheck.mjs](shellcheck.mjs) — the pinned ShellCheck wrapper that every analysis goes through.
 - [shellcheck.test.mjs](shellcheck.test.mjs) — tests the ShellCheck pin.
 - [test.sh](test.sh) — the full gate: the quick gate, the behaviour and end-to-end suites, and a vulnerability scan.
-- [test-integration.sh](test-integration.sh) — the integration target: the tagged suites with the race detector.
+- [test-integration.mjs](test-integration.mjs) — the integration target: the tagged suites with the race detector.
+- [test-integration.test.mjs](test-integration.test.mjs) — tests the status, output, and root of the integration entry.
 - [test-quick.sh](test-quick.sh) — the quick gate: formatting, typecheck, lint, unit tests and coverage, and behaviour
   coverage.

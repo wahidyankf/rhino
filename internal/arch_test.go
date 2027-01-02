@@ -189,6 +189,7 @@ func outsideLayer(dir string) layer {
 	for _, rule := range []outsideRule{
 		{dir: "tests", below: false, layer: layerTestOnly},
 		{dir: "cmd", below: true, layer: layerEntry},
+		{dir: "scripts/build-release", below: false, layer: layerTool},
 		{dir: "scripts/release-archive", below: false, layer: layerTool},
 		{dir: "scripts/public-safety", below: false, layer: layerGateEntry},
 		{dir: "scripts/lib/publicsafety/host", below: false, layer: layerGateAdapter},
@@ -592,6 +593,7 @@ func TestPlaceOfClassifiesEveryKnownDirectoryAndNoUnknownOne(t *testing.T) {
 		{"internal/bdd/world", layerSteps, "", false},
 		{"internal/bdd/steps/environment/fakebw", layerSteps, "", false},
 		{"cmd/rhino", layerEntry, "", false},
+		{"scripts/build-release", layerTool, "", false},
 		{"scripts/release-archive", layerTool, "", false},
 		{"scripts/public-safety", layerGateEntry, "", false},
 		{"scripts/lib/publicsafety", layerGateCore, "", false},
@@ -748,6 +750,11 @@ func layeredCases() []forbiddenLayout {
 		{
 			"scripts/release-archive/main.go", importing("internal/domain"),
 			"scripts/release-archive/main.go:2: tool entry package scripts/release-archive imports internal/domain, " +
+				"a domain package",
+		},
+		{
+			"scripts/build-release/main.go", importing("internal/domain"),
+			"scripts/build-release/main.go:2: tool entry package scripts/build-release imports internal/domain, " +
 				"a domain package",
 		},
 		{
