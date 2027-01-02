@@ -16,6 +16,9 @@ and `wordbudget_`. Words and static errors live by owner, in `<owner>_vocabulary
 that more than one context uses live in `repository_helpers.go`, `repository_reads.go`, `policy_scalar.go`, and
 `cli_rule_report.go`.
 
+A use case returns a report, a refusal, or a typed result. A context's `<context>_inbound.go` file renders it in the
+requested format, and `execute.go` routes to that file: `convention_inbound.go`.
+
 [`config/`](config/README.md) reads `repo-config.yml` into the model the use cases read, without defaults: schema shape,
 unknown keys, extension owners, and lifecycle composition checks. It is pure decoding: it reads no file and starts no
 process.

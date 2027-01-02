@@ -26,17 +26,19 @@ type licensePath struct {
 	hasDigest   bool
 }
 
-func licenseValidate(document *config.Document, tree Tree, format Format) Outcome {
+// checkLicense reports the configured license paths that miss a declared
+// identifier or digest.
+func checkLicense(document *config.Document, tree Tree) *Report {
 	mapping, ok := document.PolicyGroup("conventions", validatorLicense)
 	if !ok {
-		return undeclaredPolicy(validatorLicense, "license file", "policies.conventions.license", format)
+		return undeclaredReport(validatorLicense, "license file", "policies.conventions.license")
 	}
 	paths, exclusions, refusal := decodeLicense(mapping)
 	if refusal != nil {
-		return licenseRefused(format, domain.ConfigUnusable, refusal.Error())
+		return licenseRefused(domain.ConfigUnusable, refusal.Error())
 	}
 	if !all(exclusions, licenseExactPath) {
-		return licenseRefused(format, domain.ConfigUnusable,
+		return licenseRefused(domain.ConfigUnusable,
 			"license exclusions must be exact repository-relative paths")
 	}
 	report := NewReport(validatorLicense, "license file")
@@ -44,21 +46,21 @@ func licenseValidate(document *config.Document, tree Tree, format Format) Outcom
 	for i := range paths {
 		entry := &paths[i]
 		if !licenseExactPath(entry.path) {
-			return licenseRefused(format, domain.ConfigUnusable,
+			return licenseRefused(domain.ConfigUnusable,
 				"license paths must be exact repository-relative paths")
 		}
 		if seen[entry.path] {
-			return licenseRefused(format, domain.ConfigUnusable, "license paths must not repeat")
+			return licenseRefused(domain.ConfigUnusable, "license paths must not repeat")
 		}
 		seen[entry.path] = true
 		if slices.Contains(exclusions, entry.path) {
 			continue
 		}
 		if code, reason := inspectLicense(tree, entry, report); reason != "" {
-			return licenseRefused(format, code, reason)
+			return licenseRefused(code, reason)
 		}
 	}
-	return report.Render(format)
+	return report
 }
 
 // inspectLicense checks one license file's identifiers and digest. A file
@@ -221,9 +223,10 @@ func isLicenseDigest(value string) bool {
 	return true
 }
 
-func licenseRefused(format Format, code domain.ErrorCode, reason string) Outcome {
+// licenseRefused is a license run that did not happen.
+func licenseRefused(code domain.ErrorCode, reason string) *Report {
 	report := NewReport(validatorLicense, "license file")
 	report.Refusal = &reason
 	report.RefusalCode = code
-	return report.Render(format)
+	return report
 }
