@@ -5,7 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/rhino/internal/application"
+	"github.com/wahidyankf/rhino/internal/bdd/world"
+
 	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
@@ -307,7 +308,7 @@ func TestGateWiringTextSortsFindings(t *testing.T) {
 		".husky/pre-push":   "exec echo nothing\n",
 		".husky/pre-rebase": "exec go run ./cmd/rhino gate run --surface main\n",
 	}))
-	outcome := application.Execute(tree, []string{"gate", "wiring", "validate"}, nil)
+	outcome := world.Execute(tree, []string{"gate", "wiring", "validate"}, nil, world.Ports{})
 	if outcome.ExitCode != 1 {
 		t.Fatalf("exit %d; want 1\nstderr: %s", outcome.ExitCode, outcome.Stderr)
 	}

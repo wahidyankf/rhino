@@ -64,8 +64,8 @@ type linkDestination struct {
 	raw  string
 }
 
-// checkInternalLinks reports the local links that do not resolve.
-func checkInternalLinks(document *config.Document, tree Tree) *Report {
+// CheckInternalLinks reports the local links that do not resolve.
+func CheckInternalLinks(document *config.Document, tree Tree) *Report {
 	mapping, ok := document.PolicyGroup("markdown", validatorInternalLink)
 	if !ok {
 		return undeclaredReport(validatorInternalLink, "link", "policies.markdown.internal-link")

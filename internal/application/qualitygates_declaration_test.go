@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/rhino/internal/application"
+	"github.com/wahidyankf/rhino/internal/bdd/world"
 )
 
 // TestRepoConfigValidateRefusesQualityGateDeclarations proves repo-config
@@ -19,11 +19,11 @@ func TestRepoConfigValidateRefusesQualityGateDeclarations(t *testing.T) {
 			"      gate-headings: [Entry, Verdict]\n      verdict-heading: Verdict\n      verdicts: [PASS]\n" +
 			"      propagation-headings: [Contract]\n      gates: [{family: plan}]\n"
 	}
-	refused := application.ExecuteWithLauncher(gateTree(declaration("../workflows")), args("repo-config", "validate"), nil, &stubLauncher{})
+	refused := world.Execute(gateTree(declaration("../workflows")), args("repo-config", "validate"), nil, world.Ports{Launcher: &stubLauncher{}})
 	if refused.ExitCode != 2 || !strings.Contains(refused.Stderr, "exact repository-relative paths") {
 		t.Fatalf("escaping root not refused by repo-config validate: %+v", refused)
 	}
-	accepted := application.ExecuteWithLauncher(gateTree(declaration("workflows")), args("repo-config", "validate"), nil, &stubLauncher{})
+	accepted := world.Execute(gateTree(declaration("workflows")), args("repo-config", "validate"), nil, world.Ports{Launcher: &stubLauncher{}})
 	if accepted.ExitCode != 0 {
 		t.Fatalf("valid declaration refused: %+v", accepted)
 	}

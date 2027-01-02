@@ -4,10 +4,12 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"runtime"
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/wahidyankf/rhino/internal/bdd/world"
+	platformcli "github.com/wahidyankf/rhino/internal/platform/cli"
 
 	"github.com/wahidyankf/rhino/internal/application"
 	repository "github.com/wahidyankf/rhino/internal/repository/domain"
@@ -141,9 +143,8 @@ func (f *faultyVault) DeleteAttachment(itemID, attachmentID string) *application
 }
 
 // runTransfer runs one env command with the given ports.
-func runTransfer(tree *memoryTree, vault application.SecretVault, files application.VaultFileStore, args ...string) application.Outcome {
-	return application.ExecuteWithVault(tree, args, nil, nil, nil, nil, nil, nil, nil,
-		application.VaultPorts{Vault: vault, Files: files}, runtime.GOOS)
+func runTransfer(tree *memoryTree, vault application.SecretVault, files application.VaultFileStore, args ...string) platformcli.Outcome {
+	return world.Execute(tree, args, nil, world.Ports{Vault: vault, VaultFiles: files})
 }
 
 // addLogin stores a login item with password under name.
@@ -171,7 +172,7 @@ func sortedKeysOf(values map[string]string) []string {
 
 // expectRefusal asserts exit 2 and a non-empty refusal. A JSON refusal also
 // names its closed code, which a text refusal does not print by design.
-func expectRefusal(t *testing.T, outcome application.Outcome, code repository.ErrorCode) {
+func expectRefusal(t *testing.T, outcome platformcli.Outcome, code repository.ErrorCode) {
 	t.Helper()
 	if outcome.ExitCode != 2 {
 		t.Fatalf("exit = %d, want 2; stdout %q stderr %q", outcome.ExitCode, outcome.Stdout, outcome.Stderr)
@@ -202,7 +203,7 @@ func TestEnvironmentVaultRefusesBeforeAnyVaultCall(t *testing.T) {
 			} else {
 				ports = application.VaultPorts{Vault: vault, Files: &recordingStore{tree: tree}}
 			}
-			outcome := application.ExecuteWithVault(tree, item.args, nil, nil, nil, nil, nil, nil, nil, ports, runtime.GOOS)
+			outcome := world.Execute(tree, item.args, nil, world.Ports{Vault: ports.Vault, VaultFiles: ports.Files})
 			expectRefusal(t, outcome, item.code)
 		})
 	}

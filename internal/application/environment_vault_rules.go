@@ -41,18 +41,18 @@ var (
 	inheritedSecrets = regexp.MustCompile(`(?m)^\s*(?:-\s+)?secrets:[ \t]*inherit[ \t]*$|[{,]\s*secrets:\s*inherit\s*[,}]`)
 )
 
-// vaultFailure is a refusal the vault rules end the run with. exit is the status
+// VaultFailure is a refusal the vault rules end the run with. exit is the status
 // it ends with when that is not 2: a Bitwarden executable that is absent or cannot
 // run ends with 127 or 126. Zero means 2.
-type vaultFailure struct {
-	code    repository.ErrorCode
-	message string
-	exit    int
+type VaultFailure struct {
+	Code    repository.ErrorCode
+	Message string
+	Exit    int
 }
 
 // nameRefusal is the refusal for a check that cannot read the Git names it needs.
-func nameRefusal(reason string) *vaultFailure {
-	return &vaultFailure{code: repository.RepositoryUnusable, message: "environment vault check refused: " + reason}
+func nameRefusal(reason string) *VaultFailure {
+	return &VaultFailure{Code: repository.RepositoryUnusable, Message: "environment vault check refused: " + reason}
 }
 
 // claims reports whether one declared path covers path: an exact match, or a

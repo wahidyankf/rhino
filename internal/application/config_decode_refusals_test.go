@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/rhino/internal/application"
+	"github.com/wahidyankf/rhino/internal/bdd/world"
 )
 
 // argvGateConfig declares one pre-commit check whose argv is the given items.
@@ -42,7 +42,7 @@ func TestGateArgvRefusesAScalarOfTheWrongType(t *testing.T) {
 			t.Parallel()
 
 			tree := gateTree(argvGateConfig(testCase.item))
-			outcome := application.Execute(tree, args("gate", "validate"), nil)
+			outcome := world.Execute(tree, args("gate", "validate"), nil, world.Ports{})
 			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, testCase.reason) {
 				t.Fatalf("expected refusal naming %q: %+v", testCase.reason, outcome)
 			}
@@ -69,7 +69,7 @@ func TestGateArgvRefusesAMalformedMappingItem(t *testing.T) {
 			t.Parallel()
 
 			tree := gateTree(argvGateConfig(testCase.item))
-			outcome := application.Execute(tree, args("gate", "validate"), nil)
+			outcome := world.Execute(tree, args("gate", "validate"), nil, world.Ports{})
 			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, testCase.reason) {
 				t.Fatalf("expected refusal naming %q: %+v", testCase.reason, outcome)
 			}
@@ -88,7 +88,7 @@ func TestGateArgvThroughAnAliasedCommandRefusesAnUntypedItem(t *testing.T) {
 		config := "schema: rhino/repo-config/v2\nextensions:\n  tool: &cmd\n    executable: ./check\n    args: " + item +
 			"\ngates:\n  entries:\n    - id: check\n      command: *cmd\n      run-on:\n        pre-commit: {}\n        pull-request:\n          reason: replay check\n  composition:\n    pull-request:\n      relation: exact\n"
 		tree := gateTree(config)
-		outcome := application.Execute(tree, args("gate", "validate"), nil)
+		outcome := world.Execute(tree, args("gate", "validate"), nil, world.Ports{})
 		if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, "must hold exactly one literal or typed input argv item") {
 			t.Fatalf("argv item %s through an alias not refused: %+v", item, outcome)
 		}
@@ -131,7 +131,7 @@ func TestGateValidationRefusesAnUnusableCommandOrBinding(t *testing.T) {
 			t.Parallel()
 
 			tree := gateTree(testCase.config)
-			outcome := application.Execute(tree, args("gate", "validate"), nil)
+			outcome := world.Execute(tree, args("gate", "validate"), nil, world.Ports{})
 			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, testCase.reason) {
 				t.Fatalf("expected refusal naming %q: %+v", testCase.reason, outcome)
 			}
@@ -148,7 +148,7 @@ func TestPushFallbackRefusesAnUnsafeRef(t *testing.T) {
 	for _, fallback := range []string{`"origin main"`, `"refs/a\tb"`, `"refs/a\x01b"`, `"refs/a\u0085b"`, `"refs/a b"`} {
 		config := strings.Replace(pushGateConfig, "refs/remotes/origin/main", fallback, 1)
 		tree := gateTree(config)
-		outcome := application.Execute(tree, args("gate", "validate"), nil)
+		outcome := world.Execute(tree, args("gate", "validate"), nil, world.Ports{})
 		if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, "declares an invalid push-update fallback ref") {
 			t.Fatalf("fallback %s not refused: %+v", fallback, outcome)
 		}
@@ -165,7 +165,7 @@ func TestGateWithNoRunOnRunsOnNoSurface(t *testing.T) {
 		"    - id: idle\n      command:\n        executable: ./idle\n  composition:\n    pull-request:\n      relation: exact\n"
 	tree := gateTree(config)
 	launcher := &stubLauncher{}
-	outcome := application.ExecuteWithLauncher(tree, args("gate", "run", "--surface", "pre-commit"), nil, launcher)
+	outcome := world.Execute(tree, args("gate", "run", "--surface", "pre-commit"), nil, world.Ports{Launcher: launcher})
 	if outcome.ExitCode != 0 {
 		t.Fatalf("pre-commit run refused: %+v", outcome)
 	}

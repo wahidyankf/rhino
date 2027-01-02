@@ -140,7 +140,6 @@ policies:
         - internal/adapters/**/*_test.go
         - internal/application/**/*_test.go
         - internal/bootstrap/**/*_test.go
-        - internal/domain/**/*_test.go
         - cmd/**/*_test.go
         - scripts/**/*_test.go
       integration:

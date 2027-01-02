@@ -1,7 +1,6 @@
 package application
 
 import (
-	"strings"
 	"testing"
 )
 
@@ -18,25 +17,6 @@ func TestCheckQualityDefaultsRefusesACycleCeilingAboveThree(t *testing.T) {
 	}
 	if err := checkQualityDefaults(map[string]any{"max-cycles": 3}); err != nil {
 		t.Fatalf("a cycle ceiling of three was refused: %v", err)
-	}
-}
-
-// TestScopeNoteIsEmptyWhenEveryMatchingCommandAcceptsTheFlag proves the note
-// names only the commands that accept a flag when some do not, and is empty when
-// all of them do.
-func TestScopeNoteIsEmptyWhenEveryMatchingCommandAcceptsTheFlag(t *testing.T) {
-	t.Parallel()
-
-	matching := []*Leaf{
-		{Path: []string{"gate", "run"}, Accepts: []Accepts{AcceptSurface}},
-		{Path: []string{"gate", "list"}, Accepts: []Accepts{AcceptSurface}},
-	}
-	if note := scopeNote(matching, AcceptSurface); note != "" {
-		t.Fatalf("a flag every command accepts produced a note: %q", note)
-	}
-	matching[1].Accepts = nil
-	if note := scopeNote(matching, AcceptSurface); !strings.Contains(note, "`gate run`") || strings.Contains(note, "`gate list`") {
-		t.Fatalf("a partial flag did not name only the accepting command: %q", note)
 	}
 }
 

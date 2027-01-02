@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/rhino/internal/application"
+	"github.com/wahidyankf/rhino/internal/bdd/world"
 )
 
 // TestDirectoryMapRefusesMalformedTreeDeclarations proves each malformed tree
@@ -40,7 +40,7 @@ func TestDirectoryMapRefusesMalformedTreeDeclarations(t *testing.T) {
 			tree := directoryMapTree(testCase.config, map[string]string{
 				"docs/README.md": "# Docs\n\n## Directory Map\n",
 			})
-			outcome := application.Execute(tree, directoryMapArgs(""), nil)
+			outcome := world.Execute(tree, directoryMapArgs(""), nil, world.Ports{})
 			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, testCase.reason) {
 				t.Fatalf("expected refusal naming %q: %+v", testCase.reason, outcome)
 			}
@@ -56,7 +56,7 @@ func TestDirectoryMapWithNoTreesInspectsNothing(t *testing.T) {
 	tree := directoryMapTree(directoryMapBase+"      trees:\n", map[string]string{
 		"docs/README.md": "# Docs\n\n## Directory Map\n",
 	})
-	outcome := application.Execute(tree, directoryMapArgs(""), nil)
+	outcome := world.Execute(tree, directoryMapArgs(""), nil, world.Ports{})
 	if outcome.ExitCode != 0 || !strings.Contains(outcome.Stdout, "checked 0 directories, no findings") {
 		t.Fatalf("null tree list was not a clean empty walk: %+v", outcome)
 	}
@@ -78,7 +78,7 @@ func TestDirectoryMapMapEntryParsing(t *testing.T) {
 				"docs/README.md": testCase.readme,
 				"docs/guide.md":  "# Guide\n",
 			})
-			outcome := application.Execute(tree, directoryMapArgs(""), nil)
+			outcome := world.Execute(tree, directoryMapArgs(""), nil, world.Ports{})
 			if outcome.ExitCode != testCase.exitCode {
 				t.Fatalf("expected exit %d: %+v", testCase.exitCode, outcome)
 			}

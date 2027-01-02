@@ -1,10 +1,13 @@
 package application
 
-import repositoryapp "github.com/wahidyankf/rhino/internal/repository/application"
+import (
+	repositoryapp "github.com/wahidyankf/rhino/internal/repository/application"
+	repository "github.com/wahidyankf/rhino/internal/repository/domain"
+)
 
 // The words of the inspected tree and those more than one context uses.
 const (
-	groupGovernance = "governance"
+	groupGovernance = repository.GroupGovernance
 	// subjectFile is the noun a report counts when it inspects files.
 	subjectFile = "file"
 	// frontMatterFence opens and closes a front-matter block.

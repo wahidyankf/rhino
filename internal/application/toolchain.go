@@ -83,42 +83,42 @@ type toolchain struct {
 	required   bool
 }
 
-// toolchainValidation is what a run of the declared probes found.
-type toolchainValidation struct {
-	inspected int
-	findings  []toolchainFinding
+// ToolchainValidation is what a run of the declared probes found.
+type ToolchainValidation struct {
+	Inspected int
+	Findings  []ToolchainFinding
 }
 
-// checkToolchains probes every declared toolchain, and finds each required one
+// CheckToolchains probes every declared toolchain, and finds each required one
 // that failed.
-func checkToolchains(document *config.Document, runner ToolchainRunner) (toolchainValidation, *toolchainFailure) {
-	var none toolchainValidation
+func CheckToolchains(document *config.Document, runner ToolchainRunner) (ToolchainValidation, *ToolchainFailure) {
+	var none ToolchainValidation
 	toolchains, refusal := decodeToolchains(document)
 	if refusal != nil {
-		return none, &toolchainFailure{code: refusal.Code, message: refusal.Message, cause: nil}
+		return none, &ToolchainFailure{Code: refusal.Code, Message: refusal.Message, Cause: nil}
 	}
 	if runner == nil {
 		runner = closedRunner{}
 	}
-	var findings []toolchainFinding
+	var findings []ToolchainFinding
 	for _, entry := range toolchains {
 		if rule := toolchainProbeRule(runner, &entry); rule != "" && entry.required {
-			findings = append(findings, toolchainFinding{entry.id, rule})
+			findings = append(findings, ToolchainFinding{entry.id, rule})
 		}
 	}
-	return toolchainValidation{inspected: len(toolchains), findings: findings}, nil
+	return ToolchainValidation{Inspected: len(toolchains), Findings: findings}, nil
 }
 
-// toolchainFailure is why a toolchain run was refused. cause is the error of a
+// ToolchainFailure is why a toolchain run was refused. cause is the error of a
 // provision child that could not be started, and nil otherwise.
-type toolchainFailure struct {
-	code    repository.ErrorCode
-	message string
-	cause   error
+type ToolchainFailure struct {
+	Code    repository.ErrorCode
+	Message string
+	Cause   error
 }
 
-// toolchainFinding is one toolchain that failed its probe, and how.
-type toolchainFinding struct{ id, rule string }
+// ToolchainFinding is one toolchain that failed its probe, and how.
+type ToolchainFinding struct{ ID, Rule string }
 
 // toolchainProbeRule runs one toolchain's probe and names how it failed, or
 // returns "" when it ran and matched its version.
@@ -151,14 +151,14 @@ func platformName(goos string) string {
 	return goos
 }
 
-// provisionDeclared plans each supported provision vector, and with apply
+// ProvisionDeclared plans each supported provision vector, and with apply
 // starts the declared no-shell children in declaration order. goos is the
 // host's Go GOOS value, supplied by the caller so the planning path runs for any
 // host. It returns the planned toolchains.
-func provisionDeclared(document *config.Document, runner ToolchainRunner, goos string, apply bool) ([]plannedToolchain, *toolchainFailure) {
+func ProvisionDeclared(document *config.Document, runner ToolchainRunner, goos string, apply bool) ([]PlannedToolchain, *ToolchainFailure) {
 	toolchains, refusal := decodeToolchains(document)
 	if refusal != nil {
-		return nil, &toolchainFailure{code: refusal.Code, message: refusal.Message, cause: nil}
+		return nil, &ToolchainFailure{Code: refusal.Code, Message: refusal.Message, Cause: nil}
 	}
 	if runner == nil {
 		runner = closedRunner{}
@@ -178,54 +178,57 @@ func provisionDeclared(document *config.Document, runner ToolchainRunner, goos s
 	return planned, nil
 }
 
-// plannedToolchain is a toolchain and its provision vector for this
+// PlannedToolchain is a toolchain and its provision vector for this
 // platform.
-type plannedToolchain struct {
+type PlannedToolchain struct {
 	entry  toolchain
 	vector toolchainProvision
 }
 
+// ID is the declared identifier of the planned toolchain.
+func (p PlannedToolchain) ID() string { return p.entry.id }
+
 // planToolchains picks each provisioned toolchain's vector for the platform;
 // a provisioned toolchain with none refuses.
-func planToolchains(toolchains []toolchain, platform string) ([]plannedToolchain, *toolchainFailure) {
-	var planned []plannedToolchain
+func planToolchains(toolchains []toolchain, platform string) ([]PlannedToolchain, *ToolchainFailure) {
+	var planned []PlannedToolchain
 	for _, entry := range toolchains {
 		if len(entry.provision) == 0 {
 			continue
 		}
 		matched := slices.IndexFunc(entry.provision, func(vector toolchainProvision) bool { return vector.platform == platform })
 		if matched < 0 {
-			return nil, &toolchainFailure{
-				code:    repository.ToolchainUndeclared,
-				message: fmt.Sprintf("toolchain `%s` has no provision declaration for `%s`", entry.id, platform),
-				cause:   nil,
+			return nil, &ToolchainFailure{
+				Code:    repository.ToolchainUndeclared,
+				Message: fmt.Sprintf("toolchain `%s` has no provision declaration for `%s`", entry.id, platform),
+				Cause:   nil,
 			}
 		}
-		planned = append(planned, plannedToolchain{entry, entry.provision[matched]})
+		planned = append(planned, PlannedToolchain{entry, entry.provision[matched]})
 	}
 	return planned, nil
 }
 
 // runToolchainProvision runs one provision vector; a start failure or a
 // non-zero status refuses.
-func runToolchainProvision(runner ToolchainRunner, item plannedToolchain) *toolchainFailure {
+func runToolchainProvision(runner ToolchainRunner, item PlannedToolchain) *ToolchainFailure {
 	result, err := runner.Run(ToolchainLaunch{
 		Executable:     item.vector.executable,
 		Arguments:      append([]string(nil), item.vector.arguments...),
 		TimeoutSeconds: item.entry.timeout,
 	})
 	if err != nil {
-		return &toolchainFailure{
-			code:    repository.ToolchainFailed,
-			message: fmt.Sprintf("toolchain `%s` could not start: %s", item.entry.id, err.Error()),
-			cause:   err,
+		return &ToolchainFailure{
+			Code:    repository.ToolchainFailed,
+			Message: fmt.Sprintf("toolchain `%s` could not start: %s", item.entry.id, err.Error()),
+			Cause:   err,
 		}
 	}
 	if result.Code != 0 {
-		return &toolchainFailure{
-			code:    repository.ToolchainFailed,
-			message: fmt.Sprintf("toolchain `%s` provision failed with status %d", item.entry.id, result.Code),
-			cause:   nil,
+		return &ToolchainFailure{
+			Code:    repository.ToolchainFailed,
+			Message: fmt.Sprintf("toolchain `%s` provision failed with status %d", item.entry.id, result.Code),
+			Cause:   nil,
 		}
 	}
 	return nil
@@ -335,14 +338,14 @@ func validToolchainProvision(entry *toolchain) bool {
 
 // decodeToolchains projects the declared toolchains group. Unknown keys
 // refuse: a policy the tool silently ignored would be a check that never ran.
-func decodeToolchains(document *config.Document) ([]toolchain, *RefusalError) {
+func decodeToolchains(document *config.Document) ([]toolchain, *decodeError) {
 	mapping, found := document.Toolchains()
 	if !found {
-		return nil, &RefusalError{Code: repository.ConfigUndeclared, Message: "toolchains section is not declared"}
+		return nil, &decodeError{Code: repository.ConfigUndeclared, Message: "toolchains section is not declared"}
 	}
 	for key := range mapping {
 		if key != "entries" {
-			return nil, &RefusalError{
+			return nil, &decodeError{
 				Code:    repository.ConfigUnusable,
 				Message: fmt.Sprintf("toolchains names unknown key `%s`", key),
 			}
@@ -354,10 +357,10 @@ func decodeToolchains(document *config.Document) ([]toolchain, *RefusalError) {
 	}
 	entries, err := decodeToolchainEntries(raw)
 	if err != nil {
-		return nil, &RefusalError{Code: repository.ConfigUnusable, Message: err.Error()}
+		return nil, &decodeError{Code: repository.ConfigUnusable, Message: err.Error()}
 	}
 	if err := validateToolchainPolicy(entries); err != nil {
-		return nil, &RefusalError{Code: repository.ConfigUnusable, Message: "toolchain policy: " + err.Error()}
+		return nil, &decodeError{Code: repository.ConfigUnusable, Message: "toolchain policy: " + err.Error()}
 	}
 	return entries, nil
 }

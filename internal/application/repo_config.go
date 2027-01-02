@@ -4,9 +4,9 @@ package application
 
 import "github.com/wahidyankf/rhino/internal/application/config"
 
-// checkRepoConfig reports whether the declarations only this validator checks
+// CheckRepoConfig reports whether the declarations only this validator checks
 // can be applied as written.
-func checkRepoConfig(document *config.Document) *Report {
+func CheckRepoConfig(document *config.Document) *Report {
 	if err := checkQualityGatesDeclaration(document); err != nil {
 		return Refuse(validatorRepoConfig, err.Error())
 	}

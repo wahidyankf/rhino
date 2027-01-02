@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/rhino/internal/application"
+	"github.com/wahidyankf/rhino/internal/bdd/world"
 )
 
 // TestMermaidSelectionSkipsAFileThatVanishedAfterListing proves a Markdown file
@@ -18,7 +18,7 @@ func TestMermaidSelectionSkipsAFileThatVanishedAfterListing(t *testing.T) {
 		"docs/clean.md": mermaidDiagram("A --> B"),
 	})
 	tree.vanished["docs/gone.md"] = true
-	outcome := application.Execute(tree, args("md", "mermaid", "validate"), nil)
+	outcome := world.Execute(tree, args("md", "mermaid", "validate"), nil, world.Ports{})
 	if outcome.ExitCode != 0 || strings.Contains(outcome.Stdout+outcome.Stderr, "gone.md") {
 		t.Fatalf("a vanished file was judged or refused: %+v", outcome)
 	}
@@ -31,7 +31,7 @@ func TestMermaidFileArgumentThatCannotBeReadRefuses(t *testing.T) {
 
 	tree := mermaidTree(mermaidRendered, map[string]string{"docs/a.md": mermaidDiagram("A --> B")})
 	tree.unreadable["docs/a.md"] = true
-	outcome := application.Execute(tree, args("md", "mermaid", "validate", "--file", "docs/a.md"), nil)
+	outcome := world.Execute(tree, args("md", "mermaid", "validate", "--file", "docs/a.md"), nil, world.Ports{})
 	if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, "docs/a.md: cannot be read") {
 		t.Fatalf("unreadable named file not refused: %+v", outcome)
 	}
@@ -45,7 +45,7 @@ func TestMermaidIgnoresAFencedBlockThatIsNotMermaid(t *testing.T) {
 
 	document := "```text\nclassDef x fill:#123456\n```\n" + mermaidDiagram("A --> B")
 	tree := mermaidTree(mermaidBase, map[string]string{"docs/a.md": document})
-	outcome := application.Execute(tree, args("md", "mermaid", "validate"), nil)
+	outcome := world.Execute(tree, args("md", "mermaid", "validate"), nil, world.Ports{})
 	if outcome.ExitCode != 0 {
 		t.Fatalf("a non-mermaid fence was judged: %+v", outcome)
 	}
@@ -58,7 +58,7 @@ func TestMermaidBlockWithOnlyCommentsDeclaresNoDiagram(t *testing.T) {
 
 	document := "```mermaid\n%% fill:#123456 is only a note\n```\n"
 	tree := mermaidTree(mermaidRendered, map[string]string{"docs/a.md": document})
-	outcome := application.Execute(tree, args("md", "mermaid", "validate"), nil)
+	outcome := world.Execute(tree, args("md", "mermaid", "validate"), nil, world.Ports{})
 	if outcome.ExitCode != 0 {
 		t.Fatalf("a block with no declaration was judged: %+v", outcome)
 	}
@@ -71,7 +71,7 @@ func TestMermaidPlainCommentIsNotAColorFinding(t *testing.T) {
 
 	document := "```mermaid\nflowchart LR\nA[x] --> B[y]\n%% fill:#123456 is a note about the palette\n```\n"
 	tree := mermaidTree(mermaidBase, map[string]string{"docs/a.md": document})
-	outcome := application.Execute(tree, args("md", "mermaid", "validate"), nil)
+	outcome := world.Execute(tree, args("md", "mermaid", "validate"), nil, world.Ports{})
 	if outcome.ExitCode != 0 {
 		t.Fatalf("a plain comment was flagged as a color: %+v", outcome)
 	}
@@ -84,7 +84,7 @@ func TestMermaidStateLabelLongerThanItsLimitIsFlagged(t *testing.T) {
 
 	document := "```mermaid\nstateDiagram-v2\n    state \"a long state label\" as S1\n```\n"
 	tree := mermaidTree(mermaidBase, map[string]string{"docs/a.md": document})
-	outcome := application.Execute(tree, args("md", "mermaid", "validate"), nil)
+	outcome := world.Execute(tree, args("md", "mermaid", "validate"), nil, world.Ports{})
 	if outcome.ExitCode != 1 || !strings.Contains(outcome.Stdout+outcome.Stderr, "a node label is longer than the declared limit") {
 		t.Fatalf("long state label not flagged: %+v", outcome)
 	}
@@ -100,7 +100,7 @@ func TestMermaidClassLineThatNamesNoClassHasNoLabel(t *testing.T) {
 	document := "```mermaid\nclassDiagram\n    Animal <|-- LongerNameDog\n```\n"
 	config := strings.Replace(mermaidBase, "node-label-graphemes: 4", "node-label-graphemes: 7", 1)
 	tree := mermaidTree(config, map[string]string{"docs/a.md": document})
-	outcome := application.Execute(tree, args("md", "mermaid", "validate"), nil)
+	outcome := world.Execute(tree, args("md", "mermaid", "validate"), nil, world.Ports{})
 	if outcome.ExitCode != 0 {
 		t.Fatalf("a relation line was measured as a label: %+v", outcome)
 	}
@@ -114,7 +114,7 @@ func TestMermaidUndeclaredKindOfADeclaredTypeHasNoLabels(t *testing.T) {
 
 	document := "```mermaid\npie title a title that is far longer than four graphemes\n\"Dogs\" : 386\n```\n"
 	tree := mermaidTree(mermaidBase+"      allowed-types: [pie]\n", map[string]string{"docs/a.md": document})
-	outcome := application.Execute(tree, args("md", "mermaid", "validate"), nil)
+	outcome := world.Execute(tree, args("md", "mermaid", "validate"), nil, world.Ports{})
 	if outcome.ExitCode != 0 {
 		t.Fatalf("a grammarless diagram had its text measured as labels: %+v", outcome)
 	}
@@ -142,7 +142,7 @@ func TestMermaidEntitiesDecodeBeforeLabelsAreMeasured(t *testing.T) {
 
 			document := "```mermaid\nflowchart LR\nA[\"" + testCase.label + "\"] --> B[y]\n```\n"
 			tree := mermaidTree(mermaidBase, map[string]string{"docs/a.md": document})
-			outcome := application.Execute(tree, args("md", "mermaid", "validate"), nil)
+			outcome := world.Execute(tree, args("md", "mermaid", "validate"), nil, world.Ports{})
 			if outcome.ExitCode != testCase.exitCode {
 				t.Fatalf("label %s: expected exit %d: %+v", testCase.label, testCase.exitCode, outcome)
 			}
@@ -158,7 +158,7 @@ func TestMermaidStrictColorIgnoresAHashThatAssignsNoColor(t *testing.T) {
 
 	document := "```mermaid\nflowchart LR\nA[x] --> B[y]\nnote:#123456\n```\n"
 	tree := mermaidTree(mermaidBase+"      allowed-types: [flowchart]\n", map[string]string{"docs/a.md": document})
-	outcome := application.Execute(tree, args("md", "mermaid", "validate"), nil)
+	outcome := world.Execute(tree, args("md", "mermaid", "validate"), nil, world.Ports{})
 	if outcome.ExitCode != 0 {
 		t.Fatalf("a non-property hash was read as a color: %+v", outcome)
 	}
@@ -172,7 +172,7 @@ func TestMermaidScanExclusionsThatAreMalformedRefuseTheSelection(t *testing.T) {
 
 	config := mermaidRendered + "scan:\n  exclude-directories: x\n"
 	tree := mermaidTree(config, map[string]string{"docs/a.md": mermaidDiagram("A --> B")})
-	outcome := application.Execute(tree, args("md", "mermaid", "validate"), nil)
+	outcome := world.Execute(tree, args("md", "mermaid", "validate"), nil, world.Ports{})
 	if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, "scan.exclude-directories names no directory") {
 		t.Fatalf("malformed scan exclusions not refused: %+v", outcome)
 	}

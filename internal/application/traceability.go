@@ -28,9 +28,9 @@ type traceabilityRelationship struct {
 	to   string
 }
 
-// checkTraceability reports the declared artifacts that are absent or do not
+// CheckTraceability reports the declared artifacts that are absent or do not
 // link as declared.
-func checkTraceability(document *config.Document, tree Tree) *Report {
+func CheckTraceability(document *config.Document, tree Tree) *Report {
 	mapping, ok := document.PolicyGroup(groupGovernance, validatorTraceability)
 	if !ok {
 		return undeclaredReport(validatorTraceability, "artifact", "policies.governance.traceability")

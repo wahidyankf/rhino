@@ -70,9 +70,9 @@ type wiringScan struct {
 	findings []Finding
 }
 
-// checkGateWiring runs the wiring rules over the declared registry and the
+// CheckGateWiring runs the wiring rules over the declared registry and the
 // tree.
-func checkGateWiring(document *config.Document, tree Tree) *Report {
+func CheckGateWiring(document *config.Document, tree Tree) *Report {
 	wiring, declared, err := document.Wiring()
 	if err != nil {
 		return Refuse("gate-wiring", err.Error())

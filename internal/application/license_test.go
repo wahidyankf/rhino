@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/rhino/internal/application"
+	"github.com/wahidyankf/rhino/internal/bdd/world"
 )
 
 func licenseTree(config string, files map[string]string) *memoryTree {
@@ -33,7 +33,7 @@ func TestExecuteLicenseCleanAndFindings(t *testing.T) {
 			t.Parallel()
 
 			tree := licenseTree(testCase.config, testCase.files)
-			outcome := application.Execute(tree, args("convention", "license", "validate"), nil)
+			outcome := world.Execute(tree, args("convention", "license", "validate"), nil, world.Ports{})
 			if outcome.ExitCode != testCase.exitCode {
 				t.Fatalf("expected exit %d: %+v", testCase.exitCode, outcome)
 			}
@@ -135,7 +135,7 @@ func TestExecuteLicenseJSONCarriesKinds(t *testing.T) {
 		licenseBase+"      paths: [{path: missing}, {path: LICENSE, identifiers: [Apache], sha256: \""+strings.Repeat("0", 64)+"\"}]\n",
 		map[string]string{"LICENSE": held},
 	)
-	outcome := application.Execute(tree, args("convention", "license", "validate", "--output", "json"), nil)
+	outcome := world.Execute(tree, args("convention", "license", "validate", "--output", "json"), nil, world.Ports{})
 	if outcome.ExitCode != 1 {
 		t.Fatalf("expected findings: %+v", outcome)
 	}

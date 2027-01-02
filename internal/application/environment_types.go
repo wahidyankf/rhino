@@ -53,9 +53,11 @@ type environmentPolicy struct {
 	allowlists []environmentAllowlist
 }
 
-type environmentFinding struct {
-	rule   string
-	path   string
-	key    string
-	hasKey bool
+// EnvironmentFinding is one breach of the declared environment policy: the rule, the file, and the key when one is
+// named.
+type EnvironmentFinding struct {
+	Rule   string
+	Path   string
+	Key    string
+	HasKey bool
 }

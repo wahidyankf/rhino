@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/rhino/internal/application"
+	"github.com/wahidyankf/rhino/internal/bdd/world"
 )
 
 // mermaidDiagram wraps one classDef or style line in a Mermaid block.
@@ -38,7 +38,7 @@ func TestMermaidRefusesAMalformedPalette(t *testing.T) {
 			t.Parallel()
 
 			tree := mermaidTree(testCase.config, map[string]string{"docs/a.md": mermaidDiagram("A --> B")})
-			outcome := application.Execute(tree, args("md", "mermaid", "validate"), nil)
+			outcome := world.Execute(tree, args("md", "mermaid", "validate"), nil, world.Ports{})
 			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, testCase.reason) {
 				t.Fatalf("expected refusal naming %q: %+v", testCase.reason, outcome)
 			}
@@ -67,7 +67,7 @@ func TestMermaidFlagsAClassDefThatLeavesThePalette(t *testing.T) {
 			t.Parallel()
 
 			tree := mermaidTree(mermaidRendered, map[string]string{"docs/a.md": mermaidDiagram(testCase.line)})
-			outcome := application.Execute(tree, args("md", "mermaid", "validate"), nil)
+			outcome := world.Execute(tree, args("md", "mermaid", "validate"), nil, world.Ports{})
 			if outcome.ExitCode != 1 || !strings.Contains(outcome.Stdout+outcome.Stderr, testCase.contains) {
 				t.Fatalf("expected finding %q: %+v", testCase.contains, outcome)
 			}
@@ -92,7 +92,7 @@ func TestMermaidDoesNotMeasureContrastForAColorItCannotRead(t *testing.T) {
 		"classDef e fill:#0000GG,stroke:#000000,color:#000000",
 	}
 	tree := mermaidTree(config, map[string]string{"docs/a.md": mermaidDiagram(strings.Join(lines, "\n"))})
-	outcome := application.Execute(tree, args("md", "mermaid", "validate"), nil)
+	outcome := world.Execute(tree, args("md", "mermaid", "validate"), nil, world.Ports{})
 	if outcome.ExitCode != 1 {
 		t.Fatalf("expected findings for the uncomparable fills: %+v", outcome)
 	}
@@ -113,7 +113,7 @@ func TestMermaidRefusesAnUnreadableDiagramFile(t *testing.T) {
 
 	tree := mermaidTree(mermaidRendered, map[string]string{"docs/a.md": mermaidDiagram("A --> B")})
 	tree.unreadable["docs/a.md"] = true
-	outcome := application.Execute(tree, args("md", "mermaid", "validate"), nil)
+	outcome := world.Execute(tree, args("md", "mermaid", "validate"), nil, world.Ports{})
 	if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, "docs/a.md: permission denied") {
 		t.Fatalf("unreadable diagram file not refused: %+v", outcome)
 	}

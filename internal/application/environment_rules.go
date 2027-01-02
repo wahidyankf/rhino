@@ -8,34 +8,34 @@ import (
 	"strings"
 )
 
-func compareEnvironmentFindings(left, right environmentFinding) int {
-	if left.rule != right.rule {
-		if left.rule < right.rule {
+func compareEnvironmentFindings(left, right EnvironmentFinding) int {
+	if left.Rule != right.Rule {
+		if left.Rule < right.Rule {
 			return -1
 		}
 		return 1
 	}
-	if left.path != right.path {
-		if left.path < right.path {
+	if left.Path != right.Path {
+		if left.Path < right.Path {
 			return -1
 		}
 		return 1
 	}
 	switch {
-	case left.key < right.key:
+	case left.Key < right.Key:
 		return -1
-	case left.key > right.key:
+	case left.Key > right.Key:
 		return 1
 	}
 	return 0
 }
 
-func allowlisted(policy *environmentPolicy, finding environmentFinding) bool {
-	if !finding.hasKey {
+func allowlisted(policy *environmentPolicy, finding EnvironmentFinding) bool {
+	if !finding.HasKey {
 		return false
 	}
 	for _, allow := range policy.allowlists {
-		if allow.rule == finding.rule && allow.path == finding.path && allow.key == finding.key {
+		if allow.rule == finding.Rule && allow.path == finding.Path && allow.key == finding.Key {
 			return true
 		}
 	}

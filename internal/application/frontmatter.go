@@ -29,9 +29,9 @@ type frontmatterEntry struct {
 	value string
 }
 
-// checkFrontmatter reports the governed files whose front matter breaks its
+// CheckFrontmatter reports the governed files whose front matter breaks its
 // surface's schema.
-func checkFrontmatter(document *config.Document, tree Tree) *Report {
+func CheckFrontmatter(document *config.Document, tree Tree) *Report {
 	mapping, ok := document.PolicyGroup("markdown", validatorFrontmatter)
 	if !ok {
 		return undeclaredReport(validatorFrontmatter, subjectFile, "policies.markdown.frontmatter")

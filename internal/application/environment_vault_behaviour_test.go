@@ -5,9 +5,10 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
-	"runtime"
 	"sort"
 	"testing"
+
+	"github.com/wahidyankf/rhino/internal/bdd/world"
 
 	"github.com/wahidyankf/rhino/internal/application"
 	repository "github.com/wahidyankf/rhino/internal/repository/domain"
@@ -98,7 +99,7 @@ func (d *unitVaultDriver) Validate(_ context.Context, asJSON bool) (vault.Result
 		args = append(args, "--output", "json")
 	}
 	d.tree.asked = nil
-	outcome := application.Execute(d.tree, args, nil)
+	outcome := world.Execute(d.tree, args, nil, world.Ports{})
 	return vault.Result{
 		ExitCode: outcome.ExitCode, Stdout: outcome.Stdout, Stderr: outcome.Stderr,
 		Processes: d.tree.asked,
@@ -165,7 +166,7 @@ func (d *unitVaultDriver) Command(_ context.Context, arguments []string) (vault.
 		Vault: &memorySecretVault{vault: d.vault, noKey: d.noKey, executable: d.executable, calls: &d.calls},
 		Files: memoryFileStore{tree: d.tree},
 	}
-	outcome := application.ExecuteWithVault(d.tree, arguments, nil, nil, nil, nil, nil, nil, nil, ports, runtime.GOOS)
+	outcome := world.Execute(d.tree, arguments, nil, world.Ports{Vault: ports.Vault, VaultFiles: ports.Files})
 	return vault.Result{
 		ExitCode: outcome.ExitCode, Stdout: outcome.Stdout, Stderr: outcome.Stderr,
 		LocalBefore: localBefore, LocalAfter: d.localDigest(),

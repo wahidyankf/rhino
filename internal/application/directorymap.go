@@ -21,9 +21,9 @@ const directoryMapSection = "## Directory Map"
 // directoryMapReadme is the file a directory documents itself in.
 const directoryMapReadme = "README.md"
 
-// checkDirectoryMap reports the directories a declared tree's README map
+// CheckDirectoryMap reports the directories a declared tree's README map
 // does not cover.
-func checkDirectoryMap(document *config.Document, tree Tree, directory *string) *Report {
+func CheckDirectoryMap(document *config.Document, tree Tree, directory *string) *Report {
 	mapping, ok := document.PolicyGroup(groupGovernance, validatorDirectoryMap)
 	if !ok {
 		return undeclaredReport(validatorDirectoryMap, "directory", "policies.governance.directory-map")

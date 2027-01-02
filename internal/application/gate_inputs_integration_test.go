@@ -12,8 +12,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/wahidyankf/rhino/internal/bdd/world"
+
 	"github.com/wahidyankf/rhino/internal/adapters/runtime"
-	"github.com/wahidyankf/rhino/internal/application"
 )
 
 // TestGateRunCommitMsgEndToEnd runs a real commit-msg gate through dispatch
@@ -42,8 +43,7 @@ func TestGateRunCommitMsgEndToEnd(t *testing.T) {
 	config := strings.Replace(commitMsgGateConfig, "./check", "./gate-child", 1)
 	writeGateFile(t, dir, "repo-config.yml", config)
 	tree := &runtime.DiskTree{Dir: dir}
-	outcome := application.ExecuteWithHarness(tree,
-		args("gate", "run", "--surface", "commit-msg", "--message-file", canonical), nil, runtime.OSLauncher{}, nil, nil, nil, nil)
+	outcome := world.Execute(tree, args("gate", "run", "--surface", "commit-msg", "--message-file", canonical), nil, world.Ports{Launcher: runtime.OSLauncher{}})
 	if outcome.ExitCode != 0 || !strings.Contains(outcome.Stdout, "[gate] msg-check passed") {
 		t.Fatalf("commit-msg gate did not pass end to end: %+v", outcome)
 	}
@@ -74,8 +74,7 @@ func TestGateRunPrePushEndToEnd(t *testing.T) {
 	writeGateFile(t, dir, "repo-config.yml", config)
 	records := fmt.Sprintf("refs/heads/main %s refs/heads/main %s\n", head, base)
 	tree := &runtime.DiskTree{Dir: dir}
-	outcome := application.ExecuteWithHarness(tree,
-		args("gate", "run", "--surface", "pre-push", "--push-updates-stdin"), &records, runtime.OSLauncher{}, nil, nil, nil, nil)
+	outcome := world.Execute(tree, args("gate", "run", "--surface", "pre-push", "--push-updates-stdin"), &records, world.Ports{Launcher: runtime.OSLauncher{}})
 	if outcome.ExitCode != 0 || !strings.Contains(outcome.Stdout, "[gate] range-check passed") {
 		t.Fatalf("pre-push gate did not pass end to end: %+v", outcome)
 	}

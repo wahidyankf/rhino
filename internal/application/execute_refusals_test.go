@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/rhino/internal/application"
+	"github.com/wahidyankf/rhino/internal/bdd/world"
 )
 
 // TestExecuteRefusesAConfigurationItCannotRead proves that each way the
@@ -39,7 +39,7 @@ func TestExecuteRefusesAConfigurationItCannotRead(t *testing.T) {
 			tree := newMemoryTree("/root")
 			tree.files["repo-config.yml"] = "schema: rhino/repo-config/v2\n"
 			testCase.prepare(tree)
-			outcome := application.Execute(tree, args("repo-config", "validate"), nil)
+			outcome := world.Execute(tree, args("repo-config", "validate"), nil, world.Ports{})
 			if outcome.ExitCode != 2 {
 				t.Fatalf("expected refusal: %+v", outcome)
 			}
@@ -57,7 +57,7 @@ func TestGateRunRefusesAnUndeclaredGatesSection(t *testing.T) {
 
 	tree := gateTree("schema: rhino/repo-config/v2\n")
 	launcher := &stubLauncher{}
-	outcome := application.ExecuteWithLauncher(tree, args("gate", "run", "--surface", "pre-commit"), nil, launcher)
+	outcome := world.Execute(tree, args("gate", "run", "--surface", "pre-commit"), nil, world.Ports{Launcher: launcher})
 	if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "gates section is not declared") {
 		t.Fatalf("undeclared gates not refused: %+v", outcome)
 	}
@@ -99,7 +99,7 @@ func TestEmojiValidationRefusesMalformedPolicy(t *testing.T) {
 			tree := newMemoryTree("/root")
 			tree.files["repo-config.yml"] = testCase.config
 			tree.files["config/a.json"] = "plain\n"
-			outcome := application.Execute(tree, args("convention", "emoji", "validate"), nil)
+			outcome := world.Execute(tree, args("convention", "emoji", "validate"), nil, world.Ports{})
 			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, testCase.reason) {
 				t.Fatalf("expected refusal naming %q: %+v", testCase.reason, outcome)
 			}
@@ -117,7 +117,7 @@ func TestEmojiValidationSkipsAFileThatVanishedAfterListing(t *testing.T) {
 	tree.files["repo-config.yml"] = "schema: rhino/repo-config/v2\npolicies:\n  conventions:\n    emoji:\n      prohibited:\n        - glob: \"**/*.json\"\n"
 	tree.files["config/gone.json"] = "held \U0001F98F\n"
 	tree.vanished["config/gone.json"] = true
-	outcome := application.Execute(tree, args("convention", "emoji", "validate"), nil)
+	outcome := world.Execute(tree, args("convention", "emoji", "validate"), nil, world.Ports{})
 	if outcome.ExitCode != 0 {
 		t.Fatalf("a vanished file refused or was accused: %+v", outcome)
 	}

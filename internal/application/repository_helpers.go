@@ -7,8 +7,6 @@ import (
 	"strings"
 	"time"
 	"unicode"
-
-	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
 // harnessASCIILetter reports whether a rune is an ASCII letter.
@@ -27,14 +25,6 @@ func harnessOutside(extra string) func(rune) bool {
 	return func(character rune) bool {
 		return !harnessASCIIAlnum(character) && !strings.ContainsRune(extra, character)
 	}
-}
-
-func quoteList(values []string) string {
-	quoted := make([]string, 0, len(values))
-	for _, value := range values {
-		quoted = append(quoted, repository.Quote(value))
-	}
-	return strings.Join(quoted, ",")
 }
 
 // isURIScheme answers whether a prefix is a URI scheme: nonempty,

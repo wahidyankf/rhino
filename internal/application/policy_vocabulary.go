@@ -1,8 +1,10 @@
 package application
 
+import repository "github.com/wahidyankf/rhino/internal/repository/domain"
+
 // The words of the configuration that more than one decoder reads.
 const (
-	validatorRepoConfig = "repo-config"
+	validatorRepoConfig = repository.ValidatorRepoConfig
 	keyAgents           = "agents"
 	keyCapabilities     = "capabilities"
 	keyConstraints      = "constraints"

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/rhino/internal/application"
+	"github.com/wahidyankf/rhino/internal/bdd/world"
 )
 
 func scanExclusionTree(config string, files map[string]string) *memoryTree {
@@ -21,7 +21,7 @@ func TestScanExcludedDirectoryIsNotScanned(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range scanExcludedDirectoryIsNotScannedCases() {
-		if outcome := application.Execute(scanExclusionTree(tc.config, tc.files), args(tc.command...), nil); outcome.ExitCode != 0 {
+		if outcome := world.Execute(scanExclusionTree(tc.config, tc.files), args(tc.command...), nil, world.Ports{}); outcome.ExitCode != 0 {
 			t.Fatalf("shared exclusion did not silence %s: %+v", tc.name, outcome)
 		}
 	}
@@ -93,7 +93,7 @@ func TestScanExcludedDirectoryIsNeverRead(t *testing.T) {
 		"generated/dark.md": "[missing](missing.md)\n",
 	})
 	tree.unreadable["generated/dark.md"] = true
-	if outcome := application.Execute(tree, args("md", "internal-link", "validate"), nil); outcome.ExitCode != 0 {
+	if outcome := world.Execute(tree, args("md", "internal-link", "validate"), nil, world.Ports{}); outcome.ExitCode != 0 {
 		t.Fatalf("unreadable shared-excluded file refused the run: %+v", outcome)
 	}
 }
@@ -111,7 +111,7 @@ func TestScanExclusionMatchesDirectoryNamesOnly(t *testing.T) {
 		"Generated/case.md":             "[missing](missing.md)\n",
 		"docs/nested/generated/deep.md": "[missing](missing.md)\n",
 	})
-	outcome := application.Execute(tree, args("md", "internal-link", "validate"), nil)
+	outcome := world.Execute(tree, args("md", "internal-link", "validate"), nil, world.Ports{})
 	if outcome.ExitCode != 1 {
 		t.Fatalf("expected findings outside the excluded directory: %+v", outcome)
 	}
@@ -136,7 +136,7 @@ func TestMermaidDeclaredExcludeReplacesSharedExclusions(t *testing.T) {
 		"generated/diagram.md": "```mermaid\nflowchart LR\nA --> B\n```\n",
 		"other/skipped.md":     "```mermaid\nflowchart LR\nA --> B\n```\n",
 	})
-	outcome := application.Execute(tree, args("md", "mermaid", "validate"), nil)
+	outcome := world.Execute(tree, args("md", "mermaid", "validate"), nil, world.Ports{})
 	if outcome.ExitCode != 1 {
 		t.Fatalf("declared mermaid exclude did not replace the shared one: %+v", outcome)
 	}

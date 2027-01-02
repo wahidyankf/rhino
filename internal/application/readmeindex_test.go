@@ -5,7 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/rhino/internal/application"
+	"github.com/wahidyankf/rhino/internal/bdd/world"
+
 	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
@@ -32,7 +33,7 @@ func TestExecuteReadmeIndexFindings(t *testing.T) {
 			t.Parallel()
 
 			tree := readmeTree(row.config, row.files)
-			outcome := application.Execute(tree, args("md", "readme-index", "validate"), nil)
+			outcome := world.Execute(tree, args("md", "readme-index", "validate"), nil, world.Ports{})
 			if outcome.ExitCode != row.exitCode {
 				t.Fatalf("exit %d, want %d: stdout %q stderr %q", outcome.ExitCode, row.exitCode, outcome.Stdout, outcome.Stderr)
 			}
@@ -250,7 +251,7 @@ func TestExecuteReadmeIndexDecodeRefusals(t *testing.T) {
 			t.Parallel()
 
 			tree := readmeTree(row.config, map[string]string{})
-			outcome := application.Execute(tree, args("md", "readme-index", "validate"), nil)
+			outcome := world.Execute(tree, args("md", "readme-index", "validate"), nil, world.Ports{})
 			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, row.contains) {
 				t.Fatalf("not refused with %q: %+v", row.contains, outcome)
 			}
@@ -322,12 +323,12 @@ func TestExecuteReadmeIndexRefusals(t *testing.T) {
 
 	undeclared := newMemoryTree("/root")
 	undeclared.files["repo-config.yml"] = "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    naming:\n      surfaces: []\n"
-	outcome := application.Execute(undeclared, args("md", "readme-index", "validate"), nil)
+	outcome := world.Execute(undeclared, args("md", "readme-index", "validate"), nil, world.Ports{})
 	if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "policies.markdown.readme-index is not declared") {
 		t.Fatalf("undeclared policy did not fail closed: %+v", outcome)
 	}
 
-	jsonOutcome := application.Execute(readmeTree(readmeRootConfig, map[string]string{}), args("md", "readme-index", "validate", "--output", "json"), nil)
+	jsonOutcome := world.Execute(readmeTree(readmeRootConfig, map[string]string{}), args("md", "readme-index", "validate", "--output", "json"), nil, world.Ports{})
 	if jsonOutcome.ExitCode != 1 || !strings.Contains(jsonOutcome.Stdout, `"command":"readme-index"`) {
 		t.Fatalf("json shape broken: %+v", jsonOutcome)
 	}
@@ -337,17 +338,17 @@ func TestExecuteReadmeIndexRefusals(t *testing.T) {
 
 	binary := readmeTree(readmeRootConfig, map[string]string{"docs/README.md": "# Docs\n"})
 	binary.binary["docs/README.md"] = true
-	if outcome := application.Execute(binary, args("md", "readme-index", "validate"), nil); outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "holds no text") {
+	if outcome := world.Execute(binary, args("md", "readme-index", "validate"), nil, world.Ports{}); outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "holds no text") {
 		t.Fatalf("binary index did not fail closed: %+v", outcome)
 	}
 
 	unreadable := readmeTree(readmeRootConfig, map[string]string{"docs/README.md": "# Docs\n"})
 	unreadable.unreadable["docs/README.md"] = true
-	if outcome := application.Execute(unreadable, args("md", "readme-index", "validate"), nil); outcome.ExitCode != 2 {
+	if outcome := world.Execute(unreadable, args("md", "readme-index", "validate"), nil, world.Ports{}); outcome.ExitCode != 2 {
 		t.Fatalf("unreadable index did not fail closed: %+v", outcome)
 	}
 
-	if outcome := application.Execute(readmeTree(readmeRootConfig, map[string]string{"docs/README.md": "# Docs\n"}), args("md", "readme-index", "validate", "--file", "docs/README.md"), nil); outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "`--file` is not accepted") {
+	if outcome := world.Execute(readmeTree(readmeRootConfig, map[string]string{"docs/README.md": "# Docs\n"}), args("md", "readme-index", "validate", "--file", "docs/README.md"), nil, world.Ports{}); outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "`--file` is not accepted") {
 		t.Fatalf("leaf flag was not refused: %+v", outcome)
 	}
 

@@ -37,8 +37,8 @@ func isEmoji(character rune) bool {
 	return false
 }
 
-// checkEmoji reports the emoji code points on the prohibited surfaces.
-func checkEmoji(document *config.Document, tree Tree) *Report {
+// CheckEmoji reports the emoji code points on the prohibited surfaces.
+func CheckEmoji(document *config.Document, tree Tree) *Report {
 	mapping, found := document.PolicyGroup("conventions", validatorEmoji)
 	if !found {
 		return undeclaredReport(validatorEmoji, subjectFile, "policies.conventions.emoji")

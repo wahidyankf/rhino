@@ -258,7 +258,7 @@ func TestProductSourcesImportNoNetworkUnsafeOrCgo(t *testing.T) {
 }
 
 // TestSyscallIsConfinedToSignalAndPipeHandling pins the product files that may
-// import syscall: the CLI adapter, for signal numbers and EPIPE, and the repository
+// import syscall: the platform command line, for signal numbers and EPIPE, and the repository
 // kernel's local-file reader, for an open that refuses a link and never blocks. Any other
 // file importing it could make a raw socket call, so it must be reviewed here.
 func TestSyscallIsConfinedToSignalAndPipeHandling(t *testing.T) {
@@ -271,7 +271,7 @@ func TestSyscallIsConfinedToSignalAndPipeHandling(t *testing.T) {
 			importers = append(importers, path)
 		}
 	}
-	want := []string{"internal/adapters/cli/app.go", "internal/repository/adapters/outbound/localfile.go"}
+	want := []string{"internal/platform/cli/app.go", "internal/repository/adapters/outbound/localfile.go"}
 	if strings.Join(importers, ",") != strings.Join(want, ",") {
 		t.Errorf("product files importing syscall = %v, want %v", importers, want)
 	}

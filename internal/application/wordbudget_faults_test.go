@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/wahidyankf/rhino/internal/bdd/world"
+
 	"github.com/wahidyankf/rhino/internal/application"
 )
 
@@ -39,7 +41,7 @@ func TestWordBudgetRefusesABrokenScanOrAnEscapingSurface(t *testing.T) {
 			tree.files["repo-config.yml"] = testCase.config
 			tree.files["docs/a.md"] = "one two three\n"
 			tree.treeLinks = testCase.links
-			outcome := application.Execute(tree, args("governance", "word-budget", "validate"), nil)
+			outcome := world.Execute(tree, args("governance", "word-budget", "validate"), nil, world.Ports{})
 			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, testCase.reason) {
 				t.Fatalf("expected refusal naming %q: %+v", testCase.reason, outcome)
 			}

@@ -11,17 +11,17 @@ import (
 
 // decodeEnvironment projects the declared environment group. Unknown keys
 // refuse: a policy the tool silently ignored would be a check that never ran.
-func decodeEnvironment(document *config.Document) (*environmentPolicy, *RefusalError) {
+func decodeEnvironment(document *config.Document) (*environmentPolicy, *decodeError) {
 	mapping, ok := document.Environment()
 	if !ok {
-		return nil, &RefusalError{Code: repository.ConfigUndeclared, Message: "environment section is not declared"}
+		return nil, &decodeError{Code: repository.ConfigUndeclared, Message: "environment section is not declared"}
 	}
 	policy := &environmentPolicy{}
 	for key := range mapping {
 		switch key {
 		case "examples", "staged", "contracts", "detectors", "allowlists", classVault:
 		default:
-			return nil, &RefusalError{
+			return nil, &decodeError{
 				Code:    repository.ConfigUnusable,
 				Message: fmt.Sprintf("environment names unknown key `%s`", key),
 			}
@@ -29,19 +29,19 @@ func decodeEnvironment(document *config.Document) (*environmentPolicy, *RefusalE
 	}
 	var err error
 	if policy.examples, err = decodeEnvironmentExamples(mapping); err != nil {
-		return nil, &RefusalError{Code: repository.ConfigUnusable, Message: err.Error()}
+		return nil, &decodeError{Code: repository.ConfigUnusable, Message: err.Error()}
 	}
 	if policy.staged, err = decodeStagedPolicy(mapping); err != nil {
-		return nil, &RefusalError{Code: repository.ConfigUnusable, Message: err.Error()}
+		return nil, &decodeError{Code: repository.ConfigUnusable, Message: err.Error()}
 	}
 	if policy.contracts, err = decodeEnvironmentContracts(mapping); err != nil {
-		return nil, &RefusalError{Code: repository.ConfigUnusable, Message: err.Error()}
+		return nil, &decodeError{Code: repository.ConfigUnusable, Message: err.Error()}
 	}
 	if policy.detectors, err = decodeEnvironmentDetectors(mapping); err != nil {
-		return nil, &RefusalError{Code: repository.ConfigUnusable, Message: err.Error()}
+		return nil, &decodeError{Code: repository.ConfigUnusable, Message: err.Error()}
 	}
 	if policy.allowlists, err = decodeEnvironmentAllowlists(mapping); err != nil {
-		return nil, &RefusalError{Code: repository.ConfigUnusable, Message: err.Error()}
+		return nil, &decodeError{Code: repository.ConfigUnusable, Message: err.Error()}
 	}
 	return policy, nil
 }

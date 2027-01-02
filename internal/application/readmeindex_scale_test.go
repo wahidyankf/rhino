@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/rhino/internal/application"
+	"github.com/wahidyankf/rhino/internal/bdd/world"
 )
 
 // walkCountingTree charges one filesystem walk to every query the disk adapter
@@ -68,7 +68,7 @@ func TestReadmeIndexWalksTheRepositoryOnceNotPerQuery(t *testing.T) {
 	t.Parallel()
 
 	tree := wideReadmeTree(400, 3)
-	outcome := application.Execute(tree, []string{"md", "readme-index", "validate"}, nil)
+	outcome := world.Execute(tree, []string{"md", "readme-index", "validate"}, nil, world.Ports{})
 	if outcome.ExitCode != 0 {
 		t.Fatalf("exit code = %d, want 0\n%s%s", outcome.ExitCode, outcome.Stdout, outcome.Stderr)
 	}
@@ -93,7 +93,7 @@ func TestReadmeIndexDirectChildrenWalksTheRepositoryOnce(t *testing.T) {
 		tree.files[fmt.Sprintf("docs/page%d.md", page)] = "# Page\n"
 	}
 	tree.files["docs/README.md"] = index.String()
-	outcome := application.Execute(tree, []string{"md", "readme-index", "validate"}, nil)
+	outcome := world.Execute(tree, []string{"md", "readme-index", "validate"}, nil, world.Ports{})
 	if outcome.ExitCode != 0 {
 		t.Fatalf("exit code = %d, want 0\n%s%s", outcome.ExitCode, outcome.Stdout, outcome.Stderr)
 	}

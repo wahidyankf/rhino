@@ -92,9 +92,9 @@ func schemaPosition(kind metadataSchema, key string) (int, bool) {
 	return 0, false
 }
 
-// checkMetadata reports the artifacts whose metadata breaks their declared
+// CheckMetadata reports the artifacts whose metadata breaks their declared
 // schema.
-func checkMetadata(document *config.Document, tree Tree) *Report {
+func CheckMetadata(document *config.Document, tree Tree) *Report {
 	mapping, ok := document.PolicyGroup("markdown", validatorMetadata)
 	if !ok {
 		return undeclaredReport(validatorMetadata, subjectFile, "policies.markdown.metadata")

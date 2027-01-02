@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/rhino/internal/application"
+	"github.com/wahidyankf/rhino/internal/bdd/world"
 )
 
 func traceabilityTree(config string, files map[string]string) *memoryTree {
@@ -36,20 +36,8 @@ func TestExecuteTraceabilityCleanAndFindings(t *testing.T) {
 			t.Parallel()
 
 			tree := traceabilityTree(testCase.config, testCase.files)
-			outcome := application.Execute(tree, args("governance", "traceability", "validate"), nil)
-			if outcome.ExitCode != testCase.exitCode {
-				t.Fatalf("expected exit %d: %+v", testCase.exitCode, outcome)
-			}
-			for _, want := range testCase.contains {
-				if !strings.Contains(outcome.Stdout+outcome.Stderr, want) {
-					t.Fatalf("expected %q in %+v", want, outcome)
-				}
-			}
-			for _, want := range testCase.absent {
-				if strings.Contains(outcome.Stdout+outcome.Stderr, want) {
-					t.Fatalf("expected %q absent from %+v", want, outcome)
-				}
-			}
+			outcome := world.Execute(tree, args("governance", "traceability", "validate"), nil, world.Ports{})
+			expectOutcome(t, outcome, testCase.exitCode, testCase.contains, testCase.absent)
 		})
 	}
 }
@@ -183,7 +171,7 @@ func TestExecuteTraceabilityFindingsJSON(t *testing.T) {
 		"docs/a.md": "# Source\n\nNo links here.\n",
 		"docs/b.md": "# Target\n",
 	})
-	outcome := application.Execute(tree, args("governance", "traceability", "validate", "--output", "json"), nil)
+	outcome := world.Execute(tree, args("governance", "traceability", "validate", "--output", "json"), nil, world.Ports{})
 	if outcome.ExitCode != 1 {
 		t.Fatalf("expected findings: %+v", outcome)
 	}
@@ -213,7 +201,7 @@ func TestExecuteTraceabilityCleanJSON(t *testing.T) {
 		"docs/a.md": "# Source\n\nSee [target](b.md).\n",
 		"docs/b.md": "# Target\n",
 	})
-	outcome := application.Execute(tree, args("governance", "traceability", "validate", "--output", "json"), nil)
+	outcome := world.Execute(tree, args("governance", "traceability", "validate", "--output", "json"), nil, world.Ports{})
 	if outcome.ExitCode != 0 {
 		t.Fatalf("expected clean: %+v", outcome)
 	}
@@ -248,7 +236,7 @@ func TestExecuteTraceabilityRefusals(t *testing.T) {
 			if strings.Contains(testCase.name, "as JSON") {
 				format = args("governance", "traceability", "validate", "--output", "json")
 			}
-			outcome := application.Execute(tree, format, nil)
+			outcome := world.Execute(tree, format, nil, world.Ports{})
 			if outcome.ExitCode != testCase.exitCode {
 				t.Fatalf("expected exit %d: %+v", testCase.exitCode, outcome)
 			}

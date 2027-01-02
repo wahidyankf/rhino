@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/rhino/internal/application"
+	"github.com/wahidyankf/rhino/internal/bdd/world"
 )
 
 // emojiPolicy declares the emoji convention the scan-section rows read through.
@@ -23,7 +23,7 @@ func TestConfigurationRefusesAMalformedDeclaration(t *testing.T) {
 
 			tree := newMemoryTree("/root")
 			tree.files["repo-config.yml"] = testCase.config
-			outcome := application.Execute(tree, args(testCase.words...), nil)
+			outcome := world.Execute(tree, args(testCase.words...), nil, world.Ports{})
 			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, testCase.reason) {
 				t.Fatalf("expected refusal naming %q: %+v", testCase.reason, outcome)
 			}
@@ -133,7 +133,7 @@ func TestScanWithNoExclusionsExcludesNothing(t *testing.T) {
 		tree := newMemoryTree("/root")
 		tree.files["repo-config.yml"] = config
 		tree.files["generated/a.json"] = "held \U0001F98F\n"
-		outcome := application.Execute(tree, args("convention", "emoji", "validate"), nil)
+		outcome := world.Execute(tree, args("convention", "emoji", "validate"), nil, world.Ports{})
 		if outcome.ExitCode != 1 || !strings.Contains(outcome.Stderr, "U+1F98F") {
 			t.Fatalf("an unexcluded directory was not inspected: %+v", outcome)
 		}

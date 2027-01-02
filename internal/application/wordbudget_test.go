@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/rhino/internal/application"
+	"github.com/wahidyankf/rhino/internal/bdd/world"
 )
 
 func wordBudgetTree(config string, files map[string]string) *memoryTree {
@@ -25,8 +25,7 @@ func TestExecuteWordBudgetFindings(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			outcome := application.Execute(wordBudgetTree(testCase.config, testCase.files),
-				args("governance", "word-budget", "validate"), nil)
+			outcome := world.Execute(wordBudgetTree(testCase.config, testCase.files), args("governance", "word-budget", "validate"), nil, world.Ports{})
 			if outcome.ExitCode != testCase.exitCode {
 				t.Fatalf("exit code %d, want %d: %+v", outcome.ExitCode, testCase.exitCode, outcome)
 			}
@@ -226,9 +225,7 @@ func TestExecuteWordBudgetJSON(t *testing.T) {
 	t.Parallel()
 
 	config := wordBudgetBase + "      count: letters-and-digits\n      surfaces:\n        - glob: \"**/*.md\"\n          fail: 3\n"
-	outcome := application.Execute(
-		wordBudgetTree(config, map[string]string{"a.md": "one two three four\n"}),
-		args("governance", "word-budget", "validate", "--output", "json"), nil)
+	outcome := world.Execute(wordBudgetTree(config, map[string]string{"a.md": "one two three four\n"}), args("governance", "word-budget", "validate", "--output", "json"), nil, world.Ports{})
 	if outcome.ExitCode != 1 {
 		t.Fatalf("expected findings: %+v", outcome)
 	}
@@ -252,9 +249,7 @@ func TestExecuteWordBudgetJSON(t *testing.T) {
 		t.Fatalf("unexpected stderr: %q", outcome.Stderr)
 	}
 
-	clean := application.Execute(
-		wordBudgetTree(config, map[string]string{"a.md": "one two\n"}),
-		args("governance", "word-budget", "validate", "--output", "json"), nil)
+	clean := world.Execute(wordBudgetTree(config, map[string]string{"a.md": "one two\n"}), args("governance", "word-budget", "validate", "--output", "json"), nil, world.Ports{})
 	if clean.ExitCode != 0 || !strings.Contains(clean.Stdout, `"exitCode":0`) ||
 		!strings.Contains(clean.Stdout, `"scanned":["a.md"]`) || clean.Stderr != "" {
 		t.Fatalf("unexpected clean json: %+v", clean)
@@ -309,8 +304,7 @@ func TestExecuteWordBudgetRefusals(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			outcome := application.Execute(wordBudgetTree(testCase.config, map[string]string{"a.md": "one\n"}),
-				args("governance", "word-budget", "validate"), nil)
+			outcome := world.Execute(wordBudgetTree(testCase.config, map[string]string{"a.md": "one\n"}), args("governance", "word-budget", "validate"), nil, world.Ports{})
 			if outcome.ExitCode != 2 {
 				t.Fatalf("expected refusal: %+v", outcome)
 			}
@@ -328,24 +322,21 @@ func TestExecuteWordBudgetUnreadableAndBinary(t *testing.T) {
 
 	tree := wordBudgetTree(wordBudgetBase+"      count: letters-and-digits\n      surfaces:\n        - glob: \"**/*.md\"\n          fail: 100\n", map[string]string{"docs/a.md": "one two\n"})
 	tree.unreadable["docs/a.md"] = true
-	if outcome := application.Execute(tree,
-		args("governance", "word-budget", "validate"), nil); outcome.ExitCode != 2 ||
+	if outcome := world.Execute(tree, args("governance", "word-budget", "validate"), nil, world.Ports{}); outcome.ExitCode != 2 ||
 		!strings.Contains(outcome.Stderr, "docs/a.md") {
 		t.Fatalf("unreadable file did not refuse: %+v", outcome)
 	}
 
 	binary := wordBudgetTree(wordBudgetBase+"      count: letters-and-digits\n      surfaces:\n        - glob: \"**/*.md\"\n          fail: 100\n", map[string]string{"docs/a.md": "one two\n"})
 	binary.binary["docs/a.md"] = true
-	if outcome := application.Execute(binary,
-		args("governance", "word-budget", "validate"), nil); outcome.ExitCode != 2 ||
+	if outcome := world.Execute(binary, args("governance", "word-budget", "validate"), nil, world.Ports{}); outcome.ExitCode != 2 ||
 		!strings.Contains(outcome.Stderr, "docs/a.md: holds no text") {
 		t.Fatalf("binary file did not refuse: %+v", outcome)
 	}
 
 	vanished := wordBudgetTree(wordBudgetBase+"      count: letters-and-digits\n      surfaces:\n        - glob: \"**/*.md\"\n          fail: 100\n", map[string]string{"docs/a.md": "one two\n"})
 	vanished.vanished["docs/a.md"] = true
-	if outcome := application.Execute(vanished,
-		args("governance", "word-budget", "validate"), nil); outcome.ExitCode != 0 ||
+	if outcome := world.Execute(vanished, args("governance", "word-budget", "validate"), nil, world.Ports{}); outcome.ExitCode != 0 ||
 		!strings.Contains(outcome.Stdout, "checked 0 files") {
 		t.Fatalf("vanished file was not skipped: %+v", outcome)
 	}

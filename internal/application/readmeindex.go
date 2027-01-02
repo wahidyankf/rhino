@@ -42,9 +42,9 @@ type readmeTree struct {
 	exclusions  []string
 }
 
-// checkReadmeIndex reports the declared trees whose README index is
+// CheckReadmeIndex reports the declared trees whose README index is
 // incomplete.
-func checkReadmeIndex(document *config.Document, tree Tree) *Report {
+func CheckReadmeIndex(document *config.Document, tree Tree) *Report {
 	mapping, ok := document.PolicyGroup("markdown", validatorReadmeIndex)
 	if !ok {
 		return undeclaredReport(validatorReadmeIndex, "directory", "policies.markdown.readme-index")

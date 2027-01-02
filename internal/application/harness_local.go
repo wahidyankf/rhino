@@ -324,9 +324,9 @@ func harnessUnusedBindingNotes(decoded *harnessConfig, sources []harnessSource, 
 
 // loadHarnessOverlay reads, decodes, and judges the override file. A missing file is no override. The refusal is
 // set when the run must refuse, which happens before anything is written.
-func loadHarnessOverlay(decoded *harnessConfig, tree Tree, sources []harnessSource) (*config.LocalOverlay, *harnessRefusal) {
+func loadHarnessOverlay(decoded *harnessConfig, tree Tree, sources []harnessSource) (*config.LocalOverlay, *HarnessRefusal) {
 	name := decoded.localFiles.file
-	refuse := func(code repository.ErrorCode, message string) (*config.LocalOverlay, *harnessRefusal) {
+	refuse := func(code repository.ErrorCode, message string) (*config.LocalOverlay, *HarnessRefusal) {
 		return nil, harnessFault(code, "[harness-adapters] "+message)
 	}
 	data, readable, err := readDeclaredLocalFile(tree, name, true)
@@ -676,7 +676,7 @@ func harnessAnyUnder(paths map[string]bool, root string) bool {
 
 // harnessUnrecordedRefusal refuses a run that would overwrite a machine-local file no earlier generation recorded.
 // The refusal is set when the run must refuse, which happens before anything is written.
-func harnessUnrecordedRefusal(decoded *harnessConfig, tree Tree, transaction AdapterTransaction, recorded map[string]bool) *harnessRefusal {
+func harnessUnrecordedRefusal(decoded *harnessConfig, tree Tree, transaction AdapterTransaction, recorded map[string]bool) *HarnessRefusal {
 	local := harnessMachineLocalPaths(decoded)
 	owned := harnessRecordKeys(recorded)
 	present := map[string][]string{}
@@ -720,8 +720,8 @@ func harnessLeftNotes(decoded *harnessConfig, tree Tree, plan *harnessPlanResult
 
 // harnessTrackedRefusal refuses a --local run that would write or remove a path Git tracks, or that cannot ask. The
 // refusal is set when the run must refuse, which happens before anything is written.
-func harnessTrackedRefusal(tree Tree, transaction AdapterTransaction) *harnessRefusal {
-	refuse := func(code repository.ErrorCode, message string) *harnessRefusal {
+func harnessTrackedRefusal(tree Tree, transaction AdapterTransaction) *HarnessRefusal {
+	refuse := func(code repository.ErrorCode, message string) *HarnessRefusal {
 		return harnessFault(code, "[harness-adapters] "+message)
 	}
 	const unknown = "--local cannot tell which files Git tracks: "

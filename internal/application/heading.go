@@ -27,9 +27,9 @@ type heading struct {
 	level int
 }
 
-// checkHeadings reports the governed files whose heading hierarchy breaks the
+// CheckHeadings reports the governed files whose heading hierarchy breaks the
 // declared rules.
-func checkHeadings(document *config.Document, tree Tree) *Report {
+func CheckHeadings(document *config.Document, tree Tree) *Report {
 	mapping, ok := document.PolicyGroup("markdown", validatorHeadingHierarchy)
 	if !ok {
 		return undeclaredReport(validatorHeadingHierarchy, subjectFile, "policies.markdown.heading-hierarchy")

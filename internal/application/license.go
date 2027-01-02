@@ -26,9 +26,9 @@ type licensePath struct {
 	hasDigest   bool
 }
 
-// checkLicense reports the configured license paths that miss a declared
+// CheckLicense reports the configured license paths that miss a declared
 // identifier or digest.
-func checkLicense(document *config.Document, tree Tree) *Report {
+func CheckLicense(document *config.Document, tree Tree) *Report {
 	mapping, ok := document.PolicyGroup("conventions", validatorLicense)
 	if !ok {
 		return undeclaredReport(validatorLicense, "license file", "policies.conventions.license")

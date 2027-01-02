@@ -14,10 +14,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	goruntime "runtime"
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/wahidyankf/rhino/internal/bdd/world"
 
 	"github.com/wahidyankf/rhino/internal/adapters/runtime"
 	"github.com/wahidyankf/rhino/internal/application"
@@ -131,7 +132,7 @@ func (d *diskVaultDriver) Validate(_ context.Context, asJSON bool) (vault.Result
 	if err := os.Setenv("PATH", d.trace.PATH()); err != nil {
 		return vault.Result{}, err
 	}
-	outcome := application.ExecuteWithVault(&runtime.DiskTree{Dir: d.dir}, args, nil, nil, nil, nil, nil, nil, nil, application.VaultPorts{}, goruntime.GOOS)
+	outcome := world.Execute(&runtime.DiskTree{Dir: d.dir}, args, nil, world.Ports{})
 	if err := os.Setenv("PATH", previous); err != nil {
 		return vault.Result{}, err
 	}
@@ -256,7 +257,7 @@ func (d *diskVaultDriver) Command(_ context.Context, arguments []string) (vault.
 	}
 	restore := setEnvironment(map[string]string{"PATH": d.binDir, "BW_SESSION": d.sessionKey()})
 	ports := application.VaultPorts{Vault: runtime.BitwardenVault{}, Files: runtime.DiskVaultFileStore{}}
-	outcome := application.ExecuteWithVault(&runtime.DiskTree{Dir: d.dir}, arguments, nil, nil, nil, nil, nil, nil, nil, ports, goruntime.GOOS)
+	outcome := world.Execute(&runtime.DiskTree{Dir: d.dir}, arguments, nil, world.Ports{Vault: ports.Vault, VaultFiles: ports.Files})
 	restore()
 	argv, err := fakebw.CallsSince(d.log, start)
 	if err != nil {

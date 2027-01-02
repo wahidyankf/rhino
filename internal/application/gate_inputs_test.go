@@ -4,6 +4,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/wahidyankf/rhino/internal/bdd/world"
+	platformcli "github.com/wahidyankf/rhino/internal/platform/cli"
+
 	"github.com/wahidyankf/rhino/internal/application"
 	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
@@ -32,8 +35,7 @@ func TestGateRunResolvesCommitMessageHookFile(t *testing.T) {
 
 	tree := hookTree("feat: checked message\n")
 	launcher := &stubLauncher{}
-	outcome := application.ExecuteWithLauncher(tree,
-		args("gate", "run", "--surface", "commit-msg", "--message-file", "COMMIT_EDITMSG"), nil, launcher)
+	outcome := world.Execute(tree, args("gate", "run", "--surface", "commit-msg", "--message-file", "COMMIT_EDITMSG"), nil, world.Ports{Launcher: launcher})
 	if outcome.ExitCode != 0 || !strings.Contains(outcome.Stdout, "[gate] msg-check passed") {
 		t.Fatalf("hook gate did not pass: %+v", outcome)
 	}
@@ -56,15 +58,14 @@ func TestGateRunRefusesCommitMessageWithoutFlag(t *testing.T) {
 
 	tree := hookTree("feat: checked message\n")
 	launcher := &stubLauncher{}
-	outcome := application.ExecuteWithLauncher(tree, args("gate", "run", "--surface", "commit-msg"), nil, launcher)
+	outcome := world.Execute(tree, args("gate", "run", "--surface", "commit-msg"), nil, world.Ports{Launcher: launcher})
 	if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "requires `--message-file` for a commit-message input") {
 		t.Fatalf("missing message file not refused: %+v", outcome)
 	}
 	if len(launcher.seen) != 0 {
 		t.Fatalf("child started before refusal: %v", launcher.seen)
 	}
-	json := application.ExecuteWithLauncher(tree,
-		args("gate", "run", "--surface", "commit-msg", "--output", "json"), nil, launcher)
+	json := world.Execute(tree, args("gate", "run", "--surface", "commit-msg", "--output", "json"), nil, world.Ports{Launcher: launcher})
 	if json.ExitCode != 2 || !strings.Contains(json.Stderr, "\"code\":\"rhino.args.incomplete\"") {
 		t.Fatalf("refusal code not reported: %+v", json)
 	}
@@ -77,9 +78,8 @@ func TestGateRunRefusesCommitMessageWithoutFlag(t *testing.T) {
 func TestGateRunRefusesUnreadableMessageFile(t *testing.T) {
 	t.Parallel()
 
-	run := func(tree *memoryTree, messageFile string) application.Outcome {
-		return application.ExecuteWithLauncher(tree,
-			args("gate", "run", "--surface", "commit-msg", "--message-file", messageFile), nil, &stubLauncher{})
+	run := func(tree *memoryTree, messageFile string) platformcli.Outcome {
+		return world.Execute(tree, args("gate", "run", "--surface", "commit-msg", "--message-file", messageFile), nil, world.Ports{Launcher: &stubLauncher{}})
 	}
 	missing := hookTree("x")
 	delete(missing.files, "COMMIT_EDITMSG")
@@ -87,8 +87,7 @@ func TestGateRunRefusesUnreadableMessageFile(t *testing.T) {
 		!strings.Contains(outcome.Stderr, "gate `msg-check`: message file `COMMIT_EDITMSG` does not exist") {
 		t.Fatalf("missing message file not refused: %+v", outcome)
 	}
-	json := application.ExecuteWithLauncher(missing,
-		args("gate", "run", "--surface", "commit-msg", "--message-file", "COMMIT_EDITMSG", "--output", "json"), nil, &stubLauncher{})
+	json := world.Execute(missing, args("gate", "run", "--surface", "commit-msg", "--message-file", "COMMIT_EDITMSG", "--output", "json"), nil, world.Ports{Launcher: &stubLauncher{}})
 	if json.ExitCode != 2 || !strings.Contains(json.Stderr, "\"code\":\"rhino.file.missing\"") {
 		t.Fatalf("missing message file code not reported: %+v", json)
 	}
@@ -125,8 +124,7 @@ func TestGateRunResolvesExplicitRangeFiles(t *testing.T) {
 	tree := gateTree(explicitFilesGateConfig)
 	tree.setChangedFiles("docs/b.md", "docs/a.md")
 	launcher := &stubLauncher{}
-	outcome := application.ExecuteWithLauncher(tree,
-		args("gate", "run", "--surface", "pull-request", "--base", "aaaaaaa", "--head", "bbbbbbb"), nil, launcher)
+	outcome := world.Execute(tree, args("gate", "run", "--surface", "pull-request", "--base", "aaaaaaa", "--head", "bbbbbbb"), nil, world.Ports{Launcher: launcher})
 	if outcome.ExitCode != 0 {
 		t.Fatalf("range gate did not pass: %+v", outcome)
 	}
@@ -145,8 +143,7 @@ func TestGateRunRefusesNonCommitRange(t *testing.T) {
 	t.Parallel()
 
 	tree := gateTree(explicitFilesGateConfig)
-	outcome := application.ExecuteWithLauncher(tree,
-		args("gate", "run", "--surface", "pull-request", "--base", "not-a-commit", "--head", "bbbbbbb"), nil, &stubLauncher{})
+	outcome := world.Execute(tree, args("gate", "run", "--surface", "pull-request", "--base", "not-a-commit", "--head", "bbbbbbb"), nil, world.Ports{Launcher: &stubLauncher{}})
 	if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "requires hexadecimal commit IDs for `--base` and `--head`") {
 		t.Fatalf("non-commit range not refused: %+v", outcome)
 	}
@@ -163,8 +160,7 @@ func TestGateRunResolvesPushRange(t *testing.T) {
 	tree := gateTree(pushGateConfig)
 	launcher := &stubLauncher{}
 	stdin := "refs/heads/main aaaaaaa refs/heads/main bbbbbbb\n"
-	outcome := application.ExecuteWithLauncher(tree,
-		args("gate", "run", "--surface", "pre-push", "--push-updates-stdin"), &stdin, launcher)
+	outcome := world.Execute(tree, args("gate", "run", "--surface", "pre-push", "--push-updates-stdin"), &stdin, world.Ports{Launcher: launcher})
 	if outcome.ExitCode != 0 || !strings.Contains(outcome.Stdout, "[gate] range-check passed") {
 		t.Fatalf("push gate did not pass: %+v", outcome)
 	}
@@ -189,8 +185,7 @@ func TestGateRunSkipsDeletedPushRange(t *testing.T) {
 	tree := gateTree(pushGateConfig)
 	launcher := &stubLauncher{}
 	stdin := "refs/heads/gone 0000000 refs/heads/gone aaaaaaa\n"
-	outcome := application.ExecuteWithLauncher(tree,
-		args("gate", "run", "--surface", "pre-push", "--push-updates-stdin"), &stdin, launcher)
+	outcome := world.Execute(tree, args("gate", "run", "--surface", "pre-push", "--push-updates-stdin"), &stdin, world.Ports{Launcher: launcher})
 	if outcome.ExitCode != 0 {
 		t.Fatalf("deleted range did not skip clean: %+v", outcome)
 	}
@@ -206,7 +201,7 @@ func TestGateRunRefusesPushWithoutFlag(t *testing.T) {
 
 	tree := gateTree(pushGateConfig)
 	launcher := &stubLauncher{}
-	outcome := application.ExecuteWithLauncher(tree, args("gate", "run", "--surface", "pre-push"), nil, launcher)
+	outcome := world.Execute(tree, args("gate", "run", "--surface", "pre-push"), nil, world.Ports{Launcher: launcher})
 	if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "requires `--push-updates-stdin` for a push-update range") {
 		t.Fatalf("push range without flag not refused: %+v", outcome)
 	}
@@ -236,14 +231,12 @@ func TestGateRunRefusesBadPushRecords(t *testing.T) {
 		config := pushGateConfig
 		tree := gateTree(config)
 		stdin := testCase.record
-		outcome := application.ExecuteWithLauncher(tree,
-			args("gate", "run", "--surface", "pre-push", "--push-updates-stdin"), &stdin, &stubLauncher{})
+		outcome := world.Execute(tree, args("gate", "run", "--surface", "pre-push", "--push-updates-stdin"), &stdin, world.Ports{Launcher: &stubLauncher{}})
 		if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, testCase.want) {
 			t.Fatalf("%s: %+v", testCase.name, outcome)
 		}
 		jsonTree := gateTree(config)
-		json := application.ExecuteWithLauncher(jsonTree,
-			args("gate", "run", "--surface", "pre-push", "--push-updates-stdin", "--output", "json"), &stdin, &stubLauncher{})
+		json := world.Execute(jsonTree, args("gate", "run", "--surface", "pre-push", "--push-updates-stdin", "--output", "json"), &stdin, world.Ports{Launcher: &stubLauncher{}})
 		if json.ExitCode != 2 || !strings.Contains(json.Stderr, "\"code\":\"rhino.input.unreadable\"") {
 			t.Fatalf("%s code: %+v", testCase.name, json)
 		}
@@ -259,8 +252,7 @@ func TestGateRunProjectsNewRefViaFallback(t *testing.T) {
 	tree.setGitRef("refs/remotes/origin/main", "ccccccc")
 	launcher := &stubLauncher{}
 	stdin := "refs/heads/new aaaaaaa refs/heads/new 0000000\n"
-	outcome := application.ExecuteWithLauncher(tree,
-		args("gate", "run", "--surface", "pre-push", "--push-updates-stdin"), &stdin, launcher)
+	outcome := world.Execute(tree, args("gate", "run", "--surface", "pre-push", "--push-updates-stdin"), &stdin, world.Ports{Launcher: launcher})
 	if outcome.ExitCode != 0 {
 		t.Fatalf("new ref did not resolve: %+v", outcome)
 	}
@@ -278,7 +270,7 @@ func TestGateRunResolvesGitIndexCheckoutAndState(t *testing.T) {
 	tree := gateTree(indexGateConfig)
 	tree.setIndexedFiles("docs/staged.md")
 	launcher := &stubLauncher{}
-	outcome := application.ExecuteWithLauncher(tree, args("gate", "run", "--surface", "pre-commit"), nil, launcher)
+	outcome := world.Execute(tree, args("gate", "run", "--surface", "pre-commit"), nil, world.Ports{Launcher: launcher})
 	if outcome.ExitCode != 0 {
 		t.Fatalf("index gate did not pass: %+v", outcome)
 	}
@@ -297,7 +289,7 @@ func TestGateRunResolvesRegularFiles(t *testing.T) {
 	pre := gateTree(config)
 	pre.setIndexedRegularFiles("src/main.go")
 	launcher := &stubLauncher{}
-	if outcome := application.ExecuteWithLauncher(pre, args("gate", "run", "--surface", "pre-commit"), nil, launcher); outcome.ExitCode != 0 {
+	if outcome := world.Execute(pre, args("gate", "run", "--surface", "pre-commit"), nil, world.Ports{Launcher: launcher}); outcome.ExitCode != 0 {
 		t.Fatalf("regular index gate did not pass: %+v", outcome)
 	}
 	if argv := launcher.seen[0]; len(argv) != 2 || argv[1] != "src/main.go" {
@@ -306,8 +298,7 @@ func TestGateRunResolvesRegularFiles(t *testing.T) {
 	pr := gateTree(config)
 	pr.setChangedRegularFiles("aaaaaaa", "bbbbbbb", "src/a.go")
 	launcher = &stubLauncher{}
-	if outcome := application.ExecuteWithLauncher(pr,
-		args("gate", "run", "--surface", "pull-request", "--base", "aaaaaaa", "--head", "bbbbbbb"), nil, launcher); outcome.ExitCode != 0 {
+	if outcome := world.Execute(pr, args("gate", "run", "--surface", "pull-request", "--base", "aaaaaaa", "--head", "bbbbbbb"), nil, world.Ports{Launcher: launcher}); outcome.ExitCode != 0 {
 		t.Fatalf("regular range gate did not pass: %+v", outcome)
 	}
 	if argv := launcher.seen[0]; len(argv) != 2 || argv[1] != "src/a.go" {
@@ -323,8 +314,7 @@ func TestGateRunRefusesSingleProjectionOfSequence(t *testing.T) {
 	config := strings.Replace(explicitFilesGateConfig, "expand: repeat", "expand: single", 1)
 	tree := gateTree(config)
 	tree.setChangedFiles("a.md", "b.md")
-	outcome := application.ExecuteWithLauncher(tree,
-		args("gate", "run", "--surface", "pull-request", "--base", "aaaaaaa", "--head", "bbbbbbb"), nil, &stubLauncher{})
+	outcome := world.Execute(tree, args("gate", "run", "--surface", "pull-request", "--base", "aaaaaaa", "--head", "bbbbbbb"), nil, world.Ports{Launcher: &stubLauncher{}})
 	if outcome.ExitCode != 2 ||
 		!strings.Contains(outcome.Stderr, "`files.paths` is not one value for `expand: single`") {
 		t.Fatalf("sequence into single not refused: %+v", outcome)
@@ -339,8 +329,7 @@ func TestGateRunRefusesSequenceIntoEnvironment(t *testing.T) {
 	config := "schema: rhino/repo-config/v2\ngates:\n  entries:\n    - id: files-check\n      type: check\n      inputs:\n        files: { kind: files }\n      command:\n        executable: ./check\n        environment:\n          FILES: { input: files.paths }\n      run-on:\n        pull-request:\n          reason: runs only in the disposable pull-request replay\n          bind:\n            files: { source: explicit-range, range: explicit }\n  composition:\n    pull-request:\n      relation: at-least\n"
 	tree := gateTree(config)
 	tree.setChangedFiles("a.md", "b.md")
-	outcome := application.ExecuteWithLauncher(tree,
-		args("gate", "run", "--surface", "pull-request", "--base", "aaaaaaa", "--head", "bbbbbbb"), nil, &stubLauncher{})
+	outcome := world.Execute(tree, args("gate", "run", "--surface", "pull-request", "--base", "aaaaaaa", "--head", "bbbbbbb"), nil, world.Ports{Launcher: &stubLauncher{}})
 	if outcome.ExitCode != 2 ||
 		!strings.Contains(outcome.Stderr, "`files.paths` cannot project a sequence into environment variable `FILES`") {
 		t.Fatalf("sequence into env not refused: %+v", outcome)
@@ -369,8 +358,7 @@ func TestGateRunRefusesBadReferences(t *testing.T) {
 	for _, testCase := range cases {
 		tree := gateTree(testCase.config)
 		tree.setChangedFiles("a.md")
-		outcome := application.ExecuteWithLauncher(tree,
-			args("gate", "run", "--surface", "pull-request", "--base", "aaaaaaa", "--head", "bbbbbbb"), nil, &stubLauncher{})
+		outcome := world.Execute(tree, args("gate", "run", "--surface", "pull-request", "--base", "aaaaaaa", "--head", "bbbbbbb"), nil, world.Ports{Launcher: &stubLauncher{}})
 		if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, testCase.want) {
 			t.Fatalf("%s: %+v", testCase.name, outcome)
 		}
@@ -379,8 +367,7 @@ func TestGateRunRefusesBadReferences(t *testing.T) {
 	tree := gateTree(envConfig)
 	tree.setChangedFiles("only.md")
 	launcher := &stubLauncher{}
-	if outcome := application.ExecuteWithLauncher(tree,
-		args("gate", "run", "--surface", "pull-request", "--base", "aaaaaaa", "--head", "bbbbbbb"), nil, launcher); outcome.ExitCode != 0 {
+	if outcome := world.Execute(tree, args("gate", "run", "--surface", "pull-request", "--base", "aaaaaaa", "--head", "bbbbbbb"), nil, world.Ports{Launcher: launcher}); outcome.ExitCode != 0 {
 		t.Fatalf("single file into env refused: %+v", outcome)
 	} else if launcher.seenLaunch[0].Environment["ONE"] != "only.md" {
 		t.Fatalf("env not projected: %v", launcher.seenLaunch[0].Environment)
@@ -394,13 +381,11 @@ func TestGateRunRefusesInvalidBinding(t *testing.T) {
 
 	config := strings.Replace(explicitFilesGateConfig, "explicit-range, range: explicit", "push-updates, fallback: refs/remotes/origin/main", 1)
 	tree := gateTree(config)
-	outcome := application.ExecuteWithLauncher(tree,
-		args("gate", "run", "--surface", "pull-request", "--base", "aaaaaaa", "--head", "bbbbbbb"), nil, &stubLauncher{})
+	outcome := world.Execute(tree, args("gate", "run", "--surface", "pull-request", "--base", "aaaaaaa", "--head", "bbbbbbb"), nil, world.Ports{Launcher: &stubLauncher{}})
 	if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "files: declares `files` but push-updates is not a compatible source") {
 		t.Fatalf("invalid binding not refused: %+v", outcome)
 	}
-	json := application.ExecuteWithLauncher(gateTree(config),
-		args("gate", "run", "--surface", "pull-request", "--base", "aaaaaaa", "--head", "bbbbbbb", "--output", "json"), nil, &stubLauncher{})
+	json := world.Execute(gateTree(config), args("gate", "run", "--surface", "pull-request", "--base", "aaaaaaa", "--head", "bbbbbbb", "--output", "json"), nil, world.Ports{Launcher: &stubLauncher{}})
 	if json.ExitCode != 2 || !strings.Contains(json.Stderr, "\"code\":\"rhino.config.unusable\"") {
 		t.Fatalf("wrong code: %+v", json)
 	}
@@ -414,8 +399,7 @@ func TestGateRunResolveRefusalDropsProgress(t *testing.T) {
 
 	config := "schema: rhino/repo-config/v2\ngates:\n  entries:\n    - id: ok\n      type: check\n      command:\n        executable: ./check\n      run-on:\n        pull-request:\n          reason: replay\n    - id: files-check\n      type: check\n      inputs:\n        files: { kind: files }\n      command:\n        executable: ./check\n        args:\n          - { input: files.paths, expand: repeat }\n      run-on:\n        pull-request:\n          reason: replay\n          bind:\n            files: { source: explicit-range, range: explicit }\n  composition:\n    pull-request:\n      relation: at-least\n"
 	tree := gateTree(config)
-	outcome := application.ExecuteWithLauncher(tree,
-		args("gate", "run", "--surface", "pull-request", "--base", "aaaaaaa", "--head", "bbbbbbb"), nil, &stubLauncher{code: 0})
+	outcome := world.Execute(tree, args("gate", "run", "--surface", "pull-request", "--base", "aaaaaaa", "--head", "bbbbbbb"), nil, world.Ports{Launcher: &stubLauncher{code: 0}})
 	if outcome.ExitCode != 2 {
 		t.Fatalf("expected refusal: %+v", outcome)
 	}
@@ -450,7 +434,7 @@ func TestGateRunLaunchRefusalKeepsProgressOnStderr(t *testing.T) {
 		}
 		return application.Launched{NotFound: true}
 	}}
-	outcome := application.ExecuteWithLauncher(tree, args("gate", "run", "--surface", "pre-commit"), nil, launcher)
+	outcome := world.Execute(tree, args("gate", "run", "--surface", "pre-commit"), nil, world.Ports{Launcher: launcher})
 	if outcome.ExitCode != 127 {
 		t.Fatalf("expected 127: %+v", outcome)
 	}
@@ -513,7 +497,7 @@ func TestGateRunRefusesWithoutGitBoundary(t *testing.T) {
 	for _, tc := range cases {
 		tree := gateTree(tc.config)
 		bare := &noGitOnlyTree{tree}
-		outcome := application.ExecuteWithLauncher(bare, tc.flags, tc.stdin, &stubLauncher{})
+		outcome := world.Execute(bare, tc.flags, tc.stdin, world.Ports{Launcher: &stubLauncher{}})
 		if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, tc.want) {
 			t.Fatalf("%s: %+v", tc.name, outcome)
 		}
@@ -522,7 +506,7 @@ func TestGateRunRefusesWithoutGitBoundary(t *testing.T) {
 	for _, tc := range ranged {
 		tree := gateTree(tc.config)
 		bare := &noGitOnlyTree{tree}
-		outcome := application.ExecuteWithLauncher(bare, tc.flags, tc.stdin, &stubLauncher{})
+		outcome := world.Execute(bare, tc.flags, tc.stdin, world.Ports{Launcher: &stubLauncher{}})
 		if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, tc.want) {
 			t.Fatalf("%s: %+v", tc.name, outcome)
 		}
@@ -530,8 +514,7 @@ func TestGateRunRefusesWithoutGitBoundary(t *testing.T) {
 	fallback := "schema: rhino/repo-config/v2\ngates:\n  entries:\n    - id: check\n      type: check\n      inputs:\n        data: { kind: commit-range }\n      command:\n        executable: ./check\n        args:\n          - { input: data.base, expand: single }\n      run-on:\n        pre-push:\n          bind:\n            data: { source: push-updates, fallback: refs/heads/main }\n        pull-request:\n          bind:\n            data: { source: explicit-range, range: explicit }\n  composition:\n    pull-request:\n      relation: exact\n"
 	records := "refs/heads/new aaaaaaa refs/heads/new 0000000\n"
 	bare := &noGitOnlyTree{gateTree(fallback)}
-	outcome := application.ExecuteWithLauncher(bare,
-		args("gate", "run", "--surface", "pre-push", "--push-updates-stdin"), &records, &stubLauncher{})
+	outcome := world.Execute(bare, args("gate", "run", "--surface", "pre-push", "--push-updates-stdin"), &records, world.Ports{Launcher: &stubLauncher{}})
 	if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr,
 		"cannot resolve push fallback `refs/heads/main`: this tree has no Git ref-resolution boundary") {
 		t.Fatalf("fallback without boundary: %+v", outcome)
@@ -581,8 +564,7 @@ func TestGateRunCommitMessageExplicitRange(t *testing.T) {
 	tree := gateTree(commitMsgGateConfig)
 	tree.setCommitMessages("aaaaaaa", "bbbbbbb", "feat: ranged message\n")
 	launcher := &stubLauncher{}
-	outcome := application.ExecuteWithLauncher(tree,
-		args("gate", "run", "--surface", "pull-request", "--base", "aaaaaaa", "--head", "bbbbbbb"), nil, launcher)
+	outcome := world.Execute(tree, args("gate", "run", "--surface", "pull-request", "--base", "aaaaaaa", "--head", "bbbbbbb"), nil, world.Ports{Launcher: launcher})
 	if outcome.ExitCode != 0 {
 		t.Fatalf("ranged message gate did not pass: %+v", outcome)
 	}
@@ -601,8 +583,7 @@ func TestGateRunCommitRangeExplicit(t *testing.T) {
 
 	tree := gateTree(pushGateConfig)
 	launcher := &stubLauncher{}
-	outcome := application.ExecuteWithLauncher(tree,
-		args("gate", "run", "--surface", "pull-request", "--base", "aaaaaaa", "--head", "bbbbbbb"), nil, launcher)
+	outcome := world.Execute(tree, args("gate", "run", "--surface", "pull-request", "--base", "aaaaaaa", "--head", "bbbbbbb"), nil, world.Ports{Launcher: launcher})
 	if outcome.ExitCode != 0 {
 		t.Fatalf("explicit range gate did not pass: %+v", outcome)
 	}

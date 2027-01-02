@@ -31,7 +31,6 @@ func legacyDirectories() []legacyDirectory {
 		{dir: "internal/application", layer: layerApplication},
 		{dir: "internal/application/config", layer: layerApplication},
 		{dir: "internal/bootstrap", layer: layerComposition},
-		{dir: "internal/domain", layer: layerDomain},
 	}
 }
 

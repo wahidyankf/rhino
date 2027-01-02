@@ -13,9 +13,9 @@ import (
 	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
-// checkWordBudget reports the governed files that are longer than their
+// CheckWordBudget reports the governed files that are longer than their
 // declared word budget.
-func checkWordBudget(document *config.Document, tree Tree) *Report {
+func CheckWordBudget(document *config.Document, tree Tree) *Report {
 	mapping, ok := document.PolicyGroup(groupGovernance, validatorWordBudget)
 	if !ok {
 		return undeclaredReport(validatorWordBudget, subjectFile, "policies.governance.word-budget")

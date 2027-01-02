@@ -40,9 +40,11 @@ flowchart TD
     accDescr: The rhino command wires adapters around use cases, release tooling and the corpus stay outside.
     Cmd["cmd/rhino<br/>process boundary<br/>exit status"] --> Boot["internal/bootstrap<br/>wires adapters"]
     Boot --> App["internal/application<br/>use cases, ports"]
-    Boot --> CLI["internal/adapters/cli<br/>argv and streams"]
+    Boot --> CLI["internal/adapters/cli<br/>command routes"]
     Boot --> Run["internal/adapters/runtime<br/>system interaction"]
-    Boot --> Dom["internal/domain<br/>error vocabulary"]
+    Cmd --> Plat["internal/platform/cli<br/>parser, router,<br/>rendering, streams"]
+    Boot --> Plat
+    CLI --> Plat
     App --> Cfg["internal/application/config<br/>repo-config decoding"]
     Build["scripts/build-release<br/>release tool"] -.-> Rel["scripts/release-archive<br/>build-time tool"]
     Rel -.-> Cmd
@@ -52,7 +54,7 @@ flowchart TD
     classDef lib fill:#029E73,stroke:#000000,color:#000000,stroke-width:2px
     classDef outside fill:#DE8F05,stroke:#000000,color:#000000,stroke-width:2px
     class Cmd,Boot entry
-    class App,CLI,Cfg,Run,Dom lib
+    class App,CLI,Cfg,Run,Plat lib
     class Build,Rel,Gate,BDD outside
 ```
 
@@ -118,7 +120,6 @@ the target layout fails too. A directory in the target layout never imports a le
 
 | Package                         | Layer            | May import from this module                  |
 | ------------------------------- | ---------------- | -------------------------------------------- |
-| `internal/domain`               | domain           | domain                                       |
 | `internal/application`          | application      | domain, application                          |
 | `internal/application/config`   | application      | domain, application                          |
 | `internal/adapters/cli`         | inbound adapter  | domain, application, platform                |
@@ -158,23 +159,26 @@ Two more patterns name directories, so a move could leave one with nothing to ju
 ### cmd/rhino and internal/bootstrap
 
 `cmd/rhino` owns the process boundary. It turns SIGINT and SIGTERM into a cancelled context and turns the returned
-integer into the exit status. `internal/bootstrap` wires the production adapters into the CLI application. Apart from
-`cmd/rhino`, which imports the inbound `internal/adapters/cli` to run that application, no other package names a
-concrete adapter.
+integer into the exit status. `internal/bootstrap` wires the production adapters into the routes of the commands and
+hands them to the command-line application. No other production package names a concrete adapter.
 
-### internal/domain
+### internal/platform/cli
 
-The text and JSON refusal bodies. Each refusal and JSON error document carries one `ErrorCode` of the repository kernel,
-which has a stable `rhino.*` identifier.
+What every command shares. `parser.go` holds the closed command table: 34 leaves, each with its path, category, accepted
+flags, and summary, and `Parse` checks an invocation against that table. `router.go` runs the route of the parsed
+command and holds the `version` route. It renders reports and refusals in text and JSON, and the `Application` value
+owns standard streams, signals, and the exit status. Each refusal and JSON error document carries one `ErrorCode` of the
+repository kernel, which has a stable `rhino.*` identifier.
+
+A nil `Repository` on the `Application` refuses every command with `rhino.repository.unusable`. The composition root
+wires it to the process working directory; the command line never opens a directory itself.
 
 ### internal/application
 
-The use cases and the ports they need. `cli.go` holds the closed command table: 34 leaves, each with its path, category,
-accepted flags, and summary. `Parse` in `cli.go` checks an invocation against that table; `execute.go` dispatches it to
-a context's `*_inbound.go` file, which renders what the use case returns. Validator cores (`naming.go`, `heading.go`,
-`frontmatter.go`, `metadata.go`, `link.go`, and the others, and `wiring.go` with `behaviourcoverage.go` and `gherkin.go`
-for the wiring and behaviour rules) are pure over a `Tree` and the parsed configuration. The behaviour rules read
-feature and test files as text and start no process.
+The use cases and the ports they need. They return reports, refusals, and typed results, and render none. Validator
+cores (`naming.go`, `heading.go`, `frontmatter.go`, `metadata.go`, `link.go`, and the others, and `wiring.go` with
+`behaviourcoverage.go` and `gherkin.go` for the wiring and behaviour rules) are pure over a `Tree` and the parsed
+configuration. The behaviour rules read feature and test files as text and start no process.
 
 `surfaces.go` is the one place a declared surface glob follows a filesystem link. It follows a link only when the link's
 target lies inside the root. It refuses a link that leads outside with `rhino.path.escapes-root`, and a link that loops
@@ -183,22 +187,21 @@ or resolves nowhere with `rhino.file.unreadable`. A link no surface reaches is n
 ### internal/repository
 
 The shared kernel of the inspected tree. `domain` holds the closed error vocabulary, the validator report with its
-findings and their order, filesystem links, and the linked-worktree rules. `application` declares the `Tree` port and
-the machine-local file ports, and `adapters/outbound` reads the machine-local files. The rest of the kernel has not
-moved yet.
+findings and their order, the command words and lifecycle surfaces, filesystem links, and the linked-worktree rules.
+`application` declares the `Tree` port and the machine-local file ports, and `adapters/outbound` reads the machine-local
+files. The rest of the kernel has not moved yet.
 
 ### internal/adapters/cli
 
-The argument-to-invocation boundary and the `Application` value that holds each optional port. A nil port is never
-silently replaced by a no-op. Each port documents its own failure:
+The inbound adapter of the command line. `Routes` gives the route of every command over the optional ports in `Ports`:
+each route reads the configuration, runs one use case, and writes what it returns. A nil port is never silently replaced
+by a no-op. Each port documents its own failure:
 
 - A nil `Environment` fails `environment init`, `backup`, and `restore` closed. Reads still work.
 - A nil `Adapters` fails adapter generation closed. Validation still works.
 - A nil `Models` resolves through the declared fallbacks and reports a warning.
 - A nil `Toolchains` and a nil `Mutations` produce the same refusal an unwired entry point reports.
 - A nil `Launcher` refuses gate dispatch honestly.
-- A nil `Repository` refuses every command with `rhino.repository.unusable`. The composition root wires it to the
-  process working directory; the CLI adapter never opens a directory itself.
 
 ### internal/application/config
 
@@ -239,7 +242,7 @@ package, except the kernel's local-file reader, `LocalFiles`, which `DiskTree` h
 | `LocalFileReader`  | `localfile.go` (kern.) | `DiskTree`             | `context list`, harness adapters        |
 | `LocalFileSource`  | `localfile.go` (kern.) | `LocalFiles`           | `DiskTree`                              |
 | `MachineIdentity`  | `localcontext.go`      | `DiskTree`             | `context list`                          |
-| `Launcher`         | `execute.go`           | `OSLauncher`           | `gate run`                              |
+| `Launcher`         | `ports.go`             | `OSLauncher`           | `gate run`                              |
 | `MutationRunner`   | `mutation.go`          | `DiskMutationRunner`   | `gate run` on mutation gates            |
 | `ToolchainRunner`  | `toolchain.go`         | `DiskToolchainRunner`  | `toolchain validate`, applied provision |
 | `EnvironmentStore` | `environment_ports.go` | `DiskEnvironmentStore` | `environment init`, `backup`, `restore` |
@@ -267,8 +270,8 @@ without the fallback. In a linked worktree, `ReadPrimaryLocalFile` reads the pri
 `commondir`, and the back-link.
 
 The vault commands hold two ports of their own. `SecretVault` is implemented by `internal/adapters/runtime/bitwarden.go`
-over the Bitwarden CLI, and `VaultFileStore` by `internal/adapters/runtime/vault_files.go` with atomic writes.
-`ExecuteWithVault` hands both to `env pull`, `env push`, and `env diff` only; no validator receives them.
+over the Bitwarden CLI, and `VaultFileStore` by `internal/adapters/runtime/vault_files.go` with atomic writes. Only the
+routes of `env pull`, `env push`, and `env diff` hold them; no validator receives them.
 
 ## Data
 
@@ -280,9 +283,9 @@ over the Bitwarden CLI, and `VaultFileStore` by `internal/adapters/runtime/vault
   `toolchain validate` under `toolchains`, and `harness adapters validate` under `harness`. `repo-config validate`
   passes those keys, and it passes a key directly on a gate entry or its command. There is no second configuration
   source.
-- **Reports:** each command builds an `application.Report` and renders it as text, or as one JSON document when
-  `--output json` is given. `version` alone also accepts `--json`, a shorthand for the same. JSON documents carry
-  `schemaVersion`.
+- **Reports:** each command builds a report of the repository kernel, which the command line renders as text, or as one
+  JSON document when `--output json` is given. `version` alone also accepts `--json`, a shorthand for the same. JSON
+  documents carry `schemaVersion`.
 - **Gate dispatch:** a declared argv, environment projection, and working directory. The child inherits the process
   environment plus `RHINO_GATE_SURFACE` and the projected entries. Its output is discarded; its exit status decides.
 

@@ -14,10 +14,10 @@ import (
 // is undeclared; an explicitly empty mapping is a declared empty policy,
 // which the planner refuses with its own reason. Unknown keys refuse: a
 // policy the tool silently ignored would be a check that never ran.
-func decodeHarness(document *config.Document) (*harnessConfig, *RefusalError) {
+func decodeHarness(document *config.Document) (*harnessConfig, *decodeError) {
 	mapping, ok := document.Harness()
 	if !ok {
-		return nil, &RefusalError{
+		return nil, &decodeError{
 			Code:    repository.ConfigUndeclared,
 			Message: "[harness-adapters] harness: no adapter profiles are declared",
 		}
@@ -26,7 +26,7 @@ func decodeHarness(document *config.Document) (*harnessConfig, *RefusalError) {
 		switch key {
 		case "canonical", "agents-root", "requirements", "profiles", "marker-surfaces", "machine-local":
 		default:
-			return nil, &RefusalError{
+			return nil, &decodeError{
 				Code:    repository.ConfigUnusable,
 				Message: fmt.Sprintf("harness names unknown key `%s`", key),
 			}
@@ -34,7 +34,7 @@ func decodeHarness(document *config.Document) (*harnessConfig, *RefusalError) {
 	}
 	decoded := &harnessConfig{}
 	if err := decoded.decode(document, mapping); err != nil {
-		return nil, &RefusalError{Code: repository.ConfigUnusable, Message: err.Error()}
+		return nil, &decodeError{Code: repository.ConfigUnusable, Message: err.Error()}
 	}
 	return decoded, nil
 }

@@ -44,8 +44,8 @@ type namingSurface struct {
 	hasSep    bool
 }
 
-// checkNaming reports the Markdown files whose name breaks the declared style.
-func checkNaming(document *config.Document, tree Tree) *Report {
+// CheckNaming reports the Markdown files whose name breaks the declared style.
+func CheckNaming(document *config.Document, tree Tree) *Report {
 	mapping, ok := document.PolicyGroup("markdown", validatorNaming)
 	if !ok {
 		return undeclaredReport(validatorNaming, subjectFile, "policies.markdown.naming")

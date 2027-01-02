@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/rhino/internal/application"
+	"github.com/wahidyankf/rhino/internal/bdd/world"
 )
 
 func directoryMapTree(config string, files map[string]string) *memoryTree {
@@ -33,7 +33,7 @@ func TestExecuteDirectoryMapCleanAndFindings(t *testing.T) {
 			t.Parallel()
 
 			tree := directoryMapTree(testCase.config, testCase.files)
-			outcome := application.Execute(tree, directoryMapArgs(testCase.directory), nil)
+			outcome := world.Execute(tree, directoryMapArgs(testCase.directory), nil, world.Ports{})
 			if outcome.ExitCode != testCase.exitCode {
 				t.Fatalf("expected exit %d: %+v", testCase.exitCode, outcome)
 			}
@@ -218,7 +218,7 @@ func TestExecuteDirectoryMapJSON(t *testing.T) {
 			"other/file.md":    "# File\n",
 		},
 	)
-	outcome := application.Execute(tree, args("governance", "directory-map", "validate", "--output", "json"), nil)
+	outcome := world.Execute(tree, args("governance", "directory-map", "validate", "--output", "json"), nil, world.Ports{})
 	if outcome.ExitCode != 1 {
 		t.Fatalf("expected findings: %+v", outcome)
 	}
@@ -254,7 +254,7 @@ func TestExecuteDirectoryMapCleanJSON(t *testing.T) {
 			"docs/guide.md":  "# Guide\n",
 		},
 	)
-	outcome := application.Execute(tree, args("governance", "directory-map", "validate", "--output", "json"), nil)
+	outcome := world.Execute(tree, args("governance", "directory-map", "validate", "--output", "json"), nil, world.Ports{})
 	if outcome.ExitCode != 0 {
 		t.Fatalf("expected clean: %+v", outcome)
 	}
@@ -288,7 +288,7 @@ func TestExecuteDirectoryMapRefusals(t *testing.T) {
 			for _, path := range testCase.links {
 				tree.links[path] = true
 			}
-			outcome := application.Execute(tree, directoryMapArgs(testCase.directory), nil)
+			outcome := world.Execute(tree, directoryMapArgs(testCase.directory), nil, world.Ports{})
 			if outcome.ExitCode != testCase.exitCode {
 				t.Fatalf("expected exit %d: %+v", testCase.exitCode, outcome)
 			}
@@ -424,7 +424,7 @@ func TestExecuteDirectoryMapRefusalCodes(t *testing.T) {
 		directoryMapBase+"      trees:\n        - path: docs\n",
 		map[string]string{"docs/README.md": "# Docs\n\n## Directory Map\n"},
 	)
-	outcome := application.Execute(missing, args("governance", "directory-map", "validate", "--directory", "missing", "--output", "json"), nil)
+	outcome := world.Execute(missing, args("governance", "directory-map", "validate", "--directory", "missing", "--output", "json"), nil, world.Ports{})
 	if outcome.ExitCode != 2 {
 		t.Fatalf("expected refusal: %+v", outcome)
 	}
@@ -436,7 +436,7 @@ func TestExecuteDirectoryMapRefusalCodes(t *testing.T) {
 		map[string]string{"docs/README.md": "# Docs\n\n## Directory Map\n"},
 	)
 	linked.links["linkdocs"] = true
-	outcome = application.Execute(linked, args("governance", "directory-map", "validate", "--directory", "linkdocs", "--output", "json"), nil)
+	outcome = world.Execute(linked, args("governance", "directory-map", "validate", "--directory", "linkdocs", "--output", "json"), nil, world.Ports{})
 	if outcome.ExitCode != 2 {
 		t.Fatalf("expected refusal: %+v", outcome)
 	}
@@ -444,7 +444,7 @@ func TestExecuteDirectoryMapRefusalCodes(t *testing.T) {
 		t.Fatalf("expected escapes-root code in %+v", outcome)
 	}
 	undeclared := directoryMapTree("schema: rhino/repo-config/v2\npolicies:\n  governance: {}\n", nil)
-	outcome = application.Execute(undeclared, args("governance", "directory-map", "validate", "--output", "json"), nil)
+	outcome = world.Execute(undeclared, args("governance", "directory-map", "validate", "--output", "json"), nil, world.Ports{})
 	if outcome.ExitCode != 2 {
 		t.Fatalf("expected refusal: %+v", outcome)
 	}

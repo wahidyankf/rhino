@@ -225,9 +225,9 @@ func TestHarnessStaleMarkersSkipsAMarkerThatVanished(t *testing.T) {
 		errors: map[string]*ReadError{"notes/a.md": {Kind: "missing", Reason: "gone"}},
 	}
 	decoded := &harnessConfig{markerSurfaces: []string{"notes/*.md"}}
-	markers, outcome, failed := harnessStaleMarkers(decoded, tree, &harnessPlanResult{desired: map[string]string{}}, nil, Text)
-	if failed || len(markers) != 0 || outcome.ExitCode != 0 {
-		t.Fatalf("a vanished marker was reported: %v, %+v, %v", markers, outcome, failed)
+	markers, refused := harnessMarkerScan(decoded, tree, &harnessPlanResult{desired: map[string]string{}}, nil)
+	if refused != nil || len(markers) != 0 {
+		t.Fatalf("a vanished marker was reported: %v, %+v", markers, refused)
 	}
 }
 
@@ -248,9 +248,9 @@ func TestHarnessStaleMarkersLeavesAGeneratedPathAlone(t *testing.T) {
 	}
 	decoded := &harnessConfig{markerSurfaces: []string{"adapters/alpha/*.md", "adapters/alpha/agents/*.md", "adapters/alpha/notes/*.md"}}
 	plan := &harnessPlanResult{desired: map[string]string{instruction: "x", exactAgent: "y"}}
-	markers, outcome, failed := harnessStaleMarkers(decoded, tree, plan, nil, Text)
-	if failed || outcome.ExitCode != 0 {
-		t.Fatalf("stale-marker check refused: %+v, %v", outcome, failed)
+	markers, refused := harnessMarkerScan(decoded, tree, plan, nil)
+	if refused != nil {
+		t.Fatalf("stale-marker check refused: %+v", refused)
 	}
 	if len(markers) != 1 || markers[0] != stray+": stale-marker" {
 		t.Fatalf("stale markers were %v, want only %s", markers, stray)

@@ -55,9 +55,9 @@ type coverageKey struct {
 	level    string
 }
 
-// checkBehaviourCoverage runs the rules the rules flag selects, or every rule
+// CheckBehaviourCoverage runs the rules the rules flag selects, or every rule
 // when the flag is absent.
-func checkBehaviourCoverage(document *config.Document, tree Tree, rules *string) *Report {
+func CheckBehaviourCoverage(document *config.Document, tree Tree, rules *string) *Report {
 	behaviour, declared, err := document.Behaviour()
 	if err != nil {
 		return Refuse("behaviour-coverage", err.Error())

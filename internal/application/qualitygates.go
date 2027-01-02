@@ -20,9 +20,9 @@ import (
 	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
-// checkQualityGates reports the workflow modules that break the declared
+// CheckQualityGates reports the workflow modules that break the declared
 // quality-gate structure.
-func checkQualityGates(document *config.Document, tree Tree) *Report {
+func CheckQualityGates(document *config.Document, tree Tree) *Report {
 	mapping, ok := document.PolicyGroup(groupGovernance, validatorQualityGates)
 	if !ok {
 		return undeclaredReport(qualityGatesCategory, subjectFile, "policies.governance.quality-gates")

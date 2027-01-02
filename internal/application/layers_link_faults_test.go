@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/rhino/internal/application"
+	"github.com/wahidyankf/rhino/internal/bdd/world"
 )
 
 // TestLayersRefusesAMalformedPolicy proves each malformed layer declaration
@@ -59,7 +59,7 @@ func TestLayersRefusesAMalformedPolicy(t *testing.T) {
 
 			tree := newMemoryTree("/root")
 			tree.files["repo-config.yml"] = "schema: rhino/repo-config/v2\npolicies:\n  governance:\n    layers:\n" + testCase.fields
-			outcome := application.Execute(tree, args("governance", "layers", "validate"), nil)
+			outcome := world.Execute(tree, args("governance", "layers", "validate"), nil, world.Ports{})
 			if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, testCase.reason) {
 				t.Fatalf("expected refusal naming %q: %+v", testCase.reason, outcome)
 			}
@@ -76,7 +76,7 @@ func TestInternalLinkWithoutExcludedSourcesStillChecksEveryLink(t *testing.T) {
 	tree := newMemoryTree("/root")
 	tree.files["repo-config.yml"] = "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    internal-link: {}\n"
 	tree.files["docs/a.md"] = "# A\n\nSee [Missing](missing.md).\n"
-	outcome := application.Execute(tree, args("md", "internal-link", "validate"), nil)
+	outcome := world.Execute(tree, args("md", "internal-link", "validate"), nil, world.Ports{})
 	if outcome.ExitCode != 1 || !strings.Contains(outcome.Stdout+outcome.Stderr, "docs/a.md") {
 		t.Fatalf("broken link not reported with no exclusions declared: %+v", outcome)
 	}
@@ -89,7 +89,7 @@ func TestInternalLinkRefusesAMalformedExclusionList(t *testing.T) {
 
 	tree := newMemoryTree("/root")
 	tree.files["repo-config.yml"] = "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    internal-link:\n      exclude-sources: x\n"
-	outcome := application.Execute(tree, args("md", "internal-link", "validate"), nil)
+	outcome := world.Execute(tree, args("md", "internal-link", "validate"), nil, world.Ports{})
 	if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, "md-internal-link.exclude-sources names no glob") {
 		t.Fatalf("malformed exclusion list not refused: %+v", outcome)
 	}
@@ -139,7 +139,7 @@ func TestInternalLinkLinkShapes(t *testing.T) {
 			tree := newMemoryTree("/root")
 			tree.files["repo-config.yml"] = "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    internal-link: {}\n"
 			tree.files["docs/a.md"] = testCase.text
-			outcome := application.Execute(tree, args("md", "internal-link", "validate"), nil)
+			outcome := world.Execute(tree, args("md", "internal-link", "validate"), nil, world.Ports{})
 			if outcome.ExitCode != testCase.exitCode || !strings.Contains(outcome.Stdout+outcome.Stderr, testCase.contains) {
 				t.Fatalf("expected exit %d naming %q: %+v", testCase.exitCode, testCase.contains, outcome)
 			}
@@ -156,7 +156,7 @@ func TestInternalLinkSkipsAFileThatVanishedAfterListing(t *testing.T) {
 	tree.files["repo-config.yml"] = "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    internal-link: {}\n"
 	tree.files["docs/gone.md"] = "See [Missing](missing.md).\n"
 	tree.vanished["docs/gone.md"] = true
-	outcome := application.Execute(tree, args("md", "internal-link", "validate"), nil)
+	outcome := world.Execute(tree, args("md", "internal-link", "validate"), nil, world.Ports{})
 	if outcome.ExitCode != 0 {
 		t.Fatalf("a vanished file refused or was accused: %+v", outcome)
 	}

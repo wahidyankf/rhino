@@ -82,6 +82,7 @@ for name in \
 	TestRealTreeKeepsTheDependencyRule \
 	TestRealTreeKeepsTheLayout \
 	TestRealTreeClockRuleJudgesEveryCore \
+	TestRealTreeCommandLineStaysOffTheHost \
 	TestRealTreeBehaviourLevelsCountEveryBinding \
 	TestRealTreeCoverageMeasuresEveryProductionPackageAndNoStepPackage; do
 	case "${real_tree}" in

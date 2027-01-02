@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 
+	platformcli "github.com/wahidyankf/rhino/internal/platform/cli"
+
 	"github.com/wahidyankf/rhino/internal/application"
 	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
@@ -15,14 +17,14 @@ func TestCountDetailRenders(t *testing.T) {
 	finding := application.NewFinding("over-budget", "docs/a.md", "too long")
 	finding.Details = append(finding.Details, application.CountDetail("words", 42))
 	report.Findings = append(report.Findings, finding)
-	outcome := application.Render(report, application.Text)
+	outcome := platformcli.Render(report, platformcli.Text)
 	if outcome.ExitCode != 1 {
 		t.Fatalf("expected findings: %+v", outcome)
 	}
 	if !strings.Contains(outcome.Stderr, "words=42") {
 		t.Fatalf("count detail missing: %q", outcome.Stderr)
 	}
-	json := application.Render(report, application.JSON)
+	json := platformcli.Render(report, platformcli.JSON)
 	if !strings.Contains(json.Stdout, "\"words\":42") {
 		t.Fatalf("count json missing: %q", json.Stdout)
 	}
@@ -31,7 +33,7 @@ func TestCountDetailRenders(t *testing.T) {
 func TestErrorStrings(t *testing.T) {
 	t.Parallel()
 
-	parsed, refusal := application.Parse(args("nope"))
+	parsed, refusal := platformcli.Parse(args("nope"))
 	if refusal == nil || parsed.Run != nil {
 		t.Fatal("expected refusal")
 	}

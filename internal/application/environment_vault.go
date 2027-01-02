@@ -21,7 +21,7 @@ import (
 // The phases run in order: decode the manifest, read the Git names, check the
 // manifest, derive and check the item names, check the ignored files and the
 // templates, then read the workflows.
-func vaultChecks(document *config.Document, tree Tree) ([]environmentFinding, int, *vaultFailure) {
+func vaultChecks(document *config.Document, tree Tree) ([]EnvironmentFinding, int, *VaultFailure) {
 	manifest, failure := vaultManifest(document)
 	if failure != nil || manifest == nil {
 		return nil, 0, failure
@@ -42,10 +42,10 @@ func vaultChecks(document *config.Document, tree Tree) ([]environmentFinding, in
 
 // vaultManifest decodes environment.vault. A manifest that does not decode is a
 // refusal, not a finding.
-func vaultManifest(document *config.Document) (*config.VaultManifest, *vaultFailure) {
+func vaultManifest(document *config.Document) (*config.VaultManifest, *VaultFailure) {
 	manifest, err := document.Vault()
 	if err != nil {
-		return nil, &vaultFailure{code: repository.ConfigUnusable, message: "environment vault: " + err.Error()}
+		return nil, &VaultFailure{Code: repository.ConfigUnusable, Message: "environment vault: " + err.Error()}
 	}
 	return manifest, nil
 }
@@ -53,13 +53,13 @@ func vaultManifest(document *config.Document) (*config.VaultManifest, *vaultFail
 // newVaultRules reads the tracked and ignored names once. A tree without a Git
 // name boundary, or a name query that fails, refuses the check; the rules
 // it returns then hold no names, and are never nil.
-func newVaultRules(manifest *config.VaultManifest, tree Tree) (*vaultRules, *vaultFailure) {
+func newVaultRules(manifest *config.VaultManifest, tree Tree) (*vaultRules, *VaultFailure) {
 	rules := &vaultRules{
 		manifest:  manifest,
 		tree:      tree,
 		tracked:   nil,
 		ignored:   nil,
-		found:     map[environmentFinding]bool{},
+		found:     map[EnvironmentFinding]bool{},
 		names:     map[string]bool{},
 		inspected: len(manifest.Entries) + len(manifest.Templates),
 	}
@@ -80,8 +80,8 @@ func newVaultRules(manifest *config.VaultManifest, tree Tree) (*vaultRules, *vau
 }
 
 // findings returns the findings the run collected, in no particular order.
-func (r *vaultRules) findings() []environmentFinding {
-	out := make([]environmentFinding, 0, len(r.found))
+func (r *vaultRules) findings() []EnvironmentFinding {
+	out := make([]EnvironmentFinding, 0, len(r.found))
 	for finding := range r.found {
 		out = append(out, finding)
 	}
@@ -95,14 +95,14 @@ type vaultRules struct {
 	tree      Tree
 	tracked   []string
 	ignored   []string
-	found     map[environmentFinding]bool
+	found     map[EnvironmentFinding]bool
 	names     map[string]bool
 	owners    map[string][]int
 	inspected int
 }
 
 func (r *vaultRules) flag(rule, path, key string) {
-	r.found[environmentFinding{rule: rule, path: path, key: key, hasKey: key != ""}] = true
+	r.found[EnvironmentFinding{Rule: rule, Path: path, Key: key, HasKey: key != ""}] = true
 }
 
 func (r *vaultRules) invalid(path string) {
@@ -334,7 +334,7 @@ func (r *vaultRules) checkTemplates() {
 // checkGitHub reads each tracked workflow the manifest names and reports every
 // secret or variable it references that the manifest does not list. It then
 // checks that every listed secret's source names a derived item.
-func (r *vaultRules) checkGitHub() *vaultFailure {
+func (r *vaultRules) checkGitHub() *VaultFailure {
 	github := r.manifest.GitHub
 	if github == nil {
 		return nil
@@ -346,9 +346,9 @@ func (r *vaultRules) checkGitHub() *vaultFailure {
 		}
 		text, readErr := r.tree.Read(path)
 		if readErr != nil {
-			return &vaultFailure{
-				code:    repository.FileUnreadable,
-				message: "environment vault workflow `" + path + "` could not be read: " + readErr.Reason,
+			return &VaultFailure{
+				Code:    repository.FileUnreadable,
+				Message: "environment vault workflow `" + path + "` could not be read: " + readErr.Reason,
 			}
 		}
 		r.inspected++

@@ -9,17 +9,29 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	goruntime "runtime"
 	"strings"
 	"testing"
 
 	"github.com/wahidyankf/rhino/internal/adapters/cli"
 	"github.com/wahidyankf/rhino/internal/adapters/runtime"
 	"github.com/wahidyankf/rhino/internal/application"
+	platformcli "github.com/wahidyankf/rhino/internal/platform/cli"
 	repositoryfs "github.com/wahidyankf/rhino/internal/repository/adapters/outbound"
 )
 
 //nolint:ireturn // It fills the Environment slot, which holds the EnvironmentStore port.
 func wiredCliEnvironment() application.EnvironmentStore { return runtime.DiskEnvironmentStore{} }
+
+// hostRoutes is the route of every command on this host, with the environment
+// write boundary wired only when one is given.
+func hostRoutes(environment ...application.EnvironmentStore) platformcli.Routes {
+	ports := cli.Ports{Platform: goruntime.GOOS, Version: application.Version, Commit: application.Commit}
+	for _, store := range environment {
+		ports.Environment = store
+	}
+	return cli.Routes(ports)
+}
 
 // workingDirectory opens the repository at the process working directory, as
 // the composition root wires it.
@@ -43,7 +55,7 @@ func runArgs(t *testing.T, dir string, args []string) (int, string, string) {
 	t.Helper()
 	t.Chdir(dir)
 	stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
-	app := cli.Application{Stdin: strings.NewReader(""), Stdout: stdout, Stderr: stderr, Repository: workingDirectory}
+	app := platformcli.Application{Stdin: strings.NewReader(""), Stdout: stdout, Stderr: stderr, Repository: workingDirectory, Routes: hostRoutes()}
 	code := app.RunArgs(context.Background(), args)
 	return code, stdout.String(), stderr.String()
 }
@@ -82,12 +94,12 @@ func TestRunArgsReadsStdinOnlyWhenSelected(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, dir+"/repo-config.yml", "schema: rhino/repo-config/v2\n")
 	t.Chdir(dir)
-	app := cli.Application{Stdin: strings.NewReader("hello"), Stdout: &bytes.Buffer{}, Stderr: &bytes.Buffer{}, Repository: workingDirectory}
+	app := platformcli.Application{Stdin: strings.NewReader("hello"), Stdout: &bytes.Buffer{}, Stderr: &bytes.Buffer{}, Repository: workingDirectory, Routes: hostRoutes()}
 	if code := app.RunArgs(context.Background(), []string{"md", "mermaid", "validate", "--file", "-"}); code != 2 {
 		t.Fatalf("mermaid with stdin failed: %d", code)
 	}
 	badStderr := &bytes.Buffer{}
-	bad := cli.Application{Stdin: failingReader{}, Stdout: &bytes.Buffer{}, Stderr: badStderr, Repository: workingDirectory}
+	bad := platformcli.Application{Stdin: failingReader{}, Stdout: &bytes.Buffer{}, Stderr: badStderr, Repository: workingDirectory, Routes: hostRoutes()}
 	if code := bad.RunArgs(context.Background(), []string{"md", "mermaid", "validate", "--file", "-"}); code != 2 {
 		t.Fatalf("unreadable stdin failed: %d", code)
 	} else if !strings.Contains(badStderr.String(), "standard input could not be read") {
@@ -134,9 +146,9 @@ func TestRunArgsWritesDeclaredEnvironmentTargets(t *testing.T) {
 // the environment write boundary wired only when asked.
 func runEnvironmentArgs(args []string, wired bool) (int, string, string) {
 	out, errOut := &bytes.Buffer{}, &bytes.Buffer{}
-	app := cli.Application{Stdin: strings.NewReader(""), Stdout: out, Stderr: errOut, Repository: workingDirectory}
+	app := platformcli.Application{Stdin: strings.NewReader(""), Stdout: out, Stderr: errOut, Repository: workingDirectory, Routes: hostRoutes()}
 	if wired {
-		app.Environment = wiredCliEnvironment()
+		app.Routes = hostRoutes(wiredCliEnvironment())
 	}
 	return app.RunArgs(context.Background(), args), out.String(), errOut.String()
 }
@@ -171,7 +183,7 @@ func TestRunArgsReportsCancelledRunAsInterrupted(t *testing.T) {
 	t.Chdir(dir)
 	cancelled, cancel := context.WithCancel(context.Background())
 	cancel()
-	app := cli.Application{Stdin: strings.NewReader(""), Stdout: &bytes.Buffer{}, Stderr: &bytes.Buffer{}, Repository: workingDirectory}
+	app := platformcli.Application{Stdin: strings.NewReader(""), Stdout: &bytes.Buffer{}, Stderr: &bytes.Buffer{}, Repository: workingDirectory, Routes: hostRoutes()}
 	if code := app.RunArgs(cancelled, []string{"version"}); code != 130 {
 		t.Fatalf("cancelled run exited %d, want 130", code)
 	}

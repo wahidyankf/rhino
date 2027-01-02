@@ -16,7 +16,7 @@ import (
 // A file generation owns -- one it writes, or any file under a family root
 // or at an exact adapter path -- is never a stale marker: the adapter
 // comparison already reports it.
-func harnessMarkerScan(decoded *harnessConfig, tree Tree, plan *harnessPlanResult, excluded []string) ([]string, *harnessRefusal) {
+func harnessMarkerScan(decoded *harnessConfig, tree Tree, plan *harnessPlanResult, excluded []string) ([]string, *HarnessRefusal) {
 	if len(decoded.markerSurfaces) == 0 {
 		return nil, nil
 	}

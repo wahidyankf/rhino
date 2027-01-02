@@ -4,6 +4,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/wahidyankf/rhino/internal/bdd/world"
+	platformcli "github.com/wahidyankf/rhino/internal/platform/cli"
+
 	"github.com/wahidyankf/rhino/internal/application"
 	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
@@ -13,7 +16,7 @@ import (
 func TestExecuteAnswersHelpFromTheCommandTable(t *testing.T) {
 	t.Parallel()
 
-	outcome := application.Execute(newMemoryTree("/root"), args("--help"), nil)
+	outcome := world.Execute(newMemoryTree("/root"), args("--help"), nil, world.Ports{})
 	if outcome.ExitCode != 0 || !strings.Contains(outcome.Stdout, "Commands:") {
 		t.Fatalf("help was not answered cleanly: %+v", outcome)
 	}
@@ -44,7 +47,7 @@ func TestExecuteEntersARootThatItNames(t *testing.T) {
 	sub := newMemoryTree("/root/sub")
 	sub.files["repo-config.yml"] = metadataAgentConfig
 	tree := rootedTree{memoryTree: newMemoryTree("/root"), sub: sub}
-	outcome := application.Execute(tree, args("--root", "sub", "metadata", "validate"), nil)
+	outcome := world.Execute(tree, args("--root", "sub", "metadata", "validate"), nil, world.Ports{})
 	if outcome.ExitCode != 0 {
 		t.Fatalf("a usable root was refused: %+v", outcome)
 	}
@@ -56,7 +59,7 @@ func TestExecuteEntersARootThatItNames(t *testing.T) {
 func TestParseRefusesADirectoryFlagWithNoValue(t *testing.T) {
 	t.Parallel()
 
-	_, refusal := application.Parse(args("governance", "directory-map", "validate", "--directory"))
+	_, refusal := platformcli.Parse(args("governance", "directory-map", "validate", "--directory"))
 	if refusal == nil {
 		t.Fatal("a directory flag with no value was accepted")
 	}
@@ -74,7 +77,7 @@ func TestNamingRefusesASurfaceGlobThatDoesNotCompile(t *testing.T) {
 	tree := newMemoryTree("/root")
 	tree.files["repo-config.yml"] = "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    naming:\n" +
 		"      surfaces:\n        - glob: \"docs/[a\"\n          style: kebab-case\n      exempt: []\n"
-	outcome := application.Execute(tree, args("md", "naming", "validate"), nil)
+	outcome := world.Execute(tree, args("md", "naming", "validate"), nil, world.Ports{})
 	if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, "md-naming.surfaces: ") {
 		t.Fatalf("an uncompilable naming glob was not refused: %+v", outcome)
 	}
@@ -88,7 +91,7 @@ func TestMetadataRefusesAMalformedScanExclusion(t *testing.T) {
 
 	tree := newMemoryTree("/root")
 	tree.files["repo-config.yml"] = metadataAgentConfig + "scan:\n  exclude-directories: x\n"
-	outcome := application.Execute(tree, args("metadata", "validate"), nil)
+	outcome := world.Execute(tree, args("metadata", "validate"), nil, world.Ports{})
 	if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, "scan.exclude-directories names no directory") {
 		t.Fatalf("malformed scan exclusions not refused: %+v", outcome)
 	}

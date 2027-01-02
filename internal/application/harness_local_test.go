@@ -5,6 +5,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/wahidyankf/rhino/internal/bdd/world"
+	platformcli "github.com/wahidyankf/rhino/internal/platform/cli"
+
 	"go.yaml.in/yaml/v3"
 
 	"github.com/wahidyankf/rhino/internal/application"
@@ -61,8 +64,8 @@ func overlayRepository(configuration string) *memoryTree {
 	return tree
 }
 
-func runOverlay(tree application.Tree, store application.AdapterStore, resolver application.ModelResolver, words ...string) application.Outcome {
-	return application.ExecuteWithHarness(tree, words, nil, nil, nil, nil, store, resolver)
+func runOverlay(tree application.Tree, store application.AdapterStore, resolver application.ModelResolver, words ...string) platformcli.Outcome {
+	return world.Execute(tree, words, nil, world.Ports{Adapters: store, Models: resolver})
 }
 
 // overlayGenerate and overlayValidate are the two harness leaves the overlay
@@ -163,7 +166,7 @@ func TestHarnessLocalBoundaryFailures(t *testing.T) {
 	t.Parallel()
 
 	configuration := overlayHead + overlayProfile
-	check := func(name string, outcome application.Outcome, want string) {
+	check := func(name string, outcome platformcli.Outcome, want string) {
 		t.Helper()
 		if outcome.ExitCode == 0 || !strings.Contains(outcome.Stderr, want) {
 			t.Errorf("%s: outcome = %+v, want %q", name, outcome, want)

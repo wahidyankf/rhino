@@ -15,47 +15,47 @@ import (
 	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
-// environmentRefusal is why an environment command did not run.
-type environmentRefusal struct {
-	code    repository.ErrorCode
-	message string
+// EnvironmentRefusal is why an environment command did not run.
+type EnvironmentRefusal struct {
+	Code    repository.ErrorCode
+	Message string
 }
 
 // refusalOf builds a refusal under a closed code.
-func refusalOf(code repository.ErrorCode, message string) *environmentRefusal {
-	return &environmentRefusal{code: code, message: message}
+func refusalOf(code repository.ErrorCode, message string) *EnvironmentRefusal {
+	return &EnvironmentRefusal{Code: code, Message: message}
 }
 
-// environmentValidation is what one validation found and how much it read.
-type environmentValidation struct {
-	findings  []environmentFinding
-	inspected int
+// EnvironmentValidation is what one validation found and how much it read.
+type EnvironmentValidation struct {
+	Findings  []EnvironmentFinding
+	Inspected int
 }
 
-// checkEnvironment reports the declared environment setup that does not match
+// CheckEnvironment reports the declared environment setup that does not match
 // the repository, by name only.
-func checkEnvironment(document *config.Document, tree Tree) (environmentValidation, *environmentRefusal) {
+func CheckEnvironment(document *config.Document, tree Tree) (EnvironmentValidation, *EnvironmentRefusal) {
 	policy, refusal := decodeEnvironment(document)
 	if refusal != nil {
-		return environmentValidation{}, refusalOf(refusal.Code, refusal.Message)
+		return EnvironmentValidation{}, refusalOf(refusal.Code, refusal.Message)
 	}
 	if err := validateDetectorPolicy(policy); err != nil {
-		return environmentValidation{}, refusalOf(repository.ConfigUnusable, "environment detector policy: "+err.Error())
+		return EnvironmentValidation{}, refusalOf(repository.ConfigUnusable, "environment detector policy: "+err.Error())
 	}
 	vaultFound, vaultInspected, failure := vaultChecks(document, tree)
 	if failure != nil {
-		return environmentValidation{}, refusalOf(failure.code, failure.message)
+		return EnvironmentValidation{}, refusalOf(failure.Code, failure.Message)
 	}
-	scan := &environmentScan{findings: map[environmentFinding]bool{}, inspected: vaultInspected}
+	scan := &environmentScan{findings: map[EnvironmentFinding]bool{}, inspected: vaultInspected}
 	if refused := scan.staged(policy, tree); refused != nil {
-		return environmentValidation{}, refused
+		return EnvironmentValidation{}, refused
 	}
 	if refused := scan.detected(policy, tree); refused != nil {
-		return environmentValidation{}, refused
+		return EnvironmentValidation{}, refused
 	}
-	ordered := make([]environmentFinding, 0, len(scan.findings)+len(vaultFound))
+	ordered := make([]EnvironmentFinding, 0, len(scan.findings)+len(vaultFound))
 	for finding := range scan.findings {
-		if finding.rule == "staged-environment-file" || !allowlisted(policy, finding) {
+		if finding.Rule == "staged-environment-file" || !allowlisted(policy, finding) {
 			ordered = append(ordered, finding)
 		}
 	}
@@ -63,18 +63,18 @@ func checkEnvironment(document *config.Document, tree Tree) (environmentValidati
 	// excuse the very classification the vault rules exist to require.
 	ordered = append(ordered, vaultFound...)
 	sort.Slice(ordered, func(i, j int) bool { return compareEnvironmentFindings(ordered[i], ordered[j]) < 0 })
-	return environmentValidation{findings: ordered, inspected: scan.inspected}, nil
+	return EnvironmentValidation{Findings: ordered, Inspected: scan.inspected}, nil
 }
 
 // environmentScan gathers the environment findings and counts what it read.
 type environmentScan struct {
-	findings  map[environmentFinding]bool
+	findings  map[EnvironmentFinding]bool
 	inspected int
 }
 
 // staged runs the staging guard: a staged file the guard forbids and does
 // not allow is a finding.
-func (scan *environmentScan) staged(policy *environmentPolicy, tree Tree) *environmentRefusal {
+func (scan *environmentScan) staged(policy *environmentPolicy, tree Tree) *EnvironmentRefusal {
 	if policy.staged == nil {
 		return nil
 	}
@@ -101,7 +101,7 @@ func (scan *environmentScan) staged(policy *environmentPolicy, tree Tree) *envir
 	scan.inspected += len(staged)
 	for _, path := range staged {
 		if matchAny(forbidden, path) && !matchAny(allowed, path) {
-			scan.findings[environmentFinding{rule: "staged-environment-file", path: path}] = true
+			scan.findings[EnvironmentFinding{Rule: "staged-environment-file", Path: path}] = true
 		}
 	}
 	return nil
@@ -109,7 +109,7 @@ func (scan *environmentScan) staged(policy *environmentPolicy, tree Tree) *envir
 
 // detected reads each detector source for the keys it reads, and compares
 // them with the declared contracts both ways.
-func (scan *environmentScan) detected(policy *environmentPolicy, tree Tree) *environmentRefusal {
+func (scan *environmentScan) detected(policy *environmentPolicy, tree Tree) *EnvironmentRefusal {
 	declared := map[[2]string]bool{}
 	declaredKeys := map[string]bool{}
 	for _, contract := range policy.contracts {
@@ -128,20 +128,20 @@ func (scan *environmentScan) detected(policy *environmentPolicy, tree Tree) *env
 	}
 	for pair := range declared {
 		if !readKeys[pair[1]] {
-			scan.findings[environmentFinding{rule: "declared-but-unread", path: pair[0], key: pair[1], hasKey: true}] = true
+			scan.findings[EnvironmentFinding{Rule: "declared-but-unread", Path: pair[0], Key: pair[1], HasKey: true}] = true
 		}
 	}
 	return nil
 }
 
 // detect reads one detector source and records the keys it reads.
-func (scan *environmentScan) detect(language, path string, tree Tree, declaredKeys, readKeys map[string]bool) *environmentRefusal {
+func (scan *environmentScan) detect(language, path string, tree Tree, declaredKeys, readKeys map[string]bool) *EnvironmentRefusal {
 	scan.inspected++
 	source, readErr := tree.Read(path)
 	if readErr != nil {
 		switch readErr.Kind {
 		case ReadMissing:
-			scan.findings[environmentFinding{rule: "declared-source-unread", path: path}] = true
+			scan.findings[EnvironmentFinding{Rule: "declared-source-unread", Path: path}] = true
 			return nil
 		case ReadNotText:
 			return refusalOf(repository.FileUnreadable,
@@ -155,19 +155,19 @@ func (scan *environmentScan) detect(language, path string, tree Tree, declaredKe
 	for _, key := range keys {
 		readKeys[key] = true
 		if !declaredKeys[key] {
-			scan.findings[environmentFinding{rule: "read-but-undeclared", path: path, key: key, hasKey: true}] = true
+			scan.findings[EnvironmentFinding{Rule: "read-but-undeclared", Path: path, Key: key, HasKey: true}] = true
 		}
 	}
 	if dynamic {
-		scan.findings[environmentFinding{rule: "unsupported-dynamic-access", path: path, key: "<dynamic>", hasKey: true}] = true
+		scan.findings[EnvironmentFinding{Rule: "unsupported-dynamic-access", Path: path, Key: "<dynamic>", HasKey: true}] = true
 	}
 	return nil
 }
 
-// initEnvironment plans the declared example copies, and writes them only
+// InitEnvironment plans the declared example copies, and writes them only
 // with explicit authorization. A plan never reaches the write boundary. It
 // returns the targets, one for each file it planned or wrote.
-func initEnvironment(document *config.Document, tree Tree, store EnvironmentStore, apply bool) ([]string, *environmentRefusal) {
+func InitEnvironment(document *config.Document, tree Tree, store EnvironmentStore, apply bool) ([]string, *EnvironmentRefusal) {
 	policy, refusal := decodeEnvironment(document)
 	if refusal != nil {
 		return nil, refusalOf(refusal.Code, refusal.Message)
@@ -194,7 +194,7 @@ func initEnvironment(document *config.Document, tree Tree, store EnvironmentStor
 
 // environmentInitFiles reads each example for its target. A target declared
 // twice, or present already, refuses.
-func environmentInitFiles(policy *environmentPolicy, tree Tree) ([]EnvironmentFile, []string, *environmentRefusal) {
+func environmentInitFiles(policy *environmentPolicy, tree Tree) ([]EnvironmentFile, []string, *EnvironmentRefusal) {
 	files := make([]EnvironmentFile, 0, len(policy.examples))
 	targets := make([]string, 0, len(policy.examples))
 	seen := map[string]bool{}
@@ -215,7 +215,7 @@ func environmentInitFiles(policy *environmentPolicy, tree Tree) ([]EnvironmentFi
 
 // environmentExampleRefusal refuses an example whose paths leave the root or
 // coincide, and a target already declared or present.
-func environmentExampleRefusal(example environmentExample, seen map[string]bool, tree Tree) *environmentRefusal {
+func environmentExampleRefusal(example environmentExample, seen map[string]bool, tree Tree) *EnvironmentRefusal {
 	switch {
 	case !isRelativeFile(example.source) || !isRelativeFile(example.target):
 		return refusalOf(repository.PathEscapesRoot, "environment example leaves the repository root")
@@ -233,7 +233,7 @@ func environmentExampleRefusal(example environmentExample, seen map[string]bool,
 
 // environmentDirectoryRefusal refuses a missing --dir and one that leaves
 // the repository root.
-func environmentDirectoryRefusal(directory *string, command string) *environmentRefusal {
+func environmentDirectoryRefusal(directory *string, command string) *EnvironmentRefusal {
 	if directory == nil {
 		return refusalOf(repository.ArgsIncomplete, "environment "+command+" requires --dir")
 	}
@@ -243,12 +243,12 @@ func environmentDirectoryRefusal(directory *string, command string) *environment
 	return nil
 }
 
-// backUpEnvironment copies declared targets into an explicit destination. An
+// BackUpEnvironment copies declared targets into an explicit destination. An
 // explicitly empty policy is a valid zero-file plan. It returns the paths it
 // wrote.
-func backUpEnvironment(document *config.Document, tree Tree, store EnvironmentStore,
+func BackUpEnvironment(document *config.Document, tree Tree, store EnvironmentStore,
 	destination *string,
-) ([]string, *environmentRefusal) {
+) ([]string, *EnvironmentRefusal) {
 	policy, refusal := decodeEnvironment(document)
 	if refusal != nil {
 		return nil, refusalOf(refusal.Code, refusal.Message)
@@ -278,7 +278,7 @@ func backUpEnvironment(document *config.Document, tree Tree, store EnvironmentSt
 
 // createEnvironmentFiles writes the files through the store. Writing none
 // needs no store.
-func createEnvironmentFiles(tree Tree, store EnvironmentStore, files []EnvironmentFile, action string) *environmentRefusal {
+func createEnvironmentFiles(tree Tree, store EnvironmentStore, files []EnvironmentFile, action string) *EnvironmentRefusal {
 	if len(files) == 0 {
 		return nil
 	}
@@ -292,12 +292,12 @@ func createEnvironmentFiles(tree Tree, store EnvironmentStore, files []Environme
 	return nil
 }
 
-// restoreEnvironment copies declared targets back from an explicit backup
+// RestoreEnvironment copies declared targets back from an explicit backup
 // directory. A conflicting target is never overwritten without --force. It
 // returns the targets it restored.
-func restoreEnvironment(document *config.Document, tree Tree, store EnvironmentStore,
+func RestoreEnvironment(document *config.Document, tree Tree, store EnvironmentStore,
 	directory *string, force bool,
-) ([]string, *environmentRefusal) {
+) ([]string, *EnvironmentRefusal) {
 	policy, refusal := decodeEnvironment(document)
 	if refusal != nil {
 		return nil, refusalOf(refusal.Code, refusal.Message)
@@ -322,7 +322,7 @@ func restoreEnvironment(document *config.Document, tree Tree, store EnvironmentS
 
 // environmentRestoreFiles reads each declared target's backup. A target that
 // exists already refuses unless force replaces it.
-func environmentRestoreFiles(policy *environmentPolicy, tree Tree, directory string, force bool) ([]EnvironmentRestoreFile, []string, *environmentRefusal) {
+func environmentRestoreFiles(policy *environmentPolicy, tree Tree, directory string, force bool) ([]EnvironmentRestoreFile, []string, *EnvironmentRefusal) {
 	files := make([]EnvironmentRestoreFile, 0, len(policy.examples))
 	written := make([]string, 0, len(policy.examples))
 	for _, example := range policy.examples {
@@ -346,7 +346,7 @@ func environmentRestoreFiles(policy *environmentPolicy, tree Tree, directory str
 
 // readEnvironmentFile reads one declared file, refusing one that is missing
 // or unreadable.
-func readEnvironmentFile(tree Tree, path, noun string) (string, *environmentRefusal) {
+func readEnvironmentFile(tree Tree, path, noun string) (string, *EnvironmentRefusal) {
 	contents, readErr := tree.Read(path)
 	switch {
 	case readErr == nil:

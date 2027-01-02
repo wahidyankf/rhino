@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/rhino/internal/application"
+	"github.com/wahidyankf/rhino/internal/bdd/world"
 )
 
 func layersTree(config string, files map[string]string) *memoryTree {
@@ -26,20 +26,8 @@ func TestExecuteLayersCleanAndFindings(t *testing.T) {
 			t.Parallel()
 
 			tree := layersTree(testCase.config, testCase.files)
-			outcome := application.Execute(tree, args("governance", "layers", "validate"), nil)
-			if outcome.ExitCode != testCase.exitCode {
-				t.Fatalf("expected exit %d: %+v", testCase.exitCode, outcome)
-			}
-			for _, want := range testCase.contains {
-				if !strings.Contains(outcome.Stdout+outcome.Stderr, want) {
-					t.Fatalf("expected %q in %+v", want, outcome)
-				}
-			}
-			for _, want := range testCase.absent {
-				if strings.Contains(outcome.Stdout+outcome.Stderr, want) {
-					t.Fatalf("expected %q absent from %+v", want, outcome)
-				}
-			}
+			outcome := world.Execute(tree, args("governance", "layers", "validate"), nil, world.Ports{})
+			expectOutcome(t, outcome, testCase.exitCode, testCase.contains, testCase.absent)
 		})
 	}
 }
@@ -171,7 +159,7 @@ func TestExecuteLayersJSONCarriesKinds(t *testing.T) {
 			"policy/extra/local/item.md":       "# Item\n",
 		},
 	)
-	outcome := application.Execute(tree, args("governance", "layers", "validate", "--output", "json"), nil)
+	outcome := world.Execute(tree, args("governance", "layers", "validate", "--output", "json"), nil, world.Ports{})
 	if outcome.ExitCode != 1 {
 		t.Fatalf("expected findings: %+v", outcome)
 	}
@@ -200,7 +188,7 @@ func TestExecuteLayersMissingCategoryJSON(t *testing.T) {
 		layersBase+"      root: policy\n      order: [foundation]\n      categories:\n        foundation: [shared]\n",
 		map[string]string{"policy/foundation/README.md": "# Item\n"},
 	)
-	outcome := application.Execute(tree, args("governance", "layers", "validate", "--output", "json"), nil)
+	outcome := world.Execute(tree, args("governance", "layers", "validate", "--output", "json"), nil, world.Ports{})
 	if outcome.ExitCode != 1 {
 		t.Fatalf("expected findings: %+v", outcome)
 	}
@@ -225,7 +213,7 @@ func TestExecuteLayersCleanJSON(t *testing.T) {
 			"policy/practice/guides/item.md":   "# Item\n",
 		},
 	)
-	outcome := application.Execute(tree, args("governance", "layers", "validate", "--output", "json"), nil)
+	outcome := world.Execute(tree, args("governance", "layers", "validate", "--output", "json"), nil, world.Ports{})
 	if outcome.ExitCode != 0 {
 		t.Fatalf("expected clean: %+v", outcome)
 	}
@@ -253,7 +241,7 @@ func TestExecuteLayersRefusals(t *testing.T) {
 			for _, link := range testCase.links {
 				tree.links[link] = true
 			}
-			outcome := application.Execute(tree, args("governance", "layers", "validate"), nil)
+			outcome := world.Execute(tree, args("governance", "layers", "validate"), nil, world.Ports{})
 			if outcome.ExitCode != testCase.exitCode {
 				t.Fatalf("expected exit %d: %+v", testCase.exitCode, outcome)
 			}

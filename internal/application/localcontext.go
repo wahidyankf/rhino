@@ -35,16 +35,16 @@ type MachineIdentity interface {
 	MachineHostname() (string, error)
 }
 
-// listContext reads the machine-local context that applies to this machine. With example set, it reads the
+// ListContext reads the machine-local context that applies to this machine. With example set, it reads the
 // tracked example file instead, so the same validation runs over it. The second result is false when there is
 // no view: on a refusal, or when there is no local file, which is not an error.
-func listContext(document *config.Document, tree Tree, example bool) (contextView, bool, *harnessRefusal) {
+func ListContext(document *config.Document, tree Tree, example bool) (ContextView, bool, *HarnessRefusal) {
 	file, trackedExample, declared, err := document.LocalContextFiles()
 	if err != nil {
-		return contextView{}, false, harnessFault(repository.ConfigUnusable, err.Error())
+		return ContextView{}, false, harnessFault(repository.ConfigUnusable, err.Error())
 	}
 	if !declared {
-		return contextView{}, false, harnessFault(repository.ConfigUndeclared,
+		return ContextView{}, false, harnessFault(repository.ConfigUndeclared,
 			config.Path+": context is not declared, and RHINO holds no default for it")
 	}
 	name := file
@@ -54,15 +54,15 @@ func listContext(document *config.Document, tree Tree, example bool) (contextVie
 	identity, identified := tree.(MachineIdentity)
 	data, found, refused := readContextFile(tree, name, example, identified)
 	if !found {
-		return contextView{}, false, refused
+		return ContextView{}, false, refused
 	}
 	local, err := config.DecodeLocalContext(name, data)
 	if err != nil {
-		return contextView{}, false, harnessFault(repository.ConfigUnusable, err.Error())
+		return ContextView{}, false, harnessFault(repository.ConfigUnusable, err.Error())
 	}
 	host, err := identity.MachineHostname()
 	if err != nil {
-		return contextView{}, false, harnessFault(repository.RepositoryUnusable,
+		return ContextView{}, false, harnessFault(repository.RepositoryUnusable,
 			"context list refused: this machine's hostname cannot be read")
 	}
 	return selectContext(local, shortHostname(host)), true, nil
@@ -71,7 +71,7 @@ func listContext(document *config.Document, tree Tree, example bool) (contextVie
 // readContextFile reads the context file, or its tracked example, from a
 // tree that can name its machine. A missing local file lists no context, so
 // found is false with no refusal; a missing example refuses.
-func readContextFile(tree Tree, name string, example, identified bool) ([]byte, bool, *harnessRefusal) {
+func readContextFile(tree Tree, name string, example, identified bool) ([]byte, bool, *HarnessRefusal) {
 	data, readable, err := readDeclaredLocalFile(tree, name, !example)
 	if !readable || !identified {
 		return nil, false, harnessFault(repository.RepositoryUnusable,
@@ -88,32 +88,32 @@ func readContextFile(tree Tree, name string, example, identified bool) ([]byte, 
 	return data, true, nil
 }
 
-// contextView is what one machine sees of a decoded local file.
-type contextView struct {
-	root     string
-	self     string
-	entries  []config.LocalContextEntry
-	machines []config.LocalMachine
+// ContextView is what one machine sees of a decoded local file.
+type ContextView struct {
+	Root     string
+	Self     string
+	Entries  []config.LocalContextEntry
+	Machines []config.LocalMachine
 }
 
 // selectContext keeps the entries that apply to host. The machine that names host is this machine: it is
 // reported as self and is never a dispatch target.
-func selectContext(local *config.LocalContext, host string) contextView {
-	view := contextView{root: local.ProjectsRoot}
+func selectContext(local *config.LocalContext, host string) ContextView {
+	view := ContextView{Root: local.ProjectsRoot}
 	for _, entry := range local.Contexts {
 		if appliesTo(entry.Hosts, host) {
-			view.entries = append(view.entries, entry)
+			view.Entries = append(view.Entries, entry)
 		}
 	}
 	for _, machine := range local.Machines {
 		if machine.Hostname != "" && strings.EqualFold(machine.Hostname, host) {
-			if view.self == "" {
-				view.self = machine.Name
+			if view.Self == "" {
+				view.Self = machine.Name
 			}
 			continue
 		}
 		if appliesTo(machine.Hosts, host) {
-			view.machines = append(view.machines, machine)
+			view.Machines = append(view.Machines, machine)
 		}
 	}
 	return view

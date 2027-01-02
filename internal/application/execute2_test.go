@@ -4,6 +4,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/wahidyankf/rhino/internal/bdd/world"
+	platformcli "github.com/wahidyankf/rhino/internal/platform/cli"
+
 	"github.com/wahidyankf/rhino/internal/application"
 	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
@@ -36,7 +39,7 @@ func TestGateRunPassesAndMapsFailures(t *testing.T) {
 
 	tree := gateTree(gateConfig)
 	launcher := &stubLauncher{}
-	passed := application.ExecuteWithLauncher(tree, args("gate", "run", "--surface", "pre-commit"), nil, launcher)
+	passed := world.Execute(tree, args("gate", "run", "--surface", "pre-commit"), nil, world.Ports{Launcher: launcher})
 	if passed.ExitCode != 0 || !strings.Contains(passed.Stdout, "[gate] check passed") {
 		t.Fatalf("pass not reported: %+v", passed)
 	}
@@ -54,7 +57,7 @@ func TestGateRunPassesAndMapsFailures(t *testing.T) {
 		{"not executable", &stubLauncher{notExecutable: true}, 126, "executable could not be executed"},
 		{"refused", &stubLauncher{refused: "boom"}, 2, "gate `check`: boom"},
 	} {
-		outcome := application.ExecuteWithLauncher(tree, args("gate", "run", "--surface", "pre-commit"), nil, testCase.launcher)
+		outcome := world.Execute(tree, args("gate", "run", "--surface", "pre-commit"), nil, world.Ports{Launcher: testCase.launcher})
 		if outcome.ExitCode != testCase.code || !strings.Contains(outcome.Stdout+outcome.Stderr, "check") {
 			t.Fatalf("%s: %+v", testCase.name, outcome)
 		}
@@ -69,19 +72,19 @@ func TestGateRunJSONShapes(t *testing.T) {
 
 	tree := gateTree(gateConfig)
 	launcher := &stubLauncher{}
-	outcome := application.ExecuteWithLauncher(tree, args("gate", "run", "--surface", "pre-commit", "--output", "json"), nil, launcher)
+	outcome := world.Execute(tree, args("gate", "run", "--surface", "pre-commit", "--output", "json"), nil, world.Ports{Launcher: launcher})
 	if outcome.ExitCode != 0 || !strings.Contains(outcome.Stdout, "\"surface\":\"pre-commit\"") {
 		t.Fatalf("gate run json: %+v", outcome)
 	}
-	failing := application.ExecuteWithLauncher(tree, args("gate", "run", "--surface", "pre-commit", "--output", "json"), nil, &stubLauncher{code: 3})
+	failing := world.Execute(tree, args("gate", "run", "--surface", "pre-commit", "--output", "json"), nil, world.Ports{Launcher: &stubLauncher{code: 3}})
 	if failing.ExitCode != 1 || !strings.Contains(failing.Stdout, "\"result\":\"findings\"") {
 		t.Fatalf("gate findings json: %+v", failing)
 	}
-	missing := application.ExecuteWithLauncher(tree, args("gate", "run", "--surface", "pre-commit", "--output", "json"), nil, &stubLauncher{notFound: true})
+	missing := world.Execute(tree, args("gate", "run", "--surface", "pre-commit", "--output", "json"), nil, world.Ports{Launcher: &stubLauncher{notFound: true}})
 	if missing.ExitCode != 127 || !strings.Contains(missing.Stderr, "rhino.gate.child-not-found") {
 		t.Fatalf("gate 127 json: %+v", missing)
 	}
-	unexecutable := application.ExecuteWithLauncher(tree, args("gate", "run", "--surface", "pre-commit", "--output", "json"), nil, &stubLauncher{notExecutable: true})
+	unexecutable := world.Execute(tree, args("gate", "run", "--surface", "pre-commit", "--output", "json"), nil, world.Ports{Launcher: &stubLauncher{notExecutable: true}})
 	if unexecutable.ExitCode != 126 || !strings.Contains(unexecutable.Stderr, "\"schemaVersion\":1") || !strings.Contains(unexecutable.Stderr, "rhino.gate.child-not-executable") {
 		t.Fatalf("gate 126 json: %+v", unexecutable)
 	}
@@ -91,17 +94,17 @@ func TestGateRunRefusesBeforeDispatch(t *testing.T) {
 	t.Parallel()
 
 	tree := gateTree(gateConfig)
-	if outcome := application.Execute(tree, args("gate", "run"), nil); outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "--surface") {
+	if outcome := world.Execute(tree, args("gate", "run"), nil, world.Ports{}); outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "--surface") {
 		t.Fatalf("missing surface: %+v", outcome)
 	}
-	if outcome := application.Execute(tree, args("gate", "run", "--surface", "nightly"), nil); outcome.ExitCode != 2 {
+	if outcome := world.Execute(tree, args("gate", "run", "--surface", "nightly"), nil, world.Ports{}); outcome.ExitCode != 2 {
 		t.Fatalf("unknown surface: %+v", outcome)
 	}
 	noCommand := gateTree("schema: rhino/repo-config/v2\ngates:\n  entries:\n    - id: nocmd\n      run-on:\n        pre-commit: {}\n        pull-request:\n          reason: x\n  composition:\n    pull-request:\n      relation: exact\n")
-	if outcome := application.Execute(noCommand, args("gate", "run", "--surface", "pre-commit"), nil); outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "declares no executable command") {
+	if outcome := world.Execute(noCommand, args("gate", "run", "--surface", "pre-commit"), nil, world.Ports{}); outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "declares no executable command") {
 		t.Fatalf("missing command: %+v", outcome)
 	}
-	if outcome := application.Execute(tree, args("gate", "run", "--surface", "pre-commit"), nil); outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "not wired") {
+	if outcome := world.Execute(tree, args("gate", "run", "--surface", "pre-commit"), nil, world.Ports{}); outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "not wired") {
 		t.Fatalf("nil launcher: %+v", outcome)
 	}
 }
@@ -112,19 +115,19 @@ func TestJSONReports(t *testing.T) {
 	tree := newMemoryTree("/root")
 	tree.files["repo-config.yml"] = "schema: rhino/repo-config/v2\npolicies:\n  conventions:\n    emoji:\n      prohibited:\n        - glob: \"**/*.json\"\n"
 	tree.files["c/a.json"] = "hi \u2713\n"
-	outcome := application.Execute(tree, args("convention", "emoji", "validate", "--output", "json"), nil)
+	outcome := world.Execute(tree, args("convention", "emoji", "validate", "--output", "json"), nil, world.Ports{})
 	if outcome.ExitCode != 1 || !strings.Contains(outcome.Stdout, "\"kind\":\"emoji-in-prohibited-file\"") || !strings.Contains(outcome.Stdout, "\"codePoint\":\"U+2713\"") {
 		t.Fatalf("emoji json: %+v", outcome)
 	}
-	clean := application.Execute(tree, args("repo-config", "validate", "--output", "json"), nil)
+	clean := world.Execute(tree, args("repo-config", "validate", "--output", "json"), nil, world.Ports{})
 	if clean.ExitCode != 0 || !strings.Contains(clean.Stdout, "\"inspected\":1") {
 		t.Fatalf("repo-config json: %+v", clean)
 	}
-	list := application.Execute(gateTree(gateConfig), args("gate", "list", "--output", "json"), nil)
+	list := world.Execute(gateTree(gateConfig), args("gate", "list", "--output", "json"), nil, world.Ports{})
 	if list.ExitCode != 0 || !strings.Contains(list.Stdout, "\"command\":[\"gate\",\"list\"]") {
 		t.Fatalf("gate list json: %+v", list)
 	}
-	refused := application.Execute(tree, args("md", "naming", "validate", "--output", "json"), nil)
+	refused := world.Execute(tree, args("md", "naming", "validate", "--output", "json"), nil, world.Ports{})
 	if refused.ExitCode != 2 || !strings.Contains(refused.Stderr, "rhino.config.undeclared") {
 		t.Fatalf("refusal json: %+v", refused)
 	}
@@ -173,7 +176,7 @@ func TestStructuralFindingsSortByPosition(t *testing.T) {
 		application.Finding{Kind: "b", Path: "a.md", Line: &line10, Column: &column, Field: &field, Message: "second"},
 		application.Finding{Kind: "a", Path: "a.md", Line: &line2, Column: &column, Field: &field, Message: "first"},
 	)
-	outcome := application.Render(report, application.Text)
+	outcome := platformcli.Render(report, platformcli.Text)
 	if outcome.ExitCode != 1 {
 		t.Fatalf("expected findings: %+v", outcome)
 	}
@@ -185,7 +188,7 @@ func TestStructuralFindingsSortByPosition(t *testing.T) {
 	if !strings.Contains(outcome.Stdout, "2 findings") {
 		t.Fatalf("summary missing: %q", outcome.Stdout)
 	}
-	json := application.Render(report, application.JSON)
+	json := platformcli.Render(report, platformcli.JSON)
 	if !strings.Contains(json.Stdout, "\"column\":3") || !strings.Contains(json.Stdout, "\"field\":\"title\"") {
 		t.Fatalf("structural json: %q", json.Stdout)
 	}
@@ -205,7 +208,7 @@ func TestStructuralFindingsBreakColumnAndFieldTies(t *testing.T) {
 		application.Finding{Kind: "b", Path: "a.md", Line: &line, Column: &column2, Field: &fieldB, Message: "second"},
 		application.Finding{Kind: "b", Path: "a.md", Line: &line, Column: &column2, Field: &fieldA, Message: "first"},
 	)
-	outcome := application.Render(report, application.Text)
+	outcome := platformcli.Render(report, platformcli.Text)
 	if outcome.ExitCode != 1 {
 		t.Fatalf("expected findings: %+v", outcome)
 	}
@@ -221,7 +224,7 @@ func TestStructuralFindingsBreakColumnAndFieldTies(t *testing.T) {
 	if narrow >= first || first >= second || second >= wide {
 		t.Fatalf("column and field ties out of order: %q", outcome.Stderr)
 	}
-	json := application.Render(report, application.JSON)
+	json := platformcli.Render(report, platformcli.JSON)
 	jsonNarrow := strings.Index(json.Stdout, "narrow")
 	jsonWide := strings.Index(json.Stdout, "wide")
 	if jsonNarrow < 0 || jsonWide < 0 || jsonNarrow > jsonWide {

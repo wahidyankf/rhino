@@ -24,9 +24,9 @@ type layerPolicy struct {
 	categories map[string][]string
 }
 
-// checkLayers reports the governance layers and categories that differ from
+// CheckLayers reports the governance layers and categories that differ from
 // the declared vocabulary.
-func checkLayers(document *config.Document, tree Tree) *Report {
+func CheckLayers(document *config.Document, tree Tree) *Report {
 	mapping, ok := document.PolicyGroup(groupGovernance, validatorLayers)
 	if !ok {
 		return undeclaredReport(validatorLayers, "governance directory", "policies.governance.layers")

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/rhino/internal/application"
+	"github.com/wahidyankf/rhino/internal/bdd/world"
 )
 
 func namingTree(config string, files map[string]string) *memoryTree {
@@ -25,8 +25,7 @@ func TestExecuteNamingFindingsAndClean(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			outcome := application.Execute(namingTree(namingConfig, testCase.files),
-				args("md", "naming", "validate"), nil)
+			outcome := world.Execute(namingTree(namingConfig, testCase.files), args("md", "naming", "validate"), nil, world.Ports{})
 			if outcome.ExitCode != testCase.exitCode {
 				t.Fatalf("exit %d want %d: %+v", outcome.ExitCode, testCase.exitCode, outcome)
 			}
@@ -135,7 +134,7 @@ func TestExecuteNamingExemptionAndLastSurfaceWins(t *testing.T) {
 		"docs/exempt-name.md":    "# file\n",
 		"docs/loose/Also_Bad.md": "# file\n",
 	})
-	outcome := application.Execute(tree, args("md", "naming", "validate"), nil)
+	outcome := world.Execute(tree, args("md", "naming", "validate"), nil, world.Ports{})
 	if outcome.ExitCode != 1 {
 		t.Fatalf("expected findings: %+v", outcome)
 	}
@@ -147,9 +146,7 @@ func TestExecuteNamingExemptionAndLastSurfaceWins(t *testing.T) {
 	}
 
 	fragmentExempt := "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    naming:\n      surfaces:\n        - glob: \"docs/**/*.md\"\n          style: kebab-case\n      exempt:\n        - docs/guide-part-2.md\n"
-	fragmented := application.Execute(
-		namingTree(fragmentExempt, map[string]string{"docs/guide-part-2.md": "# fragment\n"}),
-		args("md", "naming", "validate"), nil)
+	fragmented := world.Execute(namingTree(fragmentExempt, map[string]string{"docs/guide-part-2.md": "# fragment\n"}), args("md", "naming", "validate"), nil, world.Ports{})
 	if fragmented.ExitCode != 1 || !strings.Contains(fragmented.Stderr, "named as a fragment") {
 		t.Fatalf("exempt fragment was not still reported: %+v", fragmented)
 	}
@@ -162,7 +159,7 @@ func TestExecuteNamingKindsInJSON(t *testing.T) {
 		"docs/Bad_Name.md":     "# file\n",
 		"docs/guide-part-2.md": "# fragment\n",
 	})
-	outcome := application.Execute(tree, args("md", "naming", "validate", "--output", "json"), nil)
+	outcome := world.Execute(tree, args("md", "naming", "validate", "--output", "json"), nil, world.Ports{})
 	if outcome.ExitCode != 1 {
 		t.Fatalf("expected findings: %+v", outcome)
 	}
@@ -178,25 +175,25 @@ func TestExecuteNamingPathPrefixed(t *testing.T) {
 	t.Parallel()
 
 	config := "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    naming:\n      surfaces:\n        - glob: \"areas/**/*.md\"\n          style: path-prefixed\n          separator: \"--\"\n      exempt: []\n"
-	valid := application.Execute(namingTree(config, map[string]string{
+	valid := world.Execute(namingTree(config, map[string]string{
 		"areas/f-sharp/guides/f_sh-gu--topic.md": "# valid\n",
 		"areas/guide.md":                         "# root file\n",
 		"areas/x/x_--solo.md":                    "# one-character directory stays visible\n",
 		"areas/a--b/a_b_--topic.md":              "# empty words encode to nothing\n",
-	}), args("md", "naming", "validate"), nil)
+	}), args("md", "naming", "validate"), nil, world.Ports{})
 	if valid.ExitCode != 0 {
 		t.Fatalf("valid prefixed names refused: %+v", valid)
 	}
 	upperConfig := "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    naming:\n      surfaces:\n        - glob: \"AREAS/**/*.md\"\n          style: path-prefixed\n          separator: \"--\"\n      exempt: []\n"
-	upper := application.Execute(namingTree(upperConfig, map[string]string{
+	upper := world.Execute(namingTree(upperConfig, map[string]string{
 		"areas/x/y.md": "# file\n",
-	}), args("md", "naming", "validate"), nil)
+	}), args("md", "naming", "validate"), nil, world.Ports{})
 	if upper.ExitCode != 1 || !strings.Contains(upper.Stderr, "path-prefixed style") {
 		t.Fatalf("case-insensitive root did not fall back to the full directory: %+v", upper)
 	}
-	invalid := application.Execute(namingTree(config, map[string]string{
+	invalid := world.Execute(namingTree(config, map[string]string{
 		"areas/f-sharp/guides/wrong--Topic.md": "# invalid\n",
-	}), args("md", "naming", "validate", "--output", "json"), nil)
+	}), args("md", "naming", "validate", "--output", "json"), nil, world.Ports{})
 	if invalid.ExitCode != 1 || !strings.Contains(invalid.Stdout, "\"kind\":\"invalid-md-name\"") {
 		t.Fatalf("prefixed violation missing: %+v", invalid)
 	}

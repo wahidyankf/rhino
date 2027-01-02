@@ -1,8 +1,10 @@
 package application
 
+import repository "github.com/wahidyankf/rhino/internal/repository/domain"
+
 // The words of the harness context.
 const (
-	commandContextList = "context-list"
+	commandContextList = repository.CommandContextList
 	keyDenials         = "denials"
 	keyEffort          = "effort"
 	keyGrants          = "grants"

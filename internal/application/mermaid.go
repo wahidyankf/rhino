@@ -17,9 +17,9 @@ import (
 	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
-// checkMermaid reports the diagrams that break the declared accessibility and
+// CheckMermaid reports the diagrams that break the declared accessibility and
 // legibility rules.
-func checkMermaid(document *config.Document, tree Tree, files []string, stdin *string) *Report {
+func CheckMermaid(document *config.Document, tree Tree, files []string, stdin *string) *Report {
 	mapping, ok := document.PolicyGroup("markdown", validatorMermaid)
 	if !ok {
 		return undeclaredReport(validatorMermaid, "diagram", "policies.markdown.mermaid")

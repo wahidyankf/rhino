@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/rhino/internal/application"
+	"github.com/wahidyankf/rhino/internal/bdd/world"
 )
 
 // TestQualityGatesRefusesAMalformedPropagationHeadingList proves a propagation
@@ -14,7 +14,7 @@ func TestQualityGatesRefusesAMalformedPropagationHeadingList(t *testing.T) {
 
 	tree := conformingQualityTree()
 	tree.files["repo-config.yml"] = mutateQualityConfig("      propagation-headings: [Contract, Scope]\n", "      propagation-headings: x\n")
-	outcome := application.Execute(tree, args("governance", "quality-gates", "validate"), nil)
+	outcome := world.Execute(tree, args("governance", "quality-gates", "validate"), nil, world.Ports{})
 	if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, "quality-gates.propagation-headings names no propagation headings") {
 		t.Fatalf("malformed propagation headings not refused: %+v", outcome)
 	}
@@ -29,7 +29,7 @@ func TestQualityGatesRefusesAMaxCyclesOutsideItsRange(t *testing.T) {
 	tree := conformingQualityTree()
 	tree.files["repo-config.yml"] = mutateQualityConfig("      gates: [{family: plan}]\n",
 		"      defaults: {max-cycles: 4}\n      gates: [{family: plan}]\n")
-	outcome := application.Execute(tree, args("governance", "quality-gates", "validate"), nil)
+	outcome := world.Execute(tree, args("governance", "quality-gates", "validate"), nil, world.Ports{})
 	if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, "defaults.max-cycles: must be 1, 2, or 3") {
 		t.Fatalf("out-of-range max-cycles not refused: %+v", outcome)
 	}
@@ -43,7 +43,7 @@ func TestQualityGatesRefusesAWordBudgetSurfaceWithoutAGlob(t *testing.T) {
 
 	tree := conformingQualityTree()
 	tree.files["repo-config.yml"] = qualityGateBase + "    word-budget:\n      count: whitespace-separated\n      surfaces: [{glob: 1, fail: 3}]\n"
-	outcome := application.Execute(tree, args("governance", "quality-gates", "validate"), nil)
+	outcome := world.Execute(tree, args("governance", "quality-gates", "validate"), nil, world.Ports{})
 	if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, "word-budget.surfaces names no budget surfaces") {
 		t.Fatalf("a budget surface without a glob was not refused: %+v", outcome)
 	}
@@ -57,7 +57,7 @@ func TestQualityGatesWithNoDeclaredFamilyFlagsEveryGateFile(t *testing.T) {
 
 	tree := conformingQualityTree()
 	tree.files["repo-config.yml"] = mutateQualityConfig("      gates: [{family: plan}]\n", "")
-	outcome := application.Execute(tree, args("governance", "quality-gates", "validate"), nil)
+	outcome := world.Execute(tree, args("governance", "quality-gates", "validate"), nil, world.Ports{})
 	if outcome.ExitCode != 1 || !strings.Contains(outcome.Stdout+outcome.Stderr, "flows/quality/plan-quality-gate.md: the gate family is not declared") {
 		t.Fatalf("an undeclared gate file was not flagged: %+v", outcome)
 	}
@@ -74,7 +74,7 @@ func TestQualityGatesChecksEachDeclaredFamilyInOrder(t *testing.T) {
 	tree.files["flows/quality/alpha-quality-gate.md"] = qualityGateFile
 	tree.files["agents/alpha-checker.md"] = "# Checker\n"
 	tree.files["agents/alpha-fixer.md"] = "# Fixer\n"
-	outcome := application.Execute(tree, args("governance", "quality-gates", "validate"), nil)
+	outcome := world.Execute(tree, args("governance", "quality-gates", "validate"), nil, world.Ports{})
 	if outcome.ExitCode != 1 || !strings.Contains(outcome.Stdout+outcome.Stderr, "flows/quality/alpha-propagation.md: a declared gate family has no file here") {
 		t.Fatalf("a second family's missing propagation file was not reported: %+v", outcome)
 	}
@@ -88,7 +88,7 @@ func TestQualityGatesGateWithoutAVerdictHeadingIsReportedOnlyForItsHeading(t *te
 
 	tree := conformingQualityTree()
 	tree.files["flows/quality/plan-quality-gate.md"] = strings.Replace(qualityGateFile, "## Verdict\n\n`PASS`\n", "", 1)
-	outcome := application.Execute(tree, args("governance", "quality-gates", "validate"), nil)
+	outcome := world.Execute(tree, args("governance", "quality-gates", "validate"), nil, world.Ports{})
 	if outcome.ExitCode != 1 || !strings.Contains(outcome.Stdout+outcome.Stderr, "flows/quality/plan-quality-gate.md: a required gate heading is absent (heading=Verdict") {
 		t.Fatalf("a gate with no verdict heading was not reported: %+v", outcome)
 	}
@@ -106,7 +106,7 @@ func TestQualityGatesReportsAModuleFileThatCannotBeRead(t *testing.T) {
 	tree.files["flows/plan/run/001-one.md"] = "# One\n"
 	tree.unreadable["flows/plan/run/001-one.md"] = true
 	withBudgetTree(tree, "flows/plan/run.md", 1)
-	outcome := application.Execute(tree, args("governance", "quality-gates", "validate"), nil)
+	outcome := world.Execute(tree, args("governance", "quality-gates", "validate"), nil, world.Ports{})
 	if outcome.ExitCode != 2 || !strings.Contains(outcome.Stdout+outcome.Stderr, "flows/plan/run/001-one.md") {
 		t.Fatalf("an unreadable module was not refused: %+v", outcome)
 	}

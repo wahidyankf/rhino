@@ -32,8 +32,8 @@ type vendorPolicy struct {
 	vocabularyExceptions []vendorException
 }
 
-// checkVendor reports the declared vendor terms the portable roots hold.
-func checkVendor(document *config.Document, tree Tree) *Report {
+// CheckVendor reports the declared vendor terms the portable roots hold.
+func CheckVendor(document *config.Document, tree Tree) *Report {
 	mapping, ok := document.PolicyGroup(groupGovernance, validatorVendor)
 	if !ok {
 		return undeclaredReport(validatorVendor, subjectFile, "policies.governance.vendor")

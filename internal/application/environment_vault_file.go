@@ -21,18 +21,18 @@ var envGeneration = regexp.MustCompile(`^g(0[0-9]{3}|[1-9][0-9]{3,})$`)
 // desiredFile returns the newest generation of a file entry's secret. A newest
 // generation that cannot be read refuses the run; an older generation is never
 // used in its place.
-func (t *transfer) desiredFile(entry config.VaultEntry) (string, []transferFinding, *vaultFailure) {
+func (t *transfer) desiredFile(entry config.VaultEntry) (string, []TransferFinding, *VaultFailure) {
 	note, class, failure := t.lookup(fileItemName(t.manifest, entry), vaultNoteKind)
 	if failure != nil {
 		return "", nil, failure
 	}
 	if class != "" {
-		return "", []transferFinding{{class: class, name: entry.Path}}, nil
+		return "", []TransferFinding{{Class: class, Name: entry.Path}}, nil
 	}
 	generations := generationsOf(path.Base(entry.Path), note.Attachments)
 	newest := highestGeneration(generations)
 	if newest == 0 {
-		return "", []transferFinding{{class: classAttachmentMiss, name: entry.Path}}, nil
+		return "", []TransferFinding{{Class: classAttachmentMiss, Name: entry.Path}}, nil
 	}
 	data, fault := t.vault.ReadAttachment(note.ID, generations[newest].ID)
 	if fault != nil {
@@ -45,7 +45,7 @@ func (t *transfer) desiredFile(entry config.VaultEntry) (string, []transferFindi
 // one. A differing note takes the next generation only with overwrite; once that
 // generation verifies, every generation older than the current one is removed,
 // so the current generation stays as the one previous.
-func (t *transfer) pushFile(entry config.VaultEntry, text string) ([]transferFinding, bool, *vaultFailure) {
+func (t *transfer) pushFile(entry config.VaultEntry, text string) ([]TransferFinding, bool, *VaultFailure) {
 	base := path.Base(entry.Path)
 	name := fileItemName(t.manifest, entry)
 	note, class, failure := t.lookup(name, vaultNoteKind)
@@ -53,11 +53,11 @@ func (t *transfer) pushFile(entry config.VaultEntry, text string) ([]transferFin
 		return nil, false, failure
 	}
 	switch class {
-	case classItemMissing:
+	case ClassItemMissing:
 		t.mutations = append(t.mutations, createNoteMutation(name, base, []byte(text)))
 		return nil, true, nil
 	case classItemAmbiguous:
-		return []transferFinding{{class: classItemAmbiguous, name: entry.Path}}, false, nil
+		return []TransferFinding{{Class: classItemAmbiguous, Name: entry.Path}}, false, nil
 	}
 	generations := generationsOf(base, note.Attachments)
 	newest := highestGeneration(generations)
@@ -70,7 +70,7 @@ func (t *transfer) pushFile(entry config.VaultEntry, text string) ([]transferFin
 			return nil, false, nil
 		}
 		if !t.overwrite {
-			return []transferFinding{{class: classVaultDiffers, name: entry.Path}}, false, nil
+			return []TransferFinding{{Class: classVaultDiffers, Name: entry.Path}}, false, nil
 		}
 	}
 	t.mutations = append(t.mutations, addGenerationMutation(note, base, newest+1, []byte(text), generationsBelow(generations, newest)))
@@ -78,31 +78,31 @@ func (t *transfer) pushFile(entry config.VaultEntry, text string) ([]transferFin
 }
 
 // diffFile compares a file entry's local text with its newest generation.
-func (t *transfer) diffFile(entry config.VaultEntry, text string) ([]transferFinding, *vaultFailure) {
+func (t *transfer) diffFile(entry config.VaultEntry, text string) ([]TransferFinding, *VaultFailure) {
 	note, class, failure := t.lookup(fileItemName(t.manifest, entry), vaultNoteKind)
 	if failure != nil {
 		return nil, failure
 	}
 	if class != "" {
-		return []transferFinding{{class: class, name: entry.Path}}, nil
+		return []TransferFinding{{Class: class, Name: entry.Path}}, nil
 	}
 	generations := generationsOf(path.Base(entry.Path), note.Attachments)
 	newest := highestGeneration(generations)
 	if newest == 0 {
-		return []transferFinding{{class: classAttachmentMiss, name: entry.Path}}, nil
+		return []TransferFinding{{Class: classAttachmentMiss, Name: entry.Path}}, nil
 	}
 	data, fault := t.vault.ReadAttachment(note.ID, generations[newest].ID)
 	if fault != nil {
 		return nil, faultFailure(fault)
 	}
 	if string(data) != text {
-		return []transferFinding{{class: classVaultDiffers, name: entry.Path}}, nil
+		return []TransferFinding{{Class: classVaultDiffers, Name: entry.Path}}, nil
 	}
 	return nil, nil
 }
 
 func createNoteMutation(name, base string, contents []byte) vaultMutation {
-	return func(vault SecretVault) *vaultFailure {
+	return func(vault SecretVault) *VaultFailure {
 		note, fault := vault.CreateNote(name)
 		if fault != nil {
 			return faultFailure(fault)
@@ -112,7 +112,7 @@ func createNoteMutation(name, base string, contents []byte) vaultMutation {
 }
 
 func addGenerationMutation(note VaultItem, base string, generation int, contents []byte, retired []VaultAttachment) vaultMutation {
-	return func(vault SecretVault) *vaultFailure {
+	return func(vault SecretVault) *VaultFailure {
 		return storeGeneration(vault, note.ID, base, generation, contents, retired)
 	}
 }
@@ -120,7 +120,7 @@ func addGenerationMutation(note VaultItem, base string, generation int, contents
 // storeGeneration uploads one generation, reads it back, and compares it with
 // the bytes it meant to store. Only a verified generation may retire the older
 // ones; an unverified upload is removed, and every older generation is kept.
-func storeGeneration(vault SecretVault, itemID, base string, generation int, contents []byte, retired []VaultAttachment) *vaultFailure {
+func storeGeneration(vault SecretVault, itemID, base string, generation int, contents []byte, retired []VaultAttachment) *VaultFailure {
 	attachment, fault := vault.AddAttachment(itemID, generationName(base, generation), contents)
 	if fault != nil {
 		return faultFailure(fault)
@@ -131,9 +131,9 @@ func storeGeneration(vault SecretVault, itemID, base string, generation int, con
 	}
 	if !bytes.Equal(stored, contents) {
 		_ = vault.DeleteAttachment(itemID, attachment.ID)
-		return &vaultFailure{
-			code:    repository.VaultRefused,
-			message: "the uploaded `" + base + "` did not verify; the previous generations are kept",
+		return &VaultFailure{
+			Code:    repository.VaultRefused,
+			Message: "the uploaded `" + base + "` did not verify; the previous generations are kept",
 		}
 	}
 	for _, old := range retired {

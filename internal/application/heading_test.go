@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/wahidyankf/rhino/internal/application"
+	"github.com/wahidyankf/rhino/internal/bdd/world"
 )
 
 func headingTree(config string, files map[string]string) *memoryTree {
@@ -25,8 +25,7 @@ func TestExecuteHeadingHierarchyFindings(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			outcome := application.Execute(headingTree(headingConfig, testCase.files),
-				args("md", "heading-hierarchy", "validate"), nil)
+			outcome := world.Execute(headingTree(headingConfig, testCase.files), args("md", "heading-hierarchy", "validate"), nil, world.Ports{})
 			if outcome.ExitCode != testCase.exitCode {
 				t.Fatalf("exit %d want %d: %+v", outcome.ExitCode, testCase.exitCode, outcome)
 			}
@@ -111,9 +110,7 @@ func TestExecuteHeadingHierarchyJumpAllowance(t *testing.T) {
 	t.Parallel()
 
 	config := "schema: rhino/repo-config/v2\npolicies:\n  markdown:\n    heading-hierarchy:\n      surfaces:\n        - glob: \"docs/*.md\"\n      single-h1: false\n      max-level-jump: 2\n"
-	outcome := application.Execute(
-		headingTree(config, map[string]string{"docs/a.md": "### deep start\n##### drop of two\n"}),
-		args("md", "heading-hierarchy", "validate"), nil)
+	outcome := world.Execute(headingTree(config, map[string]string{"docs/a.md": "### deep start\n##### drop of two\n"}), args("md", "heading-hierarchy", "validate"), nil, world.Ports{})
 	if outcome.ExitCode != 0 {
 		t.Fatalf("allowed jump was reported: %+v", outcome)
 	}
@@ -124,12 +121,12 @@ func TestExecuteHeadingHierarchyUnreadableFiles(t *testing.T) {
 
 	tree := headingTree(headingConfig, map[string]string{"docs/a.md": "# top\n"})
 	tree.unreadable["docs/a.md"] = true
-	if outcome := application.Execute(tree, args("md", "heading-hierarchy", "validate"), nil); outcome.ExitCode != 2 {
+	if outcome := world.Execute(tree, args("md", "heading-hierarchy", "validate"), nil, world.Ports{}); outcome.ExitCode != 2 {
 		t.Fatalf("unreadable file did not refuse: %+v", outcome)
 	}
 	binary := headingTree(headingConfig, map[string]string{"docs/a.md": "bytes"})
 	binary.binary["docs/a.md"] = true
-	if outcome := application.Execute(binary, args("md", "heading-hierarchy", "validate"), nil); outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "holds no text") {
+	if outcome := world.Execute(binary, args("md", "heading-hierarchy", "validate"), nil, world.Ports{}); outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "holds no text") {
 		t.Fatalf("binary file did not refuse: %+v", outcome)
 	}
 }
@@ -138,7 +135,7 @@ func TestExecuteHeadingHierarchyKindsInJSON(t *testing.T) {
 	t.Parallel()
 
 	tree := headingTree(headingConfig, map[string]string{"docs/a.md": "# first\n# second\n#### skip\n"})
-	outcome := application.Execute(tree, args("md", "heading-hierarchy", "validate", "--output", "json"), nil)
+	outcome := world.Execute(tree, args("md", "heading-hierarchy", "validate", "--output", "json"), nil, world.Ports{})
 	if outcome.ExitCode != 1 {
 		t.Fatalf("expected findings: %+v", outcome)
 	}
@@ -157,8 +154,7 @@ func TestExecuteHeadingHierarchyRefusals(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			outcome := application.Execute(headingTree(testCase.config, nil),
-				args("md", "heading-hierarchy", "validate"), nil)
+			outcome := world.Execute(headingTree(testCase.config, nil), args("md", "heading-hierarchy", "validate"), nil, world.Ports{})
 			if outcome.ExitCode != 2 {
 				t.Fatalf("expected refusal: %+v", outcome)
 			}

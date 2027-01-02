@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/wahidyankf/rhino/internal/bdd/world"
+
 	"github.com/wahidyankf/rhino/internal/application"
 )
 
@@ -19,7 +21,7 @@ func TestEnvironmentStagingNeedsAnIndexSnapshotBoundary(t *testing.T) {
 
 	inner := newMemoryTree("/root")
 	inner.files["repo-config.yml"] = "schema: rhino/repo-config/v2\nenvironment:\n  staged:\n    forbidden: [\".env*\"]\n"
-	outcome := application.Execute(unindexedTree{inner}, args("env", "validate"), nil)
+	outcome := world.Execute(unindexedTree{inner}, args("env", "validate"), nil, world.Ports{})
 	if outcome.ExitCode != 2 || !strings.Contains(outcome.Stderr, "environment staging guard refused: this tree has no Git index snapshot boundary") {
 		t.Fatalf("an unindexed tree was staged-checked: %+v", outcome)
 	}
