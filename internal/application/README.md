@@ -10,7 +10,12 @@ roots, forbidden terms, and exact exceptions, `layers.go` for declared governanc
 layout, headings, verdicts, and cycle ceiling, `wordbudget.go` for declared surfaces against their declared word
 budgets, `directorymap.go` for the declared directory-map trees and their sibling-covering README maps, `environment.go`
 for the declared local environment setup: redacted validation plus the plan-then-write init, backup, and restore leaves,
-`toolchain.go` for the declared toolchain probes and the plan-then-apply provision vectors).
+`toolchain.go` for the declared toolchain probes and the plan-then-apply provision vectors). A large validator or
+command is split by what each part does, under a shared prefix: `harness_`, `environment_`, `mermaid_`, `qualitygates_`,
+and `wordbudget_`. Words and static errors live by owner, in `<owner>_vocabulary.go` and `<owner>_errors.go`. Helpers
+that more than one context uses live in `repository_helpers.go`, `repository_reads.go`, `policy_scalar.go`, and
+`cli_rule_report.go`.
+
 [`config/`](config/README.md) reads `repo-config.yml` into the model the use cases read, without defaults: schema shape,
 unknown keys, extension owners, and lifecycle composition checks. It is pure decoding: it reads no file and starts no
 process.

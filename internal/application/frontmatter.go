@@ -4,9 +4,7 @@ package application
 
 import (
 	"fmt"
-	"slices"
 	"strings"
-	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -358,49 +356,6 @@ func unquoted(value string) string {
 		}
 	}
 	return value
-}
-
-// isISODate reports YYYY-MM-DD dates the calendar actually has. The calendar
-// check is the point: a well-shaped 2026-02-30 is the failure a pattern match
-// cannot see.
-func isISODate(value string) bool {
-	year, rest, found := strings.Cut(value, "-")
-	month, day, foundDay := strings.Cut(rest, "-")
-	if !found || !foundDay || !isISODateShape(year, month, day) {
-		return false
-	}
-	monthNumber, dayNumber := digits(month), digits(day)
-	return monthNumber >= 1 && monthNumber <= 12 && dayNumber >= 1 && dayNumber <= daysIn(digits(year), monthNumber)
-}
-
-// isISODateShape reports whether the parts are four, two and two decimal
-// digits.
-func isISODateShape(year, month, day string) bool {
-	if len(year) != 4 || len(month) != 2 || len(day) != 2 {
-		return false
-	}
-	return strings.IndexFunc(year+month+day, func(character rune) bool { return character < '0' || character > '9' }) < 0
-}
-
-func digits(value string) int {
-	number := 0
-	for i := range len(value) {
-		number = number*decimalBase + int(value[i]-'0')
-	}
-	return number
-}
-
-// daysIn reports how many days a month of the Gregorian calendar has: day zero
-// of the next month is the last day of this one.
-func daysIn(year, month int) int {
-	return time.Date(year, time.Month(month)+1, 0, 0, 0, 0, 0, time.UTC).Day()
-}
-
-// decimalBase is the base of the digit runs the validators read.
-const decimalBase = 10
-
-func contains(values []string, want string) bool {
-	return slices.Contains(values, want)
 }
 
 func frontmatterRefused(format Format, code domain.ErrorCode, reason string) Outcome {

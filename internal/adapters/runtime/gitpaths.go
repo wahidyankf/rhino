@@ -150,3 +150,19 @@ func allZero(value string) bool {
 	}
 	return true
 }
+
+// gitRepositoryPath reports whether a Git-returned path stays inside the
+// repository: non-empty, never absolute, and no empty, current, or parent
+// segment. A record Git cannot place inside the root is refused rather than
+// projected into a child.
+func gitRepositoryPath(path string) bool {
+	if path == "" || strings.HasPrefix(path, "/") {
+		return false
+	}
+	for segment := range strings.SplitSeq(path, "/") {
+		if segment == "" || segment == "." || segment == ".." {
+			return false
+		}
+	}
+	return true
+}

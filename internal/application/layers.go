@@ -10,7 +10,6 @@ package application
 
 import (
 	"fmt"
-	"slices"
 	"sort"
 	"strings"
 
@@ -82,11 +81,6 @@ func (policy *layerPolicy) namesReason() string {
 		}
 	}
 	return ""
-}
-
-// all reports whether every item satisfies the predicate.
-func all(items []string, predicate func(string) bool) bool {
-	return !slices.ContainsFunc(items, func(item string) bool { return !predicate(item) })
 }
 
 // layerChildren names the direct children of a path, only directories when

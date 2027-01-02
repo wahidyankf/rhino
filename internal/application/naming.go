@@ -194,20 +194,6 @@ func matchesAny(patterns []string, path string) bool {
 	return false
 }
 
-// isMarkdown reports whether a path names a Markdown file, whatever case
-// its extension shouts in.
-func isMarkdown(path string) bool {
-	base := path
-	if index := strings.LastIndex(base, "/"); index >= 0 {
-		base = base[index+1:]
-	}
-	dot := strings.LastIndex(base, ".")
-	if dot < 0 {
-		return false
-	}
-	return strings.EqualFold(base[dot+1:], "md")
-}
-
 // namingFragment reports the closed mechanical shapes of half a document:
 // -part- and -continuation- take a number, -continued takes nothing. The
 // ending is tested rather than the substring, so -parted and -part-two stay

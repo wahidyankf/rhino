@@ -319,15 +319,6 @@ func directoryMapSegments(path string) ([]string, bool) {
 	return segments, len(segments) != 0
 }
 
-// isURIScheme answers whether a prefix is a URI scheme: nonempty,
-// opening with an ASCII letter, then letters, digits, or `+`, `.`, `-`.
-func isURIScheme(prefix string) bool {
-	if prefix == "" || !harnessASCIILetter(rune(prefix[0])) {
-		return false
-	}
-	return strings.IndexFunc(prefix, harnessOutside("+.-")) < 0
-}
-
 func directoryMapRefused(format Format, code domain.ErrorCode, reason string) Outcome {
 	report := NewReport(validatorDirectoryMap, "directory")
 	report.Refusal = &reason

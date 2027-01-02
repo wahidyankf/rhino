@@ -202,35 +202,39 @@ checks that decide which lifecycle surfaces each gate runs.
 
 Every operating-system interaction lives in this package:
 
-| File             | Port implemented                | Responsibility                                      |
-| ---------------- | ------------------------------- | --------------------------------------------------- |
-| `disk.go`        | `Tree`                          | Read-only walk; never follows a link to read a file |
-| `localfile.go`   | `LocalFileReader`               | Local file and hostname: no link, 64 KiB limit      |
-| `launcher.go`    | `Launcher`                      | Gate children: argv, environment, working directory |
-| `mutation.go`    | `MutationRunner`                | Index snapshot and pull-request replay checkouts    |
-| `toolchain.go`   | `ToolchainRunner`               | Bounded output, timeouts, and no shell              |
-| `adapters.go`    | `AdapterStore`, `ModelResolver` | Generation writes; model commands run declared argv |
-| `gitpaths.go`    | Git plumbing helpers            | Mode-aware index and range path listing             |
-| `bitwarden.go`   | `SecretVault`                   | Bitwarden CLI child: allowlisted environment only   |
-| `vault_files.go` | `VaultFileStore`                | Staged write, sync, and rename; links refused       |
+| File                   | Port implemented                | Responsibility                                      |
+| ---------------------- | ------------------------------- | --------------------------------------------------- |
+| `disk.go`              | `Tree`                          | Read-only walk; never follows a link to read a file |
+| `environment_store.go` | `EnvironmentStore`              | Declared environment targets, staged before install |
+| `localfile.go`         | `LocalFileReader`               | Local file and hostname: no link, 64 KiB limit      |
+| `launcher.go`          | `Launcher`                      | Gate children: argv, environment, working directory |
+| `mutation.go`          | `MutationRunner`                | Index snapshot and pull-request replay checkouts    |
+| `toolchain.go`         | `ToolchainRunner`               | Bounded output, timeouts, and no shell              |
+| `adapters.go`          | `AdapterStore`, `ModelResolver` | Generation writes; model commands run declared argv |
+| `gitpaths.go`          | Git plumbing helpers            | Mode-aware index and range path listing             |
+| `bitwarden.go`         | `SecretVault`                   | Bitwarden CLI child: allowlisted environment only   |
+| `vault_files.go`       | `VaultFileStore`                | Staged write, sync, and rename; links refused       |
+| `process.go`           | Child-process helpers           | Bounded capture, timeout kills, and start statuses  |
+| `finishing.go`         | Transaction helpers             | Staging cleanup and rollback reporting              |
 
 ## Ports
 
-The application package declares each boundary as an interface. A validator never reaches past its port.
+The application package declares each boundary as an interface. A validator never reaches past its port. Each production
+adapter is a type of the `runtime` package.
 
-| Port               | Declared in       | Production adapter             | Used by                                 |
-| ------------------ | ----------------- | ------------------------------ | --------------------------------------- |
-| `Tree`             | `execute.go`      | `runtime.DiskTree`             | every read-only validator               |
-| `LocalFileReader`  | `localcontext.go` | `runtime.DiskTree`             | `context list`, harness adapters        |
-| `MachineIdentity`  | `localcontext.go` | `runtime.DiskTree`             | `context list`                          |
-| `Launcher`         | `execute.go`      | `runtime.OSLauncher`           | `gate run`                              |
-| `MutationRunner`   | `mutation.go`     | `runtime.DiskMutationRunner`   | `gate run` on mutation gates            |
-| `ToolchainRunner`  | `toolchain.go`    | `runtime.DiskToolchainRunner`  | `toolchain validate`, applied provision |
-| `EnvironmentStore` | `environment.go`  | `runtime.DiskEnvironmentStore` | `environment init`, `backup`, `restore` |
-| `AdapterStore`     | `harness.go`      | `runtime.DiskAdapterStore`     | `harness adapters generate`             |
-| `ModelResolver`    | `harness.go`      | `runtime.DiskModelResolver`    | adapter generation with model commands  |
-| `SecretVault`      | `vault_ports.go`  | `runtime.BitwardenVault`       | `env pull`, `env push`, `env diff`      |
-| `VaultFileStore`   | `vault_ports.go`  | `runtime.DiskVaultFileStore`   | `env pull`                              |
+| Port               | Declared in            | Production adapter     | Used by                                 |
+| ------------------ | ---------------------- | ---------------------- | --------------------------------------- |
+| `Tree`             | `execute.go`           | `DiskTree`             | every read-only validator               |
+| `LocalFileReader`  | `localcontext.go`      | `DiskTree`             | `context list`, harness adapters        |
+| `MachineIdentity`  | `localcontext.go`      | `DiskTree`             | `context list`                          |
+| `Launcher`         | `execute.go`           | `OSLauncher`           | `gate run`                              |
+| `MutationRunner`   | `mutation.go`          | `DiskMutationRunner`   | `gate run` on mutation gates            |
+| `ToolchainRunner`  | `toolchain.go`         | `DiskToolchainRunner`  | `toolchain validate`, applied provision |
+| `EnvironmentStore` | `environment_ports.go` | `DiskEnvironmentStore` | `environment init`, `backup`, `restore` |
+| `AdapterStore`     | `harness_ports.go`     | `DiskAdapterStore`     | `harness adapters generate`             |
+| `ModelResolver`    | `harness_ports.go`     | `DiskModelResolver`    | adapter generation with model commands  |
+| `SecretVault`      | `vault_ports.go`       | `BitwardenVault`       | `env pull`, `env push`, `env diff`      |
+| `VaultFileStore`   | `vault_ports.go`       | `DiskVaultFileStore`   | `env pull`                              |
 
 `Tree` is link-aware. `Files` lists regular files and never a link. `Links` lists every link with where its target lies:
 inside the root, outside it, or nowhere. `PassesThroughLink` reports whether any component of a path is a link, and
