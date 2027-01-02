@@ -48,7 +48,7 @@ test suite, the command is the test. The tests of a `rhino` validator are beside
 | behaviour-coverage         | pr      | bindings         | `rhino behaviour coverage`       | `internal/application/` |
 | convention-emoji           | pr      | JSON, TOML, YAML | `rhino convention emoji`         | `internal/application/` |
 | js-toolchain               | pr      | toolchain, CI    | `check-js-toolchain.mjs`         | its `.test.mjs` file    |
-| js-toolchain-tests         | pr      | npm, toolchain   | `node --test`                    | is the test suite       |
+| js-toolchain-tests         | pr      | npm, toolchain   | `node --test`, 99% floor         | is the test suite       |
 | tool-versions              | pr      | python3, jq, uv  | `check-tool-versions.mjs`        | its `.test.mjs` file    |
 | tool-versions-tests        | pr      | version check    | `node --test`, 99% floor         | is the test suite       |
 | format-staged-tests        | pr      | staged format    | `format-staged.test.sh`          | is the test suite       |

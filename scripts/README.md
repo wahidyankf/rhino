@@ -12,7 +12,8 @@ or `.test.mjs` tests the script of the same name.
 - [check-hippo-consumer.sh](check-hippo-consumer.sh) — checks the HIPPO consumer, tier, and worktree contracts.
 - [check-hippo-consumer.test.sh](check-hippo-consumer.test.sh) — tests the HIPPO consumer check.
 - [check-js-toolchain.mjs](check-js-toolchain.mjs) — checks the mechanical rules of the JavaScript toolchain.
-- [check-js-toolchain.test.mjs](check-js-toolchain.test.mjs) — tests the JavaScript toolchain checker.
+- [check-js-toolchain.test.mjs](check-js-toolchain.test.mjs) — tests the JavaScript toolchain checker, and holds it to
+  at least 99% line and branch coverage.
 - [check-markdown-line-length.sh](check-markdown-line-length.sh) — enforces the 120-column Markdown line limit.
 - [check-tool-versions.mjs](check-tool-versions.mjs) — checks that `python3`, `jq`, and `uv` report the versions that
   `.mise.toml` pins.

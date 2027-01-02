@@ -8,7 +8,8 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { load } from "js-yaml";
 
-const root = path.resolve(import.meta.dirname, "..");
+// The repository being checked is the one that holds the working directory, as the gate runs from its root.
+const root = execFileSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" }).replace(/\n$/u, "");
 const PNPM_PIN = /^pnpm@\d+\.\d+\.\d+$/u;
 const EXACT_VERSION = /^\d+\.\d+\.\d+$/u;
 const NODE_PIN = /^node\s*=\s*"(?<version>\d+\.\d+\.\d+)"\s*$/mu;
@@ -56,6 +57,16 @@ const REASON_GAP = 2;
 
 /** @type {string[]} */
 const failures = [];
+
+/**
+ * The word at an index of a command, or the line at an index of a file; the empty string past its end.
+ * @param {readonly string[]} words
+ * @param {number} index
+ * @returns {string}
+ */
+function wordAt(words, index) {
+  return words[index] ?? "";
+}
 
 /**
  * @param {string} rule
@@ -246,7 +257,7 @@ function envPrefixWidth(part) {
   let index = 1;
   const optionWidth = 2;
   while (part[index]?.startsWith("-")) {
-    const option = expandLongOption(part[index] ?? "", [
+    const option = expandLongOption(wordAt(part, index), [
       "ignore-environment",
       "env0-from",
       "default-signal",
@@ -300,14 +311,14 @@ function isSudoAssignment(command, token) {
 function wrapperPrefixWidth(first, part) {
   let index = 1;
   const optionWidth = 2;
-  while (part[index]?.startsWith("-") || isSudoAssignment(first, part[index] ?? "")) {
-    if (isSudoAssignment(first, part[index] ?? "")) {
+  while (part[index]?.startsWith("-") || isSudoAssignment(first, wordAt(part, index))) {
+    if (isSudoAssignment(first, wordAt(part, index))) {
       index += 1;
       continue;
     }
     const option =
       first === "sudo"
-        ? expandLongOption(part[index] ?? "", [
+        ? expandLongOption(wordAt(part, index), [
             "askpass",
             "auth-type",
             "bell",
@@ -340,7 +351,7 @@ function wrapperPrefixWidth(first, part) {
             "version",
             "validate",
           ])
-        : (part[index] ?? "");
+        : wordAt(part, index);
     if (option === "--") {
       return index + 1;
     }
@@ -392,7 +403,7 @@ function hippoPrefixWidth(part) {
   let run = false;
   const optionWidth = 2;
   while (index < part.length) {
-    const token = part[index] ?? "";
+    const token = wordAt(part, index);
     if (token === "run" && !run) {
       run = true;
       index += 1;
@@ -425,7 +436,7 @@ function timeoutPrefixWidth(part) {
   let index = 1;
   const optionWidth = 2;
   while (index < part.length) {
-    const token = part[index] ?? "";
+    const token = wordAt(part, index);
     if (token === "--") {
       index += 1;
       break;
@@ -438,7 +449,7 @@ function timeoutPrefixWidth(part) {
       break;
     }
   }
-  const duration = part[index] ?? "";
+  const duration = wordAt(part, index);
   return /^(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)[smhd]?$/u.test(duration) && part[index + 1] !== undefined ? index + 1 : 0;
 }
 
@@ -507,12 +518,19 @@ const MISE_LITERAL_TOOL = /^[a-z0-9][a-z0-9._:/-]*(?:@[a-z0-9][a-z0-9._+-]*)?$/u
 const NODE_TOOL_LEAVES = new Set(["node", "nodejs"]);
 
 /**
+ * @param {string} spec
+ * @returns {string} The name of a tool or package spec, with any version removed.
+ */
+function bareName(spec) {
+  return spec.replace(/@.*$/su, "");
+}
+
+/**
  * @param {string} tool
  * @returns {boolean} Whether a literal tool name, with any version removed, is a Node.js name.
  */
 function isNodeTool(tool) {
-  const name = tool.split("@")[0] ?? "";
-  return NODE_TOOL_LEAVES.has(name.split(/[:/]/u).at(-1) ?? "");
+  return NODE_TOOL_LEAVES.has(bareName(tool).replace(/^.*[:/]/su, ""));
 }
 
 /**
@@ -544,7 +562,7 @@ function toolListNamesNode(tokens) {
 function miseSubcommandIndex(part) {
   let index = 1;
   while (part[index]?.startsWith("-")) {
-    const option = part[index] ?? "";
+    const option = wordAt(part, index);
     if (MISE_VALUE_OPTIONS.has(option)) {
       index += MISE_VALUE_OPTION_WIDTH;
     } else if (
@@ -569,7 +587,7 @@ function miseSubcommandIndex(part) {
  */
 function miseExecPrefixWidth(part) {
   const index = miseSubcommandIndex(part);
-  if (index === -1 || !MISE_EXEC.has(part[index] ?? "")) {
+  if (index === -1 || !MISE_EXEC.has(wordAt(part, index))) {
     return 0;
   }
   const separator = part.indexOf("--", index + 1);
@@ -660,6 +678,7 @@ const NPM_INSTALL_WORDS = new Set(["ci", "install", "i"]);
  *   stripTabs: boolean,
  *   word: OpenWord | null,
  *   segments: Word[][],
+ *   current: Word[],
  *   substitutions: string[],
  *   heredocs: Heredoc[],
  *   bodies: {segment: number, body: string}[],
@@ -680,8 +699,8 @@ const NPM_INSTALL_WORDS = new Set(["ci", "install", "i"]);
  */
 function operandsWidth(part, valueOptions) {
   let index = 1;
-  while ((part[index] ?? "").startsWith("-") && part[index] !== "--") {
-    index += valueOptions.has(part[index] ?? "") ? PAIR : 1;
+  while (wordAt(part, index).startsWith("-") && part[index] !== "--") {
+    index += valueOptions.has(wordAt(part, index)) ? PAIR : 1;
   }
   if (part[index] === "--") {
     index += 1;
@@ -697,8 +716,8 @@ function operandsWidth(part, valueOptions) {
  */
 function flockPrefixWidth(part) {
   let index = 1;
-  while ((part[index] ?? "").startsWith("-") && part[index] !== "--") {
-    const token = part[index] ?? "";
+  while (wordAt(part, index).startsWith("-") && part[index] !== "--") {
+    const token = wordAt(part, index);
     if (token === "-c" || token === "--command") {
       return 0;
     }
@@ -717,8 +736,8 @@ function flockPrefixWidth(part) {
  */
 function npxPrefixWidth(part) {
   let index = 1;
-  while ((part[index] ?? "").startsWith("-") && part[index] !== "--") {
-    const token = part[index] ?? "";
+  while (wordAt(part, index).startsWith("-") && part[index] !== "--") {
+    const token = wordAt(part, index);
     if (token === "-c" || token === "--call" || token.startsWith("--call=")) {
       return 0;
     }
@@ -778,15 +797,15 @@ const PNPM_SHORT_VALUE_OPTIONS = new Set(["-C", "-F"]);
  */
 function pnpmExecWidth(part) {
   let index = 1;
-  while ((part[index] ?? "").startsWith("-")) {
-    const option = part[index] ?? "";
+  while (wordAt(part, index).startsWith("-")) {
+    const option = wordAt(part, index);
     index += PNPM_VALUE_OPTIONS.has(option) || PNPM_SHORT_VALUE_OPTIONS.has(option) ? PAIR : 1;
   }
-  if (!PNPM_EXEC_SUBCOMMANDS.has(part[index] ?? "")) {
+  if (!PNPM_EXEC_SUBCOMMANDS.has(wordAt(part, index))) {
     return 0;
   }
   index += 1;
-  while ((part[index] ?? "").startsWith("-")) {
+  while (wordAt(part, index).startsWith("-")) {
     index += 1;
   }
   return part[index] === undefined ? 0 : index;
@@ -800,10 +819,10 @@ function pnpmExecWidth(part) {
  */
 function corepackWidth(part) {
   let index = 1;
-  while ((part[index] ?? "").startsWith("-")) {
+  while (wordAt(part, index).startsWith("-")) {
     index += 1;
   }
-  return COREPACK_TOOLS.has(executableName(part[index] ?? "").split("@")[0] ?? "") ? index : 0;
+  return COREPACK_TOOLS.has(bareName(executableName(wordAt(part, index)))) ? index : 0;
 }
 
 /**
@@ -813,7 +832,7 @@ function corepackWidth(part) {
  * @returns {number}
  */
 function commandPrefixWidth(part) {
-  const raw = part[0] ?? "";
+  const raw = wordAt(part, 0);
   if (SHELL_PREFIX.test(raw)) {
     return 1;
   }
@@ -1010,10 +1029,12 @@ function heredocSubstitutions(body, scan) {
  * Makes the word under construction exist, and records whether it was quoted.
  * @param {ScanState} state
  * @param {boolean} quoted
+ * @returns {OpenWord}
  */
 function openWord(state, quoted) {
   state.word ??= { dyn: "", quoted: false, text: "" };
   state.word.quoted ||= quoted;
+  return state.word;
 }
 
 /**
@@ -1024,15 +1045,12 @@ function openWord(state, quoted) {
  * @param {boolean} quoted
  */
 function appendText(state, chars, dyn, quoted) {
-  openWord(state, quoted);
-  if (state.word === null) {
-    return;
-  }
-  state.word.text += chars;
+  const word = openWord(state, quoted);
+  word.text += chars;
   if (dyn === "var") {
-    state.word.dyn = "var";
-  } else if (dyn === "subst" && state.word.dyn === "") {
-    state.word.dyn = "subst";
+    word.dyn = "var";
+  } else if (dyn === "subst" && word.dyn === "") {
+    word.dyn = "subst";
   }
 }
 
@@ -1060,7 +1078,7 @@ function finishWord(state) {
     });
     return;
   }
-  const current = state.segments.at(-1) ?? [];
+  const { current } = state;
   // A brace is a keyword only where a command begins.
   if (current.length === 0 && !done.quoted && (done.text === "{" || done.text === "}")) {
     return;
@@ -1074,7 +1092,8 @@ function finishWord(state) {
  */
 function startSegment(state) {
   finishWord(state);
-  state.segments.push([]);
+  state.current = [];
+  state.segments.push(state.current);
 }
 
 /**
@@ -1501,10 +1520,13 @@ const SCAN_HANDLERS = new Map([
  * @returns {Scan}
  */
 function scanShell(text, start, nested, suppressed = false) {
+  /** @type {Word[]} */
+  const first = [];
   /** @type {ScanState} */
   const state = {
     bodies: [],
     closed: false,
+    current: first,
     depth: 0,
     groups: [],
     heredocs: [],
@@ -1512,7 +1534,7 @@ function scanShell(text, start, nested, suppressed = false) {
     nested,
     operators: 0,
     pending: "none",
-    segments: [[]],
+    segments: [first],
     stripTabs: false,
     substitutions: [],
     suppressed,
@@ -1562,7 +1584,7 @@ function shellPayload(part) {
   let noexec = false;
   let stdin = false;
   while (index < part.length) {
-    const token = part[index] ?? "";
+    const token = wordAt(part, index);
     if (token === "--") {
       index += 1;
       break;
@@ -1609,8 +1631,8 @@ function evalPayload(part) {
  */
 function npxPayload(part) {
   let index = 1;
-  while ((part[index] ?? "").startsWith("-") && part[index] !== "--") {
-    const token = part[index] ?? "";
+  while (wordAt(part, index).startsWith("-") && part[index] !== "--") {
+    const token = wordAt(part, index);
     if (token === "-c" || token === "--call") {
       return part[index + 1];
     }
@@ -1628,11 +1650,11 @@ function npxPayload(part) {
  */
 function miseExecPayload(part) {
   const index = miseSubcommandIndex(part);
-  if (index === -1 || !MISE_EXEC.has(part[index] ?? "")) {
+  if (index === -1 || !MISE_EXEC.has(wordAt(part, index))) {
     return;
   }
   for (let at = index + 1; at < part.length && part[at] !== "--"; at += 1) {
-    const token = part[at] ?? "";
+    const token = wordAt(part, at);
     if (token === "-c" || token === "--command") {
       return part[at + 1];
     }
@@ -1649,8 +1671,8 @@ function miseExecPayload(part) {
  */
 function flockPayload(part) {
   let index = 1;
-  while ((part[index] ?? "").startsWith("-") && part[index] !== "--") {
-    const token = part[index] ?? "";
+  while (wordAt(part, index).startsWith("-") && part[index] !== "--") {
+    const token = wordAt(part, index);
     if (token === "-c" || token === "--command") {
       return part[index + 1];
     }
@@ -1665,8 +1687,8 @@ function flockPayload(part) {
  */
 function watchPayload(part) {
   let index = 1;
-  while ((part[index] ?? "").startsWith("-") && part[index] !== "--") {
-    index += WATCH_VALUE_OPTIONS.has(part[index] ?? "") ? PAIR : 1;
+  while (wordAt(part, index).startsWith("-") && part[index] !== "--") {
+    index += WATCH_VALUE_OPTIONS.has(wordAt(part, index)) ? PAIR : 1;
   }
   if (part[index] === "--") {
     index += 1;
@@ -1681,7 +1703,7 @@ function watchPayload(part) {
  */
 function envPayload(part) {
   for (let index = 1; index < part.length; index += 1) {
-    const token = part[index] ?? "";
+    const token = wordAt(part, index);
     if (token === "-S" || token === "--split-string") {
       return part[index + 1];
     }
@@ -1717,7 +1739,7 @@ PAYLOAD_READERS.set("env", envPayload);
  * @returns {string | null | undefined}
  */
 function commandPayload(part) {
-  return PAYLOAD_READERS.get(executableName(part[0] ?? ""))?.(part);
+  return PAYLOAD_READERS.get(executableName(wordAt(part, 0)))?.(part);
 }
 
 /**
@@ -1742,8 +1764,8 @@ function commandLevels(words, literal, depth, recurse, bodies = []) {
     }
     const values = rest.map((word) => word.text);
     // An assignment or a keyword is not a command, so it is never emitted as one.
-    if (!SHELL_PREFIX.test(values[0] ?? "")) {
-      parts.push([executableName(values[0] ?? ""), ...values.slice(1)]);
+    if (!SHELL_PREFIX.test(wordAt(values, 0))) {
+      parts.push([executableName(wordAt(values, 0)), ...values.slice(1)]);
     }
     const width = commandPrefixWidth(values);
     if (width === 0) {
@@ -2084,7 +2106,7 @@ function pnpmInstallStatus(part) {
   const consumeOptions = (previous, phase) => {
     let state = previous;
     while (part[index]?.startsWith("-") && part[index] !== "--") {
-      const option = part[index] ?? "";
+      const option = wordAt(part, index);
       const parsed = pnpmOption(option, part[index + 1], phase === "prefix");
       if (phase === "install-test" && !parsed.known) {
         break;
@@ -2103,7 +2125,7 @@ function pnpmInstallStatus(part) {
   // Each of these prefixes may appear once, with options between them, in any order.
   const prefixes = new Set();
   while (index < part.length) {
-    const prefix = part[index] ?? "";
+    const prefix = wordAt(part, index);
     const kind = ["recursive", "multi", "m"].includes(prefix) ? "recursive" : prefix;
     if (!["recursive", "pm", "with"].includes(kind) || prefixes.has(kind)) {
       break;
@@ -2112,14 +2134,12 @@ function pnpmInstallStatus(part) {
     index += 1;
     state = consumeOptions(state, "prefix");
     if (kind === "with") {
-      if (part[index] !== "current") {
-        return { frozen: false, informational: false, install: false };
-      }
+      // The next word names the pnpm that runs the command: current, a version, a range, or a dist-tag.
       index += 1;
       state = consumeOptions(state, "prefix");
     }
   }
-  const command = part[index] ?? "";
+  const command = wordAt(part, index);
   const installTest = ["install-test", "it"].includes(command);
   if (!installTest && !["install", "i"].includes(command)) {
     return { frozen: false, informational: false, install: false };
@@ -2180,7 +2200,7 @@ function runsInBash(step) {
  * @returns {number}
  */
 function canonicalWidth(part) {
-  const raw = part[0] ?? "";
+  const raw = wordAt(part, 0);
   if (/^[A-Za-z_][A-Za-z0-9_]*=/u.test(raw)) {
     return 1;
   }
@@ -2204,10 +2224,10 @@ function canonicalFrozenInstall(text, depth = 0) {
     return false;
   }
   const segments = scan.segments.filter((segment) => segment.length > 0);
-  if (segments.length !== 1) {
+  let [words] = segments;
+  if (words === undefined || segments.length !== 1) {
     return false;
   }
-  let words = segments[0] ?? [];
   let width = canonicalWidth(words.map((word) => word.text));
   while (width > 0) {
     words = words.slice(width);
@@ -2223,7 +2243,7 @@ function canonicalFrozenInstall(text, depth = 0) {
     const payload = shellPayload(values);
     return typeof payload === "string" && canonicalFrozenInstall(payload, depth + 1);
   }
-  return PNPM_COMMANDS.has(name.split("@")[0] ?? "") && pnpmFrozenInstall([name, ...values.slice(1)]);
+  return PNPM_COMMANDS.has(bareName(name)) && pnpmFrozenInstall([name, ...values.slice(1)]);
 }
 
 /**
@@ -2233,16 +2253,16 @@ function canonicalFrozenInstall(text, depth = 0) {
  * @param {string} where
  */
 function checkInstallCommand(step, where) {
-  const command = typeof step.run === "string" ? step.run : "";
+  const command = String(step.run);
   const parts = shellCommands(command);
   if (parts.some((part) => part[0] === UNREADABLE_SHELL)) {
     fail("4", `${where} runs a shell command string the checker cannot read`);
   }
   const installs = parts.some((part) => {
-    const status = PNPM_LAUNCHER.test(part[0] ?? "") ? pnpmInstallStatus(part) : undefined;
+    const status = PNPM_LAUNCHER.test(wordAt(part, 0)) ? pnpmInstallStatus(part) : undefined;
     return status !== undefined && status.install && !status.informational;
   });
-  const unfrozen = parts.some((part) => PNPM_LAUNCHER.test(part[0] ?? "") && pnpmUnfrozenInstall(part));
+  const unfrozen = parts.some((part) => PNPM_LAUNCHER.test(wordAt(part, 0)) && pnpmUnfrozenInstall(part));
   const npm = parts.some((part) => part[0] === "npm" && part.slice(1).some((word) => NPM_INSTALL_WORDS.has(word)));
   const yarn = parts.some((part) => part[0] === "yarn" || part[0] === "yarnpkg");
   if (unfrozen) {
@@ -2314,7 +2334,7 @@ function miseProvisioning(part) {
   if (index === -1) {
     return "install";
   }
-  const subcommand = part[index] ?? "";
+  const subcommand = wordAt(part, index);
   const tokens = part.slice(index + 1);
   if (MISE_PROVISIONING.has(subcommand)) {
     return !tokens.includes("--dry-run") && !tokens.includes("-n") && toolListNamesNode(tokens) ? "install" : "";
@@ -2453,20 +2473,20 @@ function resolveMerges(value, active = new Set()) {
     if (Array.isArray(value)) {
       return value.map((item) => resolveMerges(item, active));
     }
-    if (!isRecord(value)) {
-      return value;
-    }
+    /** @type {[string, unknown][]} */
+    const entries = Object.entries(value);
     /** @type {Record<string, unknown>} */
     const explicit = {};
-    for (const [key, item] of Object.entries(value)) {
+    for (const [key, item] of entries) {
       if (key !== "<<") {
         explicit[key] = resolveMerges(item, active);
       }
     }
-    if (!Object.hasOwn(value, "<<")) {
+    const mergeEntry = entries.find(([key]) => key === "<<");
+    if (mergeEntry === undefined) {
       return explicit;
     }
-    const source = value["<<"];
+    const [, source] = mergeEntry;
     /** @type {Record<string, unknown>} */
     const merged = {};
     /** @type {readonly unknown[]} */
@@ -2651,8 +2671,9 @@ function checkNodeImage(image, nodeVersion, where) {
   if (official === null) {
     return;
   }
-  const [tag, digest, ...extra] = image.slice(official[0].length).split("@");
-  const version = NODE_IMAGE_TAG.exec(tag ?? "")?.groups?.version;
+  const reference = image.slice(official[0].length).split("@");
+  const [, digest, ...extra] = reference;
+  const version = NODE_IMAGE_TAG.exec(wordAt(reference, 0))?.groups?.version;
   if (nodeVersion === null || version !== nodeVersion) {
     fail("14", `${where} names ${image}, not the .mise.toml node version`);
   }
@@ -2728,7 +2749,7 @@ function checkSources(files) {
  */
 function headingAbove(lines, index) {
   for (let above = index - 1; above >= 0; above -= 1) {
-    const text = lines[above] ?? "";
+    const text = wordAt(lines, above);
     const heading = CLASS_HEADING.exec(text);
     if (heading?.groups?.letter !== undefined) {
       return heading.groups.letter;
@@ -2753,12 +2774,12 @@ function headingAbove(lines, index) {
  * @param {string} where
  */
 function checkReason(lines, index, where) {
-  const reason = lines[index - 1] ?? "";
+  const reason = wordAt(lines, index - 1);
   if (!COMMENT.test(reason) || LABEL_HEADING.test(reason)) {
     fail("13", `${where} has no one-line reason directly above it`);
     return;
   }
-  const before = lines[index - REASON_GAP] ?? "";
+  const before = wordAt(lines, index - REASON_GAP);
   if (COMMENT.test(before) && !LABEL_HEADING.test(before)) {
     fail("13", `${where} has a reason that runs past one line`);
   }

@@ -18,6 +18,7 @@ the commits behind any release, see its
 - Contributors now lint with golangci-lint 2.16.0 and scan with govulncheck 1.11.0, both pinned in `go.mod`.
 - The YAML library is now `go.yaml.in/yaml/v3`. No command output changes.
 - The repository's public-safety scan now blocks when Git cannot list the files to screen.
+- The repository's JavaScript toolchain check now refuses an unfrozen install run as `pnpm with <version> install`.
 
 ## [v0.20.0] — 2026-12-03
 
