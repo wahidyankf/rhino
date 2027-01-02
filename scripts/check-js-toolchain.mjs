@@ -650,6 +650,8 @@ const OPERAND_LAUNCHERS = new Map([
 ]);
 // The pnpm subcommands that run their operands as a command, so a pnpm word after one is a command.
 const PNPM_EXEC_SUBCOMMANDS = new Set(["exec", "x", "dlx"]);
+// The words that may precede a pnpm subcommand without changing which one it is.
+const PNPM_PREFIXES = new Set(["recursive", "multi", "m", "pm"]);
 // The pnpm command names that a frozen install starts with, and any spelling of them that a shell word may name.
 const PNPM_COMMANDS = new Set(["pnpm", "pn"]);
 const PNPM_LAUNCHER = /^(?:pnpm|pn)(?:@.*)?$/u;
@@ -791,15 +793,32 @@ const PNPM_VALUE_OPTIONS = new Set([
 const PNPM_SHORT_VALUE_OPTIONS = new Set(["-C", "-F"]);
 
 /**
- * The pnpm exec, x, and dlx subcommands run the word after their own options as a command. Any other pnpm subcommand runs none.
+ * The index of the first word at or after `start` that is not a pnpm option or the value of one.
+ * @param {readonly string[]} part
+ * @param {number} start
+ * @returns {number}
+ */
+function pnpmOptionsEnd(part, start) {
+  let index = start;
+  while (wordAt(part, index).startsWith("-")) {
+    const option = wordAt(part, index);
+    index += PNPM_VALUE_OPTIONS.has(option) || PNPM_SHORT_VALUE_OPTIONS.has(option) ? PAIR : 1;
+  }
+  return index;
+}
+
+/**
+ * The pnpm exec, x, and dlx subcommands run the word after their own options as a command, whether or not the prefixes
+ * pnpmInstallStatus reads come first. Any other pnpm subcommand runs none.
  * @param {readonly string[]} part
  * @returns {number}
  */
 function pnpmExecWidth(part) {
-  let index = 1;
-  while (wordAt(part, index).startsWith("-")) {
-    const option = wordAt(part, index);
-    index += PNPM_VALUE_OPTIONS.has(option) || PNPM_SHORT_VALUE_OPTIONS.has(option) ? PAIR : 1;
+  let index = pnpmOptionsEnd(part, 1);
+  for (let word = wordAt(part, index); PNPM_PREFIXES.has(word) || word === "with"; word = wordAt(part, index)) {
+    // The word after `with` names the pnpm that runs the command.
+    const next = word === "with" ? pnpmOptionsEnd(part, index + 1) + 1 : index + 1;
+    index = pnpmOptionsEnd(part, next);
   }
   if (!PNPM_EXEC_SUBCOMMANDS.has(wordAt(part, index))) {
     return 0;
