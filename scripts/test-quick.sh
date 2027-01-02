@@ -32,10 +32,12 @@ fi
 
 # Typecheck is a gate. The module must build, and vet and compile every test
 # package under the integration build tag, so a type error in an integration
-# file fails here rather than at the integration suite.
+# file fails here rather than at the integration suite. "-exec true" compiles
+# and links every test binary without executing it: an empty -run pattern would
+# still run each package's TestMain, and some of those build binaries.
 go build ./...
 go vet -tags=integration ./...
-go test -run '^$' -tags=integration ./...
+go test -run '^$' -exec true -tags=integration ./...
 
 # Lint is a gate. The pinned golangci-lint (go.mod tool directive) fails on
 # any finding, so warning severity and above fail this gate. Its forbidigo and
