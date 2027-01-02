@@ -3,7 +3,7 @@
 **Repository Hygiene & INtegration Orchestrator** checks that a repository matches the policy it explicitly declares. It
 ships no repository, organization, harness, tree, or threshold defaults.
 
-[![Quality gate][ci-badge]][ci] [![Go](https://img.shields.io/badge/go-1.26-00ADD8)](https://go.dev/)
+[![Quality gate][ci-badge]][ci] [![Go](https://img.shields.io/badge/go-1.27.5-00ADD8)](https://go.dev/)
 [![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Linux-lightgrey)](#install)
 [![License](https://img.shields.io/badge/license-MIT-blue)](./LICENSE)
 
@@ -124,9 +124,9 @@ the corpus wins.
 
 ## Testing and releases
 
-Working on RHINO itself, `mise install` provides the pinned Node.js and pnpm, and `pnpm install --frozen-lockfile`
-installs the Git hooks. Python 3 must also be on `PATH`: the toolchain tests and the CI Node retirement helper run
-`python3`, with the standard library only.
+Working on RHINO itself, `mise install` provides the pinned Node.js, pnpm, Python, uv, and jq, and
+`pnpm install --frozen-lockfile` installs the Git hooks. The `tool-versions` gate fails when `python3`, `uv`, or `jq`
+differ from the pins in [.mise.toml](./.mise.toml).
 
 Every change must pass the pull-request gate. It replays the local hooks and runs the quick gate,
 `./scripts/test-quick.sh`, which holds the unit tests and the static behaviour check. It also runs the integration
@@ -136,6 +136,10 @@ the quick gate and the end-to-end target, `go test ./tests/e2e/...`. Each push t
 `./scripts/test.sh`, on Linux and macOS in the Main Test workflow. A release tag builds only from a commit whose Main
 Test run passed. The steps, including the standard for release notes, are in
 [How to cut a release](docs/how-to/cut-a-release.md).
+
+The pull-request gate also checks every tracked Markdown file for front matter, heading levels, internal links,
+diagrams, file names, and README indexes, and it runs the behaviour coverage check in its own job. The
+[gate inventory](./docs/reference/gate-inventory.md) lists every check.
 
 ## Project status
 

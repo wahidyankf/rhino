@@ -40,8 +40,9 @@ semantic placeholder; if replacement destroys the artifact's meaning, keep the a
 | `logs`         | an output template or an emitted record about to be kept |
 
 `baseline` and `diff` find their own inputs from Git when none are named, so a hook can state the surface and nothing
-else. Every other surface must be handed what is outbound: a wrapper that answered "clean" for a surface nobody gave
-anything to would pass by default.
+else. A listed file that cannot be read, including one deleted from the working tree but still listed, is a scan error.
+Every other surface must be handed what is outbound: a wrapper that answered "clean" for a surface nobody gave anything
+to would pass by default.
 
 ## Where it runs here
 

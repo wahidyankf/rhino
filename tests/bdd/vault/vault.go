@@ -19,7 +19,7 @@ import (
 	"strings"
 
 	"github.com/cucumber/godog"
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v3"
 )
 
 // Driver is one scenario's repository and the command under test, as one

@@ -1,0 +1,17 @@
+rules:
+  - id: gha-unpinned-action
+    languages: [yaml]
+    severity: ERROR
+    message: >-
+      An action named by a tag or branch can change under the same name. Name it by its full commit SHA.
+    metadata:
+      cwe: "CWE-829: Inclusion of Functionality from Untrusted Control Sphere"
+    paths:
+      include:
+        - ".github/**"
+    patterns:
+      - pattern: "uses: $ACTION"
+      # A local action, an image named by digest, and a full commit SHA are fixed. Every other reference is not.
+      - metavariable-regex:
+          metavariable: $ACTION
+          regex: ^(?!\./)(?!docker://[^@]+@sha256:[0-9a-f]{64}$)(?![^@]+@[0-9a-f]{40}$).

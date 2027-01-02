@@ -1,0 +1,16 @@
+rules:
+  - id: sh-world-writable-mode
+    languages: [regex]
+    severity: ERROR
+    message: >-
+      The mode lets every user on the host write the path. Grant the owner or the group only.
+    metadata:
+      cwe: "CWE-732: Incorrect Permission Assignment for Critical Resource"
+    # Shell files, the extensionless entrypoints, and the shell of workflow steps. A comment line never matches.
+    paths:
+      include:
+        - "*.sh"
+        - "hippo"
+        - ".husky/*"
+        - ".github/workflows/*.yml"
+    pattern-regex: '(?m)^(?![ \t]*#)[^\n]*\b(?:chmod(?:[ \t]+-[A-Za-z]+)*[ \t]+|(?:mkdir|install)\b[^\n;|&]*[ \t]-m[ \t]*)(?:[0-7]?[0-7]{2}[2367]\b|(?:[ugoa]*[-+=][rwxXst]*,)*[ugoa]*[oa][ugoa]*[+=][rwxXst]*w)'

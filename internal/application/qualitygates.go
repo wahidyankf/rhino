@@ -1083,16 +1083,16 @@ func (d qualityDocument) heading(title string) (int, int, bool) {
 
 // baseName answers the last segment of a repository-relative path.
 func baseName(path string) string {
-	if index := strings.LastIndexByte(path, '/'); index >= 0 {
-		return path[index+1:]
+	if _, after, found := strings.CutLast(path, "/"); found {
+		return after
 	}
 	return path
 }
 
 // parentDir answers the directory holding a repository-relative path.
 func parentDir(path string) string {
-	if index := strings.LastIndexByte(path, '/'); index >= 0 {
-		return path[:index]
+	if before, _, found := strings.CutLast(path, "/"); found {
+		return before
 	}
 	return ""
 }

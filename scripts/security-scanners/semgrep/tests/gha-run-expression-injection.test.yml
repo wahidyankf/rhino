@@ -1,0 +1,14 @@
+# Rule test input. The first two steps write event data into a script on purpose.
+steps:
+  # ruleid: gha-run-expression-injection
+  - run: echo "${{ github.event.pull_request.title }}"
+  # ruleid: gha-run-expression-injection
+  - run: |
+      set -eu
+      git switch "${{ github.head_ref }}"
+  # ok: gha-run-expression-injection
+  - run: echo "${TITLE}"
+    env:
+      TITLE: ${{ github.event.pull_request.title }}
+  # ok: gha-run-expression-injection
+  - run: echo "${{ github.sha }}"

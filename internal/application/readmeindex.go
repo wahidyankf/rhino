@@ -453,8 +453,8 @@ func readmeResolve(source, target string) (string, bool) {
 		return "", false
 	}
 	var parts []string
-	if index := strings.LastIndexByte(source, '/'); index >= 0 {
-		parts = slices.DeleteFunc(strings.Split(source[:index], "/"), func(part string) bool { return part == "" })
+	if before, _, found := strings.CutLast(source, "/"); found {
+		parts = slices.DeleteFunc(strings.Split(before, "/"), func(part string) bool { return part == "" })
 	}
 	parts, ok := readmeWalk(parts, target)
 	if !ok || len(parts) == 0 {

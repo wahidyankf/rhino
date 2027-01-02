@@ -2206,10 +2206,9 @@ func harnessSkillShape(document *harnessCanonicalDocument) *harnessCanonicalAgen
 }
 
 func harnessSourceID(path string) string {
-	if index := strings.LastIndex(path, "."); index >= 0 {
-		return path[:index]
-	}
-	return path
+	// Without a dot, CutLast leaves the whole path before the cut.
+	id, _, _ := strings.CutLast(path, ".")
+	return id
 }
 
 func harnessReadSource(tree Tree, path, ident, kind string, shape *harnessCanonicalAgent) (harnessSource, string, bool) {

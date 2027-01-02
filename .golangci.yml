@@ -1,4 +1,4 @@
-# Strictest Go lint for RHINO, pinned as a go tool in go.mod (golangci-lint v2.15.0).
+# Strictest Go lint for RHINO, pinned as a go tool in go.mod (golangci-lint v2.16.0).
 #
 # Every linter is enabled. Only deprecated linters, the duplicates that replace
 # them, and the style linters named below are disabled, each with its reason.
@@ -74,7 +74,7 @@ linters:
             - $gostd
             - github.com/wahidyankf/rhino
             - github.com/rivo/uniseg
-            - gopkg.in/yaml.v3
+            - go.yaml.in/yaml/v3
         tests:
           list-mode: strict
           files:
@@ -85,7 +85,7 @@ linters:
             - github.com/wahidyankf/rhino
             - github.com/cucumber/godog
             - github.com/rivo/uniseg
-            - gopkg.in/yaml.v3
+            - go.yaml.in/yaml/v3
         unit-scope:
           # C21: a unit test makes no network call, starts no process, opens no
           # database, and reads no randomness. The integration files and the

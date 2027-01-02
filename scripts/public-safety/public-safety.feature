@@ -93,6 +93,24 @@ Feature: Public output is screened before it leaves the repository
       Then it exits 0
       And a surface outside the set is a scan error rather than a default
 
+  Rule: A surface that cannot be listed or read is not clean
+
+    Scenario: A listing failure blocks
+      Given a surface that derives its inputs from Git, and a Git that cannot list them
+      When the wrapper runs
+      Then it exits 2 and reports the surface as blocked rather than clean
+
+    Scenario: An unreadable listed file blocks
+      Given a surface that derives its inputs from Git, and a listed file that cannot be read
+      When the wrapper runs
+      Then it exits 2 and reports the surface as blocked rather than clean
+      And it prints nothing of the file's content
+
+    Scenario: A listed name Git would quote is still screened
+      Given a derived surface listing a non-ASCII file name, and that file carries a private shape
+      When the wrapper runs
+      Then it exits 1 and names the file and the line
+
   Rule: History is outbound, not only the final tree
 
     Scenario: A pushed range is screened commit by commit

@@ -1,0 +1,16 @@
+rules:
+  - id: gha-run-expression-injection
+    languages: [yaml]
+    severity: ERROR
+    message: >-
+      Event data and inputs are written into the script before the shell reads it, so their text can become a command. Pass them through env.
+    metadata:
+      cwe: "CWE-78: Improper Neutralization of Special Elements used in an OS Command"
+    paths:
+      include:
+        - ".github/**"
+    patterns:
+      - pattern: "run: $SCRIPT"
+      - metavariable-regex:
+          metavariable: $SCRIPT
+          regex: (?s).*\$\{\{\s*(?:github\.event\b|github\.head_ref\b|inputs\.)

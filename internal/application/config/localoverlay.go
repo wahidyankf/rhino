@@ -8,7 +8,7 @@ import (
 	"regexp"
 	"strings"
 
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v3"
 )
 
 // LocalOverlay is one decoded machine-local harness override file. Its shape has been checked; whether its tiers,

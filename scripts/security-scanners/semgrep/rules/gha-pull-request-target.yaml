@@ -1,0 +1,12 @@
+rules:
+  - id: gha-pull-request-target
+    languages: [yaml]
+    severity: ERROR
+    message: >-
+      pull_request_target runs with write access and secrets for a pull request from any fork. Use pull_request.
+    metadata:
+      cwe: "CWE-269: Improper Privilege Management"
+    paths:
+      include:
+        - ".github/**"
+    pattern-regex: '(?m)^(?![ \t]*#)[^#\n]*\bpull_request_target\b'

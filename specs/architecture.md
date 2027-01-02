@@ -74,7 +74,7 @@ Every package directory has exactly one layer. A production file may import only
 | `tests/**`                                            | test-only        | anything                          |
 
 No production file imports `tests/**`. Only the application layer may import a third-party module, and only
-`gopkg.in/yaml.v3` and `github.com/rivo/uniseg`, both pure text libraries. The domain and application layers stay off
+`go.yaml.in/yaml/v3` and `github.com/rivo/uniseg`, both pure text libraries. The domain and application layers stay off
 the host: they import no `os`, `net`, `syscall`, `runtime`, `plugin`, `unsafe`, `database/sql`, `io/ioutil`,
 `path/filepath`, or randomness package, and read no clock. Each of those reaches them through a port.
 

@@ -1,6 +1,6 @@
 package config
 
-import "gopkg.in/yaml.v3"
+import "go.yaml.in/yaml/v3"
 
 // LineOf returns the line of the mapping key or gate entry that a path names,
 // or 0 when the document holds no such node. A segment names a key of a

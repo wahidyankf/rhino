@@ -157,6 +157,8 @@
     "specs/fixtures/**",
     "target/**",
     "dist/**",
-    "coverage/**"
+    "coverage/**",
+    // The Semgrep rule test inputs hold the bad patterns the rules must match.
+    "scripts/security-scanners/semgrep/tests/**"
   ]
 }

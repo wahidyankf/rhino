@@ -1,6 +1,6 @@
 // Markdown is read in terminal editors without a renderer, so this config
 // enforces only the 120-column line limit; oxfmt owns every other layout
-// choice. Archived plans, the changelog, and fixture bytes are exempt.
+// choice. The changelog and fixture bytes are exempt.
 {
   "config": {
     "default": false,
@@ -19,6 +19,7 @@
     // Command Code personal learning data
     ".commandcode/taste/**",
     "**/node_modules/**",
+    "**/.venv/**",
     "target/**",
     "dist/**",
     "local-tmp/**",
@@ -30,7 +31,6 @@
     ".pi/agents/**",
     ".agents/agents/**",
     ".rhino-adapter-transaction-*/**",
-    "plans/done/**",
     "specs/fixtures/**",
     "CHANGELOG.md",
   ],

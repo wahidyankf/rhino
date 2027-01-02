@@ -10,6 +10,7 @@ scan:
   exclude-directories:
     - .git
     - node_modules
+    - .venv
     - local-tmp
     - worktrees
 
@@ -53,14 +54,16 @@ environment:
     allowed: [".env.example", ".serena/project.yml", ".serena/README.md"]
 policies:
   markdown:
+    # The document checks cover every tracked Markdown file.
+    frontmatter:
+      surfaces:
+        - { glob: "**/*.md", require: [], forbid: [updated, created] }
     heading-hierarchy:
       surfaces:
-        - glob: "docs/**/*.md"
+        - glob: "**/*.md"
       single-h1: true
       max-level-jump: 1
-    internal-link:
-      exclude-sources:
-        - "plans/done/**"
+    internal-link: {}
     mermaid:
       authoring-rule: rendered
       node-label-graphemes: 32
@@ -73,14 +76,26 @@ policies:
         [
           "**/.git/**",
           "**/node_modules/**",
+          "**/.venv/**",
           "**/local-tmp/**",
           "**/worktrees/**",
         ]
+    # every-directory indexes each Markdown file of the documentation trees.
+    # The code trees index their direct children.
+    readme-index:
+      trees:
+        - { path: cmd, require-direct-children: true }
+        - { path: docs, require-direct-children: every-directory }
+        - { path: internal, require-direct-children: every-directory }
+        - { path: schemas, require-direct-children: every-directory }
+        - { path: scripts, require-direct-children: true }
+        - { path: specs, require-direct-children: every-directory }
+        - { path: tests, require-direct-children: true }
+    # The three exempt names are conventions that tools and GitHub read.
     naming:
       surfaces:
-        - { glob: "docs/**/*.md", style: kebab-case }
-        - { glob: "plans/**/*.md", style: kebab-case }
-      exempt: ["**/README.md"]
+        - { glob: "**/*.md", style: kebab-case }
+      exempt: ["**/README.md", "AGENTS.md", "CHANGELOG.md"]
   governance:
     word-budget:
       count: letters-and-digits
@@ -90,7 +105,6 @@ policies:
     directory-map:
       trees:
         - { path: docs }
-        - { path: plans }
         - { path: specs }
   conventions:
     emoji:
@@ -240,6 +254,33 @@ gates:
           reason: "A forced add of a secret or machine-local file is refused before it enters history."
         pull-request:
           reason: "C8: the pull-request surface replays every hook check."
+    - id: shell-lint
+      type: check
+      command:
+        executable: sh
+        args:
+          - { literal: scripts/shell-lint.sh }
+      run-on:
+        pull-request:
+          reason: "C6: the pinned ShellCheck runs every check at style severity at pull-request."
+    - id: shellcheck-pin-tests
+      type: check
+      command:
+        executable: sh
+        args:
+          - { literal: scripts/shellcheck.test.sh }
+      run-on:
+        pull-request:
+          reason: "The regression test of the pinned ShellCheck wrapper and the shell-lint gate runs at pull-request."
+    - id: hippo-wrapper-tests
+      type: check
+      command:
+        executable: sh
+        args:
+          - { literal: scripts/hippo-wrapper.test.sh }
+      run-on:
+        pull-request:
+          reason: "The offline regression test of the pinned HIPPO wrapper runs at pull-request."
     - id: quick
       type: check
       command:
@@ -465,6 +506,58 @@ gates:
               reason: "C6: a check outside the local hooks' allowed lists runs at pull-request only.",
             },
         }
+    - id: frontmatter
+      type: check
+      command:
+        executable: go
+        args:
+          - { literal: run }
+          - { literal: ./cmd/rhino }
+          - { literal: md }
+          - { literal: frontmatter }
+          - { literal: validate }
+      run-on:
+        pull-request:
+          reason: "C6: a check outside the local hooks' allowed lists runs at pull-request only."
+    - id: readme-index
+      type: check
+      command:
+        executable: go
+        args:
+          - { literal: run }
+          - { literal: ./cmd/rhino }
+          - { literal: md }
+          - { literal: readme-index }
+          - { literal: validate }
+      run-on:
+        pull-request:
+          reason: "C6: a check outside the local hooks' allowed lists runs at pull-request only."
+    - id: gate-wiring
+      type: check
+      command:
+        executable: go
+        args:
+          - { literal: run }
+          - { literal: ./cmd/rhino }
+          - { literal: gate }
+          - { literal: wiring }
+          - { literal: validate }
+      run-on:
+        pull-request:
+          reason: "C6: a check outside the local hooks' allowed lists runs at pull-request only."
+    - id: behaviour-coverage
+      type: check
+      command:
+        executable: go
+        args:
+          - { literal: run }
+          - { literal: ./cmd/rhino }
+          - { literal: behaviour }
+          - { literal: coverage }
+          - { literal: validate }
+      run-on:
+        pull-request:
+          reason: "The binding check runs on every pull request in its own job; the quick gate also runs it last."
     - id: convention-emoji
       type: check
       command:
@@ -505,6 +598,29 @@ gates:
       run-on:
         pull-request:
           reason: "C6: a check outside the local hooks' allowed lists runs at pull-request only."
+    - id: tool-versions
+      type: check
+      command:
+        executable: node
+        args:
+          - { literal: scripts/check-tool-versions.mjs }
+      run-on:
+        pull-request:
+          reason: "C6: a check outside the local hooks' allowed lists runs at pull-request only."
+    - id: tool-versions-tests
+      type: check
+      command:
+        executable: node
+        args:
+          - { literal: --test }
+          - { literal: --experimental-test-coverage }
+          - { literal: --test-coverage-include=scripts/check-tool-versions.mjs }
+          - { literal: --test-coverage-lines=99 }
+          - { literal: --test-coverage-branches=99 }
+          - { literal: scripts/check-tool-versions.test.mjs }
+      run-on:
+        pull-request:
+          reason: "The tool-versions checker's tests run at pull-request, where mise installs the pinned tools."
     - id: format-staged-tests
       type: check
       command:
@@ -547,15 +663,67 @@ gates:
     - id: format-check
       type: check
       command:
-        executable: pnpm
+        executable: sh
         args:
-          - { literal: exec }
-          - { literal: oxfmt }
-          - { literal: --check }
-          - { literal: . }
+          - { literal: scripts/format-check.sh }
       run-on:
         pull-request:
           reason: "C6: a check outside the local hooks' allowed lists runs at pull-request only."
+    - id: vuln-scan
+      type: check
+      command:
+        executable: go
+        args:
+          - { literal: tool }
+          - { literal: govulncheck }
+          - { literal: ./... }
+      run-on:
+        pull-request:
+          reason: "C6: a known vulnerability in a called dependency is refused before merge, not only after it."
+    - id: pip-audit
+      type: check
+      command:
+        executable: sh
+        args:
+          - { literal: scripts/pip-audit.sh }
+      run-on:
+        pull-request:
+          reason: "Blocking dependency audit of every locked Python tool pin against the advisory database."
+    - id: semgrep
+      type: check
+      command:
+        executable: uv
+        args:
+          - { literal: run }
+          - { literal: --locked }
+          - { literal: semgrep }
+          - { literal: scan }
+          - { literal: --config }
+          - { literal: scripts/security-scanners/semgrep/rules }
+          - { literal: --error }
+          - { literal: --metrics=off }
+          - { literal: --disable-version-check }
+          - { literal: . }
+      run-on:
+        pull-request:
+          reason: "Static scan of the JavaScript, shell, and workflow sources with the local rules; any finding fails the gate."
+    - id: semgrep-rule-tests
+      type: check
+      command:
+        executable: uv
+        args:
+          - { literal: run }
+          - { literal: --locked }
+          - { literal: semgrep }
+          - { literal: --test }
+          - { literal: --metrics=off }
+          - { literal: --disable-version-check }
+          - { literal: --config }
+          - { literal: scripts/security-scanners/semgrep/rules }
+          - { literal: scripts/security-scanners/semgrep/tests }
+      run-on:
+        pull-request:
+          reason: "Each Semgrep rule matches its ruleid lines and none of its ok lines."
 
 extensions:
   # Owner: the stack packs convention.

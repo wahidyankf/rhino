@@ -10,7 +10,7 @@ set -eu
 # suites run without it; the denial is never silently skipped.
 
 root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
-cd "$root"
+cd "${root}"
 
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY \
 	GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_COMMON_DIR GIT_NAMESPACE GIT_PREFIX
@@ -24,5 +24,5 @@ else
 	echo "network denial: integration suites run without it" >&2
 fi
 
-echo "+ ${deny:+$deny }go test -race -count=1 -tags integration ./cmd/... ./internal/... ./scripts/... ./tests/bdd/..."
-${deny:+$deny} go test -race -count=1 -tags integration ./cmd/... ./internal/... ./scripts/... ./tests/bdd/...
+echo "+ ${deny:+${deny} }go test -race -count=1 -tags integration ./cmd/... ./internal/... ./scripts/... ./tests/bdd/..."
+${deny:+${deny}} go test -race -count=1 -tags integration ./cmd/... ./internal/... ./scripts/... ./tests/bdd/...

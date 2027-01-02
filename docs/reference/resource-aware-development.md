@@ -71,4 +71,4 @@ HIPPO guard; the quick gate runs at the pull-request gate under HIPPO.
 
 - [Choosing a resource tier](../how-to/choose-a-resource-tier.md) — what each tier reserves, the cost of a wrong one,
   and the optional settings.
-- [Gate inventory](gate-inventory.md) — every check the repository runs, with its scope and test level.
+- [Gate inventory](gate-inventory.md) — every check the repository runs, with its scope and test location.

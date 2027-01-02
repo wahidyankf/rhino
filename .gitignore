@@ -1,8 +1,12 @@
 /local-tmp
 /node_modules
+# The virtual environment that `uv sync` builds from uv.lock for the locked Python tools.
+/.venv/
 /dist
 lcov.info
 /coverage
+# The pinned ShellCheck archive and executable that scripts/shellcheck.sh installs.
+/.cache/
 
 # Every path .agents/agent-policy.json protects, in any letter case, so that a
 # search which follows ignore rules returns none of them. Environment files and

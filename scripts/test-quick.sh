@@ -11,18 +11,33 @@ set -eu
 # below pins that floor, so any regression below 99% fails the quick gate.
 
 root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
-cd "$root"
+cd "${root}"
 
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY \
 	GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_COMMON_DIR GIT_NAMESPACE GIT_PREFIX
 
-if [ -n "$(gofmt -l cmd internal)" ]; then
-	echo "unformatted Go files:" >&2
-	gofmt -l cmd internal >&2
+# Formatting covers every Go source root. gofmt and goimports must both report
+# nothing; goimports groups the module's own imports as local.
+set -- cmd internal scripts tests
+unformatted=$(gofmt -l "$@")
+if [ -n "${unformatted}" ]; then
+	printf 'unformatted Go files (gofmt):\n%s\n' "${unformatted}" >&2
+	exit 1
+fi
+unformatted=$(go tool goimports -local github.com/wahidyankf/rhino -l "$@")
+if [ -n "${unformatted}" ]; then
+	printf 'unformatted Go files (goimports):\n%s\n' "${unformatted}" >&2
 	exit 1
 fi
 
-go vet ./...
+# Typecheck is a gate. The module must build, and vet and compile every test
+# package under the integration build tag, so a type error in an integration
+# file fails here rather than at the integration suite. "-exec true" compiles
+# and links every test binary without executing it: an empty -run pattern would
+# still run each package's TestMain, and some of those build binaries.
+go build ./...
+go vet -tags=integration ./...
+go test -run '^$' -exec true -tags=integration ./...
 
 # Lint is a gate. The pinned golangci-lint (go.mod tool directive) fails on
 # any finding, so warning severity and above fail this gate. Its forbidigo and
@@ -51,11 +66,11 @@ fi
 # flake to retry. The integration suite (tests/bdd) and the end-to-end suite
 # (tests/e2e) are not part of this gate; they are the test:integration and
 # test:e2e targets, so this gate means quick and nothing slower.
-echo "+ ${deny:+$deny }go test -race -count=1 ./cmd/... ./internal/... ./scripts/release-archive"
-${deny:+$deny} go test -race -count=1 ./cmd/... ./internal/... ./scripts/release-archive
+echo "+ ${deny:+${deny} }go test -race -count=1 ./cmd/... ./internal/... ./scripts/release-archive"
+${deny:+${deny}} go test -race -count=1 ./cmd/... ./internal/... ./scripts/release-archive
 
 mkdir -p coverage
-${deny:+$deny} go test -count=1 \
+${deny:+${deny}} go test -count=1 \
 	-coverpkg=./cmd/...,./internal/...,./scripts/release-archive \
 	-coverprofile=coverage/unit.raw.out \
 	./cmd/... ./internal/... ./scripts/release-archive >/dev/null
@@ -79,7 +94,7 @@ END {
 total=$(awk 'NR > 1 { statements += $2; if ($3 > 0) covered += $2 }
 END { printf "%.4f", 100 * covered / statements }' coverage/unit.out)
 minimum=99
-if awk -v total="$total" -v minimum="$minimum" 'BEGIN { exit !(total + 0 < minimum + 0) }'; then
+if awk -v total="${total}" -v minimum="${minimum}" 'BEGIN { exit !(total + 0 < minimum + 0) }'; then
 	echo "unit coverage ${total}% is below the pinned ${minimum}%" >&2
 	exit 1
 fi
@@ -88,22 +103,22 @@ echo "unit coverage ${total}% (pinned floor ${minimum}%, repository floor 99%)"
 # Binary smoke: the stamped binary answers the public contract on a fixture.
 smoke=$(mktemp -d "${TMPDIR:-/tmp}/rhino-smoke.XXXXXX")
 trap 'rm -rf -- "$smoke"' EXIT HUP INT TERM
-go build -o "$smoke/rhino" ./cmd/rhino
-mkdir -p "$smoke/repo/config"
-printf 'schema: rhino/repo-config/v2\npolicies:\n  conventions:\n    emoji:\n      prohibited:\n        - glob: "**/*.json"\n' >"$smoke/repo/repo-config.yml"
-printf '{"emoji": "\360\237\246\217"}\n' >"$smoke/repo/config/a.json"
-if (cd "$smoke/repo" && "$smoke/rhino" version --json | grep -q '"schemaVersion":1'); then
+go build -o "${smoke}/rhino" ./cmd/rhino
+mkdir -p "${smoke}/repo/config"
+printf 'schema: rhino/repo-config/v2\npolicies:\n  conventions:\n    emoji:\n      prohibited:\n        - glob: "**/*.json"\n' >"${smoke}/repo/repo-config.yml"
+printf '{"emoji": "\360\237\246\217"}\n' >"${smoke}/repo/config/a.json"
+if (cd "${smoke}/repo" && "${smoke}/rhino" version --json | grep -q '"schemaVersion":1'); then
 	:
 else
 	echo "version --json shape broken" >&2
 	exit 1
 fi
-if (cd "$smoke/repo" && "$smoke/rhino" convention emoji validate 2>/dev/null); then
+if (cd "${smoke}/repo" && "${smoke}/rhino" convention emoji validate 2>/dev/null); then
 	echo "emoji finding was not reported" >&2
 	exit 1
 fi
 trap - EXIT HUP INT TERM
-rm -rf -- "$smoke"
+rm -rf -- "${smoke}"
 
 # The static behaviour check runs last, as test:quick requires (C14). It reads
 # the corpus and its bindings, and runs no test.

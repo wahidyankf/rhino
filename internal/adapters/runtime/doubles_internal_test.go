@@ -193,8 +193,8 @@ func (m *memFS) tempName(dir, pattern string) (string, error) {
 	}
 	for n := 1; ; n++ {
 		base := pattern + strconv.Itoa(n)
-		if i := strings.LastIndex(pattern, "*"); i >= 0 {
-			base = pattern[:i] + strconv.Itoa(n) + pattern[i+1:]
+		if before, after, found := strings.CutLast(pattern, "*"); found {
+			base = before + strconv.Itoa(n) + after
 		}
 		if name := path.Join(dir, base); m.get(name) == nil {
 			return name, nil

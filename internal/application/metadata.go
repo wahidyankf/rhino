@@ -477,10 +477,8 @@ func metadataIdentity(path string, kind metadataSchema) (string, bool) {
 	segments := strings.Split(path, "/")
 	file := segments[len(segments)-1]
 	segments = segments[:len(segments)-1]
-	stem := file
-	if dot := strings.LastIndex(file, "."); dot >= 0 {
-		stem = file[:dot]
-	}
+	// Without a dot, CutLast leaves the whole name as the stem.
+	stem, _, _ := strings.CutLast(file, ".")
 	switch {
 	// A skill is its directory: the file inside it is called SKILL.md in
 	// every repository, so the file name says nothing.

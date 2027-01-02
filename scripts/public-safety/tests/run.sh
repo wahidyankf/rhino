@@ -29,9 +29,9 @@ set -uo pipefail
 unset CDPATH
 
 here=$(cd -- "$(dirname -- "$0")" && pwd)
-root=$(cd -- "$here/../../.." && pwd)
-export PUBLIC_SAFETY_ROOT="$root"
-export WRAPPER="$root/scripts/public-safety/public-safety.sh"
+root=$(cd -- "${here}/../../.." && pwd)
+export PUBLIC_SAFETY_ROOT="${root}"
+export WRAPPER="${root}/scripts/public-safety/public-safety.sh"
 
 pass=0
 fail=0
@@ -43,16 +43,16 @@ skipped_names=()
 # the disclosure the suite exists to prevent.
 assert_exit() {
 	local want=$1 got=$2 what=${3:-exit code}
-	if [[ "$want" != "$got" ]]; then
-		echo "    expected $what $want, got $got" >&2
+	if [[ "${want}" != "${got}" ]]; then
+		echo "    expected ${what} ${want}, got ${got}" >&2
 		return 1
 	fi
 }
 
 assert_contains() {
 	local needle=$1 hay=$2 what=${3:-output}
-	if [[ "$hay" != *"$needle"* ]]; then
-		echo "    expected $what to contain: $needle" >&2
+	if [[ "${hay}" != *"${needle}"* ]]; then
+		echo "    expected ${what} to contain: ${needle}" >&2
 		return 1
 	fi
 }
@@ -61,14 +61,14 @@ assert_absent() {
 	# Deliberately does not print the needle: this is the non-disclosure
 	# assertion, and naming the value on failure would disclose it.
 	local needle=$1 hay=$2 what=${3:-output}
-	if [[ "$hay" == *"$needle"* ]]; then
-		echo "    $what disclosed a value it must never contain (${#needle} chars, not shown)" >&2
+	if [[ "${hay}" == *"${needle}"* ]]; then
+		echo "    ${what} disclosed a value it must never contain (${#needle} chars, not shown)" >&2
 		return 1
 	fi
 }
 
 skip_case() {
-	printf '%s' "$1" >"$CASE_TMP/.skipped"
+	printf '%s' "$1" >"${CASE_TMP}/.skipped"
 	return 0
 }
 
@@ -77,7 +77,7 @@ skip_case() {
 # something, 0 when it did not.
 write_stub_scanner() {
 	local path=$1
-	cat >"$path" <<-'STUB'
+	cat >"${path}" <<-'STUB'
 		#!/usr/bin/env bash
 		set -uo pipefail
 		mode="${STUB_MODE:-normal}"
@@ -109,7 +109,7 @@ write_stub_scanner() {
 		[[ "$found" -eq 1 ]] && exit 183
 		exit 0
 	STUB
-	chmod +x "$path"
+	chmod +x "${path}"
 }
 
 # A synthetic shape set. Regular expressions only, and none of them names
@@ -122,7 +122,7 @@ write_stub_scanner() {
 write_synthetic_shapes() {
 	{
 		printf '# synthetic shape set, generated per test run\n'
-		printf 'maintainer-path regex /Users/%s(/|$)\n' "$SYNTHETIC_NAME"
+		printf 'maintainer-path regex /Users/%s(/|$)\n' "${SYNTHETIC_NAME}"
 		printf 'internal-host regex synthetic-host-[0-9]{4}[.]invalid\n'
 	} >"$1"
 }
@@ -134,63 +134,63 @@ write_inert_credential() {
 }
 
 shopt -s nullglob
-cases=("$here"/cases/*.sh)
+cases=("${here}"/cases/*.sh)
 shopt -u nullglob
 
 if [[ ${#cases[@]} -eq 0 ]]; then
-	echo "run.sh: no cases found under $here/cases" >&2
+	echo "run.sh: no cases found under ${here}/cases" >&2
 	exit 2
 fi
 
 for case_file in "${cases[@]}"; do
-	name=$(basename "$case_file" .sh)
+	name=$(basename "${case_file}" .sh)
 	if [[ $# -gt 0 ]]; then
 		matched=0
 		for want in "$@"; do
-			[[ "$name" == *"$want"* ]] && matched=1
+			[[ "${name}" == *"${want}"* ]] && matched=1
 		done
-		[[ $matched -eq 1 ]] || continue
+		[[ ${matched} -eq 1 ]] || continue
 	fi
 
 	# Fresh state per case: a temporary directory outside the repository, a
 	# fresh synthetic name, and a scanner cache nothing else shares.
 	CASE_TMP=$(mktemp -d "${TMPDIR:-/tmp}/rhino-public-safety-test.XXXXXX")
-	SYNTHETIC_NAME="zz-synthetic-$RANDOM$RANDOM"
-	STUB="$CASE_TMP/stub-scanner"
-	write_stub_scanner "$STUB"
+	SYNTHETIC_NAME="zz-synthetic-${RANDOM}${RANDOM}"
+	STUB="${CASE_TMP}/stub-scanner"
+	write_stub_scanner "${STUB}"
 	export CASE_TMP SYNTHETIC_NAME STUB
-	export PUBLIC_SAFETY_CACHE="$CASE_TMP/cache"
-	export PUBLIC_SAFETY_SCANNER="$STUB"
+	export PUBLIC_SAFETY_CACHE="${CASE_TMP}/cache"
+	export PUBLIC_SAFETY_SCANNER="${STUB}"
 
-	echo "  $name"
+	echo "  ${name}"
 	if (
 		set -uo pipefail
 		# shellcheck source=/dev/null
-		source "$case_file"
+		source "${case_file}"
 		run
 	); then
-		if [[ -s "$CASE_TMP/.skipped" ]]; then
+		if [[ -s "${CASE_TMP}/.skipped" ]]; then
 			skip=$((skip + 1))
-			skipped_names+=("$name ($(cat "$CASE_TMP/.skipped"))")
+			skipped_names+=("${name} ($(cat "${CASE_TMP}/.skipped"))")
 		else
 			pass=$((pass + 1))
 		fi
 	else
 		fail=$((fail + 1))
-		failed_names+=("$name")
+		failed_names+=("${name}")
 	fi
-	rm -rf "$CASE_TMP"
+	rm -rf "${CASE_TMP}"
 	unset PUBLIC_SAFETY_CACHE PUBLIC_SAFETY_SCANNER
 done
 
 echo
-echo "public-safety tests: $pass passed, $fail failed, $skip skipped"
-if [[ $skip -gt 0 ]]; then
+echo "public-safety tests: ${pass} passed, ${fail} failed, ${skip} skipped"
+if [[ ${skip} -gt 0 ]]; then
 	# Named rather than counted. A skip that is only a number reads as coverage
 	# the suite does not have.
 	printf 'skipped: %s\n' "${skipped_names[*]}"
 fi
-if [[ $fail -gt 0 ]]; then
+if [[ ${fail} -gt 0 ]]; then
 	printf 'failed: %s\n' "${failed_names[*]}" >&2
 	exit 1
 fi

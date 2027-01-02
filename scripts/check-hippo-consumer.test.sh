@@ -6,8 +6,8 @@
 set -uo pipefail
 git_local_env_vars=$(git rev-parse --local-env-vars) || exit 1
 while IFS= read -r git_local_env_var; do
-	unset "$git_local_env_var"
-done <<<"$git_local_env_vars"
+	unset "${git_local_env_var}"
+done <<<"${git_local_env_vars}"
 
 SCRIPT="$(cd "$(dirname "$0")" && pwd)/check-hippo-consumer.sh"
 pass=0
@@ -19,16 +19,16 @@ trap 'rm -rf "$scratch"' EXIT
 # Build a minimal consuming repository whose resource rule is the given text.
 make_fixture() {
 	local root="$1" rule="$2"
-	mkdir -p "$root/scripts" "$root/docs/reference" || exit 1
-	cp "$SCRIPT" "$root/scripts/check-hippo-consumer.sh" || exit 1
-	printf '{"schemaVersion":1,"source":"rhino"}\n' >"$root/hippo.identity.json"
+	mkdir -p "${root}/scripts" "${root}/docs/reference" || exit 1
+	cp "${SCRIPT}" "${root}/scripts/check-hippo-consumer.sh" || exit 1
+	printf '{"schemaVersion":1,"source":"rhino"}\n' >"${root}/hippo.identity.json"
 	printf '{"schemaVersion":3,"coordination":{"tiers":{"heavy":{},"light":{},"standard":{}}}}\n' \
-		>"$root/hippo.local.json.example"
-	printf 'version=v0.13.4\ncommit=%s\n' "$(printf '0%.0s' {1..40})" >"$root/hippo.lock"
-	printf '#!/bin/sh\n# HIPPO_DEFAULT_IDENTITY\n# --path-format=absolute --git-common-dir\n' >"$root/hippo"
-	printf '%s\n' '{repository location}/worktrees/<name>/' >"$root/AGENTS.md"
-	printf '%s\n' "$rule" >"$root/docs/reference/resource-aware-development.md"
-	GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null git init -q "$root" 2>/dev/null || exit 1
+		>"${root}/hippo.local.json.example"
+	printf 'version=v0.13.4\ncommit=%s\n' "$(printf '0%.0s' {1..40})" >"${root}/hippo.lock"
+	printf '#!/bin/sh\n# HIPPO_DEFAULT_IDENTITY\n# --path-format=absolute --git-common-dir\n' >"${root}/hippo"
+	printf '%s\n' '{repository location}/worktrees/<name>/' >"${root}/AGENTS.md"
+	printf '%s\n' "${rule}" >"${root}/docs/reference/resource-aware-development.md"
+	GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null git init -q "${root}" 2>/dev/null || exit 1
 }
 
 # Every required phrase on one line, then the same phrases wrapped the way a 120-column reflow wraps them.
@@ -59,21 +59,21 @@ RULE
 
 expect() {
 	local label="$1" rule="$2" want="$3" root code
-	root="$scratch/case-$((pass + fail))"
-	make_fixture "$root" "$rule"
-	"$root/scripts/check-hippo-consumer.sh" >/dev/null 2>&1
+	root="${scratch}/case-$((pass + fail))"
+	make_fixture "${root}" "${rule}"
+	"${root}/scripts/check-hippo-consumer.sh" >/dev/null 2>&1
 	code=$?
-	if { [ "$want" = "accepts" ] && [ "$code" -eq 0 ]; } || { [ "$want" = "refuses" ] && [ "$code" -ne 0 ]; }; then
+	if { [[ "${want}" == "accepts" ]] && [[ "${code}" -eq 0 ]]; } || { [[ "${want}" == "refuses" ]] && [[ "${code}" -ne 0 ]]; }; then
 		pass=$((pass + 1))
 	else
-		echo "FAIL: $label — expected the check to ${want%s}, exit code was $code"
+		echo "FAIL: ${label} — expected the check to ${want%s}, exit code was ${code}"
 		fail=$((fail + 1))
 	fi
 }
 
-expect "phrases on single lines" "$flat_rule" accepts
-expect "phrases wrapped across lines with indentation" "$wrapped_rule" accepts
-expect "a required phrase absent" "$missing_rule" refuses
+expect "phrases on single lines" "${flat_rule}" accepts
+expect "phrases wrapped across lines with indentation" "${wrapped_rule}" accepts
+expect "a required phrase absent" "${missing_rule}" refuses
 
-echo "passed=$pass failed=$fail"
-[ "$fail" -eq 0 ]
+echo "passed=${pass} failed=${fail}"
+[[ "${fail}" -eq 0 ]]
