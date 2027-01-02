@@ -93,11 +93,14 @@ The repository owner owns every scan. A finding blocks the merge. Fix it by upgr
 patched release with an override. A waiver is allowed only when it records the finding, the reason, and a revisit date
 in [security-waivers.md](./security-waivers.md).
 
-| Gate      | Owner            | Failure handling                                                       |
-| --------- | ---------------- | ---------------------------------------------------------------------- |
-| js-audit  | repository owner | Blocks merge. Upgrade, override, or record a dated waiver.             |
-| vuln-scan | repository owner | Blocks merge. A failure on `main` needs a fix before the next release. |
-| pip-audit | repository owner | Blocks merge. Upgrade, override, or record a dated waiver.             |
+| Gate      | Scope                         | Owner            | Failure handling                          |
+| --------- | ----------------------------- | ---------------- | ----------------------------------------- |
+| js-audit  | Node lockfile, every severity | repository owner | Blocks merge. Upgrade, override, or waive |
+| vuln-scan | Called Go code (govulncheck)  | repository owner | Blocks merge. On `main`, fix pre-release  |
+| pip-audit | Locked Python tools           | repository owner | Blocks merge. Upgrade, override, or waive |
+
+`vuln-scan` is the `govulncheck` live check. The owner also handles its run in Main Test on `main`: a failure there
+needs a fix before the next release.
 
 ## Security Rules
 
