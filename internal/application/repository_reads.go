@@ -5,12 +5,12 @@ package application
 import (
 	"strings"
 
-	"github.com/wahidyankf/rhino/internal/domain"
+	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
 // ruleFault is why the wiring rules cannot read the tree, with its closed code.
 type ruleFault struct {
-	code   domain.ErrorCode
+	code   repository.ErrorCode
 	reason string
 }
 
@@ -22,9 +22,9 @@ func readRuleFile(tree Tree, path string) (string, *ruleFault) {
 		return text, nil
 	}
 	if readErr.Kind == ReadNotText {
-		return "", &ruleFault{code: domain.FileUnreadable, reason: path + ": holds no text"}
+		return "", &ruleFault{code: repository.FileUnreadable, reason: path + ": holds no text"}
 	}
-	return "", &ruleFault{code: domain.FileUnreadable, reason: path + ": " + readErr.Reason}
+	return "", &ruleFault{code: repository.FileUnreadable, reason: path + ": " + readErr.Reason}
 }
 
 // directoryPrefix is the repository-relative prefix of a directory's files, with

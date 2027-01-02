@@ -164,8 +164,8 @@ concrete adapter.
 
 ### internal/domain
 
-The closed error vocabulary. Each `ErrorCode` has a stable `rhino.*` identifier, and every refusal and JSON error
-document carries one of them. The package has no behaviour beyond naming and classifying errors.
+The text and JSON refusal bodies. Each refusal and JSON error document carries one `ErrorCode` of the repository kernel,
+which has a stable `rhino.*` identifier.
 
 ### internal/application
 
@@ -182,9 +182,10 @@ or resolves nowhere with `rhino.file.unreadable`. A link no surface reaches is n
 
 ### internal/repository
 
-The shared kernel of the inspected tree. `domain` holds filesystem links and the linked-worktree rules, `application`
-declares the `Tree` port and the machine-local file ports, and `adapters/outbound` reads the machine-local files. The
-rest of the kernel has not moved yet.
+The shared kernel of the inspected tree. `domain` holds the closed error vocabulary, the validator report with its
+findings and their order, filesystem links, and the linked-worktree rules. `application` declares the `Tree` port and
+the machine-local file ports, and `adapters/outbound` reads the machine-local files. The rest of the kernel has not
+moved yet.
 
 ### internal/adapters/cli
 

@@ -15,7 +15,7 @@ import (
 	"strings"
 
 	"github.com/wahidyankf/rhino/internal/application/config"
-	"github.com/wahidyankf/rhino/internal/domain"
+	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
 // licensePath is one declared license file with its optional checks.
@@ -35,10 +35,10 @@ func checkLicense(document *config.Document, tree Tree) *Report {
 	}
 	paths, exclusions, refusal := decodeLicense(mapping)
 	if refusal != nil {
-		return licenseRefused(domain.ConfigUnusable, refusal.Error())
+		return licenseRefused(repository.ConfigUnusable, refusal.Error())
 	}
 	if !all(exclusions, licenseExactPath) {
-		return licenseRefused(domain.ConfigUnusable,
+		return licenseRefused(repository.ConfigUnusable,
 			"license exclusions must be exact repository-relative paths")
 	}
 	report := NewReport(validatorLicense, "license file")
@@ -46,11 +46,11 @@ func checkLicense(document *config.Document, tree Tree) *Report {
 	for i := range paths {
 		entry := &paths[i]
 		if !licenseExactPath(entry.path) {
-			return licenseRefused(domain.ConfigUnusable,
+			return licenseRefused(repository.ConfigUnusable,
 				"license paths must be exact repository-relative paths")
 		}
 		if seen[entry.path] {
-			return licenseRefused(domain.ConfigUnusable, "license paths must not repeat")
+			return licenseRefused(repository.ConfigUnusable, "license paths must not repeat")
 		}
 		seen[entry.path] = true
 		if slices.Contains(exclusions, entry.path) {
@@ -65,13 +65,13 @@ func checkLicense(document *config.Document, tree Tree) *Report {
 
 // inspectLicense checks one license file's identifiers and digest. A file
 // that is absent is a finding; one that cannot be read refuses.
-func inspectLicense(tree Tree, entry *licensePath, report *Report) (domain.ErrorCode, string) {
+func inspectLicense(tree Tree, entry *licensePath, report *Report) (repository.ErrorCode, string) {
 	if entry.hasDigest && !isLicenseDigest(*entry.sha256) {
-		return domain.ConfigUnusable, "a license sha256 must be 64 lowercase hexadecimal characters"
+		return repository.ConfigUnusable, "a license sha256 must be 64 lowercase hexadecimal characters"
 	}
 	linked := entry.path + ": " + entry.path + " passes through a symbolic link, which RHINO never follows"
 	if tree.PassesThroughLink(entry.path) {
-		return domain.FileUnreadable, linked
+		return repository.FileUnreadable, linked
 	}
 	text, readErr := tree.Read(entry.path)
 	if readErr != nil {
@@ -79,19 +79,19 @@ func inspectLicense(tree Tree, entry *licensePath, report *Report) (domain.Error
 		case ReadMissing:
 			report.Findings = append(report.Findings,
 				NewFinding("missing-license", entry.path, "the configured license file is absent"))
-			return domain.FileUnreadable, ""
+			return repository.FileUnreadable, ""
 		case ReadNotText:
-			return domain.FileUnreadable, entry.path + ": holds no text"
+			return repository.FileUnreadable, entry.path + ": holds no text"
 		case ReadEscapes:
-			return domain.FileUnreadable, linked
+			return repository.FileUnreadable, linked
 		default:
-			return domain.FileUnreadable, entry.path + ": " + readErr.Reason
+			return repository.FileUnreadable, entry.path + ": " + readErr.Reason
 		}
 	}
 	report.Scanned = append(report.Scanned, entry.path)
 	report.Inspected++
 	report.Findings = append(report.Findings, licenseFindings(entry, text)...)
-	return domain.FileUnreadable, ""
+	return repository.FileUnreadable, ""
 }
 
 // licenseFindings reports each configured identifier a license lacks, and a
@@ -224,7 +224,7 @@ func isLicenseDigest(value string) bool {
 }
 
 // licenseRefused is a license run that did not happen.
-func licenseRefused(code domain.ErrorCode, reason string) *Report {
+func licenseRefused(code repository.ErrorCode, reason string) *Report {
 	report := NewReport(validatorLicense, "license file")
 	report.Refusal = &reason
 	report.RefusalCode = code

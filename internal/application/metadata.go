@@ -16,7 +16,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/wahidyankf/rhino/internal/application/config"
-	"github.com/wahidyankf/rhino/internal/domain"
+	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
 // The portable capability vocabulary, in its canonical order. Order is part of
@@ -101,18 +101,18 @@ func checkMetadata(document *config.Document, tree Tree) *Report {
 	}
 	surfaces, refusal := decodeMetadata(mapping)
 	if refusal != nil {
-		return metadataRefused(domain.ConfigUnusable, refusal.Error())
+		return metadataRefused(repository.ConfigUnusable, refusal.Error())
 	}
 	globs := make([]string, 0, len(surfaces))
 	for _, surface := range surfaces {
 		globs = append(globs, surface.glob)
 	}
 	if err := compileGlobs(globs); err != nil {
-		return metadataRefused(domain.ConfigUnusable, "metadata.surfaces: "+err.Error())
+		return metadataRefused(repository.ConfigUnusable, "metadata.surfaces: "+err.Error())
 	}
 	shared, err := document.ScanExcludeDirectories()
 	if err != nil {
-		return metadataRefused(domain.ConfigUnusable, err.Error())
+		return metadataRefused(repository.ConfigUnusable, err.Error())
 	}
 	files, surfaceErr := surfaceFiles(tree, globs, shared)
 	if surfaceErr != nil {
@@ -122,7 +122,7 @@ func checkMetadata(document *config.Document, tree Tree) *Report {
 	for _, file := range files {
 		text, governed, unreadable := governedText(tree, file, globs)
 		if unreadable != "" {
-			return metadataRefused(domain.FileUnreadable, unreadable)
+			return metadataRefused(repository.FileUnreadable, unreadable)
 		}
 		if governed < 0 {
 			continue
@@ -746,7 +746,7 @@ func metadataUnquote(value string) string {
 }
 
 // metadataRefused is a metadata run that did not happen.
-func metadataRefused(code domain.ErrorCode, reason string) *Report {
+func metadataRefused(code repository.ErrorCode, reason string) *Report {
 	report := NewReport(validatorMetadata, subjectFile)
 	report.Refusal = &reason
 	report.RefusalCode = code

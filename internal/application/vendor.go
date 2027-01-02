@@ -14,7 +14,7 @@ import (
 	"strings"
 
 	"github.com/wahidyankf/rhino/internal/application/config"
-	"github.com/wahidyankf/rhino/internal/domain"
+	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
 // vendorException pairs one forbidden term with the exact paths it may appear
@@ -40,13 +40,13 @@ func checkVendor(document *config.Document, tree Tree) *Report {
 	}
 	policy, refusal := decodeVendor(mapping)
 	if refusal != nil {
-		return vendorRefused(domain.ConfigUnusable, refusal.Error())
+		return vendorRefused(repository.ConfigUnusable, refusal.Error())
 	}
 	if reason := policy.declarationReason(); reason != "" {
-		return vendorRefused(domain.ConfigUnusable, reason)
+		return vendorRefused(repository.ConfigUnusable, reason)
 	}
 	if linked := slices.IndexFunc(policy.roots, tree.PassesThroughLink); linked >= 0 {
-		return vendorRefused(domain.FileUnreadable,
+		return vendorRefused(repository.FileUnreadable,
 			policy.roots[linked]+": passes through a symbolic link, which RHINO never follows")
 	}
 	report := NewReport(validatorVendor, subjectFile)
@@ -56,7 +56,7 @@ func checkVendor(document *config.Document, tree Tree) *Report {
 		}
 		text, absent, unreadable := readSelected(tree, path, path)
 		if unreadable != "" {
-			return vendorRefused(domain.FileUnreadable, unreadable)
+			return vendorRefused(repository.FileUnreadable, unreadable)
 		}
 		if absent {
 			continue
@@ -232,7 +232,7 @@ func vendorExcepted(policy vendorPolicy, path, term string) bool {
 }
 
 // vendorRefused is a vendor run that did not happen.
-func vendorRefused(code domain.ErrorCode, reason string) *Report {
+func vendorRefused(code repository.ErrorCode, reason string) *Report {
 	report := NewReport(validatorVendor, subjectFile)
 	report.Refusal = &reason
 	report.RefusalCode = code

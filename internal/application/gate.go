@@ -9,25 +9,25 @@ import (
 	"strings"
 
 	"github.com/wahidyankf/rhino/internal/application/config"
-	"github.com/wahidyankf/rhino/internal/domain"
+	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
 // gateRefusal is why a gate command reached no verdict. A run that had already
 // started a child carries the progress it made until then.
 type gateRefusal struct {
-	code     domain.ErrorCode
+	code     repository.ErrorCode
 	message  string
 	progress []gateEvent
 }
 
 // gateRefused is a refusal that carries no progress.
-func gateRefused(code domain.ErrorCode, message string) *gateRefusal {
+func gateRefused(code repository.ErrorCode, message string) *gateRefusal {
 	return &gateRefusal{code: code, message: message}
 }
 
 // gatesUndeclared refuses a command for a configuration that declares no gates.
 func gatesUndeclared(category string) *gateRefusal {
-	return gateRefused(domain.ConfigUndeclared,
+	return gateRefused(repository.ConfigUndeclared,
 		"["+category+"] gates section is not declared, and RHINO holds no default for it")
 }
 
@@ -109,16 +109,16 @@ func runGates(document *config.Document, request *gateRequest, tree Tree, stdin 
 		surface = *request.surface
 	}
 	if !slices.Contains(Surfaces(), surface) {
-		code := domain.ArgsIncomplete
+		code := repository.ArgsIncomplete
 		if request.surface != nil {
-			code = domain.ArgsUnrecognized
+			code = repository.ArgsUnrecognized
 		}
 		return gateRunResult{}, gateRefused(code,
 			"`--surface` must name one of "+strings.Join(Surfaces(), ", "))
 	}
 	selected, unnamed := narrowGates(document.GatesOn(surface), surface, request.entries)
 	if unnamed != "" {
-		return gateRunResult{}, gateRefused(domain.ConfigUndeclared, unnamed)
+		return gateRunResult{}, gateRefused(repository.ConfigUndeclared, unnamed)
 	}
 	session := &gateSession{
 		request: request, tree: tree, stdin: stdin, launcher: launcher, mutations: mutations,
@@ -165,13 +165,13 @@ func (session *gateSession) failed(gateID string, changes []string) {
 }
 
 // couldNotRun ends the run on a gate whose child could not run.
-func (session *gateSession) couldNotRun(gateID string, code domain.ErrorCode, message string) *gateRefusal {
+func (session *gateSession) couldNotRun(gateID string, code repository.ErrorCode, message string) *gateRefusal {
 	session.record(gateCouldNotRun, gateID, "")
 	return session.interrupted(code, "gate `"+gateID+"`: "+message)
 }
 
 // interrupted refuses the run and keeps the progress it made.
-func (session *gateSession) interrupted(code domain.ErrorCode, message string) *gateRefusal {
+func (session *gateSession) interrupted(code repository.ErrorCode, message string) *gateRefusal {
 	return &gateRefusal{code: code, message: message, progress: session.result.events}
 }
 
@@ -192,11 +192,11 @@ func (session *gateSession) run(gate config.Gate) *gateRefusal {
 		return gateRefused(refusal.code, "gate `"+gate.ID+"`: "+refusal.reason)
 	}
 	if gate.Executable == "" {
-		return gateRefused(domain.GateUndeclared, "gate `"+gate.ID+"` declares no executable command")
+		return gateRefused(repository.GateUndeclared, "gate `"+gate.ID+"` declares no executable command")
 	}
 	argv, environment, reason := projectGateCommand(gate.Executable, gate.Args, gate.Environment, resolved)
 	if reason != "" {
-		return gateRefused(domain.ConfigUnusable, "gate `"+gate.ID+"`: "+reason)
+		return gateRefused(repository.ConfigUnusable, "gate `"+gate.ID+"`: "+reason)
 	}
 	if gate.Kind == "mutation" {
 		// A mutation never reaches the ordinary launcher: the mutation
@@ -225,7 +225,7 @@ func (session *gateSession) mutate(gate config.Gate, argv []string, environment 
 	}
 	mutated, mutateErr := session.applyMutation(mutation)
 	if mutateErr != nil {
-		return session.couldNotRun(gate.ID, domain.GateChildRefused, mutateErr.Error())
+		return session.couldNotRun(gate.ID, repository.GateChildRefused, mutateErr.Error())
 	}
 	for _, path := range mutated.Changes {
 		session.record(gateChanged, gate.ID, path)
@@ -257,7 +257,7 @@ func (session *gateSession) applyMutation(mutation MutationLaunch) (MutationOutc
 // launch runs an ordinary gate's child.
 func (session *gateSession) launch(gateID string, argv []string, environment map[string]string) *gateRefusal {
 	if session.launcher == nil {
-		return session.interrupted(domain.GateChildRefused,
+		return session.interrupted(repository.GateChildRefused,
 			"gate `"+gateID+"`: process dispatch is not wired in this invocation")
 	}
 	launched := session.launcher.Launch(GateLaunch{
@@ -269,11 +269,11 @@ func (session *gateSession) launch(gateID string, argv []string, environment map
 	})
 	switch {
 	case launched.NotFound:
-		return session.couldNotRun(gateID, domain.GateChildNotFound, "executable was not found")
+		return session.couldNotRun(gateID, repository.GateChildNotFound, "executable was not found")
 	case launched.NotExecutable:
-		return session.couldNotRun(gateID, domain.GateChildNotExecutable, "executable could not be executed")
+		return session.couldNotRun(gateID, repository.GateChildNotExecutable, "executable could not be executed")
 	case launched.Refused != "":
-		return session.couldNotRun(gateID, domain.GateChildRefused, launched.Refused)
+		return session.couldNotRun(gateID, repository.GateChildRefused, launched.Refused)
 	case launched.Code != 0:
 		session.failed(gateID, nil)
 		return nil

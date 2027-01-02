@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+
+	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
 // renderRuleReport renders a rule run. JSON keeps the report's sorted
@@ -13,7 +15,7 @@ import (
 // its field, and its message, in the same order. A refused run has no findings
 // to list, so it keeps its refusal as every report renders it.
 func renderRuleReport(report *Report, format Format) Outcome {
-	outcome := report.Render(format)
+	outcome := Render(report, format)
 	if format == Text && report.Refusal == nil {
 		outcome.Stderr = renderRuleFindings(report.Category, report.Findings)
 	}
@@ -24,7 +26,7 @@ func renderRuleReport(report *Report, format Format) Outcome {
 // column, rule, and field.
 func renderRuleFindings(category string, findings []Finding) string {
 	ordered := append([]Finding(nil), findings...)
-	sort.SliceStable(ordered, func(i, j int) bool { return compareFindings(ordered[i], ordered[j]) < 0 })
+	sort.SliceStable(ordered, func(i, j int) bool { return repository.CompareFindings(ordered[i], ordered[j]) < 0 })
 	var out strings.Builder
 	for _, finding := range ordered {
 		position := finding.Path

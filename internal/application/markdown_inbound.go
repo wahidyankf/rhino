@@ -6,29 +6,29 @@ package application
 import "github.com/wahidyankf/rhino/internal/application/config"
 
 func frontmatterValidate(document *config.Document, tree Tree, format Format) Outcome {
-	return checkFrontmatter(document, tree).Render(format)
+	return Render(checkFrontmatter(document, tree), format)
 }
 
 func headingValidate(document *config.Document, tree Tree, format Format) Outcome {
-	return checkHeadings(document, tree).Render(format)
+	return Render(checkHeadings(document, tree), format)
 }
 
 func internalLinkValidate(document *config.Document, tree Tree, format Format) Outcome {
-	return checkInternalLinks(document, tree).Render(format)
+	return Render(checkInternalLinks(document, tree), format)
 }
 
 func mermaidValidate(document *config.Document, tree Tree, files []string, stdin *string, format Format) Outcome {
-	return checkMermaid(document, tree, files, stdin).Render(format)
+	return Render(checkMermaid(document, tree, files, stdin), format)
 }
 
 func metadataValidate(document *config.Document, tree Tree, format Format) Outcome {
-	return checkMetadata(document, tree).Render(format)
+	return Render(checkMetadata(document, tree), format)
 }
 
 func namingValidate(document *config.Document, tree Tree, format Format) Outcome {
-	return checkNaming(document, tree).Render(format)
+	return Render(checkNaming(document, tree), format)
 }
 
 func readmeValidate(document *config.Document, tree Tree, format Format) Outcome {
-	return checkReadmeIndex(document, tree).Render(format)
+	return Render(checkReadmeIndex(document, tree), format)
 }

@@ -6,7 +6,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/wahidyankf/rhino/internal/domain"
+	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
 // harnessCatalogJSON renders one family's catalog the way the oracle's
@@ -17,15 +17,15 @@ func harnessCatalogJSON(profile string, sources []harnessSource) string {
 	var out strings.Builder
 	out.WriteString("{\n")
 	out.WriteString("  \"schemaVersion\": 1,\n")
-	out.WriteString("  \"profile\": " + domain.Quote(profile) + ",\n")
+	out.WriteString("  \"profile\": " + repository.Quote(profile) + ",\n")
 	out.WriteString("  \"sources\": [")
 	if len(sources) != 0 {
 		out.WriteString("\n")
 		for i, source := range sources {
 			out.WriteString("    {\n")
-			out.WriteString("      \"id\": " + domain.Quote(source.id) + ",\n")
-			out.WriteString("      \"path\": " + domain.Quote(source.path) + ",\n")
-			out.WriteString("      \"digest\": " + domain.Quote(source.digest) + "\n")
+			out.WriteString("      \"id\": " + repository.Quote(source.id) + ",\n")
+			out.WriteString("      \"path\": " + repository.Quote(source.path) + ",\n")
+			out.WriteString("      \"digest\": " + repository.Quote(source.digest) + "\n")
 			if i+1 < len(sources) {
 				out.WriteString("    },\n")
 			} else {
@@ -62,7 +62,7 @@ func harnessProvenanceJSON(profile string, sources []harnessSource, resolved map
 	out.WriteString(strings.TrimSuffix(body, "\n") + ",\n")
 	out.WriteString("  \"resolvedModels\": {\n")
 	for i, name := range names {
-		out.WriteString("    " + domain.Quote(name) + ": " + domain.Quote(resolved[name]))
+		out.WriteString("    " + repository.Quote(name) + ": " + repository.Quote(resolved[name]))
 		if i+1 < len(names) {
 			out.WriteString(",")
 		}

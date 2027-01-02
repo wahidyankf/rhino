@@ -8,7 +8,7 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/wahidyankf/rhino/internal/domain"
+	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
 // harnessASCIILetter reports whether a rune is an ASCII letter.
@@ -32,7 +32,7 @@ func harnessOutside(extra string) func(rune) bool {
 func quoteList(values []string) string {
 	quoted := make([]string, 0, len(values))
 	for _, value := range values {
-		quoted = append(quoted, domain.Quote(value))
+		quoted = append(quoted, repository.Quote(value))
 	}
 	return strings.Join(quoted, ",")
 }

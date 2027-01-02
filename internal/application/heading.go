@@ -8,7 +8,7 @@ import (
 	"unicode"
 
 	"github.com/wahidyankf/rhino/internal/application/config"
-	"github.com/wahidyankf/rhino/internal/domain"
+	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
 // headingRules is the repository's two rules: whether a governed document
@@ -36,14 +36,14 @@ func checkHeadings(document *config.Document, tree Tree) *Report {
 	}
 	rules, refusal := decodeHeading(mapping)
 	if refusal != nil {
-		return headingRefused(domain.ConfigUnusable, refusal.Error())
+		return headingRefused(repository.ConfigUnusable, refusal.Error())
 	}
 	if err := compileGlobs(rules.surfaces); err != nil {
-		return headingRefused(domain.ConfigUnusable, "md-heading-hierarchy.surfaces: "+err.Error())
+		return headingRefused(repository.ConfigUnusable, "md-heading-hierarchy.surfaces: "+err.Error())
 	}
 	shared, err := document.ScanExcludeDirectories()
 	if err != nil {
-		return headingRefused(domain.ConfigUnusable, err.Error())
+		return headingRefused(repository.ConfigUnusable, err.Error())
 	}
 	files, surfaceErr := surfaceFiles(tree, rules.surfaces, shared)
 	if surfaceErr != nil {
@@ -53,7 +53,7 @@ func checkHeadings(document *config.Document, tree Tree) *Report {
 	for _, file := range files {
 		text, governed, unreadable := governedText(tree, file, rules.surfaces)
 		if unreadable != "" {
-			return headingRefused(domain.FileUnreadable, unreadable)
+			return headingRefused(repository.FileUnreadable, unreadable)
 		}
 		if governed < 0 {
 			continue
@@ -225,7 +225,7 @@ func fenceOf(line string) (rune, int) {
 }
 
 // headingRefused is a heading hierarchy run that did not happen.
-func headingRefused(code domain.ErrorCode, reason string) *Report {
+func headingRefused(code repository.ErrorCode, reason string) *Report {
 	report := NewReport(validatorHeadingHierarchy, subjectFile)
 	report.Refusal = &reason
 	report.RefusalCode = code

@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"github.com/wahidyankf/rhino/internal/application/config"
-	"github.com/wahidyankf/rhino/internal/domain"
+	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
 // desiredEnv renders KEY=value lines in manifest order under the header. Each
@@ -29,7 +29,7 @@ func (t *transfer) desiredEnv(entry config.VaultEntry) (string, []transferFindin
 		}
 		if strings.ContainsAny(item.Password, "\r\n") {
 			return "", nil, &vaultFailure{
-				code:    domain.VaultRefused,
+				code:    repository.VaultRefused,
 				message: "the vault holds a value of `" + key.Key + "` that an env file cannot hold on one line",
 			}
 		}
@@ -138,7 +138,7 @@ func envValues(entry config.VaultEntry, text string) (map[string]string, *vaultF
 	values, bad := parseEnvDialect(text)
 	if bad > 0 {
 		return nil, &vaultFailure{
-			code:    domain.FileUnreadable,
+			code:    repository.FileUnreadable,
 			message: "`" + entry.Path + "` line " + strconv.Itoa(bad) + " is not an env line this build reads",
 		}
 	}

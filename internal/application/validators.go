@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/wahidyankf/rhino/internal/application/config"
-	"github.com/wahidyankf/rhino/internal/domain"
+	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
 // emojiBlock is one code-point range the emoji prohibition covers. The
@@ -45,24 +45,24 @@ func checkEmoji(document *config.Document, tree Tree) *Report {
 	}
 	globs, found := emojiGlobs(mapping)
 	if !found {
-		return emojiRefused(domain.ConfigUnusable,
+		return emojiRefused(repository.ConfigUnusable,
 			"convention-emoji.prohibited names no glob")
 	}
 	// The prohibited surfaces select from the shared corpus, the way the
 	// oracle's surface walk drops shared-excluded directories first.
 	shared, scanErr := document.ScanExcludeDirectories()
 	if scanErr != nil {
-		return emojiRefused(domain.ConfigUnusable, scanErr.Error())
+		return emojiRefused(repository.ConfigUnusable, scanErr.Error())
 	}
 	selected, err := Select(scanFiles(tree.Files(), shared), "convention-emoji.prohibited", globs)
 	if err != nil {
-		return emojiRefused(domain.ConfigUnusable, err.Error())
+		return emojiRefused(repository.ConfigUnusable, err.Error())
 	}
 	report := NewReport(validatorEmoji, subjectFile)
 	for _, path := range selected {
 		text, missing, refusal := readSelected(tree, path, path)
 		if refusal != "" {
-			return emojiRefused(domain.FileUnreadable, refusal)
+			return emojiRefused(repository.FileUnreadable, refusal)
 		}
 		if missing {
 			continue
@@ -116,7 +116,7 @@ func emojiFindings(path, text string) []Finding {
 }
 
 // emojiRefused is an emoji run that did not happen.
-func emojiRefused(code domain.ErrorCode, reason string) *Report {
+func emojiRefused(code repository.ErrorCode, reason string) *Report {
 	report := NewReport(validatorEmoji, subjectFile)
 	report.Refusal = &reason
 	report.RefusalCode = code

@@ -9,6 +9,7 @@ import (
 
 	"github.com/wahidyankf/rhino/internal/application/config"
 	"github.com/wahidyankf/rhino/internal/domain"
+	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
 // Format re-exports the domain format at the consumer boundary.
@@ -124,7 +125,7 @@ type Parsed struct {
 
 // RefusalError is why an invocation cannot run.
 type RefusalError struct {
-	Code    domain.ErrorCode
+	Code    repository.ErrorCode
 	Message string
 	Format  Format
 }
@@ -152,7 +153,7 @@ func Parse(args []string) (Parsed, *RefusalError) {
 	leaves := Leaves()
 	index := slices.IndexFunc(leaves, func(leaf Leaf) bool { return equalPath(leaf.Path, path) })
 	if index < 0 {
-		return Parsed{}, &RefusalError{Code: domain.ArgsUnrecognized, Message: unrecognized(path), Format: flags.seen()}
+		return Parsed{}, &RefusalError{Code: repository.ArgsUnrecognized, Message: unrecognized(path), Format: flags.seen()}
 	}
 	leaf := &leaves[index]
 	resolved, refusal := flags.resolvedFormat()
@@ -199,7 +200,7 @@ func (flags *parsedFlags) commandPath() []string {
 func (flags *parsedFlags) help(path []string) (Parsed, *RefusalError) {
 	text, ok := HelpFor(path)
 	if !ok {
-		return Parsed{}, &RefusalError{Code: domain.ArgsUnrecognized, Message: unrecognized(path), Format: flags.seen()}
+		return Parsed{}, &RefusalError{Code: repository.ArgsUnrecognized, Message: unrecognized(path), Format: flags.seen()}
 	}
 	return Parsed{Help: &Help{Text: text}}, nil
 }
@@ -282,7 +283,7 @@ func (flags *parsedFlags) read(args []string) *RefusalError {
 			index++
 			*list = append(*list, value)
 		case strings.HasPrefix(arg, "-"):
-			return &RefusalError{Code: domain.ArgsUnrecognized, Message: "unrecognized option `" + arg + "`", Format: flags.seen()}
+			return &RefusalError{Code: repository.ArgsUnrecognized, Message: "unrecognized option `" + arg + "`", Format: flags.seen()}
 		default:
 			flags.path = append(flags.path, arg)
 		}
@@ -293,7 +294,7 @@ func (flags *parsedFlags) read(args []string) *RefusalError {
 // valueAfter reads the value that follows the flag at index.
 func (flags *parsedFlags) valueAfter(args []string, index int, arg string) (string, *RefusalError) {
 	if index+1 >= len(args) {
-		return "", &RefusalError{Code: domain.ArgsIncomplete, Message: "`" + arg + "` needs a value", Format: flags.seen()}
+		return "", &RefusalError{Code: repository.ArgsIncomplete, Message: "`" + arg + "` needs a value", Format: flags.seen()}
 	}
 	return args[index+1], nil
 }
@@ -310,7 +311,7 @@ func (flags *parsedFlags) resolvedFormat() (Format, *RefusalError) {
 		return JSON, nil
 	}
 	return Text, &RefusalError{
-		Code:    domain.ArgsUnrecognized,
+		Code:    repository.ArgsUnrecognized,
 		Message: "`--output " + *flags.format + "` is not a format this build writes; expected `text` or `json`",
 		Format:  partialFormat(nil, flags.jsonFlag),
 	}
@@ -348,7 +349,7 @@ func (flags *parsedFlags) refuseUnaccepted(leaf *Leaf, resolved Format) *Refusal
 	for _, check := range checks {
 		if check.given && !accepted[check.flag] {
 			return &RefusalError{
-				Code:    domain.ArgsUnrecognized,
+				Code:    repository.ArgsUnrecognized,
 				Message: "`" + check.name + "` is not accepted by `" + strings.Join(leaf.Path, " ") + "`",
 				Format:  resolved,
 			}
@@ -376,7 +377,7 @@ func (flags *parsedFlags) refuseEscapes(_ *Leaf, resolved Format) *RefusalError 
 	for _, selected := range selections {
 		if reason := notRepositoryRelative(selected.value); reason != "" {
 			return &RefusalError{
-				Code:    domain.PathEscapesRoot,
+				Code:    repository.PathEscapesRoot,
 				Message: "`" + selected.flag + " " + selected.value + "` " + reason, Format: resolved,
 			}
 		}
@@ -388,13 +389,13 @@ func (flags *parsedFlags) refuseEscapes(_ *Leaf, resolved Format) *RefusalError 
 func (flags *parsedFlags) refuseConflicts(_ *Leaf, resolved Format) *RefusalError {
 	if flags.jsonFlag && flags.format != nil && resolved == Text {
 		return &RefusalError{
-			Code:    domain.ArgsIncomplete,
+			Code:    repository.ArgsIncomplete,
 			Message: "`--json` and `--output text` ask for different things", Format: resolved,
 		}
 	}
 	if (flags.base != nil) != (flags.head != nil) {
 		return &RefusalError{
-			Code:    domain.ArgsIncomplete,
+			Code:    repository.ArgsIncomplete,
 			Message: "`--base` and `--head` must be supplied together", Format: resolved,
 		}
 	}
@@ -422,7 +423,7 @@ func (flags *parsedFlags) refuseGateSurface(leaf *Leaf, resolved Format) *Refusa
 	}
 	for _, rule := range rules {
 		if rule.given && selected != rule.surface {
-			return &RefusalError{Code: domain.ArgsIncomplete, Message: rule.message, Format: resolved}
+			return &RefusalError{Code: repository.ArgsIncomplete, Message: rule.message, Format: resolved}
 		}
 	}
 	return nil

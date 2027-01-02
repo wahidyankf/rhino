@@ -10,7 +10,7 @@ import (
 	"strings"
 
 	"github.com/wahidyankf/rhino/internal/application/config"
-	"github.com/wahidyankf/rhino/internal/domain"
+	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
 // gateRunCall matches one `gate run --surface <name>` call on a line.
@@ -141,7 +141,7 @@ func (s *wiringScan) scanWorkflows(tree Tree, paths []string) *ruleFault {
 		}
 		workflow, err := config.ParseWorkflow(text)
 		if err != nil {
-			return &ruleFault{code: domain.FileUnreadable, reason: path + ": holds no readable YAML: " + err.Error()}
+			return &ruleFault{code: repository.FileUnreadable, reason: path + ": holds no readable YAML: " + err.Error()}
 		}
 		s.scanned = append(s.scanned, path)
 		s.scanWorkflow(path, workflow)

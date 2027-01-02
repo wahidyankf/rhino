@@ -12,7 +12,7 @@ import (
 	"strings"
 
 	"github.com/wahidyankf/rhino/internal/application"
-	"github.com/wahidyankf/rhino/internal/domain"
+	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
 // BitwardenVault is the one adapter that starts the Bitwarden CLI, bw. It is
@@ -367,9 +367,9 @@ func bitwardenPath() (string, *application.VaultFault) {
 		return "", vaultUnavailable(reasonNoExecutable)
 	}
 	if bitwardenNotExecutableOnPath() {
-		return "", &application.VaultFault{Code: domain.VaultUnavailable, Reason: reasonNotExecutable, Exit: statusChildNotExecutable}
+		return "", &application.VaultFault{Code: repository.VaultUnavailable, Reason: reasonNotExecutable, Exit: statusChildNotExecutable}
 	}
-	return "", &application.VaultFault{Code: domain.VaultUnavailable, Reason: reasonNoExecutable, Exit: statusChildNotFound}
+	return "", &application.VaultFault{Code: repository.VaultUnavailable, Reason: reasonNoExecutable, Exit: statusChildNotFound}
 }
 
 // bitwardenNotExecutableOnPath reports whether a PATH entry holds a bw that
@@ -442,9 +442,9 @@ func decodeStrict(data []byte, target any) error {
 }
 
 func vaultUnavailable(reason string) *application.VaultFault {
-	return &application.VaultFault{Code: domain.VaultUnavailable, Reason: reason}
+	return &application.VaultFault{Code: repository.VaultUnavailable, Reason: reason}
 }
 
 func vaultRefused(reason string) *application.VaultFault {
-	return &application.VaultFault{Code: domain.VaultRefused, Reason: reason}
+	return &application.VaultFault{Code: repository.VaultRefused, Reason: reason}
 }

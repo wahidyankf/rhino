@@ -39,11 +39,11 @@ func TestReportCarriesNotesAndMeasurements(t *testing.T) {
 		Key   string
 		Value int
 	}{Key: "lines", Value: 3})
-	text := report.finish()
+	text := reportText(report)
 	if !strings.Contains(text.Stdout, "[sample] one note\n") {
 		t.Fatalf("note missing from the text summary: %q", text.Stdout)
 	}
-	document := report.asJSON()
+	document := reportJSON(report)
 	if !strings.Contains(document.Stdout, `"one note"`) || !strings.Contains(document.Stdout, `"lines":3`) {
 		t.Fatalf("note or measurement missing from the JSON document: %q", document.Stdout)
 	}

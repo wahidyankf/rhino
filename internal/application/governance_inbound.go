@@ -6,25 +6,25 @@ package application
 import "github.com/wahidyankf/rhino/internal/application/config"
 
 func directoryMapValidate(document *config.Document, tree Tree, format Format, directory *string) Outcome {
-	return checkDirectoryMap(document, tree, directory).Render(format)
+	return Render(checkDirectoryMap(document, tree, directory), format)
 }
 
 func layersValidate(document *config.Document, tree Tree, format Format) Outcome {
-	return checkLayers(document, tree).Render(format)
+	return Render(checkLayers(document, tree), format)
 }
 
 func qualityGatesValidate(document *config.Document, tree Tree, format Format) Outcome {
-	return checkQualityGates(document, tree).Render(format)
+	return Render(checkQualityGates(document, tree), format)
 }
 
 func traceabilityValidate(document *config.Document, tree Tree, format Format) Outcome {
-	return checkTraceability(document, tree).Render(format)
+	return Render(checkTraceability(document, tree), format)
 }
 
 func vendorValidate(document *config.Document, tree Tree, format Format) Outcome {
-	return checkVendor(document, tree).Render(format)
+	return Render(checkVendor(document, tree), format)
 }
 
 func wordBudgetValidate(document *config.Document, tree Tree, format Format) Outcome {
-	return checkWordBudget(document, tree).Render(format)
+	return Render(checkWordBudget(document, tree), format)
 }

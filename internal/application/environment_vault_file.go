@@ -10,7 +10,7 @@ import (
 	"strings"
 
 	"github.com/wahidyankf/rhino/internal/application/config"
-	"github.com/wahidyankf/rhino/internal/domain"
+	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
 // envGeneration is the tail of a generation attachment name: g and a canonical
@@ -132,7 +132,7 @@ func storeGeneration(vault SecretVault, itemID, base string, generation int, con
 	if !bytes.Equal(stored, contents) {
 		_ = vault.DeleteAttachment(itemID, attachment.ID)
 		return &vaultFailure{
-			code:    domain.VaultRefused,
+			code:    repository.VaultRefused,
 			message: "the uploaded `" + base + "` did not verify; the previous generations are kept",
 		}
 	}

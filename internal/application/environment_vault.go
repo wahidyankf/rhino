@@ -12,7 +12,7 @@ import (
 	"strings"
 
 	"github.com/wahidyankf/rhino/internal/application/config"
-	"github.com/wahidyankf/rhino/internal/domain"
+	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
 // vaultChecks runs the vault rules when a manifest is declared. An undeclared
@@ -45,7 +45,7 @@ func vaultChecks(document *config.Document, tree Tree) ([]environmentFinding, in
 func vaultManifest(document *config.Document) (*config.VaultManifest, *vaultFailure) {
 	manifest, err := document.Vault()
 	if err != nil {
-		return nil, &vaultFailure{code: domain.ConfigUnusable, message: "environment vault: " + err.Error()}
+		return nil, &vaultFailure{code: repository.ConfigUnusable, message: "environment vault: " + err.Error()}
 	}
 	return manifest, nil
 }
@@ -347,7 +347,7 @@ func (r *vaultRules) checkGitHub() *vaultFailure {
 		text, readErr := r.tree.Read(path)
 		if readErr != nil {
 			return &vaultFailure{
-				code:    domain.FileUnreadable,
+				code:    repository.FileUnreadable,
 				message: "environment vault workflow `" + path + "` could not be read: " + readErr.Reason,
 			}
 		}

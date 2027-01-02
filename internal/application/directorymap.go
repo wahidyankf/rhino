@@ -12,7 +12,7 @@ import (
 	"strings"
 
 	"github.com/wahidyankf/rhino/internal/application/config"
-	"github.com/wahidyankf/rhino/internal/domain"
+	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
 // directoryMapSection is the one section a mapped README must carry.
@@ -30,14 +30,14 @@ func checkDirectoryMap(document *config.Document, tree Tree, directory *string) 
 	}
 	trees, refusal := decodeDirectoryMap(mapping)
 	if refusal != nil {
-		return directoryMapRefused(domain.ConfigUnusable, refusal.Error())
+		return directoryMapRefused(repository.ConfigUnusable, refusal.Error())
 	}
 	if code, reason := directoryMapTreesRefusal(tree, trees); reason != "" {
 		return directoryMapRefused(code, reason)
 	}
 	skipped, err := document.ScanExcludeDirectories()
 	if err != nil {
-		return directoryMapRefused(domain.ConfigUnusable, err.Error())
+		return directoryMapRefused(repository.ConfigUnusable, err.Error())
 	}
 	selected := trees
 	if directory != nil {
@@ -51,7 +51,7 @@ func checkDirectoryMap(document *config.Document, tree Tree, directory *string) 
 		for _, subdirectory := range directoryMapDirectories(tree.Files(), skipped, path) {
 			report.Inspected++
 			if reason := directoryMapInspect(tree, subdirectory, report); reason != nil {
-				return directoryMapRefused(domain.FileUnreadable, reason.Error())
+				return directoryMapRefused(repository.FileUnreadable, reason.Error())
 			}
 		}
 	}
@@ -61,17 +61,17 @@ func checkDirectoryMap(document *config.Document, tree Tree, directory *string) 
 // directoryMapTreesRefusal refuses a declared tree outside the root, or
 // behind a link: that is not an absent tree, and skipping it would report a
 // clean map nobody inspected.
-func directoryMapTreesRefusal(tree Tree, trees []string) (domain.ErrorCode, string) {
+func directoryMapTreesRefusal(tree Tree, trees []string) (repository.ErrorCode, string) {
 	for _, declared := range trees {
 		if !isExactPath(declared) {
-			return domain.ConfigUnusable,
+			return repository.ConfigUnusable,
 				fmt.Sprintf("policies.governance.directory-map.trees: `%s` is not an exact repository-relative path", declared)
 		}
 		if tree.PassesThroughLink(declared) {
-			return domain.FileUnreadable, declared + ": passes through a symbolic link, which RHINO never follows"
+			return repository.FileUnreadable, declared + ": passes through a symbolic link, which RHINO never follows"
 		}
 	}
-	return domain.ConfigUnusable, ""
+	return repository.ConfigUnusable, ""
 }
 
 // directoryMapSelectionRefusal refuses a selected tree that is not a real
@@ -79,14 +79,14 @@ func directoryMapTreesRefusal(tree Tree, trees []string) (domain.ErrorCode, stri
 // to them: `--directory` naming nothing is a mistake in the invocation, and
 // reporting it as a clean walk of zero directories would be the wrong answer
 // to the wrong question.
-func directoryMapSelectionRefusal(tree Tree, directory string) (domain.ErrorCode, string) {
+func directoryMapSelectionRefusal(tree Tree, directory string) (repository.ErrorCode, string) {
 	if tree.PassesThroughLink(directory) {
-		return domain.PathEscapesRoot, directory + " passes through a symbolic link, which RHINO never follows"
+		return repository.PathEscapesRoot, directory + " passes through a symbolic link, which RHINO never follows"
 	}
 	if !tree.IsDirectory(directory) {
-		return domain.FileMissing, directory + " is not a directory in this repository"
+		return repository.FileMissing, directory + " is not a directory in this repository"
 	}
-	return domain.ConfigUnusable, ""
+	return repository.ConfigUnusable, ""
 }
 
 // decodeDirectoryMap projects the declared map trees. Unknown keys refuse:
@@ -322,7 +322,7 @@ func directoryMapSegments(path string) ([]string, bool) {
 }
 
 // directoryMapRefused is a directory map run that did not happen.
-func directoryMapRefused(code domain.ErrorCode, reason string) *Report {
+func directoryMapRefused(code repository.ErrorCode, reason string) *Report {
 	report := NewReport(validatorDirectoryMap, "directory")
 	report.Refusal = &reason
 	report.RefusalCode = code

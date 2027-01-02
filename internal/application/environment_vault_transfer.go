@@ -22,7 +22,7 @@ import (
 	"strconv"
 
 	"github.com/wahidyankf/rhino/internal/application/config"
-	"github.com/wahidyankf/rhino/internal/domain"
+	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
 // vaultHeader is the first line of every file pull writes.
@@ -151,7 +151,7 @@ func transferInputs(document *config.Document, ports VaultPorts, selected []stri
 	}
 	if manifest == nil {
 		return nil, nil, &vaultFailure{
-			code:    domain.ConfigUndeclared,
+			code:    repository.ConfigUndeclared,
 			message: "environment vault is not declared in repo-config.yml",
 		}
 	}
@@ -163,9 +163,9 @@ func transferInputs(document *config.Document, ports VaultPorts, selected []stri
 	case failure != nil:
 		return nil, nil, failure
 	case ports.Vault == nil:
-		return nil, nil, &vaultFailure{code: domain.VaultUnavailable, message: "no vault provider is wired into this run"}
+		return nil, nil, &vaultFailure{code: repository.VaultUnavailable, message: "no vault provider is wired into this run"}
 	case operation == vaultOperationPull && ports.Files == nil:
-		return nil, nil, &vaultFailure{code: domain.FileUnwritable, message: "no local file store is wired into this run"}
+		return nil, nil, &vaultFailure{code: repository.FileUnwritable, message: "no local file store is wired into this run"}
 	}
 	if failure = faultFailure(ports.Vault.Status(manifest.Server)); failure != nil {
 		return nil, nil, failure
@@ -182,7 +182,7 @@ func transferUsable(manifest *config.VaultManifest) *vaultFailure {
 	rules.checkItems()
 	if len(rules.found) > 0 {
 		return &vaultFailure{
-			code:    domain.ConfigUnusable,
+			code:    repository.ConfigUnusable,
 			message: "environment vault manifest breaks its rules; run `rhino env validate` to see which",
 		}
 	}
@@ -205,7 +205,7 @@ func selectVaultEntries(manifest *config.VaultManifest, selected []string) ([]co
 	for _, path := range selected {
 		if !vaultEntryNamed(manifest, path) {
 			return nil, &vaultFailure{
-				code:    domain.ConfigUndeclared,
+				code:    repository.ConfigUndeclared,
 				message: "`--entry " + path + "` names no declared vault entry",
 			}
 		}
@@ -272,7 +272,7 @@ func (t *transfer) apply() *vaultFailure {
 	for _, file := range t.writes {
 		if err := t.files.Write(t.tree.Root(), file); err != nil {
 			return &vaultFailure{
-				code:    domain.FileUnwritable,
+				code:    repository.FileUnwritable,
 				message: "cannot write `" + file.Path + "`: " + err.Error(),
 			}
 		}
@@ -414,7 +414,7 @@ func (t *transfer) lookup(name, kind string) (VaultItem, string, *vaultFailure) 
 func readablePassword(item VaultItem) *vaultFailure {
 	if item.NoPassword {
 		return &vaultFailure{
-			code:    domain.VaultRefused,
+			code:    repository.VaultRefused,
 			message: "the vault holds a login item with no password under a declared name; no value is read from it",
 		}
 	}
@@ -432,17 +432,17 @@ func (t *transfer) readLocal(path string) (localFile, *vaultFailure) {
 			return localFile{}, nil
 		case ReadEscapes:
 			return localFile{}, &vaultFailure{
-				code:    domain.PathEscapesRoot,
+				code:    repository.PathEscapesRoot,
 				message: "`" + path + "` crosses a symbolic link",
 			}
 		case ReadNotText:
 			return localFile{}, &vaultFailure{
-				code:    domain.FileUnreadable,
+				code:    repository.FileUnreadable,
 				message: "`" + path + "` holds no text",
 			}
 		default:
 			return localFile{}, &vaultFailure{
-				code:    domain.FileUnreadable,
+				code:    repository.FileUnreadable,
 				message: "`" + path + "` cannot be read: " + readErr.Reason,
 			}
 		}
@@ -450,14 +450,14 @@ func (t *transfer) readLocal(path string) (localFile, *vaultFailure) {
 	modes, ok := t.tree.(fileModeTree)
 	if !ok {
 		return localFile{}, &vaultFailure{
-			code:    domain.FileUnreadable,
+			code:    repository.FileUnreadable,
 			message: "this tree cannot report the mode of `" + path + "`",
 		}
 	}
 	mode, modeErr := modes.FileMode(path)
 	if modeErr != nil {
 		return localFile{}, &vaultFailure{
-			code:    domain.FileUnreadable,
+			code:    repository.FileUnreadable,
 			message: "`" + path + "` cannot be read: " + modeErr.Reason,
 		}
 	}

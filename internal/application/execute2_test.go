@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/wahidyankf/rhino/internal/application"
-	"github.com/wahidyankf/rhino/internal/domain"
+	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
 type stubLauncher struct {
@@ -173,7 +173,7 @@ func TestStructuralFindingsSortByPosition(t *testing.T) {
 		application.Finding{Kind: "b", Path: "a.md", Line: &line10, Column: &column, Field: &field, Message: "second"},
 		application.Finding{Kind: "a", Path: "a.md", Line: &line2, Column: &column, Field: &field, Message: "first"},
 	)
-	outcome := report.Render(application.Text)
+	outcome := application.Render(report, application.Text)
 	if outcome.ExitCode != 1 {
 		t.Fatalf("expected findings: %+v", outcome)
 	}
@@ -185,7 +185,7 @@ func TestStructuralFindingsSortByPosition(t *testing.T) {
 	if !strings.Contains(outcome.Stdout, "2 findings") {
 		t.Fatalf("summary missing: %q", outcome.Stdout)
 	}
-	json := report.Render(application.JSON)
+	json := application.Render(report, application.JSON)
 	if !strings.Contains(json.Stdout, "\"column\":3") || !strings.Contains(json.Stdout, "\"field\":\"title\"") {
 		t.Fatalf("structural json: %q", json.Stdout)
 	}
@@ -205,7 +205,7 @@ func TestStructuralFindingsBreakColumnAndFieldTies(t *testing.T) {
 		application.Finding{Kind: "b", Path: "a.md", Line: &line, Column: &column2, Field: &fieldB, Message: "second"},
 		application.Finding{Kind: "b", Path: "a.md", Line: &line, Column: &column2, Field: &fieldA, Message: "first"},
 	)
-	outcome := report.Render(application.Text)
+	outcome := application.Render(report, application.Text)
 	if outcome.ExitCode != 1 {
 		t.Fatalf("expected findings: %+v", outcome)
 	}
@@ -221,7 +221,7 @@ func TestStructuralFindingsBreakColumnAndFieldTies(t *testing.T) {
 	if narrow >= first || first >= second || second >= wide {
 		t.Fatalf("column and field ties out of order: %q", outcome.Stderr)
 	}
-	json := report.Render(application.JSON)
+	json := application.Render(report, application.JSON)
 	jsonNarrow := strings.Index(json.Stdout, "narrow")
 	jsonWide := strings.Index(json.Stdout, "wide")
 	if jsonNarrow < 0 || jsonWide < 0 || jsonNarrow > jsonWide {
@@ -232,13 +232,13 @@ func TestStructuralFindingsBreakColumnAndFieldTies(t *testing.T) {
 func TestErrorCodesCovered(t *testing.T) {
 	t.Parallel()
 
-	codes := []domain.ErrorCode{
-		domain.ArgsUnrecognized, domain.ArgsIncomplete, domain.InputUnreadable,
-		domain.RepositoryUnusable, domain.ConfigUnusable, domain.ConfigUndeclared,
-		domain.PathEscapesRoot, domain.FileMissing, domain.FileUnreadable,
-		domain.FileExists, domain.FileUnwritable, domain.GateChildNotFound,
-		domain.GateChildNotExecutable, domain.GateChildRefused, domain.GateUndeclared,
-		domain.ToolchainFailed, domain.ToolchainUndeclared, domain.HarnessRefused,
+	codes := []repository.ErrorCode{
+		repository.ArgsUnrecognized, repository.ArgsIncomplete, repository.InputUnreadable,
+		repository.RepositoryUnusable, repository.ConfigUnusable, repository.ConfigUndeclared,
+		repository.PathEscapesRoot, repository.FileMissing, repository.FileUnreadable,
+		repository.FileExists, repository.FileUnwritable, repository.GateChildNotFound,
+		repository.GateChildNotExecutable, repository.GateChildRefused, repository.GateUndeclared,
+		repository.ToolchainFailed, repository.ToolchainUndeclared, repository.HarnessRefused,
 	}
 	for _, code := range codes {
 		if !strings.HasPrefix(code.String(), "rhino.") {

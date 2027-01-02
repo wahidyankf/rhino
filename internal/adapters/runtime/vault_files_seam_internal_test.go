@@ -13,7 +13,7 @@ func vaultFile(name, contents string, replace bool) application.VaultFile {
 
 //nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestDiskVaultFileStoreWritesThroughATemporaryFile(t *testing.T) {
-	memFS := repository(&callLog{}, map[string]string{"keep": "old", "dir/x": "x"})
+	memFS := memRepository(&callLog{}, map[string]string{"keep": "old", "dir/x": "x"})
 	useDoubles(t, memFS, nil, nil)
 	store := DiskVaultFileStore{}
 	if err := store.Write("/repo", vaultFile("config/.env", "A=1", false)); err != nil {
@@ -52,7 +52,7 @@ func TestDiskVaultFileStoreRefusesEachUnsafeWrite(t *testing.T) {
 	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	for name, testCase := range cases {
 		t.Run(name, func(t *testing.T) {
-			m := repository(&callLog{}, map[string]string{"README.md": "r"})
+			m := memRepository(&callLog{}, map[string]string{"README.md": "r"})
 			if testCase.before != nil {
 				testCase.before(m)
 			}
@@ -70,7 +70,7 @@ func TestDiskVaultFileStoreLeavesTheTargetWhenAnyStepFails(t *testing.T) {
 	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	for _, step := range steps {
 		t.Run(step, func(t *testing.T) {
-			memFS := repository(&callLog{}, map[string]string{"keep": "old"})
+			memFS := memRepository(&callLog{}, map[string]string{"keep": "old"})
 			useDoubles(t, memFS, nil, nil)
 			store := DiskVaultFileStore{fail: func(name string) error {
 				if name == step {
@@ -97,7 +97,7 @@ func TestDiskVaultFileStoreSweepsEveryCall(t *testing.T) {
 	faultSweep(t, func(t *testing.T, log *callLog) func() error {
 		t.Helper()
 
-		useDoubles(t, repository(log, map[string]string{"keep": "old"}), nil, nil)
+		useDoubles(t, memRepository(log, map[string]string{"keep": "old"}), nil, nil)
 		return func() error { return (DiskVaultFileStore{}).Write("/repo", vaultFile("keep", "new", true)) }
 	}, "Lstat")
 }

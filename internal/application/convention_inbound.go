@@ -6,9 +6,9 @@ package application
 import "github.com/wahidyankf/rhino/internal/application/config"
 
 func emojiValidate(document *config.Document, tree Tree, format Format) Outcome {
-	return checkEmoji(document, tree).Render(format)
+	return Render(checkEmoji(document, tree), format)
 }
 
 func licenseValidate(document *config.Document, tree Tree, format Format) Outcome {
-	return checkLicense(document, tree).Render(format)
+	return Render(checkLicense(document, tree), format)
 }

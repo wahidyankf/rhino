@@ -14,7 +14,7 @@ import (
 	"strings"
 
 	"github.com/wahidyankf/rhino/internal/application/config"
-	"github.com/wahidyankf/rhino/internal/domain"
+	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
 // layerPolicy is the declared directory vocabulary and its required order.
@@ -33,13 +33,13 @@ func checkLayers(document *config.Document, tree Tree) *Report {
 	}
 	policy, refusal := decodeLayers(mapping)
 	if refusal != nil {
-		return layersRefused(domain.ConfigUnusable, refusal.Error())
+		return layersRefused(repository.ConfigUnusable, refusal.Error())
 	}
 	if reason := policy.namesReason(); reason != "" {
-		return layersRefused(domain.ConfigUnusable, reason)
+		return layersRefused(repository.ConfigUnusable, reason)
 	}
 	if tree.PassesThroughLink(policy.root) {
-		return layersRefused(domain.FileUnreadable,
+		return layersRefused(repository.FileUnreadable,
 			policy.root+": passes through a symbolic link, which RHINO never follows")
 	}
 	report := NewReport(validatorLayers, "governance directory")
@@ -209,7 +209,7 @@ func isLayerSimpleName(value string) bool {
 }
 
 // layersRefused is a layer run that did not happen.
-func layersRefused(code domain.ErrorCode, reason string) *Report {
+func layersRefused(code repository.ErrorCode, reason string) *Report {
 	report := NewReport(validatorLayers, "governance directory")
 	report.Refusal = &reason
 	report.RefusalCode = code

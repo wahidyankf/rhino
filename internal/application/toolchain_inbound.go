@@ -9,7 +9,7 @@ import (
 	"strings"
 
 	"github.com/wahidyankf/rhino/internal/application/config"
-	"github.com/wahidyankf/rhino/internal/domain"
+	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
 func toolchainValidate(document *config.Document, runner ToolchainRunner, format Format) Outcome {
@@ -44,7 +44,7 @@ func renderToolchainFindings(findings []toolchainFinding, format Format) Outcome
 		rendered := make([]string, 0, len(findings))
 		for _, found := range findings {
 			rendered = append(rendered, fmt.Sprintf("{\"rule\":%s,\"toolchain\":%s}",
-				domain.Quote(found.rule), domain.Quote(found.id)))
+				repository.Quote(found.rule), repository.Quote(found.id)))
 		}
 		return Outcome{ExitCode: 1, Stdout: fmt.Sprintf(
 			"{\"command\":\"toolchain-validate\",\"exitCode\":1,\"findings\":[%s],\"schemaVersion\":1}\n",

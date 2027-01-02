@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/wahidyankf/rhino/internal/application"
-	"github.com/wahidyankf/rhino/internal/domain"
+	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
 type memoryTree struct {
@@ -336,10 +336,10 @@ func TestParseCoversEveryLeaf(t *testing.T) {
 func TestParseRefusesUnknownCommandFlagAndLeafFlag(t *testing.T) {
 	t.Parallel()
 
-	if _, refusal := application.Parse(args("nope", "validate")); refusal == nil || refusal.Code != domain.ArgsUnrecognized {
+	if _, refusal := application.Parse(args("nope", "validate")); refusal == nil || refusal.Code != repository.ArgsUnrecognized {
 		t.Fatalf("unknown command was not refused as unrecognized: %+v", refusal)
 	}
-	if _, refusal := application.Parse(args("repo-config", "validate", "--no-such-flag")); refusal == nil || refusal.Code != domain.ArgsUnrecognized {
+	if _, refusal := application.Parse(args("repo-config", "validate", "--no-such-flag")); refusal == nil || refusal.Code != repository.ArgsUnrecognized {
 		t.Fatalf("unknown flag was not refused as unrecognized: %+v", refusal)
 	}
 	parsed, refusal := application.Parse(args("repo-config", "validate", "--file", "x.md"))
@@ -351,10 +351,10 @@ func TestParseRefusesUnknownCommandFlagAndLeafFlag(t *testing.T) {
 func TestParseRefusesContradictionsAndIncompleteRanges(t *testing.T) {
 	t.Parallel()
 
-	if _, refusal := application.Parse(args("--json", "--output", "text", "version")); refusal == nil || refusal.Code != domain.ArgsIncomplete {
+	if _, refusal := application.Parse(args("--json", "--output", "text", "version")); refusal == nil || refusal.Code != repository.ArgsIncomplete {
 		t.Fatalf("json contradiction was not refused: %+v", refusal)
 	}
-	if _, refusal := application.Parse(args("gate", "run", "--surface", "pull-request", "--base", "a")); refusal == nil || refusal.Code != domain.ArgsIncomplete {
+	if _, refusal := application.Parse(args("gate", "run", "--surface", "pull-request", "--base", "a")); refusal == nil || refusal.Code != repository.ArgsIncomplete {
 		t.Fatalf("half range was not refused: %+v", refusal)
 	}
 	if _, refusal := application.Parse(args("gate", "run", "--surface", "commit-msg", "--message-file", "m", "--push-updates-stdin")); refusal == nil {

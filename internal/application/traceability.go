@@ -13,7 +13,7 @@ import (
 	"sort"
 
 	"github.com/wahidyankf/rhino/internal/application/config"
-	"github.com/wahidyankf/rhino/internal/domain"
+	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
 // traceabilityArtifact pairs a simple identifier with the exact path it claims.
@@ -37,16 +37,16 @@ func checkTraceability(document *config.Document, tree Tree) *Report {
 	}
 	artifacts, relationships, refusal := decodeTraceability(mapping)
 	if refusal != nil {
-		return traceabilityRefused(domain.ConfigUnusable, refusal.Error())
+		return traceabilityRefused(repository.ConfigUnusable, refusal.Error())
 	}
 	byID, reason := traceabilityArtifacts(artifacts, relationships)
 	if reason != "" {
-		return traceabilityRefused(domain.ConfigUnusable, reason)
+		return traceabilityRefused(repository.ConfigUnusable, reason)
 	}
 	report := NewReport(validatorTraceability, "artifact")
 	contents, unreadable := readTraceabilityArtifacts(tree, byID, report)
 	if unreadable != "" {
-		return traceabilityRefused(domain.FileUnreadable, unreadable)
+		return traceabilityRefused(repository.FileUnreadable, unreadable)
 	}
 	for _, relationship := range relationships {
 		source := byID[relationship.from]
@@ -199,7 +199,7 @@ func decodeTraceabilityRelationships(mapping map[string]any) ([]traceabilityRela
 }
 
 // traceabilityRefused is a traceability run that did not happen.
-func traceabilityRefused(code domain.ErrorCode, reason string) *Report {
+func traceabilityRefused(code repository.ErrorCode, reason string) *Report {
 	report := NewReport(validatorTraceability, "artifact")
 	report.Refusal = &reason
 	report.RefusalCode = code

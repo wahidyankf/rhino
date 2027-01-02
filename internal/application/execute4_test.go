@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/wahidyankf/rhino/internal/application"
-	"github.com/wahidyankf/rhino/internal/domain"
+	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
 func TestParseValueAndScopeEdges(t *testing.T) {
@@ -32,7 +32,7 @@ func checkParseValueEdges(t *testing.T) {
 		{"--base", "a", "gate", "run"},
 		{"--head", "b", "gate", "run"},
 	} {
-		if _, refusal := application.Parse(args(cmd...)); refusal == nil || refusal.Code != domain.ArgsIncomplete {
+		if _, refusal := application.Parse(args(cmd...)); refusal == nil || refusal.Code != repository.ArgsIncomplete {
 			t.Fatalf("%v: expected incomplete, got %+v", cmd, refusal)
 		}
 	}
@@ -64,7 +64,7 @@ func checkParseScopeEdges(t *testing.T) {
 		{"md", "mermaid", "validate", "--file", "/abs"},
 		{"md", "mermaid", "validate", "--file", "../up"},
 	} {
-		if _, refusal := application.Parse(args(cmd...)); refusal == nil || refusal.Code != domain.PathEscapesRoot {
+		if _, refusal := application.Parse(args(cmd...)); refusal == nil || refusal.Code != repository.PathEscapesRoot {
 			t.Fatalf("%v: expected escapes-root, got %+v", cmd, refusal)
 		}
 	}

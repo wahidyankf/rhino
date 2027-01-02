@@ -9,6 +9,7 @@ import (
 
 	"github.com/wahidyankf/rhino/internal/application/config"
 	"github.com/wahidyankf/rhino/internal/domain"
+	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
 func gateList(document *config.Document, format Format) Outcome {
@@ -20,7 +21,7 @@ func gateList(document *config.Document, format Format) Outcome {
 		rendered := make([]string, 0, len(surfaces))
 		for _, surface := range surfaces {
 			rendered = append(rendered, fmt.Sprintf("{\"surface\":%s,\"gates\":%s}",
-				domain.Quote(surface.name), quotedArray(surface.gates)))
+				repository.Quote(surface.name), quotedArray(surface.gates)))
 		}
 		return Clean(fmt.Sprintf("{\"schemaVersion\":1,\"command\":[\"gate\",\"list\"],\"result\":\"clean\",\"surfaces\":[%s]}\n",
 			strings.Join(rendered, ",")))
@@ -117,11 +118,11 @@ func renderGateRefusal(refused *gateRefusal, format Format) Outcome {
 }
 
 // gateRefusalStatus is the exit status a refusal code ends with.
-func gateRefusalStatus(code domain.ErrorCode) int {
-	if code == domain.GateChildNotFound {
+func gateRefusalStatus(code repository.ErrorCode) int {
+	if code == repository.GateChildNotFound {
 		return ExitNotFound
 	}
-	if code == domain.GateChildNotExecutable {
+	if code == repository.GateChildNotExecutable {
 		return ExitNotExecutable
 	}
 	return ExitRefused
@@ -139,15 +140,15 @@ func gateRunDocument(result string, code int, surface string, completed, changes
 	}
 	return fmt.Sprintf(
 		"{\"changes\":%s,\"command\":[\"gate\",\"run\"],\"completed\":%s,\"findings\":[],\"metadata\":{\"gates\":%s},\"result\":%s,\"schemaVersion\":1,\"summary\":{\"changed\":%d,\"findings\":%d,\"scanned\":%d},\"surface\":%s}\n",
-		quotedArray(changes), quotedArray(completed), quotedArray(completed), domain.Quote(result),
-		len(changes), findings, len(completed), domain.Quote(surface))
+		quotedArray(changes), quotedArray(completed), quotedArray(completed), repository.Quote(result),
+		len(changes), findings, len(completed), repository.Quote(surface))
 }
 
 // quotedArray renders a JSON array of strings, empty as `[]`.
 func quotedArray(values []string) string {
 	quoted := make([]string, 0, len(values))
 	for _, value := range values {
-		quoted = append(quoted, domain.Quote(value))
+		quoted = append(quoted, repository.Quote(value))
 	}
 	return "[" + strings.Join(quoted, ",") + "]"
 }

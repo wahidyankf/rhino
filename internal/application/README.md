@@ -1,11 +1,11 @@
 # application
 
 The invocation contract: the closed command table and parser (`cli.go`), execution and dispatch (`execute.go`), the
-shared report shape (`report.go`), path selection (`scan.go`), and validator cores (`validators.go` for emoji,
-`naming.go` for filenames, `frontmatter.go` for front matter, `heading.go` for heading hierarchy, `link.go` for internal
-links, `mermaid.go` for diagrams, `metadata.go` for path-selected metadata schemas, `readmeindex.go` for README index
-completeness, `license.go` for configured license paths, identifiers, and digests, `vendor.go` for declared portable
-roots, forbidden terms, and exact exceptions, `layers.go` for declared governance layers and their categories,
+rendering of the kernel's report (`report.go`), path selection (`scan.go`), and validator cores (`validators.go` for
+emoji, `naming.go` for filenames, `frontmatter.go` for front matter, `heading.go` for heading hierarchy, `link.go` for
+internal links, `mermaid.go` for diagrams, `metadata.go` for path-selected metadata schemas, `readmeindex.go` for README
+index completeness, `license.go` for configured license paths, identifiers, and digests, `vendor.go` for declared
+portable roots, forbidden terms, and exact exceptions, `layers.go` for declared governance layers and their categories,
 `traceability.go` for declared artifacts and their declared local links, `qualitygates.go` for the declared quality-gate
 layout, headings, verdicts, and cycle ceiling, `wordbudget.go` for declared surfaces against their declared word
 budgets, `directorymap.go` for the declared directory-map trees and their sibling-covering README maps, `environment.go`

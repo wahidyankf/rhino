@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	"github.com/wahidyankf/rhino/internal/application/config"
-	"github.com/wahidyankf/rhino/internal/domain"
+	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
 // The six vault rule names are public once released, so they are fixed here.
@@ -45,14 +45,14 @@ var (
 // it ends with when that is not 2: a Bitwarden executable that is absent or cannot
 // run ends with 127 or 126. Zero means 2.
 type vaultFailure struct {
-	code    domain.ErrorCode
+	code    repository.ErrorCode
 	message string
 	exit    int
 }
 
 // nameRefusal is the refusal for a check that cannot read the Git names it needs.
 func nameRefusal(reason string) *vaultFailure {
-	return &vaultFailure{code: domain.RepositoryUnusable, message: "environment vault check refused: " + reason}
+	return &vaultFailure{code: repository.RepositoryUnusable, message: "environment vault check refused: " + reason}
 }
 
 // claims reports whether one declared path covers path: an exact match, or a

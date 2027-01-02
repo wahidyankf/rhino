@@ -11,7 +11,7 @@ import (
 	"strings"
 
 	"github.com/wahidyankf/rhino/internal/application/config"
-	"github.com/wahidyankf/rhino/internal/domain"
+	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
 // behaviourRules lists the rule identifiers in order.
@@ -68,7 +68,7 @@ func checkBehaviourCoverage(document *config.Document, tree Tree, rules *string)
 	enabled, refusal := selectedRules(rules)
 	if refusal != "" {
 		report := Refuse("behaviour-coverage", refusal)
-		report.RefusalCode = domain.ArgsUnrecognized
+		report.RefusalCode = repository.ArgsUnrecognized
 		return report
 	}
 	excluded, err := document.ScanExcludeDirectories()
@@ -121,7 +121,7 @@ func readBehaviour(behaviour *config.Behaviour, tree Tree, files []string) (*beh
 	}
 	for _, glob := range globs {
 		if _, err := Match(glob, ""); err != nil {
-			return corpus, &ruleFault{code: domain.ConfigUnusable, reason: config.Path + ": policies.behaviour: " + err.Error()}
+			return corpus, &ruleFault{code: repository.ConfigUnusable, reason: config.Path + ": policies.behaviour: " + err.Error()}
 		}
 	}
 	if fault := corpus.readFeatures(behaviour, tree, files); fault != nil {
@@ -156,7 +156,7 @@ func (corpus *behaviourCorpus) readFeatures(behaviour *config.Behaviour, tree Tr
 		}
 		feature := parseFeature(path, text)
 		if !feature.HasFeature {
-			return &ruleFault{code: domain.FileUnreadable, reason: path + ": holds no Feature line"}
+			return &ruleFault{code: repository.FileUnreadable, reason: path + ": holds no Feature line"}
 		}
 		corpus.corpora = append(corpus.corpora, feature)
 		corpus.scanned = append(corpus.scanned, path)

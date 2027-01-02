@@ -9,7 +9,7 @@ import (
 	"strings"
 
 	"github.com/wahidyankf/rhino/internal/application/config"
-	"github.com/wahidyankf/rhino/internal/domain"
+	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
 func harnessValidate(document *config.Document, tree Tree, format Format) Outcome {
@@ -68,7 +68,7 @@ func harnessAnnotated(outcome Outcome, warnings, notes []string) Outcome {
 func harnessClean(format Format, message string) Outcome {
 	if format == JSON {
 		return Clean(fmt.Sprintf("{\"schemaVersion\":1,\"command\":\"harness-adapters\",\"status\":\"clean\",\"message\":%s}\n",
-			domain.Quote(message)))
+			repository.Quote(message)))
 	}
 	return Clean("[harness-adapters] " + message + "\n")
 }
@@ -78,7 +78,7 @@ func harnessFindings(format Format, differences []string) Outcome {
 	if format == JSON {
 		quoted := make([]string, 0, len(differences))
 		for _, difference := range differences {
-			quoted = append(quoted, domain.Quote(difference))
+			quoted = append(quoted, repository.Quote(difference))
 		}
 		return Outcome{ExitCode: 1, Stdout: fmt.Sprintf(
 			"{\"schemaVersion\":1,\"command\":\"harness-adapters\",\"status\":\"findings\",\"findings\":[%s]}\n",
@@ -202,7 +202,7 @@ func contextJSON(view contextView) Outcome {
 	}
 	body, err := json.Marshal(document)
 	if err != nil {
-		return RefuseWith(JSON, domain.RepositoryUnusable, "context list cannot render its listing")
+		return RefuseWith(JSON, repository.RepositoryUnusable, "context list cannot render its listing")
 	}
 	return Clean(string(body) + "\n")
 }

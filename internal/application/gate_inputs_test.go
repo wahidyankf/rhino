@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/wahidyankf/rhino/internal/application"
-	"github.com/wahidyankf/rhino/internal/domain"
+	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
 const commitMsgGateConfig = "schema: rhino/repo-config/v2\ngates:\n  entries:\n    - id: msg-check\n      type: check\n      inputs:\n        message: { kind: commit-message }\n      command:\n        executable: ./check\n        args:\n          - { input: message.text, expand: single }\n        environment:\n          CHECK_MESSAGE: { input: message.text }\n      run-on:\n        commit-msg:\n          bind:\n            message: { source: hook-message-file }\n        pull-request:\n          bind:\n            message: { source: explicit-range, range: explicit }\n  composition:\n    pull-request:\n      relation: exact\n"
@@ -615,7 +615,7 @@ func TestGateRunCommitRangeExplicit(t *testing.T) {
 func TestGateRunInputCodesAreNamespaced(t *testing.T) {
 	t.Parallel()
 
-	for _, code := range []domain.ErrorCode{domain.ArgsIncomplete, domain.ArgsUnrecognized, domain.InputUnreadable, domain.RepositoryUnusable, domain.ConfigUnusable, domain.FileMissing, domain.FileUnreadable} {
+	for _, code := range []repository.ErrorCode{repository.ArgsIncomplete, repository.ArgsUnrecognized, repository.InputUnreadable, repository.RepositoryUnusable, repository.ConfigUnusable, repository.FileMissing, repository.FileUnreadable} {
 		if !strings.HasPrefix(code.String(), "rhino.") {
 			t.Fatalf("code not namespaced: %v", code)
 		}

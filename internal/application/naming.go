@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	"github.com/wahidyankf/rhino/internal/application/config"
-	"github.com/wahidyankf/rhino/internal/domain"
+	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
 // Finding kinds the naming validator reports.
@@ -52,18 +52,18 @@ func checkNaming(document *config.Document, tree Tree) *Report {
 	}
 	surfaces, exempt, refusal := decodeNaming(mapping)
 	if refusal != nil {
-		return namingRefused(domain.ConfigUnusable, refusal.Error())
+		return namingRefused(repository.ConfigUnusable, refusal.Error())
 	}
 	globs := surfaceGlobs(surfaces)
 	if err := compileGlobs(globs); err != nil {
-		return namingRefused(domain.ConfigUnusable, namingSurfacesKey+": "+err.Error())
+		return namingRefused(repository.ConfigUnusable, namingSurfacesKey+": "+err.Error())
 	}
 	if err := compileGlobs(exempt); err != nil {
-		return namingRefused(domain.ConfigUnusable, namingExemptKey+": "+err.Error())
+		return namingRefused(repository.ConfigUnusable, namingExemptKey+": "+err.Error())
 	}
 	shared, scanErr := document.ScanExcludeDirectories()
 	if scanErr != nil {
-		return namingRefused(domain.ConfigUnusable, scanErr.Error())
+		return namingRefused(repository.ConfigUnusable, scanErr.Error())
 	}
 	files, surfaceErr := surfaceFiles(tree, globs, shared)
 	if surfaceErr != nil {
@@ -72,7 +72,7 @@ func checkNaming(document *config.Document, tree Tree) *Report {
 	report := NewReport(validatorNaming, subjectFile)
 	for _, file := range files {
 		if err := inspectNaming(file.path, surfaces, exempt, report); err != nil {
-			return namingRefused(domain.ConfigUnusable, namingSurfacesKey+": "+err.Error())
+			return namingRefused(repository.ConfigUnusable, namingSurfacesKey+": "+err.Error())
 		}
 	}
 	return report
@@ -354,7 +354,7 @@ func literalRoot(glob string) string {
 }
 
 // namingRefused is a naming run that did not happen.
-func namingRefused(code domain.ErrorCode, reason string) *Report {
+func namingRefused(code repository.ErrorCode, reason string) *Report {
 	report := NewReport(validatorNaming, subjectFile)
 	report.Refusal = &reason
 	report.RefusalCode = code

@@ -11,7 +11,7 @@ import (
 // mutationRepository is the working tree a mutation runs against: a.txt and
 // b.txt, and a mutator executable on the PATH.
 func mutationRepository(log *callLog) *memFS {
-	m := repository(log, map[string]string{"a.txt": "old", "b.txt": "keep"})
+	m := memRepository(log, map[string]string{"a.txt": "old", "b.txt": "keep"})
 	m.seedDir("/usr/bin", 0o755)
 	m.nodes["/usr/bin/mutator"] = &memNode{perm: 0o755}
 	return m
@@ -370,7 +370,7 @@ func TestDiskMutationMutatorPathAndEnvironment(t *testing.T) {
 
 //nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestDiskMutationSelectedPathsAreNeverLinked(t *testing.T) {
-	m := repository(&callLog{}, map[string]string{"snap/dir/x.txt": "x"})
+	m := memRepository(&callLog{}, map[string]string{"snap/dir/x.txt": "x"})
 	symlink(m, "snap/linked", "dir")
 	symlink(m, "snap/dir/linkfile", "x.txt")
 	useDoubles(t, m, nil, nil)
@@ -395,14 +395,14 @@ func TestDiskMutationSelectedPathsAreNeverLinked(t *testing.T) {
 	faultSweep(t, func(t *testing.T, log *callLog) func() error {
 		t.Helper()
 
-		useDoubles(t, repository(log, map[string]string{"snap/dir/x.txt": "x"}), nil, nil)
+		useDoubles(t, memRepository(log, map[string]string{"snap/dir/x.txt": "x"}), nil, nil)
 		return func() error { return ensureSelectedNotLinked("/repo/snap", []string{"dir/x.txt"}) }
 	}, "Lstat")
 }
 
 //nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestDiskMutationDigestsReportEveryDifference(t *testing.T) {
-	m := repository(&callLog{}, map[string]string{"snap/a": "1", "snap/b": "2"})
+	m := memRepository(&callLog{}, map[string]string{"snap/a": "1", "snap/b": "2"})
 	useDoubles(t, m, nil, nil)
 	before, err := snapshotDigests("/repo/snap")
 	if err != nil || len(before) != 2 {
@@ -423,7 +423,7 @@ func TestDiskMutationDigestsReportEveryDifference(t *testing.T) {
 	faultSweep(t, func(t *testing.T, log *callLog) func() error {
 		t.Helper()
 
-		useDoubles(t, repository(log, map[string]string{"snap/a": "1"}), nil, nil)
+		useDoubles(t, memRepository(log, map[string]string{"snap/a": "1"}), nil, nil)
 		return func() error {
 			_, err := snapshotDigests("/repo/snap")
 			return err

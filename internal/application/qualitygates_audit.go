@@ -6,7 +6,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/wahidyankf/rhino/internal/domain"
+	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
 // qualityAudit is one run over the declared workflow layout.
@@ -24,7 +24,7 @@ type qualityAudit struct {
 // auditQualityGates checks the declared layout. A refusal reason with its
 // code means the run could not happen at all; the report it returns then is
 // never nil, but holds only what was checked before the refusal.
-func auditQualityGates(tree Tree, policy qualityGatesPolicy, budget *wordBudget) (*Report, *string, domain.ErrorCode) {
+func auditQualityGates(tree Tree, policy qualityGatesPolicy, budget *wordBudget) (*Report, *string, repository.ErrorCode) {
 	audit := &qualityAudit{
 		tree:    tree,
 		policy:  policy,
@@ -35,7 +35,7 @@ func auditQualityGates(tree Tree, policy qualityGatesPolicy, budget *wordBudget)
 	for _, declared := range []string{policy.root, policy.agents} {
 		if tree.PassesThroughLink(declared) {
 			reason := declared + ": passes through a symbolic link, which RHINO never follows"
-			return audit.report, &reason, domain.FileUnreadable
+			return audit.report, &reason, repository.FileUnreadable
 		}
 	}
 	audit.workflowRoot()
@@ -50,7 +50,7 @@ func auditQualityGates(tree Tree, policy qualityGatesPolicy, budget *wordBudget)
 	if reason, code := audit.propagations(); reason != nil {
 		return audit.report, reason, code
 	}
-	return audit.report, nil, domain.ConfigUnusable
+	return audit.report, nil, repository.ConfigUnusable
 }
 
 // group names one declared workflow group under the workflow root.
@@ -71,7 +71,7 @@ func (a *qualityAudit) present(path string) bool {
 }
 
 // read reads one file as text, listing it as scanned exactly once.
-func (a *qualityAudit) read(path string) (string, *string, domain.ErrorCode) {
+func (a *qualityAudit) read(path string) (string, *string, repository.ErrorCode) {
 	text, readErr := a.tree.Read(path)
 	if readErr != nil {
 		var reason string
@@ -83,7 +83,7 @@ func (a *qualityAudit) read(path string) (string, *string, domain.ErrorCode) {
 		default:
 			reason = path + ": " + readErr.Reason
 		}
-		code := domain.FileUnreadable
+		code := repository.FileUnreadable
 		return "", &reason, code
 	}
 	if !a.scanned[path] {
@@ -91,7 +91,7 @@ func (a *qualityAudit) read(path string) (string, *string, domain.ErrorCode) {
 		a.report.Scanned = append(a.report.Scanned, path)
 		a.report.Inspected++
 	}
-	return text, nil, domain.ConfigUnusable
+	return text, nil, repository.ConfigUnusable
 }
 
 // found attaches the rule a finding answers to, then records it.
@@ -119,7 +119,7 @@ func (a *qualityAudit) workflowRoot() {
 // moduleDirectories applies QG10 and QG11: every directory inside a group is
 // one workflow's modules, beside that workflow's entrypoint and listed by
 // its index.
-func (a *qualityAudit) moduleDirectories() (*string, domain.ErrorCode) {
+func (a *qualityAudit) moduleDirectories() (*string, repository.ErrorCode) {
 	for _, group := range a.policy.groups {
 		for _, directory := range a.tree.Children(a.group(group)) {
 			if a.tree.IsDirectory(directory) {
@@ -129,10 +129,10 @@ func (a *qualityAudit) moduleDirectories() (*string, domain.ErrorCode) {
 			}
 		}
 	}
-	return nil, domain.ConfigUnusable
+	return nil, repository.ConfigUnusable
 }
 
-func (a *qualityAudit) moduleDirectory(directory string) (*string, domain.ErrorCode) {
+func (a *qualityAudit) moduleDirectory(directory string) (*string, repository.ErrorCode) {
 	entrypoint := directory + ".md"
 	paired := a.present(entrypoint)
 	if !paired {
@@ -144,7 +144,7 @@ func (a *qualityAudit) moduleDirectory(directory string) (*string, domain.ErrorC
 		return reason, code
 	}
 	if a.budget == nil || !paired || len(modules) == 0 {
-		return nil, domain.ConfigUnusable
+		return nil, repository.ConfigUnusable
 	}
 	return a.moduleSplit(entrypoint, modules)
 }
@@ -172,12 +172,12 @@ func (a *qualityAudit) moduleEntries(directory string) ([]string, bool) {
 }
 
 // moduleIndex flags a missing README index and each module it does not list.
-func (a *qualityAudit) moduleIndex(directory string, indexed bool, modules []string) (*string, domain.ErrorCode) {
+func (a *qualityAudit) moduleIndex(directory string, indexed bool, modules []string) (*string, repository.ErrorCode) {
 	index := directory + "/" + qualityIndexName
 	if !indexed {
 		a.found("QG10", NewFinding("missing-workflow-module-index", index,
 			"a module directory carries a README listing its modules"))
-		return nil, domain.ConfigUnusable
+		return nil, repository.ConfigUnusable
 	}
 	text, reason, code := a.read(index)
 	if reason != nil {
@@ -190,15 +190,15 @@ func (a *qualityAudit) moduleIndex(directory string, indexed bool, modules []str
 				"the module directory's README does not list this module"))
 		}
 	}
-	return nil, domain.ConfigUnusable
+	return nil, repository.ConfigUnusable
 }
 
 // moduleSplit flags a workflow whose modules, joined back with it, would fit
 // its word budget as one file.
-func (a *qualityAudit) moduleSplit(entrypoint string, modules []string) (*string, domain.ErrorCode) {
+func (a *qualityAudit) moduleSplit(entrypoint string, modules []string) (*string, repository.ErrorCode) {
 	limit := a.budget.limit(entrypoint)
 	if limit == nil {
-		return nil, domain.ConfigUnusable
+		return nil, repository.ConfigUnusable
 	}
 	words := 0
 	for _, path := range append([]string{entrypoint}, modules...) {
@@ -215,7 +215,7 @@ func (a *qualityAudit) moduleSplit(entrypoint string, modules []string) (*string
 		finding.Details = append(finding.Details, CountDetail("limit", *limit))
 		a.found("QG11", finding)
 	}
-	return nil, domain.ConfigUnusable
+	return nil, repository.ConfigUnusable
 }
 
 // placement applies QG03: a gate or propagation sits directly in the gate
@@ -303,7 +303,7 @@ func (a *qualityAudit) gateFiles(suffix string) []string {
 }
 
 // gates applies QG04, QG06, and QG07, for every gate in the gate group.
-func (a *qualityAudit) gates() (*string, domain.ErrorCode) {
+func (a *qualityAudit) gates() (*string, repository.ErrorCode) {
 	for _, path := range a.gateFiles(qualityGateSuffix) {
 		text, reason, code := a.read(path)
 		if reason != nil {
@@ -315,7 +315,7 @@ func (a *qualityAudit) gates() (*string, domain.ErrorCode) {
 		a.retiredInputs(path, text)
 		a.verdicts(path, document)
 	}
-	return nil, domain.ConfigUnusable
+	return nil, repository.ConfigUnusable
 }
 
 // gateHeadings applies QG04: the declared gate headings, all present, in
@@ -406,7 +406,7 @@ func (a *qualityAudit) verdicts(path string, document qualityDocument) {
 }
 
 // propagations applies QG05: every declared propagation heading is present.
-func (a *qualityAudit) propagations() (*string, domain.ErrorCode) {
+func (a *qualityAudit) propagations() (*string, repository.ErrorCode) {
 	for _, path := range a.gateFiles(qualityPropagationSfx) {
 		text, reason, code := a.read(path)
 		if reason != nil {
@@ -421,5 +421,5 @@ func (a *qualityAudit) propagations() (*string, domain.ErrorCode) {
 			}
 		}
 	}
-	return nil, domain.ConfigUnusable
+	return nil, repository.ConfigUnusable
 }

@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/wahidyankf/rhino/internal/application"
-	"github.com/wahidyankf/rhino/internal/domain"
+	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
 // envTree is a memory tree with link-aware reads and an optional Git index
@@ -241,17 +241,17 @@ func TestEnvironmentInitRefusesUnusablePolicy(t *testing.T) {
 		name   string
 		config string
 		setup  func(*envTree)
-		code   domain.ErrorCode
+		code   repository.ErrorCode
 		want   string
 	}{
-		{"absent section", "", nil, domain.ConfigUndeclared, "environment section is not declared"},
-		{"empty examples", "environment: {}\n", nil, domain.ConfigUndeclared, "declares no example targets"},
-		{"escaping source", "environment:\n  examples:\n    - source: ../outside\n      target: .env.generated\n", nil, domain.PathEscapesRoot, "leaves the repository root"},
-		{"same source and target", "environment:\n  examples:\n    - source: .env.example\n      target: .env.example\n", func(tr *envTree) { tr.files[".env.example"] = "x\n" }, domain.ConfigUnusable, "source and target are the same"},
-		{"duplicate target", "environment:\n  examples:\n    - source: a.example\n      target: .env.generated\n    - source: b.example\n      target: .env.generated\n", func(tr *envTree) { tr.files["a.example"] = "a\n"; tr.files["b.example"] = "b\n" }, domain.ConfigUnusable, "declared more than once"},
-		{"missing source", "environment:\n  examples:\n    - source: missing.example\n      target: .env.generated\n", nil, domain.FileMissing, "is missing"},
-		{"unreadable source", "environment:\n  examples:\n    - source: .env.example\n      target: .env.generated\n", func(tr *envTree) { tr.files[".env.example"] = "x\n"; tr.unread[".env.example"] = true }, domain.FileUnreadable, "is unreadable"},
-		{"link source", "environment:\n  examples:\n    - source: .env.example\n      target: .env.generated\n", func(tr *envTree) { tr.files[".env.example"] = "x\n"; tr.links[".env.example"] = true }, domain.FileUnreadable, "is unreadable"},
+		{"absent section", "", nil, repository.ConfigUndeclared, "environment section is not declared"},
+		{"empty examples", "environment: {}\n", nil, repository.ConfigUndeclared, "declares no example targets"},
+		{"escaping source", "environment:\n  examples:\n    - source: ../outside\n      target: .env.generated\n", nil, repository.PathEscapesRoot, "leaves the repository root"},
+		{"same source and target", "environment:\n  examples:\n    - source: .env.example\n      target: .env.example\n", func(tr *envTree) { tr.files[".env.example"] = "x\n" }, repository.ConfigUnusable, "source and target are the same"},
+		{"duplicate target", "environment:\n  examples:\n    - source: a.example\n      target: .env.generated\n    - source: b.example\n      target: .env.generated\n", func(tr *envTree) { tr.files["a.example"] = "a\n"; tr.files["b.example"] = "b\n" }, repository.ConfigUnusable, "declared more than once"},
+		{"missing source", "environment:\n  examples:\n    - source: missing.example\n      target: .env.generated\n", nil, repository.FileMissing, "is missing"},
+		{"unreadable source", "environment:\n  examples:\n    - source: .env.example\n      target: .env.generated\n", func(tr *envTree) { tr.files[".env.example"] = "x\n"; tr.unread[".env.example"] = true }, repository.FileUnreadable, "is unreadable"},
+		{"link source", "environment:\n  examples:\n    - source: .env.example\n      target: .env.generated\n", func(tr *envTree) { tr.files[".env.example"] = "x\n"; tr.links[".env.example"] = true }, repository.FileUnreadable, "is unreadable"},
 	} {
 		tree := envConfig(testCase.config)
 		if testCase.setup != nil {

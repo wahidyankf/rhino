@@ -22,7 +22,7 @@ func adapterTransaction() application.AdapterTransaction {
 
 //nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestDiskAdapterStoreReplaceInstallsTheTransactionAndLeavesNoStage(t *testing.T) {
-	memFS := repository(&callLog{}, map[string]string{"README.md": "r"})
+	memFS := memRepository(&callLog{}, map[string]string{"README.md": "r"})
 	useDoubles(t, memFS, nil, nil)
 	if err := (DiskAdapterStore{}).Replace("/repo", adapterTransaction()); err != nil {
 		t.Fatalf("Replace = %v", err)
@@ -42,7 +42,7 @@ func TestDiskAdapterStoreReplaceInstallsTheTransactionAndLeavesNoStage(t *testin
 
 //nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestDiskAdapterStoreReplaceReplacesPriorFamiliesAndFiles(t *testing.T) {
-	memFS := repository(&callLog{}, map[string]string{
+	memFS := memRepository(&callLog{}, map[string]string{
 		"config/agents/old.md": "old",
 		"AGENTS.md":            "prior",
 	})
@@ -64,7 +64,7 @@ func TestDiskAdapterStoreReplaceRefusesEachUnsafeTransaction(t *testing.T) {
 	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	for name, testCase := range cases {
 		t.Run(name, func(t *testing.T) {
-			m := repository(&callLog{}, map[string]string{"README.md": "r", "elsewhere/keep": "k"})
+			m := memRepository(&callLog{}, map[string]string{"README.md": "r", "elsewhere/keep": "k"})
 			if testCase.before != nil {
 				testCase.before(m)
 			}
@@ -141,7 +141,7 @@ func diskAdapterStoreReplaceRefusesEachUnsafeTransactionCases() map[string]diskA
 //nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestDiskAdapterStoreReplaceRollsBackEveryFailedFault(t *testing.T) {
 	prior := func(log *callLog) *memFS {
-		return repository(log, map[string]string{"config/agents/old.md": "old", "AGENTS.md": "prior"})
+		return memRepository(log, map[string]string{"config/agents/old.md": "old", "AGENTS.md": "prior"})
 	}
 	faultSweep(t, func(t *testing.T, log *callLog) func() error {
 		t.Helper()

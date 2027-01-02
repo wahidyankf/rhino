@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/wahidyankf/rhino/internal/application"
-	"github.com/wahidyankf/rhino/internal/domain"
+	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
 func readmeTree(config string, files map[string]string) *memoryTree {
@@ -351,5 +351,5 @@ func TestExecuteReadmeIndexRefusals(t *testing.T) {
 		t.Fatalf("leaf flag was not refused: %+v", outcome)
 	}
 
-	_ = domain.ConfigUnusable
+	_ = repository.ConfigUnusable
 }

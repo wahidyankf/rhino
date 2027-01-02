@@ -15,7 +15,7 @@ import (
 	"strings"
 
 	"github.com/wahidyankf/rhino/internal/application/config"
-	"github.com/wahidyankf/rhino/internal/domain"
+	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
 // ToolchainLaunch is one declared probe or provision vector. Like a gate
@@ -112,7 +112,7 @@ func checkToolchains(document *config.Document, runner ToolchainRunner) (toolcha
 // toolchainFailure is why a toolchain run was refused. cause is the error of a
 // provision child that could not be started, and nil otherwise.
 type toolchainFailure struct {
-	code    domain.ErrorCode
+	code    repository.ErrorCode
 	message string
 	cause   error
 }
@@ -196,7 +196,7 @@ func planToolchains(toolchains []toolchain, platform string) ([]plannedToolchain
 		matched := slices.IndexFunc(entry.provision, func(vector toolchainProvision) bool { return vector.platform == platform })
 		if matched < 0 {
 			return nil, &toolchainFailure{
-				code:    domain.ToolchainUndeclared,
+				code:    repository.ToolchainUndeclared,
 				message: fmt.Sprintf("toolchain `%s` has no provision declaration for `%s`", entry.id, platform),
 				cause:   nil,
 			}
@@ -216,14 +216,14 @@ func runToolchainProvision(runner ToolchainRunner, item plannedToolchain) *toolc
 	})
 	if err != nil {
 		return &toolchainFailure{
-			code:    domain.ToolchainFailed,
+			code:    repository.ToolchainFailed,
 			message: fmt.Sprintf("toolchain `%s` could not start: %s", item.entry.id, err.Error()),
 			cause:   err,
 		}
 	}
 	if result.Code != 0 {
 		return &toolchainFailure{
-			code:    domain.ToolchainFailed,
+			code:    repository.ToolchainFailed,
 			message: fmt.Sprintf("toolchain `%s` provision failed with status %d", item.entry.id, result.Code),
 			cause:   nil,
 		}
@@ -338,12 +338,12 @@ func validToolchainProvision(entry *toolchain) bool {
 func decodeToolchains(document *config.Document) ([]toolchain, *RefusalError) {
 	mapping, found := document.Toolchains()
 	if !found {
-		return nil, &RefusalError{Code: domain.ConfigUndeclared, Message: "toolchains section is not declared"}
+		return nil, &RefusalError{Code: repository.ConfigUndeclared, Message: "toolchains section is not declared"}
 	}
 	for key := range mapping {
 		if key != "entries" {
 			return nil, &RefusalError{
-				Code:    domain.ConfigUnusable,
+				Code:    repository.ConfigUnusable,
 				Message: fmt.Sprintf("toolchains names unknown key `%s`", key),
 			}
 		}
@@ -354,10 +354,10 @@ func decodeToolchains(document *config.Document) ([]toolchain, *RefusalError) {
 	}
 	entries, err := decodeToolchainEntries(raw)
 	if err != nil {
-		return nil, &RefusalError{Code: domain.ConfigUnusable, Message: err.Error()}
+		return nil, &RefusalError{Code: repository.ConfigUnusable, Message: err.Error()}
 	}
 	if err := validateToolchainPolicy(entries); err != nil {
-		return nil, &RefusalError{Code: domain.ConfigUnusable, Message: "toolchain policy: " + err.Error()}
+		return nil, &RefusalError{Code: repository.ConfigUnusable, Message: "toolchain policy: " + err.Error()}
 	}
 	return entries, nil
 }

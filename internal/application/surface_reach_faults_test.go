@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/wahidyankf/rhino/internal/application"
-	"github.com/wahidyankf/rhino/internal/domain"
+	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
 // TestExecuteAnswersHelpFromTheCommandTable proves --help is answered with the
@@ -60,7 +60,7 @@ func TestParseRefusesADirectoryFlagWithNoValue(t *testing.T) {
 	if refusal == nil {
 		t.Fatal("a directory flag with no value was accepted")
 	}
-	if refusal.Code != domain.ArgsIncomplete || refusal.Message != "`--directory` needs a value" {
+	if refusal.Code != repository.ArgsIncomplete || refusal.Message != "`--directory` needs a value" {
 		t.Fatalf("refused with %v %q, want ArgsIncomplete naming the flag", refusal.Code, refusal.Message)
 	}
 }

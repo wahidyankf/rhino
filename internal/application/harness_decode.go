@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/wahidyankf/rhino/internal/application/config"
-	"github.com/wahidyankf/rhino/internal/domain"
+	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
 // decodeHarness projects the declared harness group. An absent or null group
@@ -18,7 +18,7 @@ func decodeHarness(document *config.Document) (*harnessConfig, *RefusalError) {
 	mapping, ok := document.Harness()
 	if !ok {
 		return nil, &RefusalError{
-			Code:    domain.ConfigUndeclared,
+			Code:    repository.ConfigUndeclared,
 			Message: "[harness-adapters] harness: no adapter profiles are declared",
 		}
 	}
@@ -27,14 +27,14 @@ func decodeHarness(document *config.Document) (*harnessConfig, *RefusalError) {
 		case "canonical", "agents-root", "requirements", "profiles", "marker-surfaces", "machine-local":
 		default:
 			return nil, &RefusalError{
-				Code:    domain.ConfigUnusable,
+				Code:    repository.ConfigUnusable,
 				Message: fmt.Sprintf("harness names unknown key `%s`", key),
 			}
 		}
 	}
 	decoded := &harnessConfig{}
 	if err := decoded.decode(document, mapping); err != nil {
-		return nil, &RefusalError{Code: domain.ConfigUnusable, Message: err.Error()}
+		return nil, &RefusalError{Code: repository.ConfigUnusable, Message: err.Error()}
 	}
 	return decoded, nil
 }

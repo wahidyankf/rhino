@@ -16,7 +16,7 @@ import (
 //nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestAdapterRollbackReportsEveryStepItCannotUndo(t *testing.T) {
 	log := &callLog{failOps: map[string]bool{"RemoveAll": true, "Remove": true, "Rename": true}}
-	useDoubles(t, repository(log, map[string]string{"fam/x": "x", "fam.bak": "b", "file": "f", "file.bak": "b"}), nil, nil)
+	useDoubles(t, memRepository(log, map[string]string{"fam/x": "x", "fam.bak": "b", "file": "f", "file.bak": "b"}), nil, nil)
 	moved := []movedAdapter{
 		{target: "/repo/fam", backup: "/repo/fam.bak", installed: true, kind: managedFamily},
 		{target: "/repo/file", backup: "/repo/file.bak", installed: true, kind: managedFile},
@@ -31,7 +31,7 @@ func TestAdapterRollbackReportsEveryStepItCannotUndo(t *testing.T) {
 //
 //nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestTreePredicatesAnswerFromTheLinkItself(t *testing.T) {
-	m := repository(&callLog{}, map[string]string{"sub/x": "x", "bin.dat": "\xff"})
+	m := memRepository(&callLog{}, map[string]string{"sub/x": "x", "bin.dat": "\xff"})
 	m.nodes["/repo/link"] = &memNode{link: "sub"}
 	useDoubles(t, m, nil, nil)
 	tree := &DiskTree{Dir: "/repo"}
@@ -66,7 +66,7 @@ func TestGitRepositoryPathRefusesDotSegments(t *testing.T) {
 //nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestTreeListingsSkipLinkedDirectoriesAndGitMetadata(t *testing.T) {
 	linkedDir := memDirEntry{info: memInfo{name: "linkdir", node: &memNode{dir: true, link: "elsewhere", perm: 0o755}}}
-	double := walkingFS{memFS: repository(&callLog{}, nil), walk: func(visit fs.WalkDirFunc) error {
+	double := walkingFS{memFS: memRepository(&callLog{}, nil), walk: func(visit fs.WalkDirFunc) error {
 		if err := visit("/repo/linkdir", linkedDir, nil); !errors.Is(err, fs.SkipDir) {
 			t.Errorf("a linked directory returned %v, want SkipDir", err)
 		}
@@ -86,7 +86,7 @@ func TestTreeListingsSkipLinkedDirectoriesAndGitMetadata(t *testing.T) {
 //
 //nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestLinkListingFailsLoudlyOnAPathItCannotPlace(t *testing.T) {
-	double := walkingFS{memFS: repository(&callLog{}, map[string]string{"a": "x"}), walk: func(visit fs.WalkDirFunc) error {
+	double := walkingFS{memFS: memRepository(&callLog{}, map[string]string{"a": "x"}), walk: func(visit fs.WalkDirFunc) error {
 		return visit("elsewhere/link", memDirEntry{info: memInfo{name: "link", node: &memNode{link: "x", perm: 0o777}}}, nil)
 	}}
 	useDoubles(t, double, nil, nil)
@@ -113,7 +113,7 @@ func TestMutatorPathRefusesARootThatCannotBeRepresented(t *testing.T) {
 //
 //nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestBitwardenUpdatesAnItemWithoutALogin(t *testing.T) {
-	m := repository(&callLog{}, nil)
+	m := memRepository(&callLog{}, nil)
 	answers := bwOverride(m, "unlocked", "get item", []byte(`{"id":"1","name":"app","type":2}`), nil)
 	useDoubles(t, m, &fakeCommands{log: &callLog{}, respond: answers}, fakeEnv{"BW_SESSION": "s", "PATH": "/usr/bin"})
 	if fault := (BitwardenVault{}).UpdateLogin(application.VaultItem{ID: "1"}, "new"); fault != nil {

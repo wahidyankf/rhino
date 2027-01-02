@@ -12,13 +12,13 @@ import (
 	"strings"
 
 	"github.com/wahidyankf/rhino/internal/application/config"
-	"github.com/wahidyankf/rhino/internal/domain"
+	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
 // harnessRefusal is why a harness command did not complete. A generation run
 // that already gathered warnings or notes carries them with its refusal.
 type harnessRefusal struct {
-	code        domain.ErrorCode
+	code        repository.ErrorCode
 	message     string
 	annotations harnessAnnotations
 }
@@ -36,19 +36,19 @@ type harnessValidation struct {
 }
 
 // harnessFault builds a refusal under a closed code.
-func harnessFault(code domain.ErrorCode, message string) *harnessRefusal {
+func harnessFault(code repository.ErrorCode, message string) *harnessRefusal {
 	return &harnessRefusal{code: code, message: message}
 }
 
 // harnessRefused is a run the harness rules refuse.
 func harnessRefused(reason string) *harnessRefusal {
-	return harnessFault(domain.HarnessRefused, "[harness-adapters] "+reason)
+	return harnessFault(repository.HarnessRefused, "[harness-adapters] "+reason)
 }
 
 // harnessUnusable is a run an unusable configuration refuses, named as a
 // refused report names it.
 func harnessUnusable(category, reason string) *harnessRefusal {
-	return harnessFault(domain.ConfigUnusable, "["+category+"] "+reason)
+	return harnessFault(repository.ConfigUnusable, "["+category+"] "+reason)
 }
 
 // harnessDecodeRefused is a configuration refusal. An omitted group already
@@ -94,7 +94,7 @@ func checkHarness(document *config.Document, tree Tree) (harnessValidation, *har
 	differences := harnessDifferences(tree, plan)
 	contextFile, contextExample, contextErr := harnessContextFiles(document, decoded)
 	if contextErr != nil {
-		return harnessValidation{}, harnessFault(domain.ConfigUnusable, contextErr.Error())
+		return harnessValidation{}, harnessFault(repository.ConfigUnusable, contextErr.Error())
 	}
 	markers, refused := harnessMarkerScan(decoded, tree, plan, excluded)
 	if refused != nil {
@@ -103,7 +103,7 @@ func checkHarness(document *config.Document, tree Tree) (harnessValidation, *har
 	differences = append(differences, markers...)
 	local, notes, err := harnessLocalFindings(decoded, tree, inputs.sources, contextFile, contextExample)
 	if err != nil {
-		return harnessValidation{}, harnessFault(domain.RepositoryUnusable, "[harness-adapters] "+err.Error())
+		return harnessValidation{}, harnessFault(repository.RepositoryUnusable, "[harness-adapters] "+err.Error())
 	}
 	differences = append(differences, local...)
 	sort.Strings(differences)
@@ -135,7 +135,7 @@ func generateHarness(document *config.Document, tree Tree, adapters AdapterStore
 		return harnessAnnotations{}, harnessDecodeRefused("harness-adapters-generate", refusal)
 	}
 	if localOnly && decoded.localFiles == nil {
-		return harnessAnnotations{}, harnessFault(domain.ConfigUndeclared,
+		return harnessAnnotations{}, harnessFault(repository.ConfigUndeclared,
 			"[harness-adapters] --local needs the harness `machine-local` group, and "+config.Path+" does not declare it")
 	}
 	if adapters == nil {
@@ -218,7 +218,7 @@ func (run *harnessGeneration) staleMarkers(document *config.Document) ([]string,
 		return nil, harnessUnusable("harness-adapters-generate", excludesErr.Error())
 	}
 	if _, _, contextErr := harnessContextFiles(document, run.decoded); contextErr != nil {
-		return nil, harnessFault(domain.ConfigUnusable, contextErr.Error())
+		return nil, harnessFault(repository.ConfigUnusable, contextErr.Error())
 	}
 	return harnessMarkerScan(run.decoded, run.tree, run.plan, excluded)
 }

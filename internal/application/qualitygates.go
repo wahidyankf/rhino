@@ -17,7 +17,7 @@ package application
 
 import (
 	"github.com/wahidyankf/rhino/internal/application/config"
-	"github.com/wahidyankf/rhino/internal/domain"
+	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
 // checkQualityGates reports the workflow modules that break the declared
@@ -29,13 +29,13 @@ func checkQualityGates(document *config.Document, tree Tree) *Report {
 	}
 	policy, refusal := decodeQualityGates(mapping)
 	if refusal != nil {
-		return qualityGatesRefused(domain.ConfigUnusable, refusal.Error())
+		return qualityGatesRefused(repository.ConfigUnusable, refusal.Error())
 	}
 	var budget *wordBudget
 	if raw, present := document.PolicyGroup(groupGovernance, validatorWordBudget); present {
 		decoded, err := decodeWordBudget(raw)
 		if err != nil {
-			return qualityGatesRefused(domain.ConfigUnusable, err.Error())
+			return qualityGatesRefused(repository.ConfigUnusable, err.Error())
 		}
 		budget = decoded
 	}
@@ -58,7 +58,7 @@ func checkQualityGatesDeclaration(document *config.Document) error {
 }
 
 // qualityGatesRefused is a quality-gates run that did not happen.
-func qualityGatesRefused(code domain.ErrorCode, reason string) *Report {
+func qualityGatesRefused(code repository.ErrorCode, reason string) *Report {
 	report := NewReport(qualityGatesCategory, subjectFile)
 	report.Refusal = &reason
 	report.RefusalCode = code

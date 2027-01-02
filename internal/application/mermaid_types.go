@@ -3,7 +3,7 @@
 package application
 
 import (
-	"github.com/wahidyankf/rhino/internal/domain"
+	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
 // Finding kinds the mermaid validator reports.
@@ -93,7 +93,7 @@ type fencedBlock struct {
 
 // mermaidRefusal is why a mermaid selection yielded no document.
 type mermaidRefusal struct {
-	code   domain.ErrorCode
+	code   repository.ErrorCode
 	reason string
 }
 

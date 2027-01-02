@@ -14,7 +14,7 @@ import (
 	"strings"
 
 	"github.com/wahidyankf/rhino/internal/application/config"
-	"github.com/wahidyankf/rhino/internal/domain"
+	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
 // readmeChildren is which indexes of a declared tree must link their direct
@@ -51,11 +51,11 @@ func checkReadmeIndex(document *config.Document, tree Tree) *Report {
 	}
 	trees, refusal := decodeReadmeIndex(mapping)
 	if refusal != nil {
-		return readmeRefused(domain.ConfigUnusable, refusal.Error())
+		return readmeRefused(repository.ConfigUnusable, refusal.Error())
 	}
 	skipped, err := document.ScanExcludeDirectories()
 	if err != nil {
-		return readmeRefused(domain.ConfigUnusable, err.Error())
+		return readmeRefused(repository.ConfigUnusable, err.Error())
 	}
 	report := NewReport(validatorReadmeIndex, "directory")
 	if len(trees) > 0 {
@@ -71,17 +71,17 @@ func checkReadmeIndex(document *config.Document, tree Tree) *Report {
 }
 
 // inspectReadmeTree checks one declared tree's index and annotations.
-func inspectReadmeTree(declared *readmeTree, skipped []string, tree Tree, report *Report) (domain.ErrorCode, string) {
+func inspectReadmeTree(declared *readmeTree, skipped []string, tree Tree, report *Report) (repository.ErrorCode, string) {
 	if !isExactPath(declared.path) || !allExactPaths(declared.exclusions) {
-		return domain.ConfigUnusable,
+		return repository.ConfigUnusable,
 			"README index tree paths and exclusions must be exact paths relative to the repository"
 	}
 	indexed, readErr := readmeIndexed(*declared, skipped, tree, report)
 	if readErr != nil {
-		return domain.FileUnreadable, readErr.Error()
+		return repository.FileUnreadable, readErr.Error()
 	}
 	if !indexed {
-		return domain.ConfigUnusable, ""
+		return repository.ConfigUnusable, ""
 	}
 	return readmeAnnotate(declared, tree, report)
 }
@@ -103,15 +103,15 @@ func readmeIndexed(declared readmeTree, skipped []string, tree Tree, report *Rep
 // readmeAnnotate checks that each configured annotation file exists and
 // carries its text, and names why the run is refused when one cannot be
 // checked.
-func readmeAnnotate(declared *readmeTree, tree Tree, report *Report) (domain.ErrorCode, string) {
+func readmeAnnotate(declared *readmeTree, tree Tree, report *Report) (repository.ErrorCode, string) {
 	for _, annotation := range declared.annotations {
 		joined := readmeChildPath(declared.path, annotation.path)
 		if joined == "" {
-			return domain.ConfigUnusable, "README annotations must name exact paths relative to their declared tree"
+			return repository.ConfigUnusable, "README annotations must name exact paths relative to their declared tree"
 		}
 		text, present, readErr := readmeRead(tree, joined)
 		if readErr != nil {
-			return domain.FileUnreadable, readErr.Error()
+			return repository.FileUnreadable, readErr.Error()
 		}
 		if !present {
 			report.Findings = append(report.Findings,
@@ -125,7 +125,7 @@ func readmeAnnotate(declared *readmeTree, tree Tree, report *Report) (domain.Err
 				NewFinding("missing-readme-annotation", joined, "the configured README annotation is absent"))
 		}
 	}
-	return domain.ConfigUnusable, ""
+	return repository.ConfigUnusable, ""
 }
 
 // decodeReadmeIndex projects the declared trees. The trees are the
@@ -546,7 +546,7 @@ func IsDirectoryOf(files []string, path string) bool {
 }
 
 // readmeRefused is a README index run that did not happen.
-func readmeRefused(code domain.ErrorCode, reason string) *Report {
+func readmeRefused(code repository.ErrorCode, reason string) *Report {
 	report := NewReport(validatorReadmeIndex, "directory")
 	report.Refusal = &reason
 	report.RefusalCode = code

@@ -10,6 +10,7 @@ import (
 
 	"github.com/wahidyankf/rhino/internal/application/config"
 	"github.com/wahidyankf/rhino/internal/domain"
+	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
 func environmentValidate(document *config.Document, tree Tree, format Format) Outcome {
@@ -51,7 +52,7 @@ func environmentBackup(document *config.Document, tree Tree, store EnvironmentSt
 	if format == JSON {
 		return Clean(fmt.Sprintf("{\"command\":\"environment-backup\",\"count\":%d,\"destination\":%s,"+
 			"\"files\":[%s],\"schemaVersion\":1,\"status\":\"completed\"}\n",
-			len(written), domain.Quote(*destination), quoteList(written)))
+			len(written), repository.Quote(*destination), quoteList(written)))
 	}
 	return Clean(fmt.Sprintf("[environment-backup] completed %d declared files into %s\n", len(written), *destination))
 }
@@ -102,10 +103,10 @@ func renderEnvironmentFindings(findings []environmentFinding, inspected int, for
 		for _, finding := range findings {
 			key := yamlNull
 			if finding.hasKey {
-				key = domain.Quote(finding.key)
+				key = repository.Quote(finding.key)
 			}
 			rendered = append(rendered, fmt.Sprintf("{\"key\":%s,\"path\":%s,\"rule\":%s}",
-				key, domain.Quote(finding.path), domain.Quote(finding.rule)))
+				key, repository.Quote(finding.path), repository.Quote(finding.rule)))
 		}
 		return Outcome{ExitCode: 1, Stdout: fmt.Sprintf(
 			"{\"command\":\"environment-validate\",\"exitCode\":1,\"findings\":[%s],\"schemaVersion\":1}\n",
@@ -151,7 +152,7 @@ func renderTransfer(result transferResult, format Format) Outcome {
 		rendered := make([]string, 0, len(findings))
 		for _, finding := range findings {
 			rendered = append(rendered, fmt.Sprintf("{\"class\":%s,\"name\":%s}",
-				domain.Quote(finding.class), domain.Quote(finding.name)))
+				repository.Quote(finding.class), repository.Quote(finding.name)))
 		}
 		status := vaultStatusCompleted
 		if code == 1 {
@@ -159,8 +160,8 @@ func renderTransfer(result transferResult, format Format) Outcome {
 		}
 		return Outcome{ExitCode: code, Stdout: fmt.Sprintf(
 			"{\"command\":%s,\"count\":%d,\"findings\":[%s],\"schemaVersion\":1,\"status\":%s}\n",
-			domain.Quote("environment-"+result.operation), len(findings), strings.Join(rendered, ","),
-			domain.Quote(status))}
+			repository.Quote("environment-"+result.operation), len(findings), strings.Join(rendered, ","),
+			repository.Quote(status))}
 	}
 	var stderr strings.Builder
 	for _, finding := range findings {

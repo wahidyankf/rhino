@@ -13,7 +13,7 @@ import (
 	"strings"
 
 	"github.com/wahidyankf/rhino/internal/application/config"
-	"github.com/wahidyankf/rhino/internal/domain"
+	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
 // harnessLocalFiles names the declared override file and its tracked example, both at the repository root.
@@ -326,24 +326,24 @@ func harnessUnusedBindingNotes(decoded *harnessConfig, sources []harnessSource, 
 // set when the run must refuse, which happens before anything is written.
 func loadHarnessOverlay(decoded *harnessConfig, tree Tree, sources []harnessSource) (*config.LocalOverlay, *harnessRefusal) {
 	name := decoded.localFiles.file
-	refuse := func(code domain.ErrorCode, message string) (*config.LocalOverlay, *harnessRefusal) {
+	refuse := func(code repository.ErrorCode, message string) (*config.LocalOverlay, *harnessRefusal) {
 		return nil, harnessFault(code, "[harness-adapters] "+message)
 	}
 	data, readable, err := readDeclaredLocalFile(tree, name, true)
 	switch {
 	case !readable:
-		return refuse(domain.RepositoryUnusable, "this tree has no machine-local file boundary")
+		return refuse(repository.RepositoryUnusable, "this tree has no machine-local file boundary")
 	case errors.Is(err, ErrLocalFileMissing):
 		return nil, nil
 	case err != nil:
-		return refuse(domain.FileUnreadable, name+": "+localFileReason(err))
+		return refuse(repository.FileUnreadable, name+": "+localFileReason(err))
 	}
 	overlay, err := config.DecodeLocalOverlay(name, data)
 	if err != nil {
-		return refuse(domain.ConfigUnusable, err.Error())
+		return refuse(repository.ConfigUnusable, err.Error())
 	}
 	if reason := checkHarnessOverlay(decoded, sources, overlay); reason != "" {
-		return refuse(domain.ConfigUnusable, name+": "+reason)
+		return refuse(repository.ConfigUnusable, name+": "+reason)
 	}
 	return overlay, nil
 }
@@ -721,17 +721,17 @@ func harnessLeftNotes(decoded *harnessConfig, tree Tree, plan *harnessPlanResult
 // harnessTrackedRefusal refuses a --local run that would write or remove a path Git tracks, or that cannot ask. The
 // refusal is set when the run must refuse, which happens before anything is written.
 func harnessTrackedRefusal(tree Tree, transaction AdapterTransaction) *harnessRefusal {
-	refuse := func(code domain.ErrorCode, message string) *harnessRefusal {
+	refuse := func(code repository.ErrorCode, message string) *harnessRefusal {
 		return harnessFault(code, "[harness-adapters] "+message)
 	}
 	const unknown = "--local cannot tell which files Git tracks: "
 	names, ok := tree.(trackedNameTree)
 	if !ok {
-		return refuse(domain.RepositoryUnusable, unknown+"this tree cannot answer")
+		return refuse(repository.RepositoryUnusable, unknown+"this tree cannot answer")
 	}
 	tracked, err := names.TrackedFiles()
 	if err != nil {
-		return refuse(domain.RepositoryUnusable, unknown+err.Error())
+		return refuse(repository.RepositoryUnusable, unknown+err.Error())
 	}
 	touched := harnessFolded(transaction.Removals)
 	for _, file := range transaction.Files {
@@ -746,7 +746,7 @@ func harnessTrackedRefusal(tree Tree, transaction AdapterTransaction) *harnessRe
 	if len(held) == 0 {
 		return nil
 	}
-	return refuse(domain.HarnessRefused, fmt.Sprintf(
+	return refuse(repository.HarnessRefused, fmt.Sprintf(
 		"--local writes no tracked file, and Git tracks `%s`: untrack them with `git rm --cached -- %s`, then run this again",
 		strings.Join(held, "`, `"), strings.Join(held, " ")))
 }

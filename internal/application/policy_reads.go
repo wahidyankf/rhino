@@ -4,7 +4,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/wahidyankf/rhino/internal/domain"
+	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
 // undeclaredReport is the refusal for a policy group the configuration does
@@ -12,7 +12,7 @@ import (
 func undeclaredReport(name, subject, policy string) *Report {
 	report := NewReport(name, subject)
 	report.Refusal = new(policy + " is not declared, and RHINO holds no default for it")
-	report.RefusalCode = domain.ConfigUndeclared
+	report.RefusalCode = repository.ConfigUndeclared
 	return report
 }
 

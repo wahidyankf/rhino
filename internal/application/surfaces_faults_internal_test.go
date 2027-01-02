@@ -3,7 +3,7 @@ package application
 import (
 	"testing"
 
-	"github.com/wahidyankf/rhino/internal/domain"
+	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
 // TestSurfaceFilesFollowsLinksOnlyWhereGlobsReach proves a link's contents are
@@ -18,7 +18,7 @@ func TestSurfaceFilesFollowsLinksOnlyWhereGlobsReach(t *testing.T) {
 		tree    linkTree
 		globs   []string
 		want    []reachedFile
-		code    domain.ErrorCode
+		code    repository.ErrorCode
 		refused bool
 	}{
 		{
@@ -41,7 +41,7 @@ func TestSurfaceFilesFollowsLinksOnlyWhereGlobsReach(t *testing.T) {
 			name:    "an escape beneath a followed link refuses the whole walk",
 			tree:    linkTree{files: []string{"held/a.md"}, links: []TreeLink{{Path: "linked", Target: "held", Kind: LinkWithin}, {Path: "held/inner", Kind: LinkOutside, Target: ""}}},
 			globs:   []string{"linked/**/*.md"},
-			code:    domain.PathEscapesRoot,
+			code:    repository.PathEscapesRoot,
 			refused: true,
 		},
 	}

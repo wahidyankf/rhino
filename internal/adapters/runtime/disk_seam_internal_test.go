@@ -9,7 +9,7 @@ import (
 )
 
 // repository builds an in-memory repository at /repo holding the given files.
-func repository(log *callLog, files map[string]string) *memFS {
+func memRepository(log *callLog, files map[string]string) *memFS {
 	m := newMemFS(log)
 	for name, contents := range files {
 		m.seedDir(path.Dir("/repo/"+name), 0o755)
@@ -26,7 +26,7 @@ func symlink(m *memFS, name, target string) {
 // linkedRepository is the fixture the tree queries read: regular files, a
 // directory, a Git directory, and links inside, outside, dangling, and to the root.
 func linkedRepository(log *callLog) *memFS {
-	fields := repository(log, map[string]string{
+	fields := memRepository(log, map[string]string{
 		"a.txt":       "A",
 		"dir/b.txt":   "B",
 		".git/config": "[core]",
@@ -150,7 +150,7 @@ func TestDiskTreeReadClassifiesEachAnswer(t *testing.T) {
 			}
 		})
 	}
-	m := repository(&callLog{}, map[string]string{"bin": "\xff\xfe"})
+	m := memRepository(&callLog{}, map[string]string{"bin": "\xff\xfe"})
 	useDoubles(t, m, nil, nil)
 	if _, readErr := (&DiskTree{Dir: "/repo"}).Read("bin"); readErr == nil || readErr.Kind != "not-text" {
 		t.Fatalf("Read of binary = %v, want not-text", readErr)
@@ -456,7 +456,7 @@ func envTarget(name, contents string) application.EnvironmentFile {
 
 //nolint:paralleltest // The test replaces package-level state that a parallel test would observe.
 func TestDiskEnvironmentStoreCreateInstallsNewTargetsOnly(t *testing.T) {
-	m := repository(&callLog{}, map[string]string{"keep": "old"})
+	m := memRepository(&callLog{}, map[string]string{"keep": "old"})
 	useDoubles(t, m, nil, nil)
 	if err := (DiskEnvironmentStore{}).Create("/repo", []application.EnvironmentFile{envTarget("config/.env", "X=1")}); err != nil {
 		t.Fatalf("Create = %v", err)
@@ -477,7 +477,7 @@ func TestDiskEnvironmentStoreCreateInstallsNewTargetsOnly(t *testing.T) {
 	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			fixture := repository(&callLog{}, map[string]string{"keep": "old", "dir/keep2": "k"})
+			fixture := memRepository(&callLog{}, map[string]string{"keep": "old", "dir/keep2": "k"})
 			symlink(fixture, "linkdir", "dir")
 			useDoubles(t, fixture, nil, nil)
 			if err := (DiskEnvironmentStore{}).Create(tc.root, tc.files); err == nil {
@@ -488,7 +488,7 @@ func TestDiskEnvironmentStoreCreateInstallsNewTargetsOnly(t *testing.T) {
 	faultSweep(t, func(t *testing.T, log *callLog) func() error {
 		t.Helper()
 
-		useDoubles(t, repository(log, map[string]string{"keep": "old"}), nil, nil)
+		useDoubles(t, memRepository(log, map[string]string{"keep": "old"}), nil, nil)
 		return func() error {
 			return (DiskEnvironmentStore{}).Create("/repo", []application.EnvironmentFile{envTarget("config/.env", "X=1")})
 		}
@@ -500,7 +500,7 @@ func TestDiskEnvironmentStoreRestoreReplacesOnlyWhenAuthorized(t *testing.T) {
 	restore := func(replace bool) []application.EnvironmentRestoreFile {
 		return []application.EnvironmentRestoreFile{{Path: "keep", Contents: "new", Replace: replace}, {Path: "fresh/x", Contents: "F"}}
 	}
-	m := repository(&callLog{}, map[string]string{"keep": "old"})
+	m := memRepository(&callLog{}, map[string]string{"keep": "old"})
 	useDoubles(t, m, nil, nil)
 	if err := (DiskEnvironmentStore{}).Restore("/repo", restore(true)); err != nil {
 		t.Fatalf("Restore with replace = %v", err)
@@ -508,7 +508,7 @@ func TestDiskEnvironmentStoreRestoreReplacesOnlyWhenAuthorized(t *testing.T) {
 	if got := m.text("/repo/keep"); got != "new" {
 		t.Fatalf("replaced contents = %q, want new", got)
 	}
-	refused := repository(&callLog{}, map[string]string{"keep": "old"})
+	refused := memRepository(&callLog{}, map[string]string{"keep": "old"})
 	useDoubles(t, refused, nil, nil)
 	if err := (DiskEnvironmentStore{}).Restore("/repo", restore(false)); err == nil {
 		t.Fatal("Restore without replace succeeded over an existing target")
@@ -525,7 +525,7 @@ func TestDiskEnvironmentStoreRestoreReplacesOnlyWhenAuthorized(t *testing.T) {
 	//nolint:paralleltest // Each case replaces package-level state that a parallel test would observe.
 	for name, shape := range bad {
 		t.Run(name, func(t *testing.T) {
-			fixture := repository(&callLog{}, map[string]string{"keep": "old"})
+			fixture := memRepository(&callLog{}, map[string]string{"keep": "old"})
 			if shape != nil {
 				shape(fixture)
 			}
@@ -545,7 +545,7 @@ func TestDiskEnvironmentStoreRestoreReplacesOnlyWhenAuthorized(t *testing.T) {
 	faultSweep(t, func(t *testing.T, log *callLog) func() error {
 		t.Helper()
 
-		useDoubles(t, repository(log, map[string]string{"keep": "old"}), nil, nil)
+		useDoubles(t, memRepository(log, map[string]string{"keep": "old"}), nil, nil)
 		return func() error { return (DiskEnvironmentStore{}).Restore("/repo", restore(true)) }
 	}, "Lstat")
 }

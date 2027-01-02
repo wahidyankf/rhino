@@ -7,7 +7,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/wahidyankf/rhino/internal/domain"
+	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
 func renderHarnessFrontMatter(fields map[string]*harnessRenderField, route string) (string, string, bool) {
@@ -154,12 +154,12 @@ func harnessReservedPlain() map[string]bool {
 // a double-quoted scalar.
 func harnessYAMLBindingScalar(value string) string {
 	if value == "" || harnessReservedPlain()[strings.ToLower(value)] {
-		return domain.Quote(value)
+		return repository.Quote(value)
 	}
 	for i, character := range value {
 		// A letter may stand anywhere; a digit or ._/- only after the first rune.
 		if !harnessASCIILetter(character) && (i == 0 || harnessOutside("._/-")(character)) {
-			return domain.Quote(value)
+			return repository.Quote(value)
 		}
 	}
 	return value
@@ -171,7 +171,7 @@ func harnessYAMLItem(value string) string {
 	if plain, ok := harnessYAMLScalarOf(value); ok {
 		return plain
 	}
-	return domain.Quote(value)
+	return repository.Quote(value)
 }
 
 // A key as written: bare when TOML reads it back as written, otherwise

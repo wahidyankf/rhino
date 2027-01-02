@@ -42,7 +42,7 @@ func TestModelResolverRefusesAnUnusableCommandOrOutput(t *testing.T) {
 			if testCase.fail {
 				log.failOps = map[string]bool{"Start": true}
 			}
-			useDoubles(t, repository(&callLog{}, nil), &fakeCommands{log: log, respond: testCase.respond}, fakeEnv{"PATH": "/usr/bin"})
+			useDoubles(t, memRepository(&callLog{}, nil), &fakeCommands{log: log, respond: testCase.respond}, fakeEnv{"PATH": "/usr/bin"})
 			if _, err := (DiskModelResolver{}).Resolve(testCase.launch); err == nil || !strings.Contains(err.Error(), testCase.want) {
 				t.Fatalf("Resolve = %v, want a refusal containing %q", err, testCase.want)
 			}
@@ -77,7 +77,7 @@ func TestToolchainRunRefusesAnUnusableCommandOrOutput(t *testing.T) {
 			if testCase.fail {
 				log.failOps = map[string]bool{"Start": true}
 			}
-			useDoubles(t, repository(&callLog{}, nil), &fakeCommands{log: log, respond: testCase.respond}, fakeEnv{"PATH": "/usr/bin"})
+			useDoubles(t, memRepository(&callLog{}, nil), &fakeCommands{log: log, respond: testCase.respond}, fakeEnv{"PATH": "/usr/bin"})
 			if _, err := (DiskToolchainRunner{}).Run(testCase.launch); err == nil || !strings.Contains(err.Error(), testCase.want) {
 				t.Fatalf("Run = %v, want a refusal containing %q", err, testCase.want)
 			}
@@ -119,19 +119,19 @@ func TestMutationHelpersRefuseWhatTheyCannotVerify(t *testing.T) {
 	if err := ensureNoLinkedParents("/repo", "missing/x"); err != nil {
 		t.Fatalf("ensureNoLinkedParents through a missing parent = %v, want no refusal", err)
 	}
-	useDoubles(t, repository(&callLog{failOps: map[string]bool{"Lstat": true}}, nil), nil, nil)
+	useDoubles(t, memRepository(&callLog{failOps: map[string]bool{"Lstat": true}}, nil), nil, nil)
 	if err := ensureNoLinkedParents("/repo", "dir/x"); err == nil || !strings.Contains(err.Error(), "could not inspect") {
 		t.Fatalf("ensureNoLinkedParents with a failed inspection = %v, want a refusal", err)
 	}
 
-	outside := walkingFS{memFS: repository(&callLog{}, nil), walk: func(visit fs.WalkDirFunc) error {
+	outside := walkingFS{memFS: memRepository(&callLog{}, nil), walk: func(visit fs.WalkDirFunc) error {
 		return visit("/abs/a.txt", listedEntry("a.txt", false), nil)
 	}}
 	useDoubles(t, outside, nil, nil)
 	if _, err := snapshotDigests("snapshot"); err == nil || !strings.Contains(err.Error(), "leaves its root") {
 		t.Fatalf("snapshotDigests of a relative root = %v, want a refusal", err)
 	}
-	escaping := walkingFS{memFS: repository(&callLog{}, nil), walk: func(visit fs.WalkDirFunc) error {
+	escaping := walkingFS{memFS: memRepository(&callLog{}, nil), walk: func(visit fs.WalkDirFunc) error {
 		return visit("/x/a.txt", listedEntry("a.txt", false), nil)
 	}}
 	useDoubles(t, escaping, nil, nil)

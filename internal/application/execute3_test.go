@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/wahidyankf/rhino/internal/application"
-	"github.com/wahidyankf/rhino/internal/domain"
+	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
 func TestCountDetailRenders(t *testing.T) {
@@ -15,14 +15,14 @@ func TestCountDetailRenders(t *testing.T) {
 	finding := application.NewFinding("over-budget", "docs/a.md", "too long")
 	finding.Details = append(finding.Details, application.CountDetail("words", 42))
 	report.Findings = append(report.Findings, finding)
-	outcome := report.Render(application.Text)
+	outcome := application.Render(report, application.Text)
 	if outcome.ExitCode != 1 {
 		t.Fatalf("expected findings: %+v", outcome)
 	}
 	if !strings.Contains(outcome.Stderr, "words=42") {
 		t.Fatalf("count detail missing: %q", outcome.Stderr)
 	}
-	json := report.Render(application.JSON)
+	json := application.Render(report, application.JSON)
 	if !strings.Contains(json.Stdout, "\"words\":42") {
 		t.Fatalf("count json missing: %q", json.Stdout)
 	}
@@ -42,7 +42,7 @@ func TestErrorStrings(t *testing.T) {
 	if readErr.Error() != "x: gone" {
 		t.Fatalf("unexpected read error: %q", readErr.Error())
 	}
-	if got := domain.ErrorCode(99).String(); got != "rhino.args.unrecognized" {
+	if got := repository.ErrorCode(99).String(); got != "rhino.args.unrecognized" {
 		t.Fatalf("unexpected default code: %q", got)
 	}
 }

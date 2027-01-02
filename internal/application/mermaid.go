@@ -14,7 +14,7 @@ import (
 	"github.com/rivo/uniseg"
 
 	"github.com/wahidyankf/rhino/internal/application/config"
-	"github.com/wahidyankf/rhino/internal/domain"
+	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
 // checkMermaid reports the diagrams that break the declared accessibility and
@@ -26,10 +26,10 @@ func checkMermaid(document *config.Document, tree Tree, files []string, stdin *s
 	}
 	rules, refusal := decodeMermaid(mapping)
 	if refusal != nil {
-		return mermaidRefused(domain.ConfigUnusable, refusal.Error())
+		return mermaidRefused(repository.ConfigUnusable, refusal.Error())
 	}
 	if reason := mermaidRulesReason(&rules); reason != "" {
-		return mermaidRefused(domain.FileUnreadable, reason)
+		return mermaidRefused(repository.FileUnreadable, reason)
 	}
 	// Without its own list this command reads the shared corpus; with one
 	// it reads only what that list leaves, replacing the shared scan
@@ -38,7 +38,7 @@ func checkMermaid(document *config.Document, tree Tree, files []string, stdin *s
 	if !rules.hasExclude {
 		var err error
 		if shared, err = document.ScanExcludeDirectories(); err != nil {
-			return mermaidRefused(domain.ConfigUnusable, err.Error())
+			return mermaidRefused(repository.ConfigUnusable, err.Error())
 		}
 	}
 	selected, refused := mermaidSelect(tree, files, stdin, rules.exclude, shared, !rules.hasExclude)
@@ -71,7 +71,7 @@ func mermaidSelect(tree Tree, files []string, stdin *string, excluded, shared []
 		}
 		text, missing, unreadable := readSelected(tree, path, path)
 		if unreadable != "" {
-			return nil, &mermaidRefusal{domain.FileUnreadable, unreadable}
+			return nil, &mermaidRefusal{repository.FileUnreadable, unreadable}
 		}
 		if !missing {
 			selected = append(selected, selectedDocument{path: path, text: text})
@@ -90,7 +90,7 @@ func mermaidSelectNamed(tree Tree, files []string, stdin *string, excluded []str
 		}
 		if path == "-" {
 			if stdin == nil {
-				return nil, &mermaidRefusal{domain.FileUnreadable, "-: cannot be read"}
+				return nil, &mermaidRefusal{repository.FileUnreadable, "-: cannot be read"}
 			}
 			selected = append(selected, selectedDocument{path: "-", text: *stdin})
 			continue
@@ -108,7 +108,7 @@ func mermaidSelectNamed(tree Tree, files []string, stdin *string, excluded []str
 func mermaidReadNamed(tree Tree, path string) (string, *mermaidRefusal) {
 	if tree.PassesThroughLink(path) {
 		return "", &mermaidRefusal{
-			domain.PathEscapesRoot,
+			repository.PathEscapesRoot,
 			path + ": passes through a symbolic link, which RHINO never follows",
 		}
 	}
@@ -117,9 +117,9 @@ func mermaidReadNamed(tree Tree, path string) (string, *mermaidRefusal) {
 	case readErr == nil:
 		return text, nil
 	case readErr.Kind == ReadMissing:
-		return "", &mermaidRefusal{domain.FileMissing, path + ": does not exist"}
+		return "", &mermaidRefusal{repository.FileMissing, path + ": does not exist"}
 	default:
-		return "", &mermaidRefusal{domain.FileUnreadable, path + ": cannot be read"}
+		return "", &mermaidRefusal{repository.FileUnreadable, path + ": cannot be read"}
 	}
 }
 
@@ -135,7 +135,7 @@ func graphemeCount(text string) int {
 }
 
 // mermaidRefused is a diagram run that did not happen.
-func mermaidRefused(code domain.ErrorCode, reason string) *Report {
+func mermaidRefused(code repository.ErrorCode, reason string) *Report {
 	report := NewReport(validatorMermaid, "diagram")
 	report.Refusal = &reason
 	report.RefusalCode = code

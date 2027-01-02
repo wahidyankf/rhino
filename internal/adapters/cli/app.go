@@ -12,7 +12,7 @@ import (
 	"syscall"
 
 	"github.com/wahidyankf/rhino/internal/application"
-	"github.com/wahidyankf/rhino/internal/domain"
+	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
 // SignalContext returns a context cancelled by interrupt or termination. Its
@@ -161,7 +161,7 @@ func (app Application) RunArgs(ctx context.Context, args []string) int {
 	stdinText, unreadable := readInvocationStdin(parsed, refusal, stdin)
 	if unreadable != "" {
 		return emit(stdout, stderr, application.RefuseWith(format,
-			domain.InputUnreadable, "standard input could not be read: "+unreadable))
+			repository.InputUnreadable, "standard input could not be read: "+unreadable))
 	}
 
 	open := app.Repository
@@ -171,7 +171,7 @@ func (app Application) RunArgs(ctx context.Context, args []string) int {
 	tree, err := open()
 	if err != nil {
 		return emit(stdout, stderr, application.RefuseWith(format,
-			domain.RepositoryUnusable, err.Error()))
+			repository.RepositoryUnusable, err.Error()))
 	}
 	ports := application.VaultPorts{Vault: app.Vault, Files: app.VaultFiles}
 	outcome := application.ExecuteWithVault(tree, args, stdinText, app.Launcher, app.Environment, app.Toolchains, app.Adapters, app.Models, app.Mutations, ports, runtime.GOOS)

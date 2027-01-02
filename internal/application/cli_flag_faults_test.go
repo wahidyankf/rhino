@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/wahidyankf/rhino/internal/application"
-	"github.com/wahidyankf/rhino/internal/domain"
+	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
 // TestParseRefusesAValueFlagWithNoValue proves a value-taking flag at the end
@@ -28,7 +28,7 @@ func TestParseRefusesAValueFlagWithNoValue(t *testing.T) {
 			t.Parallel()
 
 			_, refusal := application.Parse(args(testCase.words...))
-			if refusal == nil || refusal.Code != domain.ArgsIncomplete || !strings.Contains(refusal.Message, "`"+testCase.flag+"` needs a value") {
+			if refusal == nil || refusal.Code != repository.ArgsIncomplete || !strings.Contains(refusal.Message, "`"+testCase.flag+"` needs a value") {
 				t.Fatalf("expected incomplete refusal for %s: %+v", testCase.flag, refusal)
 			}
 		})

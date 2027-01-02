@@ -10,7 +10,7 @@ package application
 
 import (
 	"github.com/wahidyankf/rhino/internal/application/config"
-	"github.com/wahidyankf/rhino/internal/domain"
+	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
 // checkWordBudget reports the governed files that are longer than their
@@ -21,16 +21,16 @@ func checkWordBudget(document *config.Document, tree Tree) *Report {
 		return undeclaredReport(validatorWordBudget, subjectFile, "policies.governance.word-budget")
 	}
 	if raw, present := mapping[keySurfaces]; !present || raw == nil {
-		return wordBudgetRefused(domain.ConfigUnusable,
+		return wordBudgetRefused(repository.ConfigUnusable,
 			"word-budget.surfaces names no budget surfaces")
 	}
 	budget, err := decodeWordBudget(mapping)
 	if err != nil {
-		return wordBudgetRefused(domain.ConfigUnusable, err.Error())
+		return wordBudgetRefused(repository.ConfigUnusable, err.Error())
 	}
 	skipped, err := document.ScanExcludeDirectories()
 	if err != nil {
-		return wordBudgetRefused(domain.ConfigUnusable, err.Error())
+		return wordBudgetRefused(repository.ConfigUnusable, err.Error())
 	}
 	globs := make([]string, 0, len(budget.surfaces))
 	for _, surface := range budget.surfaces {
@@ -43,7 +43,7 @@ func checkWordBudget(document *config.Document, tree Tree) *Report {
 	report := NewReport(validatorWordBudget, subjectFile)
 	for _, file := range files {
 		if unreadable := budget.check(tree, file, report); unreadable != "" {
-			return wordBudgetRefused(domain.FileUnreadable, unreadable)
+			return wordBudgetRefused(repository.FileUnreadable, unreadable)
 		}
 	}
 	return report
@@ -77,7 +77,7 @@ func (b *wordBudget) check(tree Tree, file reachedFile, report *Report) string {
 }
 
 // wordBudgetRefused is a word budget run that did not happen.
-func wordBudgetRefused(code domain.ErrorCode, reason string) *Report {
+func wordBudgetRefused(code repository.ErrorCode, reason string) *Report {
 	report := NewReport(validatorWordBudget, subjectFile)
 	report.Refusal = &reason
 	report.RefusalCode = code

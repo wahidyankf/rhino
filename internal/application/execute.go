@@ -88,7 +88,7 @@ func ExecuteWithVault(tree Tree, args []string, stdin *string, launcher Launcher
 	if invocation.Root != nil {
 		rerooted, err := tree.RootedAt(*invocation.Root)
 		if err != nil {
-			return RefuseWith(invocation.Format, domain.RepositoryUnusable, err.Error())
+			return RefuseWith(invocation.Format, repository.RepositoryUnusable, err.Error())
 		}
 		current = rerooted
 	}
@@ -235,12 +235,12 @@ func Surfaces() []string {
 func version(format Format) Outcome {
 	if format == JSON {
 		return Clean(fmt.Sprintf("{\"schemaVersion\":1,\"version\":%s,\"commit\":%s}\n",
-			domain.Quote(Version), domain.Quote(Commit)))
+			repository.Quote(Version), repository.Quote(Commit)))
 	}
 	return Clean(Version + "\n")
 }
 
 func reportRefused(category string, format Format, reason string) Outcome {
 	report := Refuse(category, reason)
-	return report.Render(format)
+	return Render(report, format)
 }

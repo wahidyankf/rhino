@@ -6,5 +6,5 @@ package application
 import "github.com/wahidyankf/rhino/internal/application/config"
 
 func repoConfigValidate(document *config.Document, _ Tree, format Format) Outcome {
-	return checkRepoConfig(document).Render(format)
+	return Render(checkRepoConfig(document), format)
 }

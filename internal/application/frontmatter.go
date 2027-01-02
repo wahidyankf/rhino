@@ -9,7 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/wahidyankf/rhino/internal/application/config"
-	"github.com/wahidyankf/rhino/internal/domain"
+	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
 // frontmatterSurface is one declared surface: a glob plus the schema it
@@ -38,15 +38,15 @@ func checkFrontmatter(document *config.Document, tree Tree) *Report {
 	}
 	surfaces, refusal := decodeFrontmatter(mapping)
 	if refusal != nil {
-		return frontmatterRefused(domain.ConfigUnusable, refusal.Error())
+		return frontmatterRefused(repository.ConfigUnusable, refusal.Error())
 	}
 	globs := frontmatterGlobs(surfaces)
 	if err := compileGlobs(globs); err != nil {
-		return frontmatterRefused(domain.ConfigUnusable, "md-frontmatter.surfaces: "+err.Error())
+		return frontmatterRefused(repository.ConfigUnusable, "md-frontmatter.surfaces: "+err.Error())
 	}
 	shared, err := document.ScanExcludeDirectories()
 	if err != nil {
-		return frontmatterRefused(domain.ConfigUnusable, err.Error())
+		return frontmatterRefused(repository.ConfigUnusable, err.Error())
 	}
 	files, surfaceErr := surfaceFiles(tree, globs, shared)
 	if surfaceErr != nil {
@@ -56,7 +56,7 @@ func checkFrontmatter(document *config.Document, tree Tree) *Report {
 	for _, file := range files {
 		text, governed, unreadable := governedText(tree, file, globs)
 		if unreadable != "" {
-			return frontmatterRefused(domain.FileUnreadable, unreadable)
+			return frontmatterRefused(repository.FileUnreadable, unreadable)
 		}
 		if governed < 0 {
 			continue
@@ -361,7 +361,7 @@ func unquoted(value string) string {
 }
 
 // frontmatterRefused is a front matter run that did not happen.
-func frontmatterRefused(code domain.ErrorCode, reason string) *Report {
+func frontmatterRefused(code repository.ErrorCode, reason string) *Report {
 	report := NewReport(validatorFrontmatter, subjectFile)
 	report.Refusal = &reason
 	report.RefusalCode = code

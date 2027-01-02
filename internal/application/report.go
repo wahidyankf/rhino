@@ -1,42 +1,40 @@
 package application
 
 import (
-	"cmp"
 	"fmt"
 	"sort"
 	"strings"
 
 	"github.com/wahidyankf/rhino/internal/domain"
+	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
-// Detail is one measured value attached to a finding.
-type Detail struct {
-	Key   string
-	Text  string
-	Count *int
-}
+// The report types are the repository kernel's, under the names this package's code uses.
+type (
+	// Detail is one measured value attached to a finding.
+	Detail = repository.Detail
+	// Finding is one policy violation.
+	Finding = repository.Finding
+	// Report is one validator run.
+	Report = repository.Report
+)
 
 // CountDetail builds a numeric detail.
-func CountDetail(key string, value int) Detail { return Detail{Key: key, Count: &value} }
+func CountDetail(key string, value int) Detail { return repository.CountDetail(key, value) }
 
 // TextDetail builds a text detail.
-func TextDetail(key, value string) Detail { return Detail{Key: key, Text: value} }
-
-// Finding is one policy violation.
-type Finding struct {
-	Kind    string
-	Path    string
-	Line    *int
-	Column  *int
-	Field   *string
-	Message string
-	Details []Detail
-}
+func TextDetail(key, value string) Detail { return repository.TextDetail(key, value) }
 
 // NewFinding builds a finding.
 func NewFinding(kind, path, message string) Finding {
-	return Finding{Kind: kind, Path: path, Message: message}
+	return repository.NewFinding(kind, path, message)
 }
+
+// NewReport starts a report.
+func NewReport(category, subject string) *Report { return repository.NewReport(category, subject) }
+
+// Refuse marks the run as not-having-happened.
+func Refuse(category, reason string) *Report { return repository.Refuse(category, reason) }
 
 // Outcome is everything one invocation produces.
 type Outcome struct {
@@ -63,14 +61,14 @@ const (
 func Refused(stderr string) Outcome { return Outcome{ExitCode: ExitRefused, Stderr: stderr} }
 
 // RefuseWith renders with the closed code for the requested format.
-func RefuseWith(format Format, code domain.ErrorCode, message string) Outcome {
+func RefuseWith(format Format, code repository.ErrorCode, message string) Outcome {
 	return Refused(domain.Body(format, code, message))
 }
 
-func (f Finding) render(category string) string {
-	if len(f.Details) > 0 {
-		pairs := make([]string, 0, len(f.Details))
-		for _, detail := range f.Details {
+func renderFinding(category string, finding Finding) string {
+	if len(finding.Details) > 0 {
+		pairs := make([]string, 0, len(finding.Details))
+		for _, detail := range finding.Details {
 			if detail.Count != nil {
 				pairs = append(pairs, fmt.Sprintf("%s=%d", detail.Key, *detail.Count))
 			} else {
@@ -78,9 +76,9 @@ func (f Finding) render(category string) string {
 			}
 		}
 		suffix := " (" + strings.Join(pairs, ", ") + ")"
-		return findingLine(category, f, suffix)
+		return findingLine(category, finding, suffix)
 	}
-	return findingLine(category, f, "")
+	return findingLine(category, finding, "")
 }
 
 func findingLine(category string, finding Finding, suffix string) string {
@@ -103,104 +101,15 @@ func findingLine(category string, finding Finding, suffix string) string {
 	return fmt.Sprintf("[%s] %s: %s%s\n", category, position, finding.Message, suffix)
 }
 
-// Report is one validator run.
-type Report struct {
-	Category     string
-	Subject      string
-	Inspected    int
-	Scanned      []string
-	Notes        []string
-	Measurements []struct {
-		Key   string
-		Value int
-	}
-	Findings    []Finding
-	Refusal     *string
-	RefusalCode domain.ErrorCode
-}
-
-// NewReport starts a report.
-func NewReport(category, subject string) *Report {
-	return &Report{Category: category, Subject: subject, RefusalCode: domain.ConfigUnusable}
-}
-
-// Refuse marks the run as not-having-happened.
-func Refuse(category, reason string) *Report {
-	report := NewReport(category, "configuration file")
-	report.Refusal = &reason
-	return report
-}
-
-// Render maps the report to an outcome: 0 clean, 1 findings, 2 refusal.
-func (r *Report) Render(format Format) Outcome {
-	if r.Refusal != nil {
-		return RefuseWith(format, r.RefusalCode, "["+r.Category+"] "+*r.Refusal)
+// Render maps a report to an outcome: 0 clean, 1 findings, 2 refusal.
+func Render(report *Report, format Format) Outcome {
+	if report.Refusal != nil {
+		return RefuseWith(format, report.RefusalCode, "["+report.Category+"] "+*report.Refusal)
 	}
 	if format == JSON {
-		return r.asJSON()
+		return reportJSON(report)
 	}
-	return r.finish()
-}
-
-// compareFindings orders findings by the contract's key: path, line, column,
-// kind, field. An absent position sorts before any present one, so a finding
-// about the file itself reads before one about its tenth line.
-func compareFindings(left, right Finding) int {
-	if value := cmp.Compare(left.Path, right.Path); value != 0 {
-		return value
-	}
-	leftLine, leftHasLine := lineOf(left)
-	rightLine, rightHasLine := lineOf(right)
-	if value := compareOptional(leftLine, leftHasLine, rightLine, rightHasLine); value != 0 {
-		return value
-	}
-	leftColumn, leftHasColumn := columnOf(left)
-	rightColumn, rightHasColumn := columnOf(right)
-	if value := compareOptional(leftColumn, leftHasColumn, rightColumn, rightHasColumn); value != 0 {
-		return value
-	}
-	if value := cmp.Compare(left.Kind, right.Kind); value != 0 {
-		return value
-	}
-	return cmp.Compare(fieldOf(left), fieldOf(right))
-}
-
-// fieldOf returns a finding's field, or empty when it names none.
-func fieldOf(finding Finding) string {
-	if finding.Field == nil {
-		return ""
-	}
-	return *finding.Field
-}
-
-func lineOf(finding Finding) (int, bool) {
-	if finding.Line == nil {
-		return 0, false
-	}
-	return *finding.Line, true
-}
-
-func columnOf(finding Finding) (int, bool) {
-	if finding.Column == nil {
-		return 0, false
-	}
-	return *finding.Column, true
-}
-
-func compareOptional(left int, leftOk bool, right int, rightOk bool) int {
-	switch {
-	case !leftOk && !rightOk:
-		return 0
-	case !leftOk:
-		return -1
-	case !rightOk:
-		return 1
-	case left < right:
-		return -1
-	case left > right:
-		return 1
-	}
-	return 0
+	return reportText(report)
 }
 
 func plural(subject string, count int) string {
@@ -219,32 +128,32 @@ func plural(subject string, count int) string {
 	return subject + "s"
 }
 
-func (r *Report) finish() Outcome {
+func reportText(report *Report) Outcome {
 	var summary strings.Builder
 	checked := "no findings"
-	switch len(r.Findings) {
+	switch len(report.Findings) {
 	case 1:
 		checked = "1 finding"
 	default:
-		if len(r.Findings) > 1 {
-			checked = fmt.Sprintf("%d findings", len(r.Findings))
+		if len(report.Findings) > 1 {
+			checked = fmt.Sprintf("%d findings", len(report.Findings))
 		}
 	}
 	fmt.Fprintf(&summary, "[%s] checked %d %s, %s\n",
-		r.Category, r.Inspected, plural(r.Subject, r.Inspected), checked)
-	for _, note := range r.Notes {
-		summary.WriteString("[" + r.Category + "] " + note + "\n")
+		report.Category, report.Inspected, plural(report.Subject, report.Inspected), checked)
+	for _, note := range report.Notes {
+		summary.WriteString("[" + report.Category + "] " + note + "\n")
 	}
-	scanned := append([]string(nil), r.Scanned...)
+	scanned := append([]string(nil), report.Scanned...)
 	sort.Strings(scanned)
 	for _, path := range scanned {
-		summary.WriteString("[" + r.Category + "] scanned " + path + "\n")
+		summary.WriteString("[" + report.Category + "] scanned " + path + "\n")
 	}
 	code := 0
-	if len(r.Findings) > 0 {
+	if len(report.Findings) > 0 {
 		code = 1
 	}
-	return Outcome{ExitCode: code, Stdout: summary.String(), Stderr: stderrOf(r)}
+	return Outcome{ExitCode: code, Stdout: summary.String(), Stderr: stderrOf(report)}
 }
 
 func stderrOf(report *Report) string {
@@ -257,35 +166,35 @@ func stderrOf(report *Report) string {
 	ordered := append([]Finding(nil), report.Findings...)
 	if structural {
 		sort.SliceStable(ordered, func(i, j int) bool {
-			return compareFindings(ordered[i], ordered[j]) < 0
+			return repository.CompareFindings(ordered[i], ordered[j]) < 0
 		})
 		var out strings.Builder
 		for _, finding := range ordered {
-			out.WriteString(finding.render(report.Category))
+			out.WriteString(renderFinding(report.Category, finding))
 		}
 		return out.String()
 	}
 	rendered := make([]string, 0, len(ordered))
 	for _, finding := range ordered {
-		rendered = append(rendered, finding.render(report.Category))
+		rendered = append(rendered, renderFinding(report.Category, finding))
 	}
 	sort.Strings(rendered)
 	return strings.Join(rendered, "")
 }
 
-func (r *Report) asJSON() Outcome {
-	scanned := append([]string(nil), r.Scanned...)
+func reportJSON(report *Report) Outcome {
+	scanned := append([]string(nil), report.Scanned...)
 	sort.Strings(scanned)
-	findings := append([]Finding(nil), r.Findings...)
+	findings := append([]Finding(nil), report.Findings...)
 	sort.SliceStable(findings, func(i, j int) bool {
-		return compareFindings(findings[i], findings[j]) < 0
+		return repository.CompareFindings(findings[i], findings[j]) < 0
 	})
 	violations := make([]string, 0, len(findings))
 	for _, finding := range findings {
 		fields := []string{
-			`"kind":` + domain.Quote(finding.Kind),
-			`"path":` + domain.Quote(finding.Path),
-			`"message":` + domain.Quote(finding.Message),
+			`"kind":` + repository.Quote(finding.Kind),
+			`"path":` + repository.Quote(finding.Path),
+			`"message":` + repository.Quote(finding.Message),
 		}
 		if finding.Line != nil {
 			fields = append(fields, fmt.Sprintf(`"line":%d`, *finding.Line))
@@ -294,13 +203,13 @@ func (r *Report) asJSON() Outcome {
 			fields = append(fields, fmt.Sprintf(`"column":%d`, *finding.Column))
 		}
 		if finding.Field != nil {
-			fields = append(fields, `"field":`+domain.Quote(*finding.Field))
+			fields = append(fields, `"field":`+repository.Quote(*finding.Field))
 		}
 		for _, detail := range finding.Details {
 			if detail.Count != nil {
-				fields = append(fields, fmt.Sprintf(`%s:%d`, domain.Quote(detail.Key), *detail.Count))
+				fields = append(fields, fmt.Sprintf(`%s:%d`, repository.Quote(detail.Key), *detail.Count))
 			} else {
-				fields = append(fields, domain.Quote(detail.Key)+":"+domain.Quote(detail.Text))
+				fields = append(fields, repository.Quote(detail.Key)+":"+repository.Quote(detail.Text))
 			}
 		}
 		violations = append(violations, "{"+strings.Join(fields, ",")+"}")
@@ -308,22 +217,22 @@ func (r *Report) asJSON() Outcome {
 	quoted := func(values []string) string {
 		out := make([]string, 0, len(values))
 		for _, value := range values {
-			out = append(out, domain.Quote(value))
+			out = append(out, repository.Quote(value))
 		}
 		return strings.Join(out, ",")
 	}
 	measurements := ""
 	var measurementsSb315 strings.Builder
-	for _, measure := range r.Measurements {
-		fmt.Fprintf(&measurementsSb315, ",%s:%d", domain.Quote(measure.Key), measure.Value)
+	for _, measure := range report.Measurements {
+		fmt.Fprintf(&measurementsSb315, ",%s:%d", repository.Quote(measure.Key), measure.Value)
 	}
 	measurements += measurementsSb315.String()
 	code := 0
-	if len(r.Findings) > 0 {
+	if len(report.Findings) > 0 {
 		code = 1
 	}
 	body := fmt.Sprintf("{\"schemaVersion\":1,\"command\":%s,\"exitCode\":%d,\"subject\":%s,\"inspected\":%d,\"scanned\":[%s],\"notes\":[%s],\"violations\":[%s]%s}\n",
-		domain.Quote(r.Category), code, domain.Quote(r.Subject),
-		r.Inspected, quoted(scanned), quoted(r.Notes), strings.Join(violations, ","), measurements)
+		repository.Quote(report.Category), code, repository.Quote(report.Subject),
+		report.Inspected, quoted(scanned), quoted(report.Notes), strings.Join(violations, ","), measurements)
 	return Outcome{ExitCode: code, Stdout: body}
 }

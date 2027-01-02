@@ -3,7 +3,7 @@ package application
 import (
 	"testing"
 
-	"github.com/wahidyankf/rhino/internal/domain"
+	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
 // linkTree is the fake tree a surface walk reads: its files and its links.
@@ -63,7 +63,7 @@ type surfaceFilesFollowsOnlyReachedLinksCase struct {
 	globs    []string
 	excluded []string
 	want     []reachedFile
-	code     domain.ErrorCode
+	code     repository.ErrorCode
 	refused  bool
 }
 
@@ -98,19 +98,19 @@ func surfaceFilesFollowsOnlyReachedLinksCases() []surfaceFilesFollowsOnlyReached
 			name:  "a target outside the root refuses as an escape",
 			tree:  linkTree{links: []TreeLink{{Path: "linked", Kind: LinkOutside, Target: ""}}},
 			globs: []string{"linked/**/*.md"},
-			code:  domain.PathEscapesRoot, refused: true,
+			code:  repository.PathEscapesRoot, refused: true,
 		},
 		{
 			name:  "a target that resolves nowhere refuses as unreadable",
 			tree:  linkTree{links: []TreeLink{{Path: "linked", Kind: LinkUnresolved, Target: ""}}},
 			globs: []string{"linked/**/*.md"},
-			code:  domain.FileUnreadable, refused: true,
+			code:  repository.FileUnreadable, refused: true,
 		},
 		{
 			name:  "a link that loops back into itself refuses as unreadable",
 			tree:  linkTree{files: []string{"docs/next.md"}, links: []TreeLink{{Path: "docs/loop", Target: "docs", Kind: LinkWithin}}},
 			globs: []string{"docs/**/*.md"},
-			code:  domain.FileUnreadable, refused: true,
+			code:  repository.FileUnreadable, refused: true,
 		},
 		{
 			name:  "an outside link no glob reaches is neither followed nor refused",

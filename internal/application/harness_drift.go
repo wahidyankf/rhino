@@ -7,7 +7,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/wahidyankf/rhino/internal/domain"
+	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
 // Every declared marker-surface file that claims RHINO generation and that
@@ -29,7 +29,7 @@ func harnessMarkerScan(decoded *harnessConfig, tree Tree, plan *harnessPlanResul
 	for _, path := range harnessMarkerCandidates(decoded, tree, plan, excluded) {
 		marked, reason, failed := harnessHoldsMarker(tree, path)
 		if failed {
-			return nil, harnessFault(domain.FileUnreadable,
+			return nil, harnessFault(repository.FileUnreadable,
 				"[harness-adapters] "+path+": "+reason)
 		}
 		if marked {

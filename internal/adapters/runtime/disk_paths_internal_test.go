@@ -15,7 +15,7 @@ func TestPathPredicatesAnswerForRootedAndPlainInputs(t *testing.T) {
 		t.Fatal("a bare root is reported as a normal path")
 	}
 
-	useDoubles(t, repository(&callLog{}, map[string]string{"a/b": "x"}), nil, nil)
+	useDoubles(t, memRepository(&callLog{}, map[string]string{"a/b": "x"}), nil, nil)
 	tree := DiskTree{Dir: "/repo"}
 	for _, path := range []string{"", ".", "a/b"} {
 		if tree.PassesThroughLink(path) {

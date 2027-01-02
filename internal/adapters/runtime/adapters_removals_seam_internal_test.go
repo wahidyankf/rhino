@@ -14,7 +14,7 @@ func removalTransaction() application.AdapterTransaction {
 }
 
 func removalRepository(log *callLog) *memFS {
-	return repository(log, map[string]string{
+	return memRepository(log, map[string]string{
 		"AGENTS.md": "prior", "tree/gone/AGENT.md": "stale", "tree/kept/AGENT.md": "stale", "tree/kept/note": "n",
 	})
 }

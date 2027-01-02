@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	"github.com/wahidyankf/rhino/internal/application/config"
-	"github.com/wahidyankf/rhino/internal/domain"
+	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
 // linkInline matches `[text](destination)`, with an optional title the
@@ -72,23 +72,23 @@ func checkInternalLinks(document *config.Document, tree Tree) *Report {
 	}
 	excluded, refusal := decodeInternalLink(mapping)
 	if refusal != nil {
-		return internalLinkRefused(domain.ConfigUnusable, refusal.Error())
+		return internalLinkRefused(repository.ConfigUnusable, refusal.Error())
 	}
 	if err := compileGlobs(excluded); err != nil {
-		return internalLinkRefused(domain.ConfigUnusable, "md-internal-link.exclude-sources: "+err.Error())
+		return internalLinkRefused(repository.ConfigUnusable, "md-internal-link.exclude-sources: "+err.Error())
 	}
 	// The shared scan exclusions select the corpus before any read: an
 	// unreadable file inside an excluded directory never refuses the run.
 	// A validator-excluded source stays readable as a link target below.
 	shared, err := document.ScanExcludeDirectories()
 	if err != nil {
-		return internalLinkRefused(domain.ConfigUnusable, err.Error())
+		return internalLinkRefused(repository.ConfigUnusable, err.Error())
 	}
 	report := NewReport(validatorInternalLink, "link")
 	for _, path := range scanMarkdown(tree.Files(), shared) {
 		text, absent, unreadable := readSelected(tree, path, path)
 		if unreadable != "" {
-			return internalLinkRefused(domain.FileUnreadable, unreadable)
+			return internalLinkRefused(repository.FileUnreadable, unreadable)
 		}
 		// An excluded source is read but not scanned for links. It stays in
 		// the corpus as a perfectly valid target for links elsewhere.
@@ -261,7 +261,7 @@ func withoutCodeSpans(line string) string {
 }
 
 // internalLinkRefused is an internal link run that did not happen.
-func internalLinkRefused(code domain.ErrorCode, reason string) *Report {
+func internalLinkRefused(code repository.ErrorCode, reason string) *Report {
 	report := NewReport(validatorInternalLink, "link")
 	report.Refusal = &reason
 	report.RefusalCode = code

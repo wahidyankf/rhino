@@ -5,8 +5,8 @@ import (
 	"strings"
 
 	"github.com/wahidyankf/rhino/internal/application/config"
-	"github.com/wahidyankf/rhino/internal/domain"
 	repositoryapp "github.com/wahidyankf/rhino/internal/repository/application"
+	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
 // LocalFileLimit is the repository kernel's limit on a machine-local file, under the name this package's code uses.
@@ -41,10 +41,10 @@ type MachineIdentity interface {
 func listContext(document *config.Document, tree Tree, example bool) (contextView, bool, *harnessRefusal) {
 	file, trackedExample, declared, err := document.LocalContextFiles()
 	if err != nil {
-		return contextView{}, false, harnessFault(domain.ConfigUnusable, err.Error())
+		return contextView{}, false, harnessFault(repository.ConfigUnusable, err.Error())
 	}
 	if !declared {
-		return contextView{}, false, harnessFault(domain.ConfigUndeclared,
+		return contextView{}, false, harnessFault(repository.ConfigUndeclared,
 			config.Path+": context is not declared, and RHINO holds no default for it")
 	}
 	name := file
@@ -58,11 +58,11 @@ func listContext(document *config.Document, tree Tree, example bool) (contextVie
 	}
 	local, err := config.DecodeLocalContext(name, data)
 	if err != nil {
-		return contextView{}, false, harnessFault(domain.ConfigUnusable, err.Error())
+		return contextView{}, false, harnessFault(repository.ConfigUnusable, err.Error())
 	}
 	host, err := identity.MachineHostname()
 	if err != nil {
-		return contextView{}, false, harnessFault(domain.RepositoryUnusable,
+		return contextView{}, false, harnessFault(repository.RepositoryUnusable,
 			"context list refused: this machine's hostname cannot be read")
 	}
 	return selectContext(local, shortHostname(host)), true, nil
@@ -74,16 +74,16 @@ func listContext(document *config.Document, tree Tree, example bool) (contextVie
 func readContextFile(tree Tree, name string, example, identified bool) ([]byte, bool, *harnessRefusal) {
 	data, readable, err := readDeclaredLocalFile(tree, name, !example)
 	if !readable || !identified {
-		return nil, false, harnessFault(domain.RepositoryUnusable,
+		return nil, false, harnessFault(repository.RepositoryUnusable,
 			"context list refused: this tree has no machine-local file boundary")
 	}
 	switch {
 	case errors.Is(err, ErrLocalFileMissing) && example:
-		return nil, false, harnessFault(domain.FileUnreadable, name+": the tracked example is absent")
+		return nil, false, harnessFault(repository.FileUnreadable, name+": the tracked example is absent")
 	case errors.Is(err, ErrLocalFileMissing):
 		return nil, false, nil
 	case err != nil:
-		return nil, false, harnessFault(domain.FileUnreadable, name+": "+localFileReason(err))
+		return nil, false, harnessFault(repository.FileUnreadable, name+": "+localFileReason(err))
 	}
 	return data, true, nil
 }
