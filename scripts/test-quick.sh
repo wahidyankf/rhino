@@ -31,13 +31,13 @@ if [ -n "${unformatted}" ]; then
 fi
 
 # Typecheck is a gate. The module must build, and vet and compile every test
-# package under the integration build tag, so a type error in an integration
-# file fails here rather than at the integration suite. "-exec true" compiles
+# package under the integration and online build tags, so a type error in a
+# tagged file fails here rather than at the suite that runs it. "-exec true" compiles
 # and links every test binary without executing it: an empty -run pattern would
 # still run each package's TestMain, and some of those build binaries.
 go build ./...
-go vet -tags=integration ./...
-go test -run '^$' -exec true -tags=integration ./...
+go vet -tags=integration,online ./...
+go test -run '^$' -exec true -tags=integration,online ./...
 
 # Lint is a gate. The pinned golangci-lint (go.mod tool directive) fails on
 # any finding, so warning severity and above fail this gate. Its forbidigo and
@@ -48,7 +48,7 @@ go tool golangci-lint run ./...
 # NilAway is a gate. The pinned tool (go.mod tool directive) traces nil flows
 # across functions in this module's packages, the integration files included,
 # and exits non-zero on any potential nil panic.
-go tool nilaway -tags integration -include-pkgs=github.com/wahidyankf/rhino ./...
+go tool nilaway -tags integration,online -include-pkgs=github.com/wahidyankf/rhino ./...
 
 # Network denial (C21). The unit suite runs in a fresh network namespace when
 # the host allows one. A host that refuses the namespace prints why, and the

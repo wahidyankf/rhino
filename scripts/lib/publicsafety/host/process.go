@@ -24,6 +24,8 @@ type invocation struct {
 	input     string
 	output    io.Writer
 	errors    io.Writer
+	// environment adds variables to the inherited environment.
+	environment []string
 }
 
 // processes runs programs in the working directory.
@@ -48,6 +50,9 @@ func (p processes) run(ctx context.Context, asked invocation) int {
 	child.Stdout = asked.output
 	child.Stderr = asked.errors
 	child.WaitDelay = pipeGrace
+	if len(asked.environment) > 0 {
+		child.Env = append(child.Environ(), asked.environment...)
+	}
 	err := p.system.run(child)
 	if err == nil {
 		return 0
@@ -74,7 +79,7 @@ func (f failure) Error() string {
 func (p processes) capture(ctx context.Context, diagnostics io.Writer, program string, arguments ...string) ([]byte, error) {
 	var output bytes.Buffer
 	status := p.run(ctx, invocation{
-		program: program, arguments: arguments, input: "", output: &output, errors: diagnostics,
+		program: program, arguments: arguments, input: "", output: &output, errors: diagnostics, environment: nil,
 	})
 	if status != 0 {
 		return nil, failure{program: program, status: status}

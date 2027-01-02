@@ -51,8 +51,11 @@ type Listing interface {
 	Toplevel(ctx context.Context, directory string) (string, error)
 	// Tracked returns the tracked names, each ended by a zero byte.
 	Tracked(ctx context.Context) ([]byte, error)
-	// Staged returns the staged names, each ended by a zero byte.
+	// Staged returns the staged names, from the root of the repository, each
+	// ended by a zero byte.
 	Staged(ctx context.Context) ([]byte, error)
+	// StagedContent returns what the index holds for the file name.
+	StagedContent(ctx context.Context, name string) ([]byte, error)
 	// CurrentRef returns the branch name, or the short commit on no branch.
 	CurrentRef(ctx context.Context) (string, error)
 }
@@ -83,7 +86,8 @@ type History interface {
 	Blob(ctx context.Context, commit, name string) ([]byte, error)
 }
 
-// Matcher reads POSIX extended regular expressions as grep -E reads them.
+// Matcher reads POSIX extended regular expressions as grep -E reads them, over
+// bytes: no content is binary, and none is skipped.
 type Matcher interface {
 	// Usable reports whether pattern is a usable expression.
 	Usable(ctx context.Context, pattern string) bool

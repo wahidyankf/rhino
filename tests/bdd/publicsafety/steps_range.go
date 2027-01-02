@@ -32,6 +32,11 @@ func rangeBindings() []vault.Binding {
 		bind(`^content the range did not add is not screened again$`, keepsAdopted),
 		bind(`^a merge contributes only what it resolved beyond the automatic merge$`, mergeResolution),
 		bind(`^a range missing its base or its head is a scan error$`, halfRange),
+		bind(
+			`^a committed symbolic link, and a staged regular file in its place that carries a private shape$`,
+			typeChange),
+		bind(`^the staged change and then the range that commits it are screened$`, screenTypeChange),
+		bind(`^both screens exit 1 and name the file and the line$`, bothNameTheFile),
 	}
 }
 
@@ -158,6 +163,53 @@ func mergeResolution(current *scenario) error {
 		return err
 	}
 	return current.gateRun(prePush, before, merge, 0, "[public-safety] pre-push range: clean")
+}
+
+// retyped is the file whose type the scenario changes.
+const retyped = "moved.md"
+
+// typeChange commits a link, and stages a regular file in its place.
+func typeChange(current *scenario) error {
+	program, err := gateRepository(current.driver)
+	if err != nil {
+		return err
+	}
+	current.ranges.program = program
+	if linked := current.driver.Link(rangeRepository, retyped, "elsewhere.md"); linked != nil {
+		return linked
+	}
+	current.ranges.base, err = current.driver.Commit(rangeRepository, "link", nil)
+	if err != nil {
+		return err
+	}
+	return current.driver.Stage(rangeRepository, map[string]string{retyped: "ran from " + homePath() + "\n"})
+}
+
+// screenTypeChange screens the change while it is staged, and again as a commit.
+func screenTypeChange(current *scenario) error {
+	current.add(gateCall(current.ranges.program, "pre-commit", "", ""), "finding maintainer-path "+retyped+":1")
+	if err := runPending(current); err != nil {
+		return err
+	}
+	head, err := current.driver.Commit(rangeRepository, "retype", nil)
+	if err != nil {
+		return err
+	}
+	current.add(gateCall(current.ranges.program, prePush, current.ranges.base, head),
+		"finding maintainer-path "+head[:shortCommit]+"/"+retyped+":1")
+	return runPending(current)
+}
+
+func bothNameTheFile(current *scenario) error {
+	if len(current.results) != 2 {
+		return fmt.Errorf("%d screens ran, want the staged one and the range", len(current.results))
+	}
+	return current.each(func(ran expectation) error {
+		if err := wantStatus(ran.result, 1, ran.says); err != nil {
+			return err
+		}
+		return absent(ran.result.Output(), SyntheticName)
+	})
 }
 
 func halfRange(current *scenario) error {

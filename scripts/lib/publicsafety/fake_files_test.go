@@ -22,6 +22,7 @@ type node struct {
 	executable bool
 	locked     bool
 	dangling   bool
+	link       bool
 }
 
 // rule makes one operation fail for the names that contain match.
@@ -61,7 +62,9 @@ func (d *disk) fails(operation, name string) bool {
 func (d *disk) makeDirectories(name string) {
 	for name != "/" && name != "." {
 		if d.nodes[name] == nil {
-			d.nodes[name] = &node{content: nil, directory: true, executable: true, locked: false, dangling: false}
+			d.nodes[name] = &node{
+				content: nil, directory: true, executable: true, locked: false, dangling: false, link: false,
+			}
 		}
 		name = path.Dir(name)
 	}
@@ -71,6 +74,15 @@ func (d *disk) put(name string, content []byte, executable bool) {
 	d.makeDirectories(path.Dir(name))
 	d.nodes[name] = &node{
 		content: slices.Clone(content), directory: false, executable: executable, locked: false, dangling: false,
+		link: false,
+	}
+}
+
+// symlink puts a symbolic link to target at name.
+func (d *disk) symlink(name, target string) {
+	d.makeDirectories(path.Dir(name))
+	d.nodes[name] = &node{
+		content: []byte(target), directory: false, executable: false, locked: false, dangling: false, link: true,
 	}
 }
 

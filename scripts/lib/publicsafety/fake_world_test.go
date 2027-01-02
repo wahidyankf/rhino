@@ -385,7 +385,7 @@ func (w *world) Init(name string) error {
 	defer w.disk.lock.Unlock()
 	w.disk.makeDirectories(at(name))
 	w.git.repositories[at(name)] = &repository{
-		root: at(name), commits: nil, index: map[string]string{}, head: nil, broken: false,
+		root: at(name), commits: nil, index: map[string]string{}, head: nil, broken: false, forgotten: map[string]bool{},
 	}
 	return nil
 }
@@ -403,6 +403,27 @@ func (w *world) Stage(name string, written map[string]string) error {
 		}
 	}
 	repo.index = w.git.snapshot(repo)
+	return nil
+}
+
+func (w *world) Link(name, file, target string) error {
+	repo, err := w.repository(name)
+	if err != nil {
+		return err
+	}
+	w.disk.lock.Lock()
+	w.disk.symlink(at(name+"/"+file), target)
+	w.disk.lock.Unlock()
+	repo.index = w.git.snapshot(repo)
+	return nil
+}
+
+func (w *world) Forget(name, file string) error {
+	repo, err := w.repository(name)
+	if err != nil {
+		return err
+	}
+	repo.forgotten[file] = true
 	return nil
 }
 

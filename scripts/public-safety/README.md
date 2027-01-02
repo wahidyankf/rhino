@@ -32,7 +32,7 @@ semantic placeholder; if replacement destroys the artifact's meaning, keep the a
 | Surface        | Inputs                                                   |
 | -------------- | -------------------------------------------------------- |
 | `baseline`     | every tracked file and its name                          |
-| `diff`         | every staged file and its name                           |
+| `diff`         | what the index holds for every staged file, and its name |
 | `commit`       | a commit message                                         |
 | `ref`          | a branch or tag name                                     |
 | `pull-request` | a title, a body, an automated comment                    |
@@ -40,9 +40,12 @@ semantic placeholder; if replacement destroys the artifact's meaning, keep the a
 | `logs`         | an output template or an emitted record about to be kept |
 
 `baseline` and `diff` find their own inputs from Git when none are named, so a hook can state the surface and nothing
-else. A listed file that cannot be read, including one deleted from the working tree but still listed, is a scan error.
-Every other surface must be handed what is outbound: a wrapper that answered "clean" for a surface nobody gave anything
-to would pass by default.
+else. `baseline` reads the working tree. `diff` reads the index, so a value that is staged and then edited out of the
+working tree, or deleted from it, is still screened, and a staged symbolic link is screened as its target path. Staged
+means added, copied, modified, renamed, or type changed. A listed file that cannot be read is a scan error: for
+`baseline`, one deleted from the working tree but still listed, and for `diff`, one whose staged content Git cannot
+give. Every other surface must be handed what is outbound: a wrapper that answered "clean" for a surface nobody gave
+anything to would pass by default.
 
 ## Where it runs here
 
@@ -99,6 +102,9 @@ end of the line. A `literal` row is refused, as is a pattern carrying a credenti
 absent, unreadable, empty, or malformed set makes publication ineligible; the refusal names what could not be trusted
 and never quotes the row.
 
+Every search is `grep -aE` in the C locale, so no content counts as binary: a file that holds NUL bytes or invalid UTF-8
+is screened like any other. A class such as `[[:space:]]` therefore matches ASCII characters only.
+
 ## Diagnostics
 
 A finding is `finding <detector> <path>:<line>`. Nothing else survives: not the matched text, not the decoder output,
@@ -114,17 +120,17 @@ exit status, the signals, and the caller's working directory reach the program u
 needs the Go toolchain that `go.mod` names. A build that fails is a scan error.
 
 `main.go` is the entry, [`scripts/lib/publicsafety`](../lib/publicsafety/) holds the logic, and its
-[`host`](../lib/publicsafety/host/) package holds the adapters. Shapes are still matched by `grep -E`, and the scanner
-is still bootstrapped with `curl`, `tar`, and `shasum` or `sha256sum`.
+[`host`](../lib/publicsafety/host/) package holds the adapters. Shapes are still matched by `grep`, and the scanner is
+still bootstrapped with `curl`, `tar`, and `shasum` or `sha256sum`.
 
 ## Tests
 
 ```bash
 go test ./scripts/public-safety ./scripts/lib/publicsafety/... ./tests/bdd/publicsafety ./tests/e2e/publicsafety
-PUBLIC_SAFETY_ONLINE=1 go test -count=1 -run RealPinnedScanner ./tests/e2e/publicsafety
+go test -count=1 -tags=online -run RealPinnedScanner ./tests/e2e/publicsafety
 ```
 
 The contract is [`public-safety.feature`](../../specs/behaviours/public-safety.feature), and every scenario binds three
 times through one step registry: over in-memory ports, over real files and real Git with a stub scanner, and against the
-built program. No offline run reaches the network. The online run additionally bootstraps, verifies, and canaries the
-real pinned binary, and is reported as skipped rather than passed when it does not run.
+built program. No run without the `online` tag reaches the network. The tag adds the test that downloads, verifies, and
+canaries the real pinned binary. The `public-safety-tests` gate sets it, so that test runs on every pull request.

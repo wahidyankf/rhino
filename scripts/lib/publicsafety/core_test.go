@@ -121,6 +121,24 @@ func TestEveryFailureOfAScreenBlocks(t *testing.T) {
 	})
 }
 
+// A staged file is copied out of the index before it is screened.
+func TestEveryFailureToTakeAStagedFileBlocks(t *testing.T) {
+	t.Parallel()
+
+	staged := func(b bench) publicsafety.Call {
+		mustNot(t, b.Init(repo))
+		mustNot(t, b.Stage(repo, map[string]string{"a.txt": "staged\n"}))
+		call := b.leaf("--surface", "diff")
+		call.Directory = repo
+		call.Arguments[1] = "../shapes.txt"
+		return call
+	}
+	refusals(t, staged, []fault{
+		{"no staged content", func(b bench) { b.git.failures["StagedContent"] = true }, "cannot read a staged file"},
+		{"no staged copy", failOn("Write", "/staged-"), "cannot stage an outbound input"},
+	})
+}
+
 func TestEveryFailureOfTheScannerCacheBlocks(t *testing.T) {
 	t.Parallel()
 

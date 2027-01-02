@@ -16,6 +16,9 @@ import (
 // emptyTreeID stands for the tree that holds nothing.
 const emptyTreeID = "0000000000"
 
+// linkMarker starts the tree content of a symbolic link, before its target.
+const linkMarker = "\x01link:"
+
 // commit is one commit of a fake repository.
 type commit struct {
 	id       string
@@ -32,6 +35,8 @@ type repository struct {
 	index   map[string]string
 	head    *commit
 	broken  bool
+	// forgotten names the staged files whose content is lost.
+	forgotten map[string]bool
 }
 
 // git holds every repository of one world.
@@ -72,7 +77,11 @@ func (g *git) snapshot(repo *repository) map[string]string {
 	tree := map[string]string{}
 	for _, name := range g.disk.below(repo.root) {
 		if found := g.disk.nodes[name]; found != nil && !found.directory {
-			tree[strings.TrimPrefix(name, repo.root+"/")] = string(found.content)
+			content := string(found.content)
+			if found.link {
+				content = linkMarker + content
+			}
+			tree[strings.TrimPrefix(name, repo.root+"/")] = content
 		}
 	}
 	return tree
@@ -153,6 +162,18 @@ func (v view) Staged(context.Context) ([]byte, error) {
 		}
 	}
 	return listing(names), nil
+}
+
+func (v view) StagedContent(_ context.Context, name string) ([]byte, error) {
+	repo, err := v.here("StagedContent")
+	if err != nil {
+		return nil, err
+	}
+	content, held := repo.index[name]
+	if !held || repo.forgotten[name] {
+		return nil, fmt.Errorf("read the index: %w", errFake)
+	}
+	return []byte(strings.TrimPrefix(content, linkMarker)), nil
 }
 
 func (v view) CurrentRef(context.Context) (string, error) {
@@ -282,6 +303,8 @@ func differences(before map[string]string, made *commit) []string {
 		old, renamed := renamedFrom(before, made.tree, name)
 		switch {
 		case held && content == made.tree[name]:
+		case held && strings.HasPrefix(content, linkMarker) != strings.HasPrefix(made.tree[name], linkMarker):
+			records = append(records, "T", name)
 		case held:
 			records = append(records, "M", name)
 		case renamed:
@@ -301,9 +324,21 @@ func lines(content string) []string {
 	return strings.Split(strings.TrimSuffix(content, "\n"), "\n")
 }
 
-// patch is a zero-context patch that replaces the middle the two texts do not
-// share.
+// patch is Git's zero-context patch of one file. A type change is shown as the
+// deletion of the old file and then the creation of the new one.
 func patch(before, after string) []byte {
+	old, wasLink := strings.CutPrefix(before, linkMarker)
+	added, isLink := strings.CutPrefix(after, linkMarker)
+	if before != "" && wasLink != isLink {
+		header := "diff --git a/file b/file\ndeleted file mode 000000\n@@ -1 +0,0 @@\n-" + old +
+			"\ndiff --git a/file b/file\nnew file mode 000000\n--- /dev/null\n+++ b/file\n"
+		return append([]byte(header), textPatch("", added)...)
+	}
+	return textPatch(old, added)
+}
+
+// textPatch replaces the middle the two texts do not share.
+func textPatch(before, after string) []byte {
 	if strings.Contains(before+after, "\x00") {
 		return []byte("Binary files a/file and b/file differ\n")
 	}
@@ -343,5 +378,5 @@ func (v view) Blob(_ context.Context, revision, name string) ([]byte, error) {
 	if !ok {
 		return nil, fmt.Errorf("unknown commit: %w", errFake)
 	}
-	return []byte(found.tree[name]), v.fail("Blob")
+	return []byte(strings.TrimPrefix(found.tree[name], linkMarker)), v.fail("Blob")
 }

@@ -86,9 +86,15 @@ type Repositories interface {
 	Commit(repository, message string, files map[string]string) (string, error)
 	// Stage writes files and adds them.
 	Stage(repository string, files map[string]string) error
+	// Link puts a symbolic link to target at name, and adds it. A later Write
+	// of name replaces the link with a regular file.
+	Link(repository, name, target string) error
 	// Merge commits files on a branch from the commit from, and merges it back.
 	// The merge commit holds resolution beyond the automatic merge.
 	Merge(repository, from string, files, resolution map[string]string) (string, error)
+	// Forget loses the staged content of name: the index still lists it, and
+	// cannot give it.
+	Forget(repository, name string) error
 	// BreakListing makes Git unable to list the repository.
 	BreakListing(repository string) error
 }

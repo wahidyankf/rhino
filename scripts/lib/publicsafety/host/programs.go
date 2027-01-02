@@ -9,12 +9,16 @@ import (
 
 const (
 	grepProgram = "grep"
+	// byteLocale makes grep read a line as bytes, so that a NUL byte or a broken
+	// UTF-8 sequence hides nothing. With -a no file counts as binary.
+	byteLocale = "LC_ALL=C"
 	// grepMatched and grepUnmatched are grep's two answers; above them it failed.
 	grepMatched   = 0
 	grepUnmatched = 1
 )
 
 // Grep reads shapes with grep -E, which is what the shape set is written for.
+// Every search reads text and bytes alike.
 type Grep struct {
 	processes processes
 }
@@ -24,19 +28,20 @@ func (g Grep) grep(ctx context.Context, input string, arguments ...string) (int,
 	var output bytes.Buffer
 	status := g.processes.run(ctx, invocation{
 		program: grepProgram, arguments: arguments, input: input, output: &output, errors: nil,
+		environment: []string{byteLocale},
 	})
 	return status, output.String()
 }
 
 // Usable reports whether pattern is a usable expression.
 func (g Grep) Usable(ctx context.Context, pattern string) bool {
-	status, _ := g.grep(ctx, "", "-qE", "--", pattern)
+	status, _ := g.grep(ctx, "", "-aqE", "--", pattern)
 	return status == grepMatched || status == grepUnmatched
 }
 
 // Matches reports whether a line of text matches pattern.
 func (g Grep) Matches(ctx context.Context, pattern, text string) (bool, error) {
-	status, _ := g.grep(ctx, text, "-qE", "--", pattern)
+	status, _ := g.grep(ctx, text, "-aqE", "--", pattern)
 	if status != grepMatched && status != grepUnmatched {
 		return false, failure{program: grepProgram, status: status}
 	}
@@ -45,7 +50,7 @@ func (g Grep) Matches(ctx context.Context, pattern, text string) (bool, error) {
 
 // Lines returns the line number of every line of the file name that matches.
 func (g Grep) Lines(ctx context.Context, pattern, name string) ([]string, error) {
-	status, output := g.grep(ctx, "", "-nE", "--", pattern, name)
+	status, output := g.grep(ctx, "", "-anE", "--", pattern, name)
 	if status == grepUnmatched {
 		return nil, nil
 	}
@@ -75,7 +80,7 @@ func (s Scanner) Scan(ctx context.Context, program, directory string) ([]byte, i
 			"filesystem", directory,
 			"--json", "--no-verification", "--no-update", "--fail", "--fail-on-scan-errors",
 		},
-		input: "", output: &output, errors: nil,
+		input: "", output: &output, errors: nil, environment: nil,
 	})
 	return output.Bytes(), status
 }
@@ -90,7 +95,7 @@ type Tools struct {
 // show runs a program whose output the user sees.
 func (t Tools) show(ctx context.Context, program string, arguments ...string) error {
 	status := t.processes.run(ctx, invocation{
-		program: program, arguments: arguments, input: "", output: t.stdout, errors: t.stderr,
+		program: program, arguments: arguments, input: "", output: t.stdout, errors: t.stderr, environment: nil,
 	})
 	if status != 0 {
 		return failure{program: program, status: status}

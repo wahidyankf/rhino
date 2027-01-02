@@ -223,12 +223,13 @@ func terminated(listing []byte) []string {
 // name is not printed, because nothing has screened it yet.
 func (s *session) derive(ctx context.Context, surface string) ([]input, error) {
 	var list func(context.Context) ([]byte, error)
-	var unlisted, unread scanError
+	var unlisted scanError
+	var take func(context.Context, int, string) (input, error)
 	switch surface {
 	case surfaceBaseline:
-		list, unlisted, unread = s.Listing.Tracked, errListTracked, errReadTracked
+		list, unlisted, take = s.Listing.Tracked, errListTracked, s.trackedInput
 	case surfaceDiff:
-		list, unlisted, unread = s.Listing.Staged, errListStaged, errReadStaged
+		list, unlisted, take = s.Listing.Staged, errListStaged, s.stagedInput
 	default:
 		return nil, errNoInput
 	}
@@ -237,13 +238,36 @@ func (s *session) derive(ctx context.Context, surface string) ([]input, error) {
 		return nil, unlisted
 	}
 	var inputs []input
-	for _, name := range terminated(listing) {
-		if !s.Files.Readable(name) {
-			return nil, unread
+	for number, name := range terminated(listing) {
+		outbound, err := take(ctx, number, name)
+		if err != nil {
+			return nil, err
 		}
-		inputs = append(inputs, input{label: name, file: name})
+		inputs = append(inputs, outbound)
 	}
 	return inputs, nil
+}
+
+// trackedInput is a tracked file, read from the working tree.
+func (s *session) trackedInput(_ context.Context, _ int, name string) (input, error) {
+	if !s.Files.Readable(name) {
+		return input{}, errReadTracked
+	}
+	return input{label: name, file: name}, nil
+}
+
+// stagedInput copies what the index holds for name, which is what a commit would
+// publish. The working tree may hold something else, or nothing at all.
+func (s *session) stagedInput(ctx context.Context, number int, name string) (input, error) {
+	content, err := s.Listing.StagedContent(ctx, name)
+	if err != nil {
+		return input{}, errReadStaged
+	}
+	file := s.work + "/staged-" + strconv.Itoa(number)
+	if err := s.Files.Write(file, content); err != nil {
+		return input{}, errStage
+	}
+	return input{label: name, file: file}, nil
 }
 
 // run performs one screen and returns its verdict without printing it.

@@ -76,11 +76,17 @@ func (d *Disk) Environment(call Call) map[string]string {
 	return values
 }
 
-// Write creates a file and its parents.
+// Write creates a file and its parents. It replaces a symbolic link rather than
+// writing through it.
 func (d *Disk) Write(name, content string) error {
 	path := d.Path(name)
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return fmt.Errorf("create the parent of %s: %w", name, err)
+	}
+	if info, err := os.Lstat(path); err == nil && info.Mode()&fs.ModeSymlink != 0 {
+		if err := os.Remove(path); err != nil {
+			return fmt.Errorf("replace the link %s: %w", name, err)
+		}
 	}
 	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
 		return fmt.Errorf("write %s: %w", name, err)
@@ -198,7 +204,8 @@ func List(values map[string]string) []string {
 	return entries
 }
 
-// Init creates a repository that quotes unusual names.
+// Init creates a repository that quotes unusual names, and that shows the paths
+// of a diff from the current directory.
 func (d *Disk) Init(repository string) error {
 	if err := os.MkdirAll(d.Path(repository), 0o755); err != nil {
 		return fmt.Errorf("create %s: %w", repository, err)
@@ -206,7 +213,10 @@ func (d *Disk) Init(repository string) error {
 	if _, err := d.git(repository, "init", "--quiet"); err != nil {
 		return err
 	}
-	_, err := d.git(repository, "config", "core.quotePath", "true")
+	if _, err := d.git(repository, "config", "core.quotePath", "true"); err != nil {
+		return err
+	}
+	_, err := d.git(repository, "config", "diff.relative", "true")
 	return err
 }
 
@@ -216,6 +226,15 @@ func (d *Disk) Stage(repository string, files map[string]string) error {
 		if err := d.Write(repository+"/"+name, content); err != nil {
 			return err
 		}
+	}
+	_, err := d.git(repository, "add", "--all")
+	return err
+}
+
+// Link puts a symbolic link at name and adds it.
+func (d *Disk) Link(repository, name, target string) error {
+	if err := os.Symlink(target, d.Path(repository+"/"+name)); err != nil {
+		return fmt.Errorf("link %s: %w", name, err)
 	}
 	_, err := d.git(repository, "add", "--all")
 	return err
@@ -252,6 +271,18 @@ func (d *Disk) Merge(repository, from string, files, resolution map[string]strin
 		return "", mergeErr
 	}
 	return d.Commit(repository, "merge "+branch, resolution)
+}
+
+// Forget removes the object that holds the staged content of name.
+func (d *Disk) Forget(repository, name string) error {
+	id, err := d.git(repository, "rev-parse", ":0:"+name)
+	if err != nil {
+		return err
+	}
+	if err := os.Remove(d.Path(repository + "/.git/objects/" + id[:2] + "/" + id[2:])); err != nil {
+		return fmt.Errorf("forget %s: %w", name, err)
+	}
+	return nil
 }
 
 // BreakListing makes Git unable to list the repository.

@@ -108,6 +108,25 @@ Feature: Public output is screened before it leaves the repository
       When the wrapper runs
       Then it exits 1 and names the file and the line
 
+  Rule: Everything a surface would publish is screened
+
+    Scenario: Content that is not clean text is screened by shape
+      Given outbound content whose private shape shares a file with a NUL byte or an invalid UTF-8 sequence
+      When the wrapper runs
+      Then it exits 1 and names the file and the line
+      And no finding reproduces what matched
+
+    Scenario: A type change is screened
+      Given a committed symbolic link, and a staged regular file in its place that carries a private shape
+      When the staged change and then the range that commits it are screened
+      Then both screens exit 1 and name the file and the line
+
+    Scenario: A staged value is screened although the working tree dropped it
+      Given staged files carrying a private shape that the working tree has since edited out or deleted
+      When the wrapper runs
+      Then it exits 1 and names the file and the line
+      And a value that only the working tree holds is not screened as staged
+
   Rule: History is outbound, not only the final tree
 
     Scenario: A pushed range is screened commit by commit

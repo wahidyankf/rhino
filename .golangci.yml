@@ -17,6 +17,7 @@ version: "2"
 run:
   build-tags:
     - integration
+    - online
   tests: true
   modules-download-mode: readonly
   relative-path-mode: gomod

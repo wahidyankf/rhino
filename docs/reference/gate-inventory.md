@@ -31,7 +31,7 @@ test suite, the command is the test. The tests of a `rhino` validator are beside
 | quick                      | sched   | Go, behaviours   | `test-quick.sh` under HIPPO      | `internal/`, `cmd/`     |
 | test-integration           | pr      | integration      | `pnpm run test:integration`      | is the test suite       |
 | test-e2e                   | sched   | end-to-end tests | `pnpm run test:e2e`              | `tests/e2e/`            |
-| public-safety-tests        | pr      | the leak scanner | `go test` on the gate's packages | is the test suite       |
+| public-safety-tests        | pr      | the leak scanner | `go test -tags=online` (2)       | is the test suite       |
 | repo-config                | pr      | registry, policy | `rhino repo-config validate`     | `internal/application/` |
 | word-budget                | pr      | entry documents  | `rhino governance word-budget`   | `internal/application/` |
 | directory-map              | pr      | `docs`, `specs`  | `rhino governance directory-map` | `internal/application/` |
@@ -63,6 +63,9 @@ test suite, the command is the test. The tests of a `rhino` validator are beside
 
 (1) This script is `scripts/public-safety/check-commit-message.sh`, not the `commit-message` script of the same name in
 `scripts/`.
+
+(2) It runs the public-safety gate's packages. The `online` tag adds the test that downloads the pinned scanner and
+proves it, so this gate needs the network.
 
 ## Pull-Request Jobs
 

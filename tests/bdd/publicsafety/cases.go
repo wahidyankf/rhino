@@ -43,6 +43,7 @@ func Cases() []Case {
 		{"a repository with nothing listed has nothing outbound", emptyRepository},
 		{"a credential shaped pattern is malformed", credentialPatterns},
 		{"an unreadable input is a scan error", unreadableInput},
+		{"a diff screened from below the root reads the whole index", diffBelowRoot},
 		{"an inert marker is detected and not disclosed", inertDetected},
 		{"a failed extraction publishes nothing", extractionFaults},
 		{"a digest mismatch publishes nothing", digestMismatch},
@@ -119,6 +120,26 @@ func unreadableInput(driver Driver) error {
 		return err
 	}
 	_, err = expect(driver, screenCall(program, "release", "--file", "absent.txt"), 2, "input file is not readable")
+	return err
+}
+
+// diffBelowRoot screens from a subdirectory. The names of the index are read
+// from the root, whatever the repository configures for its own output.
+func diffBelowRoot(driver Driver) error {
+	program, err := prepare(driver, ScannerNormal)
+	if err != nil {
+		return err
+	}
+	if made := driver.Init("nested"); made != nil {
+		return made
+	}
+	files := map[string]string{sharedFile: stagedShape, "below/" + notesFile: clean}
+	if staged := driver.Stage("nested", files); staged != nil {
+		return staged
+	}
+	call := derivedCall(program, "nested/below", surfaceDiff)
+	call.Arguments[len(call.Arguments)-1] = "../../" + shapesFile
+	_, err = expect(driver, call, 1, "finding maintainer-path "+sharedFile+":1\n")
 	return err
 }
 
@@ -293,6 +314,11 @@ func rangeAdditions(driver Driver) error {
 		{
 			"a binary addition", commit(map[string]string{"image.bin": "\x00\x01\n" + inertCredential() + "\n"}),
 			"/image.bin:2",
+		},
+		{
+			"a binary addition that carries a shape",
+			commit(map[string]string{"shape.bin": "\x00\x01\n" + homePath() + "\n"}),
+			"/shape.bin:2",
 		},
 		{"a conflict resolution", func() (string, error) {
 			side, err := driver.Commit(rangeRepository, "fork", map[string]string{"other.md": clean})

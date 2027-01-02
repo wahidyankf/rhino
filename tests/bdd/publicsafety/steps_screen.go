@@ -38,7 +38,7 @@ func shapeRows() []struct{ row, says string } {
 func shapeCall(program, shapes string) Call {
 	return Call{
 		Gate: false, Directory: "",
-		Arguments:   []string{optionSurface, "release", optionShapes, shapes, "--file", cleanFile},
+		Arguments:   []string{optionSurface, surfaceRelease, optionShapes, shapes, "--file", cleanFile},
 		Environment: map[string]string{scannerVariable: program},
 	}
 }
@@ -109,7 +109,7 @@ func failingScanners(current *scenario) error {
 		if err != nil {
 			return err
 		}
-		current.add(screenCall(program, "release", "--file", cleanFile), "scan-error")
+		current.add(screenCall(program, surfaceRelease, "--file", cleanFile), "scan-error")
 	}
 	return nil
 }
@@ -142,7 +142,7 @@ func inertMarker(current *scenario) error {
 	if err != nil {
 		return err
 	}
-	current.add(screenCall(program, "release", "--file", cleanFile), "release: clean")
+	current.add(screenCall(program, surfaceRelease, "--file", cleanFile), "release: clean")
 	return nil
 }
 
@@ -201,7 +201,7 @@ func silentBlocks(current *scenario) error {
 	if err != nil {
 		return err
 	}
-	result, err := current.driver.Run(screenCall(program, "release", "--file", cleanFile))
+	result, err := current.driver.Run(screenCall(program, surfaceRelease, "--file", cleanFile))
 	if err != nil {
 		return err
 	}
@@ -303,6 +303,14 @@ func contentBindings() []vault.Binding {
 		bind(`^it prints nothing of the file's content$`, printsNoContent),
 		bind(`^a derived surface listing a non-ASCII file name, and that file carries a private shape$`, quotedName),
 		bind(`^it exits 1 and names the file and the line$`, namesFileAndLine),
+		bind(
+			`^outbound content whose private shape shares a file with a NUL byte or an invalid UTF-8 sequence$`,
+			uncleanContent),
+		bind(`^no finding reproduces what matched$`, reproducesNothing),
+		bind(
+			`^staged files carrying a private shape that the working tree has since edited out or deleted$`,
+			stagedThenDropped),
+		bind(`^a value that only the working tree holds is not screened as staged$`, unstagedIsNotStaged),
 	}
 }
 
@@ -314,7 +322,7 @@ func credentialContent(current *scenario) error {
 	if err := current.driver.Write(notesFile, "release notes\n"+inertCredential()+"\n"); err != nil {
 		return err
 	}
-	current.add(screenCall(program, "release", "--file", notesFile), "blocked")
+	current.add(screenCall(program, surfaceRelease, "--file", notesFile), "blocked")
 	return nil
 }
 
@@ -358,7 +366,7 @@ func privateShapes(current *scenario) error {
 			Environment: map[string]string{scannerVariable: program},
 		}, says)
 	}
-	address := strings.Join([]string{"10", "1", "2", "3"}, ".")
+	address := privateAddress()
 	shipped("reachable at "+address, "finding private-address <commit-text-1>:1")
 	windows := strings.Join([]string{"C:", "Users", SyntheticName, "checkout"}, `\`)
 	shipped("built in "+windows, "finding maintainer-path <commit-text-1>:1")
@@ -379,7 +387,7 @@ func nothingProhibited(current *scenario) error {
 	if err != nil {
 		return err
 	}
-	current.add(screenCall(program, "release", "--file", cleanFile), "release: clean")
+	current.add(screenCall(program, surfaceRelease, "--file", cleanFile), "release: clean")
 	return nil
 }
 
@@ -397,7 +405,7 @@ func everySurface(current *scenario) error {
 	if err != nil {
 		return err
 	}
-	for _, surface := range []string{surfaceBaseline, surfaceDiff, "commit", "ref", pullRequest, "release", "logs"} {
+	for _, surface := range []string{surfaceBaseline, surfaceDiff, "commit", "ref", pullRequest, surfaceRelease, "logs"} {
 		current.add(screenCall(program, surface, "--file", cleanFile), surface+": clean")
 	}
 	return nil
@@ -467,8 +475,9 @@ func blockedNotClean(current *scenario) error {
 // unreadContent marks a file that must never be printed.
 const unreadContent = "unread-content-" + SyntheticName
 
-// unreadListed builds two repositories: one whose listed file was deleted, and
-// one whose listed file is locked.
+// unreadListed builds the ways a listed file cannot be read. The baseline
+// reads the working tree, where the file is deleted or locked. The diff reads
+// the index, whose object is lost.
 func unreadListed(current *scenario) error {
 	files := map[string]string{"locked.md": unreadContent + "\n", "readable.md": clean}
 	program, err := current.derivedRepository("deleted", files)
@@ -478,7 +487,15 @@ func unreadListed(current *scenario) error {
 	if removed := current.driver.Delete("deleted/locked.md"); removed != nil {
 		return removed
 	}
-	current.derivedSurfaces(program, "deleted", "cannot read")
+	current.add(derivedCall(program, "deleted", surfaceBaseline), "cannot read")
+	program, err = current.derivedRepository("forgotten", files)
+	if err != nil {
+		return err
+	}
+	if lost := current.driver.Forget("forgotten", "locked.md"); lost != nil {
+		return lost
+	}
+	current.add(derivedCall(program, "forgotten", surfaceDiff), "cannot read")
 	program, err = current.derivedRepository("locked", files)
 	if err != nil {
 		return err
@@ -488,7 +505,7 @@ func unreadListed(current *scenario) error {
 		return err
 	}
 	if locked {
-		current.derivedSurfaces(program, "locked", "cannot read")
+		current.add(derivedCall(program, "locked", surfaceBaseline), "cannot read")
 	}
 	return nil
 }
@@ -511,6 +528,81 @@ func quotedName(current *scenario) error {
 
 func namesFileAndLine(current *scenario) error {
 	return current.each(func(ran expectation) error { return wantStatus(ran.result, 1, ran.says) })
+}
+
+// uncleanContent plans one screen per way a file stops being clean text. A NUL
+// byte or a broken sequence makes a text search call a file binary, and the
+// last file puts the broken byte where the shipped shape ends.
+func uncleanContent(current *scenario) error {
+	program, err := prepare(current.driver, ScannerNormal)
+	if err != nil {
+		return err
+	}
+	shape := "ran from /Users/" + SyntheticName + "/checkout"
+	files := map[string]string{
+		"nul.bin":    "header\x00\n" + shape + "\n",
+		"broken.txt": shape + " \xff\xfe\n",
+	}
+	for name, content := range files {
+		if err := current.driver.Write(name, content); err != nil {
+			return err
+		}
+	}
+	current.add(screenCall(program, surfaceRelease, "--file", "nul.bin"), "finding maintainer-path nul.bin:2")
+	current.add(screenCall(program, surfaceRelease, "--file", "broken.txt"), "finding maintainer-path broken.txt:1")
+	if err := current.driver.Write("boundary.txt", "reachable at "+privateAddress()+"\xff\n"); err != nil {
+		return err
+	}
+	current.add(Call{
+		Gate: false, Directory: "",
+		Arguments:   []string{optionSurface, surfaceRelease, "--file", "boundary.txt"},
+		Environment: map[string]string{scannerVariable: program},
+	}, "finding private-address boundary.txt:1")
+	return nil
+}
+
+func reproducesNothing(current *scenario) error {
+	return current.each(func(ran expectation) error {
+		return absent(ran.result.Output(), SyntheticName, privateAddress())
+	})
+}
+
+// stagedShape is content that the shipped and the synthetic sets block.
+const stagedShape = "ran from /Users/" + SyntheticName + "/checkout\n"
+
+// stagedThenDropped stages the shape, and then takes it out of the working
+// tree: once by an edit, and once by deleting the file.
+func stagedThenDropped(current *scenario) error {
+	for repository, drop := range map[string]func() error{
+		"edited":  func() error { return current.driver.Write("edited/"+notesFile, clean) },
+		"deleted": func() error { return current.driver.Delete("deleted/" + notesFile) },
+	} {
+		program, err := current.derivedRepository(repository, map[string]string{notesFile: stagedShape})
+		if err != nil {
+			return err
+		}
+		if err := drop(); err != nil {
+			return err
+		}
+		current.add(derivedCall(program, repository, surfaceDiff), "finding maintainer-path "+notesFile+":1")
+	}
+	return nil
+}
+
+// unstagedIsNotStaged puts the shape in the working tree alone.
+func unstagedIsNotStaged(current *scenario) error {
+	program, err := current.derivedRepository("unstaged", map[string]string{notesFile: clean})
+	if err != nil {
+		return err
+	}
+	if written := current.driver.Write("unstaged/"+notesFile, stagedShape); written != nil {
+		return written
+	}
+	result, err := current.driver.Run(derivedCall(program, "unstaged", surfaceDiff))
+	if err != nil {
+		return err
+	}
+	return wantStatus(result, 0, "diff: clean")
 }
 
 // findingOf matches a finding that names a commit, a file, and a line.

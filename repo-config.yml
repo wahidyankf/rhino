@@ -327,13 +327,16 @@ gates:
         args:
           - { literal: test }
           - { literal: -count=1 }
+          - { literal: -tags=online }
           - { literal: ./scripts/public-safety }
           - { literal: ./scripts/lib/publicsafety/... }
           - { literal: ./tests/bdd/publicsafety }
           - { literal: ./tests/e2e/publicsafety }
       run-on:
         pull-request:
-          reason: "The scanner regression suite needs an isolated checkout rather than a local hook."
+          reason: >-
+            The scanner regression suite needs an isolated checkout rather than a local hook. The online tag adds the
+            test that downloads and proves the pinned scanner, so it needs the network.
     - id: repo-config
       type: check
       command:

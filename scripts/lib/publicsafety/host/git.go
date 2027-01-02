@@ -36,9 +36,23 @@ func (g Git) Tracked(ctx context.Context) ([]byte, error) {
 	return g.processes.capture(ctx, nil, gitProgram, "ls-files", "-z")
 }
 
-// Staged returns the staged names, NUL-terminated.
+// publishedChanges selects the changes that publish content or a name: added,
+// copied, modified, renamed, and type changed, such as a link that becomes a
+// regular file.
+const publishedChanges = "--diff-filter=ACMRT"
+
+// Staged returns the staged names, NUL-terminated. The whole index is listed
+// from the root, whatever diff.relative says, because StagedContent reads names
+// from there.
 func (g Git) Staged(ctx context.Context) ([]byte, error) {
-	return g.processes.capture(ctx, nil, gitProgram, "diff", "--cached", "--name-only", "-z", "--diff-filter=ACMR")
+	return g.processes.capture(ctx, nil, gitProgram,
+		"diff", "--cached", "--name-only", "-z", "--no-relative", publishedChanges)
+}
+
+// StagedContent returns what the index holds for name. Git's diagnostic is
+// dropped, because it would name a file that nothing has screened yet.
+func (g Git) StagedContent(ctx context.Context, name string) ([]byte, error) {
+	return g.processes.capture(ctx, nil, gitProgram, "cat-file", "blob", ":0:"+name)
 }
 
 // CurrentRef returns the branch name, or the short commit on no branch.
@@ -83,7 +97,7 @@ func comparisonArguments(comparison publicsafety.Comparison, options ...string) 
 // Changes returns the name-status records of a comparison.
 func (g Git) Changes(ctx context.Context, comparison publicsafety.Comparison) ([]byte, error) {
 	return g.processes.capture(ctx, g.diagnostics, gitProgram,
-		comparisonArguments(comparison, "-M", "--name-status", "-z", "--diff-filter=ACMR")...)
+		comparisonArguments(comparison, "-M", "--name-status", "-z", publishedChanges)...)
 }
 
 // Additions returns the zero-context patch of one file of a comparison.

@@ -228,7 +228,11 @@ func TestEachGitQuestionRunsItsCommand(t *testing.T) {
 	ask := map[string]func() error{
 		"git -C d rev-parse --show-toplevel": func() error { _, err := git.Toplevel(ctx, "d"); return err },
 		"git ls-files -z":                    func() error { _, err := git.Tracked(ctx); return err },
-		"git diff --cached --name-only -z --diff-filter=ACMR": func() error {
+		"git cat-file blob :0:n": func() error {
+			_, err := git.StagedContent(ctx, "n")
+			return err
+		},
+		"git diff --cached --name-only -z --no-relative --diff-filter=ACMRT": func() error {
 			_, err := git.Staged(ctx)
 			return err
 		},
@@ -236,7 +240,7 @@ func TestEachGitQuestionRunsItsCommand(t *testing.T) {
 		"git rev-list --reverse a..b":           func() error { _, err := git.Commits(ctx, "a", "b"); return err },
 		"git log --format=%B a..b":              func() error { _, err := git.Messages(ctx, "a", "b"); return err },
 		"git hash-object -t tree /dev/null":     func() error { _, err := git.EmptyTree(ctx); return err },
-		"git diff p c -M --name-status -z --diff-filter=ACMR": func() error {
+		"git diff p c -M --name-status -z --diff-filter=ACMRT": func() error {
 			_, err := git.Changes(ctx, compared)
 			return err
 		},
@@ -300,6 +304,31 @@ func TestGrepAnswersThreeWays(t *testing.T) {
 }
 
 // The scanner runs offline, and its records go to the caller alone.
+// Grep reads bytes: a NUL byte or a broken UTF-8 sequence hides no line.
+func TestGrepReadsEveryFileAsBytes(t *testing.T) {
+	t.Parallel()
+
+	fake := &machine{asked: nil, ran: nil, failed: "", output: "", status: nil}
+	grep := Grep{processes: runner(fake)}
+	for command, ask := range map[string]func() error{
+		"grep -anE -- p file": func() error {
+			_, err := grep.Lines(context.Background(), "p", "file")
+			return err
+		},
+		"grep -aqE -- p": func() error {
+			_, err := grep.Matches(context.Background(), "p", "text")
+			return err
+		},
+	} {
+		if err := ask(); err != nil {
+			t.Fatal(err)
+		}
+		if fake.ranAs() != command || !slices.Contains(fake.ran[len(fake.ran)-1].Env, "LC_ALL=C") {
+			t.Errorf("ran %q, want %q under LC_ALL=C", fake.ranAs(), command)
+		}
+	}
+}
+
 func TestTheScannerRunsOffline(t *testing.T) {
 	t.Parallel()
 

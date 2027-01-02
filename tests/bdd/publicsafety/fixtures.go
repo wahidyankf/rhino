@@ -38,6 +38,7 @@ const (
 	pullRequest      = "pull-request"
 	surfaceBaseline  = "baseline"
 	surfaceDiff      = "diff"
+	surfaceRelease   = "release"
 	optionSurface    = "--surface"
 	optionShapes     = "--shapes"
 	scannerVariable  = "PUBLIC_SAFETY_SCANNER"
@@ -49,6 +50,9 @@ const (
 
 // SyntheticName is an account name that belongs to nobody.
 const SyntheticName = "zz-synthetic-31415"
+
+// privateAddress is assembled at run time so that no tracked file carries it.
+func privateAddress() string { return strings.Join([]string{"10", "1", "2", "3"}, ".") }
 
 // digestOf is the SHA-256 digest of content, in hexadecimal.
 func digestOf(content string) string {

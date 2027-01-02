@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-// change is one file a commit added, copied, modified, or renamed.
+// change is one file a commit added, copied, modified, renamed, or type changed.
 type change struct {
 	from string
 	to   string
