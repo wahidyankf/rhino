@@ -283,7 +283,7 @@ jobs:
             --entry js-toolchain --entry js-lint --entry js-typecheck \
             --entry js-toolchain-tests --entry format-staged-tests \
             --entry tool-versions --entry tool-versions-tests \
-            --entry js-audit --entry format-check \
+            --entry js-audit --entry format-check --entry format-check-tests \
             --entry frontmatter --entry readme-index --entry gate-wiring \
             --entry vuln-scan --entry pip-audit --entry semgrep \
             --entry semgrep-rule-tests \
@@ -310,7 +310,8 @@ jobs:
           set -eu
           git fetch --no-tags origin "${BASE_REF}"
           changed=$(git diff --name-only FETCH_HEAD...HEAD -- \
-            hippo hippo.lock hippo.identity.json hippo.local.json.example scripts/check-hippo-consumer.sh scripts/public-safety scripts/lib/publicsafety \
+            hippo hippo.lock hippo.identity.json hippo.local.json.example scripts/public-safety scripts/lib/publicsafety \
+            scripts/check-hippo-consumer.mjs scripts/lib/check-hippo-consumer.mjs scripts/lib/exit-status.mjs \
             '.github/workflows/pr-quality-gate.yml')
           if [ -n "${changed}" ]; then
             echo "changed=true" >> "${GITHUB_OUTPUT}"

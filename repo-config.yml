@@ -21,7 +21,7 @@ context:
 environment:
   # What the pre-commit and pull-request guard refuses anywhere in the Git index. An
   # ignore entry does not stop `git add --force`. `allowed` takes exact paths
-  # only, so scripts/check-tracked-paths.sh also allows the `.env.example`
+  # only, so scripts/check-tracked-paths.mjs also allows the `.env.example`
   # template beside each consumer.
   staged:
     forbidden:
@@ -254,9 +254,9 @@ gates:
         staged: { kind: files }
       mutation: { local: apply-index, ci: verify-clean }
       command:
-        executable: bash
+        executable: node
         args:
-          - { literal: scripts/format-staged.sh }
+          - { literal: scripts/format-staged.mjs }
           - { input: staged.paths, expand: repeat }
       run-on:
         pre-commit:
@@ -268,9 +268,9 @@ gates:
     - id: staged-environment
       type: check
       command:
-        executable: bash
+        executable: node
         args:
-          - { literal: scripts/check-tracked-paths.sh }
+          - { literal: scripts/check-tracked-paths.mjs }
       run-on:
         pre-commit:
           reason: "A forced add of a secret or machine-local file is refused before it enters history."
@@ -279,18 +279,35 @@ gates:
     - id: shell-lint
       type: check
       command:
-        executable: sh
+        executable: node
         args:
-          - { literal: scripts/shell-lint.sh }
+          - { literal: scripts/shell-lint.mjs }
       run-on:
         pull-request:
           reason: "C6: the pinned ShellCheck runs every check at style severity at pull-request."
     - id: shellcheck-pin-tests
       type: check
       command:
-        executable: sh
+        executable: node
         args:
-          - { literal: scripts/shellcheck.test.sh }
+          - { literal: --test }
+          - { literal: --experimental-test-coverage }
+          - { literal: --test-coverage-include=scripts/shellcheck.mjs }
+          - { literal: --test-coverage-include=scripts/lib/shellcheck.mjs }
+          - { literal: --test-coverage-include=scripts/shell-lint.mjs }
+          - { literal: --test-coverage-include=scripts/lib/shell-lint.mjs }
+          - { literal: --test-coverage-include=scripts/lib/shell-file-list.mjs }
+          - { literal: --test-coverage-include=scripts/lib/child-process.mjs }
+          - { literal: --test-coverage-include=scripts/lib/exit-status.mjs }
+          - { literal: --test-coverage-lines=99 }
+          - { literal: --test-coverage-branches=99 }
+          - { literal: scripts/shellcheck.test.mjs }
+          - { literal: scripts/lib/shellcheck.test.mjs }
+          - { literal: scripts/shell-lint.test.mjs }
+          - { literal: scripts/lib/shell-lint.test.mjs }
+          - { literal: scripts/lib/shell-file-list.test.mjs }
+          - { literal: scripts/lib/child-process.test.mjs }
+          - { literal: scripts/lib/exit-status.test.mjs }
       run-on:
         pull-request:
           reason: "The regression test of the pinned ShellCheck wrapper and the shell-lint gate runs at pull-request."
@@ -424,18 +441,42 @@ gates:
     - id: check-hippo-consumer-tests
       type: check
       command:
-        executable: bash
+        executable: node
         args:
-          - { literal: scripts/check-hippo-consumer.test.sh }
+          - { literal: --test }
+          - { literal: --experimental-test-coverage }
+          - {
+              literal: --test-coverage-include=scripts/check-hippo-consumer.mjs,
+            }
+          - {
+              literal: --test-coverage-include=scripts/lib/check-hippo-consumer.mjs,
+            }
+          - { literal: --test-coverage-lines=99 }
+          - { literal: --test-coverage-branches=99 }
+          - { literal: scripts/check-hippo-consumer.test.mjs }
+          - { literal: scripts/lib/check-hippo-consumer.test.mjs }
       run-on:
         pull-request:
           reason: "C2 and C6: the regression test of the Hippo consumer check runs at pull-request, where that check is wired."
     - id: tracked-paths-tests
       type: check
       command:
-        executable: bash
+        executable: node
         args:
-          - { literal: scripts/check-tracked-paths.test.sh }
+          - { literal: --test }
+          - { literal: --experimental-test-coverage }
+          - { literal: --test-coverage-include=scripts/check-tracked-paths.mjs }
+          - {
+              literal: --test-coverage-include=scripts/lib/check-tracked-paths.mjs,
+            }
+          - { literal: --test-coverage-include=scripts/lib/child-process.mjs }
+          - { literal: --test-coverage-include=scripts/lib/exit-status.mjs }
+          - { literal: --test-coverage-lines=99 }
+          - { literal: --test-coverage-branches=99 }
+          - { literal: scripts/check-tracked-paths.test.mjs }
+          - { literal: scripts/lib/check-tracked-paths.test.mjs }
+          - { literal: scripts/lib/child-process.test.mjs }
+          - { literal: scripts/lib/exit-status.test.mjs }
       run-on:
         pull-request:
           reason: "The regression test of the tracked-path guard runs at pull-request, outside the local hooks' allowed lists."
@@ -666,9 +707,18 @@ gates:
     - id: format-staged-tests
       type: check
       command:
-        executable: bash
+        executable: node
         args:
-          - { literal: scripts/format-staged.test.sh }
+          - { literal: --test }
+          - { literal: --experimental-test-coverage }
+          - { literal: --test-coverage-include=scripts/format-staged.mjs }
+          - { literal: --test-coverage-include=scripts/lib/format-staged.mjs }
+          - { literal: --test-coverage-include=scripts/lib/exit-status.mjs }
+          - { literal: --test-coverage-lines=99 }
+          - { literal: --test-coverage-branches=99 }
+          - { literal: scripts/format-staged.test.mjs }
+          - { literal: scripts/lib/format-staged.test.mjs }
+          - { literal: scripts/lib/exit-status.test.mjs }
       run-on:
         pull-request:
           reason: "C6: a check outside the local hooks' allowed lists runs at pull-request only."
@@ -705,12 +755,32 @@ gates:
     - id: format-check
       type: check
       command:
-        executable: sh
+        executable: node
         args:
-          - { literal: scripts/format-check.sh }
+          - { literal: scripts/format-check.mjs }
       run-on:
         pull-request:
           reason: "C6: a check outside the local hooks' allowed lists runs at pull-request only."
+    - id: format-check-tests
+      type: check
+      command:
+        executable: node
+        args:
+          - { literal: --test }
+          - { literal: --experimental-test-coverage }
+          - { literal: --test-coverage-include=scripts/format-check.mjs }
+          - { literal: --test-coverage-include=scripts/lib/format-check.mjs }
+          - { literal: --test-coverage-include=scripts/lib/shell-file-list.mjs }
+          - { literal: --test-coverage-include=scripts/lib/exit-status.mjs }
+          - { literal: --test-coverage-lines=99 }
+          - { literal: --test-coverage-branches=99 }
+          - { literal: scripts/format-check.test.mjs }
+          - { literal: scripts/lib/format-check.test.mjs }
+          - { literal: scripts/lib/shell-file-list.test.mjs }
+          - { literal: scripts/lib/exit-status.test.mjs }
+      run-on:
+        pull-request:
+          reason: "The regression test of the format-check gate runs at pull-request, where that check is wired."
     - id: vuln-scan
       type: check
       command:
@@ -778,7 +848,7 @@ extensions:
       repo-scripts:
         path: scripts
         kind: tooling
-        stacks: [shell]
+        stacks: [golang, javascript, shell]
       public-safety:
         path: scripts/public-safety
         kind: tooling

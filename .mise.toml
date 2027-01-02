@@ -1,6 +1,6 @@
 # mise pins the Node.js security release and pnpm. The pnpm version matches packageManager in package.json. Python, uv,
-# and jq are pinned for the gates that run them, and the tool-versions gate checks that the commands report these
-# versions. uv 0.13.15 is past the advisories that affect 0.13.1.
+# and jq are pinned for the gates and workflows that run them, and the tool-versions gate checks that the commands
+# report these versions. uv 0.13.15 is past the advisories that affect 0.13.1.
 min_version = "2026.12.6"
 
 [tools]
