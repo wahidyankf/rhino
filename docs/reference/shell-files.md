@@ -6,8 +6,9 @@ where it is a command-line tool. Download launchers that must run before any too
 shell. Lint-rule fixtures are test data.
 
 A Node port has a thin entry in `scripts/`, its logic in `scripts/lib/`, and `node:test` files beside both, inside a
-pull-request coverage gate. Batch 1 is done, so its shell files are gone from the tree. A file name without a directory
-is in `scripts/`, apart from `hippo` at the root.
+pull-request coverage gate. Batch 1 is done, so its shell files are gone from the tree. Each `Node, batch 1` row names
+the `.mjs` file that replaced the shell script or test of the same name, and its reason says why that one was ported. A
+file name without a directory is in `scripts/`, apart from `hippo` at the root.
 
 | File                                    | Disposition   | Reason                                                    |
 | --------------------------------------- | ------------- | --------------------------------------------------------- |
@@ -30,16 +31,16 @@ is in `scripts/`, apart from `hippo` at the root.
 | `sh-tls-verification-disabled.sh` (1)   | Stays         | Lint-rule fixture: test data.                             |
 | `sh-umask-zero.sh` (1)                  | Stays         | Lint-rule fixture: test data.                             |
 | `sh-world-writable-mode.sh` (1)         | Stays         | Lint-rule fixture: test data.                             |
-| `check-hippo-consumer.sh`               | Node, batch 1 | Policy rules and text matching.                           |
-| `check-hippo-consumer.test.sh`          | Node, batch 1 | Test suite with fixtures and assertions.                  |
-| `check-tracked-paths.sh`                | Node, batch 1 | Index handling, signal clean-up, and report parsing.      |
-| `check-tracked-paths.test.sh`           | Node, batch 1 | Test suite with fixtures and assertions.                  |
-| `format-check.sh`                       | Node, batch 1 | Loops over the file list and chains two formatters.       |
-| `format-staged.sh`                      | Node, batch 1 | Loops over paths and chooses which to format.             |
-| `format-staged.test.sh`                 | Node, batch 1 | Test suite with assertions.                               |
-| `shell-lint.sh`                         | Node, batch 1 | Loops over the file list.                                 |
-| `shellcheck.sh`                         | Node, batch 1 | Pin parsing, digests, and refusals.                       |
-| `shellcheck.test.sh`                    | Node, batch 1 | Test suite with fixtures and assertions.                  |
+| `check-hippo-consumer.mjs`              | Node, batch 1 | Policy rules and text matching.                           |
+| `check-hippo-consumer.test.mjs`         | Node, batch 1 | Test suite with fixtures and assertions.                  |
+| `check-tracked-paths.mjs`               | Node, batch 1 | Index handling, signal clean-up, and report parsing.      |
+| `check-tracked-paths.test.mjs`          | Node, batch 1 | Test suite with fixtures and assertions.                  |
+| `format-check.mjs`                      | Node, batch 1 | Loops over the file list and chains two formatters.       |
+| `format-staged.mjs`                     | Node, batch 1 | Loops over paths and chooses which to format.             |
+| `format-staged.test.mjs`                | Node, batch 1 | Test suite with assertions.                               |
+| `shell-lint.mjs`                        | Node, batch 1 | Loops over the file list.                                 |
+| `shellcheck.mjs`                        | Node, batch 1 | Pin parsing, digests, and refusals.                       |
+| `shellcheck.test.mjs`                   | Node, batch 1 | Test suite with fixtures and assertions.                  |
 | `build-release.sh`                      | Go, later     | Release tool: validates inputs, builds a platform matrix. |
 | `hippo-wrapper.test.sh`                 | Node, later   | Test suite with fixtures and assertions.                  |
 | `test-integration.sh`                   | Node, later   | Branches on whether the host can deny the network.        |
