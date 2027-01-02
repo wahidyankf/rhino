@@ -10,10 +10,11 @@ import (
 
 // renderRuleReport renders a rule run. JSON keeps the report's sorted
 // violation document; text names each finding as its path, its line, its rule,
-// its field, and its message, in the same order.
+// its field, and its message, in the same order. A refused run has no findings
+// to list, so it keeps its refusal as every report renders it.
 func renderRuleReport(report *Report, format Format) Outcome {
 	outcome := report.Render(format)
-	if format == Text {
+	if format == Text && report.Refusal == nil {
 		outcome.Stderr = renderRuleFindings(report.Category, report.Findings)
 	}
 	return outcome
