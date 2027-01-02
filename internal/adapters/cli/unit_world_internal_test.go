@@ -371,8 +371,8 @@ func (w *unitWorld) invoke(parent context.Context, joined string) error {
 			Models:      w,
 			Mutations:   w,
 			Platform:    runtime.GOOS,
-			Version:     application.Version,
-			Commit:      application.Commit,
+			Version:     "v0.0.0-test",
+			Commit:      "0000000",
 		}),
 	}
 	app.Repository = func() (application.Tree, error) { return repository, nil }

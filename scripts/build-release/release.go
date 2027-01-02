@@ -17,7 +17,7 @@ import (
 
 // linkerFlags is the -ldflags value of a release build, for its version and then its commit. The version-stamp test in
 // cmd/rhino reads this constant and builds with it, because the linker ignores a -X symbol that does not exist.
-const linkerFlags = "-s -w -X github.com/wahidyankf/rhino/internal/application.Version=%s -X github.com/wahidyankf/rhino/internal/application.Commit=%s"
+const linkerFlags = "-s -w -X main.version=%s -X main.commit=%s"
 
 // refusalError is why no release is built, in the words the tool reports.
 type refusalError string

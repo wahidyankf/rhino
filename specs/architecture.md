@@ -38,13 +38,12 @@ flowchart TD
     accTitle: Runtime containers
     classDef default fill:#CA9161,stroke:#000000,color:#000000,stroke-width:2px
     accDescr: The rhino command wires adapters around use cases, release tooling and the corpus stay outside.
-    Cmd["cmd/rhino<br/>process boundary<br/>exit status"] --> Boot["internal/bootstrap<br/>wires adapters"]
-    Boot --> App["internal/application<br/>use cases, ports"]
-    Boot --> CLI["internal/adapters/cli<br/>command routes"]
-    Boot --> Run["internal/adapters/runtime<br/>system interaction"]
+    Cmd["cmd/rhino<br/>process boundary,<br/>wires adapters"] --> App["internal/application<br/>use cases, ports"]
+    Cmd --> CLI["internal/adapters/cli<br/>command routes"]
+    Cmd --> Run["internal/adapters/runtime<br/>system interaction"]
     Cmd --> Plat["internal/platform/cli<br/>parser, router,<br/>rendering, streams"]
-    Boot --> Plat
     CLI --> Plat
+    CLI --> App
     App --> Cfg["internal/application/config<br/>repo-config decoding"]
     Build["scripts/build-release<br/>release tool"] -.-> Rel["scripts/release-archive<br/>build-time tool"]
     Rel -.-> Cmd
@@ -53,7 +52,7 @@ flowchart TD
     classDef entry fill:#0173B2,stroke:#000000,color:#FFFFFF,stroke-width:2px
     classDef lib fill:#029E73,stroke:#000000,color:#000000,stroke-width:2px
     classDef outside fill:#DE8F05,stroke:#000000,color:#000000,stroke-width:2px
-    class Cmd,Boot entry
+    class Cmd entry
     class App,CLI,Cfg,Run,Plat lib
     class Build,Rel,Gate,BDD outside
 ```
@@ -118,23 +117,22 @@ These directories have not moved yet. They are the legacy list in `internal/layo
 listed directory that is gone, or that holds no product source, fails the layout test, and any other directory outside
 the target layout fails too. A directory in the target layout never imports a legacy one.
 
-| Package                         | Layer            | May import from this module                  |
-| ------------------------------- | ---------------- | -------------------------------------------- |
-| `internal/application`          | application      | domain, application                          |
-| `internal/application/config`   | application      | domain, application                          |
-| `internal/adapters/cli`         | inbound adapter  | domain, application, platform                |
-| `internal/adapters/runtime`     | outbound adapter | domain, application, platform                |
-| `internal/bootstrap`            | composition root | domain, application, adapters, platform      |
-| `cmd/rhino`                     | entry            | composition root, inbound adapter, new paths |
-| `scripts/build-release`         | tool entry       | nothing                                      |
-| `scripts/release-archive`       | tool entry       | nothing                                      |
-| `scripts/public-safety`         | gate entry       | gate core, gate adapter                      |
-| `scripts/lib/publicsafety`      | gate core        | gate core                                    |
-| `scripts/lib/publicsafety/host` | gate adapter     | gate core                                    |
-| `tests/**`                      | test-only        | anything but `internal/bdd`                  |
+| Package                         | Layer            | May import from this module       |
+| ------------------------------- | ---------------- | --------------------------------- |
+| `internal/application`          | application      | domain, application               |
+| `internal/application/config`   | application      | domain, application               |
+| `internal/adapters/cli`         | inbound adapter  | domain, application, platform     |
+| `internal/adapters/runtime`     | outbound adapter | domain, application, platform     |
+| `cmd/rhino`                     | entry            | every legacy directory, new paths |
+| `scripts/build-release`         | tool entry       | nothing                           |
+| `scripts/release-archive`       | tool entry       | nothing                           |
+| `scripts/public-safety`         | gate entry       | gate core, gate adapter           |
+| `scripts/lib/publicsafety`      | gate core        | gate core                         |
+| `scripts/lib/publicsafety/host` | gate adapter     | gate core                         |
+| `tests/**`                      | test-only        | anything but `internal/bdd`       |
 
-"New paths" are the contexts and `internal/platform`. Once the legacy composition root leaves the list, `cmd/rhino` may
-import every legacy directory too, because it is then the composition root.
+"New paths" are the contexts and `internal/platform`. `cmd/rhino` is the composition root, so it may import every legacy
+directory too.
 
 No production file imports `tests/**`. Only an application imports a third-party module, one of the two named in rule 2;
 step and test packages choose their own. The domain, application, and gate core layers stay off the host: they import no
@@ -156,11 +154,13 @@ Two more patterns name directories, so a move could leave one with nothing to ju
 
 ## Level 3: Components
 
-### cmd/rhino and internal/bootstrap
+### cmd/rhino
 
 `cmd/rhino` owns the process boundary. It turns SIGINT and SIGTERM into a cancelled context and turns the returned
-integer into the exit status. `internal/bootstrap` wires the production adapters into the routes of the commands and
-hands them to the command-line application. No other production package names a concrete adapter.
+integer into the exit status. It is also the composition root: it wires the production adapters into the routes of the
+commands and hands them to the command-line application. No other production package names a concrete adapter. It holds
+the release identity, `version` and `commit`, which a release build stamps with the linker flags of
+`scripts/build-release`.
 
 ### internal/platform/cli
 

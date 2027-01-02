@@ -4,7 +4,6 @@ import (
 	"context"
 	"os"
 
-	"github.com/wahidyankf/rhino/internal/bootstrap"
 	"github.com/wahidyankf/rhino/internal/platform/cli"
 )
 
@@ -17,5 +16,5 @@ func run(args []string, signals func(context.Context) (context.Context, context.
 }
 
 func main() {
-	os.Exit(run(os.Args[1:], cli.SignalContext, bootstrap.Execute))
+	os.Exit(run(os.Args[1:], cli.SignalContext, runProduction))
 }

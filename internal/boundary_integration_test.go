@@ -2,7 +2,7 @@
 
 //go:build integration
 
-package bootstrap_test
+package internal_test
 
 import (
 	"fmt"
@@ -24,7 +24,7 @@ import (
 func TestValidatorCoresImportNoOperatingSystemProcessNetworkOrRawPackage(t *testing.T) {
 	t.Parallel()
 
-	root := moduleDirectory(t)
+	root := goModDirectory(t)
 	sources := productSources(t, root)
 	for _, core := range validatorCores(t, sources) {
 		// Control: a core holds at least one source file, so the loop below
@@ -96,9 +96,9 @@ func sourcesIn(sources []string, directory string) []string {
 	return files
 }
 
-// moduleDirectory is the directory holding go.mod, found upwards from this
+// goModDirectory is the directory holding go.mod, found upwards from this
 // package, so these tests keep their meaning wherever they are kept.
-func moduleDirectory(t *testing.T) string {
+func goModDirectory(t *testing.T) string {
 	t.Helper()
 	directory, err := filepath.Abs(".")
 	if err != nil {
@@ -161,7 +161,7 @@ func productSources(t *testing.T, module string) []string {
 func TestProductSourceScanCoversEveryProductPackage(t *testing.T) {
 	t.Parallel()
 
-	sources := productSources(t, moduleDirectory(t))
+	sources := productSources(t, goModDirectory(t))
 	var packages []string
 	for _, imported := range dependencyGraph(t, productCommand) {
 		if relative, own := strings.CutPrefix(imported, modulePath+"/"); own {
@@ -215,7 +215,7 @@ func dependencyGraph(t *testing.T, packages ...string) []string {
 func TestValidatorCoreDependencyGraphStartsNoProcessAndOpensNoSocket(t *testing.T) {
 	t.Parallel()
 
-	directories := validatorCores(t, productSources(t, moduleDirectory(t)))
+	directories := validatorCores(t, productSources(t, goModDirectory(t)))
 	cores := make([]string, 0, len(directories))
 	for _, core := range directories {
 		cores = append(cores, modulePath+"/"+core)
@@ -247,7 +247,7 @@ func TestProductDependencyGraphHasNoNetworkPackage(t *testing.T) {
 func TestProductSourcesImportNoNetworkUnsafeOrCgo(t *testing.T) {
 	t.Parallel()
 
-	root := moduleDirectory(t)
+	root := goModDirectory(t)
 	for _, path := range productSources(t, root) {
 		if found := banned(importsOf(t, filepath.Join(root, path), nil), func(p string) bool {
 			return isNetwork(p) || p == "unsafe" || p == "C" || p == "plugin"
@@ -265,7 +265,7 @@ func TestSyscallIsConfinedToSignalAndPipeHandling(t *testing.T) {
 	t.Parallel()
 
 	var importers []string
-	root := moduleDirectory(t)
+	root := goModDirectory(t)
 	for _, path := range productSources(t, root) {
 		if len(banned(importsOf(t, filepath.Join(root, path), nil), func(p string) bool { return p == "syscall" })) != 0 {
 			importers = append(importers, path)
@@ -281,7 +281,7 @@ func TestProcessSpawningStaysInTheRuntimeAdapter(t *testing.T) {
 	t.Parallel()
 
 	var importers []string
-	root := moduleDirectory(t)
+	root := goModDirectory(t)
 	for _, path := range productSources(t, root) {
 		if len(banned(importsOf(t, filepath.Join(root, path), nil), func(p string) bool { return p == "os/exec" })) == 0 {
 			continue
@@ -317,7 +317,7 @@ func TestPrimaryLocalFileIsReadThroughOneHelper(t *testing.T) {
 		},
 	} {
 		var callers []string
-		root := moduleDirectory(t)
+		root := goModDirectory(t)
 		for _, path := range productSources(t, root) {
 			text, err := os.ReadFile(filepath.Join(root, path))
 			if err != nil {

@@ -65,10 +65,9 @@ func fixture(t *testing.T) (string, string) {
 	}
 	root := t.TempDir()
 	for name, content := range map[string]string{
-		"go.mod":                          "module github.com/wahidyankf/rhino\n\n" + release + "\n",
-		"internal/application/version.go": "package application\n\nvar Version, Commit string\n",
-		"cmd/rhino/main.go": "package main\n\nimport (\n\t\"fmt\"\n\n\t\"github.com/wahidyankf/rhino/internal/application\"\n)" +
-			"\n\nfunc main() { fmt.Println(application.Version, application.Commit) }\n",
+		"go.mod": "module github.com/wahidyankf/rhino\n\n" + release + "\n",
+		"cmd/rhino/main.go": "package main\n\nimport \"fmt\"\n\nvar version, commit string\n\n" +
+			"func main() { fmt.Println(version, commit) }\n",
 		"scripts/release-archive/main.go": string(archiver),
 	} {
 		path := filepath.Join(root, name)

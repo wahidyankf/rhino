@@ -1,4 +1,4 @@
-package bootstrap_test
+package internal_test
 
 import (
 	"go/parser"

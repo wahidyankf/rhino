@@ -26,7 +26,7 @@ func wiredCliEnvironment() application.EnvironmentStore { return runtime.DiskEnv
 // hostRoutes is the route of every command on this host, with the environment
 // write boundary wired only when one is given.
 func hostRoutes(environment ...application.EnvironmentStore) platformcli.Routes {
-	ports := cli.Ports{Platform: goruntime.GOOS, Version: application.Version, Commit: application.Commit}
+	ports := cli.Ports{Platform: goruntime.GOOS, Version: "v0.0.0-test", Commit: "0000000"}
 	for _, store := range environment {
 		ports.Environment = store
 	}

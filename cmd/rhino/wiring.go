@@ -1,5 +1,4 @@
-// Package bootstrap composes concrete adapters for the command entry point.
-package bootstrap
+package main
 
 import (
 	"context"
@@ -13,9 +12,15 @@ import (
 	repositoryfs "github.com/wahidyankf/rhino/internal/repository/adapters/outbound"
 )
 
-// Execute runs the composed production command boundary, carrying the
+// The release identity. A release build stamps both with -ldflags -X.
+var (
+	version = "v0.0.0-dev"
+	commit  = "0000000000000000000000000000000000000000" //nolint:gochecknoglobals // The release build stamps it with -ldflags -X, which needs a package variable.
+)
+
+// runProduction runs the composed production command line, carrying the
 // process-boundary context to the gate-child launcher and the exit mapping.
-func Execute(ctx context.Context, args []string) int {
+func runProduction(ctx context.Context, args []string) int {
 	return platformcli.Application{
 		Stdin:      os.Stdin,
 		Stdout:     os.Stdout,
@@ -37,8 +42,8 @@ func routes(ctx context.Context) platformcli.Routes {
 		Vault:       runtimeadapter.BitwardenVault{Ctx: ctx},
 		VaultFiles:  runtimeadapter.DiskVaultFileStore{},
 		Platform:    runtime.GOOS,
-		Version:     application.Version,
-		Commit:      application.Commit,
+		Version:     version,
+		Commit:      commit,
 	})
 }
 

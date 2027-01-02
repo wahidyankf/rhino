@@ -8,14 +8,6 @@ import (
 	repository "github.com/wahidyankf/rhino/internal/repository/domain"
 )
 
-// Version identity, stamped at release time via ldflags.
-//
-//nolint:gochecknoglobals // The release build stamps these with -ldflags -X, which needs package variables.
-var (
-	Version = "v0.0.0-dev"
-	Commit  = "0000000000000000000000000000000000000000"
-)
-
 // The types below are the repository kernel's, under the names this package's code uses.
 type (
 	// ReadError is why one file could not be read.

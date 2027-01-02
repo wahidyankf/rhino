@@ -355,8 +355,7 @@ func TestTheGoReleaseComesFromGoMod(t *testing.T) {
 
 // releaseLines is every program a release starts, in order.
 func releaseLines() []string {
-	const flags = "-s -w -X github.com/wahidyankf/rhino/internal/application.Version=v1.2.3 " +
-		"-X github.com/wahidyankf/rhino/internal/application.Commit=" + headCommit
+	const flags = "-s -w -X main.version=v1.2.3 -X main.commit=" + headCommit
 	const targets = 4
 	lines := make([]string, 0, 6+2*targets)
 	lines = append(lines,
