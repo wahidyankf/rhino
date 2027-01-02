@@ -12,5 +12,10 @@ The Go port's hexagonal layout, mirroring the hippo structural template.
 
 Imports point inward: adapters import the application and the domain, the application imports the domain, and the domain
 imports nothing from this module. Only `bootstrap/` and the entry point `cmd/rhino`, which imports the inbound
-`adapters/cli`, name a concrete adapter. The [dependency rule](../specs/architecture.md#dependency-rule) lists each
-layer and the tests that enforce it.
+`adapters/cli`, name a concrete adapter. This layout is moving to bounded contexts. The
+[dependency rule](../specs/architecture.md#dependency-rule) gives the target layout, what has not moved yet, and the
+tests that enforce both:
+
+- `arch_test.go` and `arch_integration_test.go`: which package may import which;
+- `layout_test.go` and `layout_integration_test.go`: which folders may exist, and the shrinking legacy list; and
+- `gates_test.go` and `gates_integration_test.go`: the lint, behaviour, and coverage patterns that name paths.

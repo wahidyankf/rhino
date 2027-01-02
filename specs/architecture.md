@@ -63,30 +63,93 @@ own publication gate, with its logic in `scripts/lib/publicsafety` and its host 
 
 ## Dependency Rule
 
-Every package directory has exactly one layer. A production file may import only the module layers its own layer allows:
+Every package directory has exactly one layer, and under `internal/` also one context. A production file may import only
+what the rule of its layer names. The module is moving from packages split by layer to bounded contexts that are each
+hexagonal. The tests enforce the target layout now, and hold each directory that has not moved yet to the rules of its
+old layer.
 
-| Package                                               | Layer            | May import from this module       |
-| ----------------------------------------------------- | ---------------- | --------------------------------- |
-| `internal/domain`                                     | domain           | domain                            |
-| `internal/application`, `internal/application/config` | application      | domain, application               |
-| `internal/adapters/cli`                               | inbound adapter  | domain, application               |
-| `internal/adapters/runtime`                           | outbound adapter | domain, application               |
-| `internal/bootstrap`                                  | composition root | domain, application, adapters     |
-| `cmd/rhino`                                           | entry            | composition root, inbound adapter |
-| `scripts/release-archive`                             | tool entry       | nothing                           |
-| `scripts/public-safety`                               | gate entry       | gate core, gate adapter           |
-| `scripts/lib/publicsafety`                            | gate core        | gate core                         |
-| `scripts/lib/publicsafety/host`                       | gate adapter     | gate core                         |
-| `tests/**`                                            | test-only        | anything                          |
+### Target Layout
 
-No production file imports `tests/**`. Only the application layer may import a third-party module, and only
-`go.yaml.in/yaml/v3` and `github.com/rivo/uniseg`, both pure text libraries. The domain, application, and gate core
-layers stay off the host: they import no `os`, `net`, `syscall`, `runtime`, `plugin`, `unsafe`, `database/sql`,
-`io/ioutil`, `path/filepath`, or randomness package, and read no clock. Each of those reaches them through a port.
+| Context       | Kind          | Owns                                                                        |
+| ------------- | ------------- | --------------------------------------------------------------------------- |
+| `repository`  | shared kernel | the inspected tree: tree port, glob, surfaces, findings, reports, codes     |
+| `policy`      | shared kernel | `repo-config.yml`: value types, decoders, `repo-config validate`            |
+| `gate`        | business      | gate list, validate, run, wiring validation, and mutation                   |
+| `behaviour`   | business      | behaviour coverage                                                          |
+| `markdown`    | business      | the `md` validators and metadata                                            |
+| `governance`  | business      | vendor, layers, traceability, quality gates, word budget, and directory map |
+| `convention`  | business      | emoji and licence conventions                                               |
+| `environment` | business      | every `env` command, the vault ones included                                |
+| `toolchain`   | business      | toolchain validation and provision                                          |
+| `harness`     | business      | harness adapters and `context list`                                         |
 
-`internal/bootstrap/layers_test.go` holds the checker and proves each rule on synthetic files. A package that no rule
-names fails the check, so a new directory must be given a layer. `internal/bootstrap/layers_integration_test.go` runs
-the checker over the real tree, every build tag included, in `test:integration`.
+Each context is `internal/<context>/{domain,application,adapters/{inbound,outbound}}`. Two folders under `internal/` are
+not contexts: `internal/platform/{cli,host}` for what every command shares, and
+`internal/bdd/{unit,integration,steps/<area>,world}` for the behaviour suites. `cmd/rhino` is the composition root.
+
+The dependency rules:
+
+1. A domain imports only its own domain and the domains of `repository` and `policy`. It imports no third-party module
+   and no host package, and it reads no clock.
+2. An application may add its own application and the applications of `repository` and `policy`. Its only third-party
+   modules are `go.yaml.in/yaml/v3` and `github.com/rivo/uniseg`, both pure text libraries. It imports no host package
+   and reads no clock.
+3. An inbound or outbound adapter imports the domain and application of its own context and of the two kernels, and
+   `internal/platform`. No adapter imports another adapter.
+4. A business context never imports another. `repository` imports no context. `policy` may import `repository`.
+5. `internal/platform` imports only itself and the domain and application of the two kernels.
+6. A command under `cmd/` may import everything in the layout except `internal/bdd`. Only test files and `internal/bdd`
+   import `internal/bdd`.
+
+The layout rules: every folder under `internal/` is `platform`, `bdd`, or a context, and an unknown folder fails. A
+context holds product source in `domain`, `application`, and `adapters`, and holds Go files only in `domain`,
+`application`, `adapters/inbound`, and `adapters/outbound`. `internal/` itself holds test files only.
+
+The step packages under `internal/bdd` are ordinary packages, not `_test.go` files, because two suites share them and Go
+cannot import a test file. The Go standard's rule that step code lives only in test files is read by its purpose: only
+tests import these packages, and they are outside the coverage set. The architecture test enforces both.
+
+### Current State
+
+These directories have not moved yet. They are the legacy list in `internal/layout_test.go`. The list only shrinks: a
+listed directory that is gone, or that holds no product source, fails the layout test, and any other directory outside
+the target layout fails too. A directory in the target layout never imports a legacy one.
+
+| Package                         | Layer            | May import from this module                  |
+| ------------------------------- | ---------------- | -------------------------------------------- |
+| `internal/domain`               | domain           | domain                                       |
+| `internal/application`          | application      | domain, application                          |
+| `internal/application/config`   | application      | domain, application                          |
+| `internal/adapters/cli`         | inbound adapter  | domain, application, platform                |
+| `internal/adapters/runtime`     | outbound adapter | domain, application, platform                |
+| `internal/bootstrap`            | composition root | domain, application, adapters, platform      |
+| `cmd/rhino`                     | entry            | composition root, inbound adapter, new paths |
+| `scripts/release-archive`       | tool entry       | nothing                                      |
+| `scripts/public-safety`         | gate entry       | gate core, gate adapter                      |
+| `scripts/lib/publicsafety`      | gate core        | gate core                                    |
+| `scripts/lib/publicsafety/host` | gate adapter     | gate core                                    |
+| `tests/**`                      | test-only        | anything but `internal/bdd`                  |
+
+"New paths" are the contexts and `internal/platform`. Once the legacy composition root leaves the list, `cmd/rhino` may
+import every legacy directory too, because it is then the composition root.
+
+No production file imports `tests/**`. Only an application imports a third-party module, one of the two named in rule 2;
+step and test packages choose their own. The domain, application, and gate core layers stay off the host: they import no
+`os`, `net`, `syscall`, `runtime`, `plugin`, `unsafe`, `database/sql`, `io/ioutil`, `path/filepath`, or randomness
+package, and read no clock. Each of those reaches them through a port.
+
+### Enforcement
+
+`internal/arch_test.go` and `internal/layout_test.go` hold the two checkers and prove each rule on synthetic input. The
+`TestRealTree` tests in the integration files beside them run the checkers over the real tree, every build tag included.
+`test:quick` runs them by name, and `test:integration` runs them with its other suites. The architecture test also holds
+the coverage set of `scripts/test-quick.sh` to every production package and no step package.
+
+Two more patterns name directories, so a move could leave one with nothing to judge. `internal/gates_test.go` and
+`internal/gates_integration_test.go` hold each to the layout:
+
+- the `core-clock` lint rule in `.golangci.yml` judges the domain and application of every context; and
+- the behaviour level globs in `repo-config.yml` count `internal/bdd/integration` as integration, never as unit.
 
 ## Level 3: Components
 
@@ -227,6 +290,7 @@ reported as `2`, a gate that could not run. RHINO's own status describes RHINO o
 | Location                | What it proves                                                  | Run by                |
 | ----------------------- | --------------------------------------------------------------- | --------------------- |
 | `internal/**/*_test.go` | Parsers, validator cores, and adapters in temporary directories | `go test ./...`       |
+| `internal/*_test.go`    | Dependency rules, layout, and the gate patterns that name paths | `test:quick`          |
 | `tests/bdd/`            | Every `rhino` scenario, against the built binary                | `go test ./tests/bdd` |
 | `tests/bdd` compliance  | Every step is bound once, every binding is used, count matches  | `go test ./tests/bdd` |
 | `tests/bdd/vault/`      | Vault step registry for both corpora, bound at three layers     | `go test ./tests/bdd` |

@@ -6,8 +6,9 @@ set -eu
 # Documentation hygiene is dispatched elsewhere, as in the hippo template.
 #
 # Coverage floor: the repository floor is 99% over every authored production
-# package: cmd, internal, and scripts. No package is excluded;
-# only generated and test-support code sits outside the measured set. The gate
+# package: cmd, internal, and scripts. No production package is excluded;
+# only generated and test-support code sits outside the measured set. The step
+# packages under internal/bdd are test support that only test files import. The gate
 # below pins that floor, so any regression below 99% fails the quick gate.
 
 root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
@@ -69,9 +70,36 @@ fi
 echo "+ ${deny:+${deny} }go test -race -count=1 ./cmd/... ./internal/... ./scripts/..."
 ${deny:+${deny}} go test -race -count=1 ./cmd/... ./internal/... ./scripts/...
 
+# The architecture and layout rules run over the real tree. Those tests read
+# files, so they carry the integration tag, and this gate runs them by name. A
+# name that no test carries would run nothing and pass, so each must report.
+echo "+ ${deny:+${deny} }go test -count=1 -tags integration -run '^TestRealTree' -v ./internal"
+if ! real_tree=$(${deny:+${deny}} go test -count=1 -tags integration -run '^TestRealTree' -v ./internal); then
+	printf '%s\n' "${real_tree}" >&2
+	exit 1
+fi
+for name in \
+	TestRealTreeKeepsTheDependencyRule \
+	TestRealTreeKeepsTheLayout \
+	TestRealTreeClockRuleJudgesEveryCore \
+	TestRealTreeBehaviourLevelsCountEveryBinding \
+	TestRealTreeCoverageMeasuresEveryProductionPackageAndNoStepPackage; do
+	case "${real_tree}" in
+	*"--- PASS: ${name} "*) ;;
+	*)
+		echo "the real-tree test ${name} did not run and pass" >&2
+		exit 1
+		;;
+	esac
+done
+
 mkdir -p coverage
+# The list is taken in its own step, so a failing go list stops the gate rather
+# than leaving -coverpkg empty.
+packages=$(go list ./cmd/... ./internal/... ./scripts/...)
+measured=$(printf '%s\n' "${packages}" | grep -Ev '/internal/bdd(/|$)' | paste -sd, -)
 ${deny:+${deny}} go test -count=1 \
-	-coverpkg=./cmd/...,./internal/...,./scripts/... \
+	-coverpkg="${measured}" \
 	-coverprofile=coverage/unit.raw.out \
 	./cmd/... ./internal/... ./scripts/... >/dev/null
 

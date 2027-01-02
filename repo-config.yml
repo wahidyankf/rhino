@@ -118,12 +118,34 @@ policies:
     fixtures:
       - specs/fixtures
     levels:
+      # Each internal glob names its places, never all of internal: a binding
+      # under internal/bdd/integration must count as integration, not as unit.
+      # internal/gates_integration_test.go holds these globs to the layout.
       unit:
-        - internal/**/*_test.go
+        - internal/*_test.go
+        # The contexts, platform, and the unit suite of the target layout.
+        - internal/repository/**/*_test.go
+        - internal/policy/**/*_test.go
+        - internal/gate/**/*_test.go
+        - internal/behaviour/**/*_test.go
+        - internal/markdown/**/*_test.go
+        - internal/governance/**/*_test.go
+        - internal/convention/**/*_test.go
+        - internal/environment/**/*_test.go
+        - internal/toolchain/**/*_test.go
+        - internal/harness/**/*_test.go
+        - internal/platform/**/*_test.go
+        - internal/bdd/unit/**/*_test.go
+        # The directories that have not moved yet.
+        - internal/adapters/**/*_test.go
+        - internal/application/**/*_test.go
+        - internal/bootstrap/**/*_test.go
+        - internal/domain/**/*_test.go
         - cmd/**/*_test.go
         - scripts/**/*_test.go
       integration:
         - tests/bdd/**/*_test.go
+        - internal/bdd/integration/**/*_test.go
       e2e:
         - tests/e2e/**/*_test.go
     # The test files of a runner that executes whole feature files, so a
