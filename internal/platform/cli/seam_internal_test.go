@@ -173,24 +173,18 @@ func TestRunArgsUsesTheProcessStreamsWhenNoneAreGiven(t *testing.T) {
 	}
 }
 
-// rootlessTree stands for a repository that no route of these tests reads.
-//
-//nolint:ireturn // It fills the Repository slot, whose type returns the Tree port.
-func rootlessTree() (repositoryapp.Tree, error) { return struct{ repositoryapp.Tree }{}, nil }
-
 func TestVersionRouteReportsTheIdentityItWasGiven(t *testing.T) {
 	t.Parallel()
 
+	// The route reads nothing of the repository: any call on this tree panics.
+	var rootless struct{ repositoryapp.Tree }
 	routes := Routes{"version": VersionRoute("v9.9.9", "abc1234")}
-	var text, document strings.Builder
-	app := Application{Stdout: &text, Stderr: io.Discard, Repository: rootlessTree, Routes: routes}
-	if code := app.RunArgs(context.Background(), []string{"version"}); code != 0 || text.String() != "v9.9.9\n" {
-		t.Fatalf("version exited %d with %q", code, text.String())
+	if got, want := Dispatch(rootless, []string{"version"}, nil, routes), Clean("v9.9.9\n"); got != want {
+		t.Fatalf("version = %+v, want %+v", got, want)
 	}
-	app.Stdout = &document
-	app.RunArgs(context.Background(), []string{"version", "--json"})
-	if want := "{\"schemaVersion\":1,\"version\":\"v9.9.9\",\"commit\":\"abc1234\"}\n"; document.String() != want {
-		t.Fatalf("version --json = %q, want %q", document.String(), want)
+	want := Clean("{\"schemaVersion\":1,\"version\":\"v9.9.9\",\"commit\":\"abc1234\"}\n")
+	if got := Dispatch(rootless, []string{"version", "--json"}, nil, routes); got != want {
+		t.Fatalf("version --json = %+v, want %+v", got, want)
 	}
 }
 

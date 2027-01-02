@@ -7,39 +7,10 @@ package cli
 import (
 	"context"
 	"errors"
-	"io"
 	"syscall"
 	"testing"
 	"time"
 )
-
-// TestRunArgsReportsASignalAs128PlusN proves a run cancelled by a signal
-// reports 128 plus the signal number, the status the exit-status convention
-// names for a death by signal: 130 for an interrupt, 143 for a termination.
-func TestRunArgsReportsASignalAs128PlusN(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		name   string
-		signal syscall.Signal
-		want   int
-	}{
-		{name: "interrupt", signal: syscall.SIGINT, want: 130},
-		{name: "termination", signal: syscall.SIGTERM, want: 143},
-	}
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			t.Parallel()
-
-			ctx, cancel := context.WithCancelCause(context.Background())
-			cancel(signalCauseError(test.signal))
-			app := Application{Stdout: io.Discard, Stderr: io.Discard, Repository: rootlessTree, Routes: Routes{"version": VersionRoute("v0", "c0")}}
-			if code := app.RunArgs(ctx, []string{"version"}); code != test.want {
-				t.Fatalf("run cancelled by %v exited %d, want %d", test.signal, code, test.want)
-			}
-		})
-	}
-}
 
 // TestSignalContextCarriesTheSignal proves a delivered termination signal
 // cancels the context with that signal as its cause, so the CLI boundary can

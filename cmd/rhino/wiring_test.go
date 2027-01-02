@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"os"
 	"slices"
+	"syscall"
 	"testing"
 
 	platformcli "github.com/wahidyankf/rhino/internal/platform/cli"
@@ -46,6 +48,41 @@ func TestExecuteUnknownCommandIsRefused(t *testing.T) {
 
 	if code := runProduction(context.Background(), []string{"nope", "validate"}); code != 2 {
 		t.Fatalf("unknown command exited %d", code)
+	}
+}
+
+// handSignals is a signal source that delivers one signal as soon as it is asked
+// to notify.
+type handSignals struct{ signal syscall.Signal }
+
+func (h handSignals) Notify(channel chan<- os.Signal, _ ...os.Signal) { channel <- h.signal }
+
+func (handSignals) Stop(chan<- os.Signal) {}
+
+// A run ended by a signal reports 128 plus the signal number, the status the
+// exit-status convention names for a death by signal.
+func TestExecuteSignalledRunReturns128PlusTheSignal(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name   string
+		signal syscall.Signal
+		want   int
+	}{
+		{name: "interrupt", signal: syscall.SIGINT, want: 130},
+		{name: "termination", signal: syscall.SIGTERM, want: 143},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			ctx, stop := platformcli.SignalContextFrom(context.Background(), handSignals{signal: test.signal})
+			defer stop()
+			<-ctx.Done()
+			if code := runProduction(ctx, []string{"version"}); code != test.want {
+				t.Fatalf("run cancelled by %v exited %d, want %d", test.signal, code, test.want)
+			}
+		})
 	}
 }
 
